@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
+import { live } from "./live";
 
 test.use({ reducedMotion: "reduce" });
 
@@ -15,6 +16,7 @@ const inStock = (select: Locator, not: string) =>
 async function addToBag(page: Page, powered = false) {
   await page.goto(PRODUCT);
   const power = page.locator("#power:visible");
+  await live(power);
   await power.selectOption(powered ? ((await inStock(power, "0")) ?? "") : "0");
   await page.getByRole("button", { name: /^Add to bag/ }).click();
   await expect(page.getByRole("dialog", { name: /Your bag/ })).toBeVisible();
@@ -26,6 +28,7 @@ test("bag: change power in place; accessible", async ({ page }) => {
   const line = page.locator(".line:visible").first();
   const power = line.getByRole("combobox", { name: "Power" });
   await expect(power).toHaveValue(/.+/);
+  await live(power);
   const before = await power.inputValue();
   await power.selectOption((await inStock(power, before)) ?? "");
   await expect(power).not.toHaveValue(before);

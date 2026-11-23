@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
+import { live } from "./live";
 
 test.use({ reducedMotion: "reduce" });
 
@@ -43,8 +44,11 @@ test.describe("on a phone", () => {
 
   test("shop: filters wait in a sheet and apply together; the page stays usable", async ({ page }) => {
     await page.goto("/en/shop");
+    await expect(page.locator(".sk")).toHaveCount(0); // the grid has replaced its loading placeholder
     expect((await page.locator(".card:visible").first().boundingBox())!.y).toBeLessThan(844); // a product on the first screen
-    await page.getByRole("button", { name: /^Filters/ }).click();
+    const filters = page.getByRole("button", { name: /^Filters/ });
+    await live(filters);
+    await filters.click();
     const sheet = page.getByRole("dialog", { name: "Filters" });
     await sheet.getByRole("button", { name: "Monthly" }).click();
     await sheet.getByRole("button", { name: "Bold" }).click();
@@ -60,8 +64,10 @@ test.describe("on a phone", () => {
 
   test("product: the on-eye photo first; a buy bar once the button scrolls away", async ({ page }) => {
     await page.goto("/en/p/puralenses-diamond-silver-mist");
-    await expect(page.locator(".pdp__stage")).toHaveAttribute("data-view", "worn");
-    await page.getByRole("button", { name: "Necessary only" }).click(); // the bar waits for the cookie choice
+    await expect(page.locator(".pdp__stage[data-view]")).toHaveAttribute("data-view", "worn"); // not the placeholder
+    const necessary = page.getByRole("button", { name: "Necessary only" });
+    await live(necessary);
+    await necessary.click(); // the bar waits for the cookie choice
     await expect(page.locator(".buybar")).toBeHidden();
     await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
     await expect(page.locator(".buybar")).toBeVisible();
@@ -75,7 +81,9 @@ test.describe("on a phone", () => {
     await page.goto("/en");
     await page.evaluate(() => Object.assign(window, { sameDocument: true })); // lost on a full reload
     await page.getByRole("button", { name: "Open menu" }).click();
-    await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Offers" }).click();
+    const offers = page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Offers" });
+    await live(offers); // before that it is a plain link, and a tap reloads the page
+    await offers.click();
     await expect(page).toHaveURL(/\/en\/shop\/offers$/);
     await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
     expect(await page.evaluate(() => (window as { sameDocument?: boolean }).sameDocument)).toBe(true);

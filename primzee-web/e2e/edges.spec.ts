@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
+import { live } from "./live";
 
 /**
  * Shop edge cases from docs/qa/test-scenarios.md: tracking only with consent (R6-04, R10-03), a bad shade in a link
@@ -28,6 +29,7 @@ async function orderRequest(page: Page): Promise<Record<string, string>> {
       json: { error: { code: "stopped", message: "Stopped by the test.", fields: {} } },
     });
   });
+  await live(page.locator("#power:visible"));
   await page.locator("#power:visible").selectOption("0");
   await page.getByRole("button", { name: /^Add to bag/ }).click();
   await expect(page.getByRole("dialog", { name: /Your bag/ })).toBeVisible();
@@ -131,6 +133,7 @@ test.describe("on a phone, in Arabic", () => {
   test("a guest buys a box: product, bag, checkout, test payment, confirmation", async ({ page }) => {
     await page.goto(PRODUCT.replace("/en/", "/ar/"));
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await live(page.locator("#power:visible"));
     await page.locator("#power:visible").selectOption("0");
     await page.locator("button.btn", { hasText: /\d/ }).filter({ visible: true }).first().click(); // add to bag
     await expect(page.getByRole("dialog").first()).toBeVisible();

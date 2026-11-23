@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 # Build needs the API (pages prerender from it): docker build --network host --build-arg API_URL=http://localhost:8000 .
-FROM node:20-slim AS deps
+FROM node:24-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM node:20-slim AS build
+FROM node:24-slim AS build
 WORKDIR /app
 ARG API_URL
 ARG NEXT_PUBLIC_API_URL=https://api.primzee.com
@@ -16,7 +16,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-FROM node:20-slim
+FROM node:24-slim
 WORKDIR /app
 # The same release id as the build: a mismatch turns every click into a full reload.
 ARG DEPLOYMENT_VERSION

@@ -154,6 +154,9 @@ SPECTACULAR_SETTINGS = {
     },
     # HTTP docs are staff-only outside dev; codegen uses `manage.py spectacular --file` instead.
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny" if DEBUG else "rest_framework.permissions.IsAdminUser"],
+    # Leave the docs endpoint out of the schema: its access depends on DEBUG, so the committed file would differ
+    # between a dev machine and CI.
+    "SERVE_INCLUDE_SCHEMA": False,
 }
 
 ACCESS_TOKEN_LIFETIME = timedelta(minutes=15)
