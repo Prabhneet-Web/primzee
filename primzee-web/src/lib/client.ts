@@ -1,0 +1,115 @@
+"use client";
+
+import createClient, { type Middleware } from "openapi-fetch";
+
+import type { components, paths } from "./api-schema";
+
+export type Cart = components["schemas"]["Cart"];
+export type Order = components["schemas"]["Order"];
+export type PlacedOrder = components["schemas"]["PlacedOrder"];
+export type Me = components["schemas"]["Me"];
+export type ApiError = {
+  error: {
+    code: string;
+    message: string;
+    fields: Record<string, string[]>; // stable codes, for programs
+    field_messages: Record<string, string>; // one sentence per field, shown to people
+    request_id: string;
+  };
+};
+
+const CART_KEY = "primzee-cart-token";
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+/** Guest cart token: per-browser, safe to lose (a new bag starts). */
+export const cartToken = {
+  get: (): string | null => {
+    try {
+      return localStorage.getItem(CART_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (token: string | null) => {
+    try {
+      if (token) localStorage.setItem(CART_KEY, token);
+      else localStorage.removeItem(CART_KEY);
+    } catch {
+      /* private mode */
+    }
+  },
+};
+
+const REF_KEY = "primzee-ref";
+
+/** A friend's referral code from a shared link (?ref=CODE), kept in this browser until checkout applies it. */
+export const referral = {
+  keep: (code: string) => {
+    try {
+      localStorage.setItem(REF_KEY, code.toUpperCase().slice(0, 30));
+    } catch {
+      /* private mode: the friend can still type the code */
+    }
+  },
+  take: (): string | null => {
+    try {
+      const code = localStorage.getItem(REF_KEY);
+      localStorage.removeItem(REF_KEY);
+      return code;
+    } catch {
+      return null;
+    }
+  },
+};
+
+/** The API's readable "a session may exist" cookie (tokens stay httpOnly): signed-out visitors skip /me and refresh. */
+export const hasSession = () => /(?:^|; )primzee_session=/.test(document.cookie);
+
+let refreshing: Promise<boolean> | null = null;
+
+/** One shared refresh at a time: the API rotates refresh tokens and treats a replay as theft. */
+function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch(`${API}/api/v1/auth/token/refresh`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-Client": "primzee-web/0.1.0" },
+    body: "{}",
+  })
+    .then((r) => r.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+// A pristine copy of each request, taken before fetch consumes its body, so a 401 can be replayed once.
+const replays = new WeakMap<Request, Request>();
+
+const session: Middleware = {
+  onRequest({ request }) {
+    const token = cartToken.get();
+    if (token) request.headers.set("X-Cart-Token", token);
+    request.headers.set("X-Client", "primzee-web/0.1.0");
+    request.headers.set("Accept-Language", document.documentElement.lang || "en");
+    replays.set(request, request.clone());
+    return request;
+  },
+  async onResponse({ request, response }) {
+    const token = response.headers.get("X-Cart-Token");
+    if (token) cartToken.set(token);
+    // Access tokens live 15 minutes: refresh once, then replay the request.
+    const copy = replays.get(request);
+    if (response.status === 401 && copy && !request.url.includes("/auth/") && hasSession() && (await refreshSession()))
+      return fetch(copy);
+    return response;
+  },
+};
+
+export const client = createClient<paths>({ baseUrl: API, credentials: "include" });
+client.use(session);
+
+/** The API's error envelope message (already localized and written for shoppers). */
+export function messageOf(error: unknown, fallback: string): string {
+  return (error as ApiError | undefined)?.error?.message || fallback;
+}

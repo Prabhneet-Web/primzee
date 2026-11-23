@@ -1,0 +1,281 @@
+"""PRIMZEE Admin: banners, promotions and their coupon codes (marketing.view / marketing.update)."""
+
+from django.db import transaction
+from django.db.models import Count, ProtectedError
+from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext as _
+from drf_spectacular.utils import extend_schema, extend_schema_field
+from rest_framework import serializers
+from rest_framework.response import Response
+
+from administration.staff import StaffView, audit
+from content.services import published
+from core.errors import ApiError
+from engagement.models import Banner
+from shopping.models import Coupon, Promotion
+
+READ, WRITE = "marketing.view", "marketing.update"
+
+
+def _when_ok(data):
+    if data.get("starts_at") and data.get("ends_at") and data["starts_at"] >= data["ends_at"]:
+        raise serializers.ValidationError({"ends_at": _("The end must be after the start.")})
+    return data
+
+
+class AdminBannerSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Banner
+        fields = [
+            "id",
+            "placement_code",
+            "banner_title",
+            "banner_title_ar",
+            "image_url",
+            "image_url_ar",
+            "mobile_image_url",
+            "mobile_image_url_ar",
+            "link_url",
+            "sort_order",
+            "starts_at",
+            "ends_at",
+            "is_active",
+        ]
+
+    def validate_link_url(self, url: str) -> str:
+        # Our own pages ("/shop/green") or https links only: no javascript: links on the home page.
+        if url and not (url.startswith("/") and not url.startswith("//")) and not url.startswith("https://"):
+            raise serializers.ValidationError(_("Use a shop path like /shop/green, or an https:// address."))
+        return url
+
+    def validate(self, data):
+        return _when_ok(data)
+
+
+class BannersView(StaffView):
+    """Hero slides, the announcement strip and category headers."""
+
+    permissions = {"GET": READ, "POST": WRITE}
+
+    @extend_schema(responses=AdminBannerSerializer(many=True), tags=["admin"])
+    def get(self, request):
+        return Response(
+            AdminBannerSerializer(Banner.objects.order_by("placement_code", "sort_order", "pk"), many=True).data
+        )
+
+    @extend_schema(request=AdminBannerSerializer, responses={201: AdminBannerSerializer}, tags=["admin"])
+    def post(self, request):
+        data = AdminBannerSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        banner = data.save()
+        audit(request, "banner.create", banner, {"title": banner.banner_title})
+        published("catalog")
+        return Response(AdminBannerSerializer(banner).data, status=201)
+
+
+class BannerView(StaffView):
+    permissions = {"PUT": WRITE, "DELETE": WRITE}
+
+    @extend_schema(request=AdminBannerSerializer, responses=AdminBannerSerializer, tags=["admin"])
+    def put(self, request, banner_id: int):
+        data = AdminBannerSerializer(get_object_or_404(Banner, pk=banner_id), data=request.data)
+        data.is_valid(raise_exception=True)
+        banner = data.save()
+        audit(request, "banner.update", banner, {"title": banner.banner_title})
+        published("catalog")
+        return Response(AdminBannerSerializer(banner).data)
+
+    @extend_schema(responses={204: None}, tags=["admin"])
+    def delete(self, request, banner_id: int):
+        banner = get_object_or_404(Banner, pk=banner_id)
+        audit(request, "banner.delete", banner, {"title": banner.banner_title})
+        banner.delete()
+        published("catalog")
+        return Response(status=204)
+
+
+class AdminCouponSerializer(serializers.ModelSerializer):
+    times_used = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = Coupon
+        fields = [
+            "coupon_code",
+            "usage_limit_total",
+            "usage_limit_per_user",
+            "is_first_order_only",
+            "starts_at",
+            "ends_at",
+            "is_active",
+            "times_used",
+        ]
+        extra_kwargs: dict[str, dict[str, list]] = {
+            "coupon_code": {"validators": []}
+        }  # uniqueness checked below, with a clear message
+
+    def validate_coupon_code(self, code: str) -> str:
+        code = code.strip().upper()
+        if not code.replace("-", "").isalnum() or len(code) < 4:
+            raise serializers.ValidationError(_("Use 4 to 30 letters, numbers or dashes, e.g. EID25."))
+        taken = Coupon.objects.filter(coupon_code=code)
+        if self.instance:
+            taken = taken.exclude(pk=self.instance.pk)
+        if taken.exists():
+            raise serializers.ValidationError(_("That code is already used by another promotion."))
+        return code
+
+    def validate(self, data):
+        if data.get("usage_limit_per_user") is not None and data["usage_limit_per_user"] < 1:
+            raise serializers.ValidationError({"usage_limit_per_user": _("At least 1.")})
+        return _when_ok(data)
+
+
+class AdminPromotionSerializer(serializers.ModelSerializer):
+    coupons = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Promotion
+        fields = [
+            "id",
+            "promotion_name",
+            "promotion_type",
+            "discount_value",
+            "minimum_order_amount",
+            "maximum_discount_amount",
+            "starts_at",
+            "ends_at",
+            "is_active",
+            "is_referral",
+            "credit_expiry_days",
+            "created_at",
+            "coupons",
+            "personal_codes",
+        ]
+        read_only_fields = ["created_at"]
+
+    personal_codes = serializers.SerializerMethodField(help_text="Customers' own referral codes on this offer")
+
+    @extend_schema_field(AdminCouponSerializer(many=True))
+    def get_coupons(self, promotion) -> list[dict]:
+        rows = promotion.coupons.filter(owner__isnull=True).annotate(times_used=Count("redemptions")).order_by("pk")
+        return list(AdminCouponSerializer(rows, many=True).data)
+
+    def get_personal_codes(self, promotion) -> int:
+        return promotion.coupons.filter(owner__isnull=False).count()
+
+    def save(self, **kwargs):
+        """One promotion is the referral offer: marking another moves every customer's code onto it."""
+        with transaction.atomic():
+            if self.validated_data.get("is_referral"):
+                others = Promotion.objects.filter(is_referral=True)
+                if self.instance is not None:
+                    others = others.exclude(pk=self.instance.pk)
+                others.update(is_referral=False)
+            promotion = super().save(**kwargs)
+            if promotion.is_referral:
+                Coupon.objects.filter(owner__isnull=False).exclude(promotion=promotion).update(promotion=promotion)
+        return promotion
+
+    def validate(self, data):
+        kind = data.get("promotion_type", getattr(self.instance, "promotion_type", ""))
+        value = data.get("discount_value", getattr(self.instance, "discount_value", 0))
+        if kind == "percentage" and not 0 < value <= 100:
+            raise serializers.ValidationError({"discount_value": _("A percentage from 1 to 100.")})
+        if kind in ("fixed_amount", "wallet_credit") and value <= 0:
+            raise serializers.ValidationError({"discount_value": _("Enter the amount off in QAR.")})
+        return _when_ok(data)
+
+
+class PromotionsView(StaffView):
+    """Discounts (percentage, fixed amount, free delivery). Customers use them through coupon codes."""
+
+    permissions = {"GET": READ, "POST": WRITE}
+
+    @extend_schema(responses=AdminPromotionSerializer(many=True), tags=["admin"])
+    def get(self, request):
+        promotions = Promotion.objects.prefetch_related("coupons").order_by("-created_at", "-pk")
+        return Response(AdminPromotionSerializer(promotions, many=True).data)
+
+    @extend_schema(request=AdminPromotionSerializer, responses={201: AdminPromotionSerializer}, tags=["admin"])
+    def post(self, request):
+        data = AdminPromotionSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        promotion = data.save()
+        audit(request, "promotion.create", promotion, {"name": promotion.promotion_name})
+        return Response(AdminPromotionSerializer(promotion).data, status=201)
+
+
+class PromotionView(StaffView):
+    permissions = {"GET": READ, "PUT": WRITE, "DELETE": WRITE}
+
+    @extend_schema(responses=AdminPromotionSerializer, tags=["admin"])
+    def get(self, request, promotion_id: int):
+        return Response(AdminPromotionSerializer(get_object_or_404(Promotion, pk=promotion_id)).data)
+
+    @extend_schema(request=AdminPromotionSerializer, responses=AdminPromotionSerializer, tags=["admin"])
+    def put(self, request, promotion_id: int):
+        data = AdminPromotionSerializer(get_object_or_404(Promotion, pk=promotion_id), data=request.data)
+        data.is_valid(raise_exception=True)
+        promotion = data.save()
+        audit(request, "promotion.update", promotion, {"name": promotion.promotion_name})
+        return Response(AdminPromotionSerializer(promotion).data)
+
+    @extend_schema(responses={204: None}, tags=["admin"])
+    def delete(self, request, promotion_id: int):
+        promotion = get_object_or_404(Promotion, pk=promotion_id)
+        if promotion.is_referral:
+            raise ApiError(
+                "referral_offer",
+                _("Customers' referral codes use this promotion. Mark another one as the referral offer first."),
+                409,
+            )
+        try:
+            promotion.delete()
+        except ProtectedError:
+            raise ApiError(
+                "promotion_used",
+                _("Customers have used this promotion, so it stays for the order records. Switch it off instead."),
+                409,
+            ) from None
+        audit(request, "promotion.delete", promotion, {"name": promotion.promotion_name})
+        return Response(status=204)
+
+
+class CouponsView(StaffView):
+    permissions = {"POST": WRITE}
+
+    @extend_schema(request=AdminCouponSerializer, responses={201: AdminCouponSerializer}, tags=["admin"])
+    def post(self, request, promotion_id: int):
+        promotion = get_object_or_404(Promotion, pk=promotion_id)
+        data = AdminCouponSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        coupon = data.save(promotion=promotion)
+        audit(request, "coupon.create", coupon, {"code": coupon.coupon_code})
+        return Response(AdminCouponSerializer(coupon).data, status=201)
+
+
+class CouponView(StaffView):
+    permissions = {"PUT": WRITE, "DELETE": WRITE}
+
+    @extend_schema(request=AdminCouponSerializer, responses=AdminCouponSerializer, tags=["admin"])
+    def put(self, request, coupon_code: str):
+        coupon = get_object_or_404(Coupon, coupon_code=coupon_code.upper())
+        data = AdminCouponSerializer(coupon, data=request.data)
+        data.is_valid(raise_exception=True)
+        coupon = data.save()
+        audit(request, "coupon.update", coupon, {"code": coupon.coupon_code})
+        return Response(AdminCouponSerializer(coupon).data)
+
+    @extend_schema(responses={204: None}, tags=["admin"])
+    def delete(self, request, coupon_code: str):
+        coupon = get_object_or_404(Coupon, coupon_code=coupon_code.upper())
+        try:
+            coupon.delete()
+        except ProtectedError:
+            raise ApiError(
+                "coupon_used",
+                _("This code has been used, so it stays for the order records. Switch it off instead."),
+                409,
+            ) from None
+        audit(request, "coupon.delete", coupon, {"code": coupon_code})
+        return Response(status=204)

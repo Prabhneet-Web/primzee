@@ -1,0 +1,242 @@
+import { expect, test } from "@playwright/test";
+
+import { expectAccessible } from "./a11y";
+
+test.use({ reducedMotion: "reduce" });
+
+test("home: hero, bestsellers, try-on band, offer; accessible", async ({ page }) => {
+  await page.goto("/en");
+  await expect(page.getByRole("heading", { level: 1, name: "Your eyes, in any shade." })).toBeVisible();
+  await expect(page.locator("#best .card:visible")).toHaveCount(8);
+  await page.locator("#best-t").scrollIntoViewIfNeeded();
+  await page.getByRole("group", { name: "Filter bestsellers by wear" }).getByRole("button", { name: "Daily" }).click();
+  await expect(page.locator("#best .card:visible")).toHaveCount(4);
+  await expect(page.locator("#try").getByRole("link", { name: "Open the camera" })).toBeVisible();
+  // The offer is the coupon chosen in Admin › Settings › Website (none chosen: the benefits alone).
+  const offer = (await (await page.request.get("http://localhost:8000/api/v1/store/app-config")).json()).home_offer;
+  if (offer) await expect(page.locator("#offers .bt--offer")).toContainText(offer.code);
+  else await expect(page.locator("#offers .bt--offer")).toHaveCount(0);
+  await expect(page.locator("#studio")).toHaveCount(0); // the illustrated studio is gone; the try-on replaces it
+  await expectAccessible(page);
+});
+
+test("header: Try on in the middle of the menu; the current page marked", async ({ page }) => {
+  await page.goto("/en");
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  await expect(nav.getByRole("link")).toHaveText([
+    "All shades",
+    "Bestsellers",
+    "Try on",
+    "Offers",
+    "Gift cards",
+    "About",
+  ]);
+  await nav.getByRole("link", { name: "Gift cards" }).click();
+  await expect(page).toHaveURL(/\/en\/gift-cards$/);
+  await expect(nav.getByRole("link", { name: "Gift cards" })).toHaveAttribute("aria-current", "page");
+  // Without the try-on (as here) it opens the shade's page with its preview instead of a dead button.
+  await expect(nav.locator(".nav__try")).toHaveAttribute("href", /\/en\/p\/.+view=preview/);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("shop: filters wait in a sheet and apply together; the page stays usable", async ({ page }) => {
+    await page.goto("/en/shop");
+    expect((await page.locator(".card:visible").first().boundingBox())!.y).toBeLessThan(844); // a product on the first screen
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Filters" });
+    await sheet.getByRole("button", { name: "Monthly" }).click();
+    await sheet.getByRole("button", { name: "Bold" }).click();
+    await expect(page).toHaveURL(/\/en\/shop$/); // nothing applied yet
+    await expectAccessible(page);
+    await sheet.getByRole("button", { name: "Show results" }).click();
+    await expect(page).toHaveURL(/\/en\/shop\/monthly\?effect=bold$/);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Filters (2)" })).toBeVisible();
+    await page.getByRole("button", { name: "Remove Bold" }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/en\/shop\/monthly$/);
+  });
+
+  test("product: the on-eye photo first; a buy bar once the button scrolls away", async ({ page }) => {
+    await page.goto("/en/p/puralenses-diamond-silver-mist");
+    await expect(page.locator(".pdp__stage")).toHaveAttribute("data-view", "worn");
+    await page.getByRole("button", { name: "Necessary only" }).click(); // the bar waits for the cookie choice
+    await expect(page.locator(".buybar")).toBeHidden();
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await expect(page.locator(".buybar")).toBeVisible();
+    await page.locator(".buybar .btn").click();
+    await expect(page.locator("#power")).toBeFocused(); // no power yet: it takes you to the picker
+  });
+
+  // Found 2026-11-22: the menu closed before its links handled the tap, so every menu link reloaded the whole page
+  // and Try on went to the preview page instead of opening the try-on.
+  test("menu: links switch pages without a reload, and the menu closes", async ({ page }) => {
+    await page.goto("/en");
+    await page.evaluate(() => Object.assign(window, { sameDocument: true })); // lost on a full reload
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Offers" }).click();
+    await expect(page).toHaveURL(/\/en\/shop\/offers$/);
+    await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
+    expect(await page.evaluate(() => (window as { sameDocument?: boolean }).sameDocument)).toBe(true);
+  });
+});
+
+test("root redirects by Accept-Language; Arabic is RTL", async ({ browser }) => {
+  const context = await browser.newContext({
+    locale: "ar-QA",
+    extraHTTPHeaders: { "Accept-Language": "ar-QA,ar;q=0.9" },
+  });
+  const page = await context.newPage();
+  await page.goto("http://localhost:3100/");
+  await expect(page).toHaveURL(/\/ar$/);
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.getByRole("heading", { level: 1, name: "عيناكِ، بأي درجة." })).toBeVisible();
+  await expectAccessible(page);
+  await context.close();
+});
+
+test("shop: one row (colour, count, Filters, Sort); the rest in a panel; all in the URL", async ({ page }) => {
+  await page.goto("/en/shop");
+  await expect(page.locator("#shopgrid .card:visible")).toHaveCount(10);
+  await expect(page.locator(".shopbar__count:visible")).toHaveText("10 styles");
+  await page.getByRole("group", { name: "Filter by colour family" }).getByRole("button", { name: "Green" }).click();
+  await expect(page).toHaveURL(/\/en\/shop\/green$/);
+  await expect(page.locator("#shopgrid .card:visible")).toHaveCount(2);
+  // Power and the rest live in the Filters panel; nothing applies until "Show results".
+  await page
+    .getByRole("button", { name: /^Filters/ })
+    .filter({ visible: true })
+    .click(); // Next keeps the last route mounted, hidden
+  const panel = page.getByRole("dialog", { name: "Filters" });
+  await panel.getByRole("combobox").selectOption("-6");
+  await expectAccessible(page);
+  await panel.getByRole("button", { name: "Show results" }).click();
+  await expect(page).toHaveURL(/power=-6/);
+  await expect(page.locator("#shopgrid .card:visible")).toHaveCount(1); // Olive Story is sold out in -6.00
+  await expect(page.getByRole("button", { name: "Filters (1)" }).filter({ visible: true })).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("#shopgrid .card:visible")).toHaveCount(2);
+  await expectAccessible(page);
+});
+
+test("menu: Bestsellers lists the most sold first, Offers only what's on sale", async ({ page }) => {
+  const api = "http://localhost:8000/api/v1/store/products?category=coloured-lenses";
+  const best = (await (await page.request.get(`${api}&sort=bestselling`)).json()).results;
+  const sale = (await (await page.request.get(`${api}&on_sale=true`)).json()).results;
+  const nav = page.getByRole("navigation", { name: "Primary" });
+  const names = page.locator("#shopgrid .card:visible .card__title");
+
+  await page.goto("/en");
+  await nav.getByRole("link", { name: "Bestsellers" }).click();
+  await expect(page).toHaveURL(/\/en\/shop\/bestsellers$/);
+  await expect(nav.getByRole("link", { name: "Bestsellers" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1, name: "Bestsellers" })).toBeVisible();
+  await expect(names.first()).toHaveText(best[0].product_name);
+
+  await nav.getByRole("link", { name: "Offers" }).click();
+  await expect(page).toHaveURL(/\/en\/shop\/offers$/);
+  await expect(nav.getByRole("link", { name: "Offers" })).toHaveAttribute("aria-current", "page");
+  await expect(names).toHaveCount(sale.length);
+  // A colour picked inside Offers stays inside Offers.
+  await page.getByRole("group", { name: "Filter by colour family" }).getByRole("button", { name: "Brown" }).click();
+  await expect(page).toHaveURL(/\/en\/shop\/offers\?family=brown$/);
+  const brown = (await (await page.request.get(`${api}&on_sale=true&attributes[color_family]=brown`)).json()).count;
+  await expect(page.locator("#shopgrid .card:visible")).toHaveCount(brown);
+  await expectAccessible(page);
+});
+
+test("product: shade, power per eye, stock; unknown slug is a 404", async ({ page }) => {
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Forest Green");
+  await page.getByRole("group", { name: "Olive Story shade" }).getByRole("button", { name: "Sage Green" }).click();
+  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Sage Green");
+  await page.getByRole("button", { name: "Different per eye" }).click();
+  await page.getByLabel("Right eye (OD)").selectOption("-2");
+  await page.getByLabel("Left eye (OS)").selectOption("-2.5");
+  await expect(page.getByText("In stock").first()).toBeVisible();
+  await expect(page.locator("script[type='application/ld+json']")).toHaveCount(1);
+  await expectAccessible(page);
+  // Unknown params stream the 404 UI with robots noindex (PPR); unmatched paths are a true 404.
+  for (const url of ["/en/p/does-not-exist", "/en/shop/purple", "/en/no-such-page"]) {
+    await page.goto(url);
+    await expect(page.getByText("This page has moved on.")).toBeVisible();
+    await expect(page.locator('meta[name="robots"][content="noindex"]').first()).toBeAttached();
+  }
+  expect((await page.goto("/en/nothing/here"))?.status()).toBe(404);
+});
+
+test("compare: pick two from the grid, compare side by side", async ({ page }) => {
+  await page.goto("/en/shop");
+  const compareButtons = page.locator("#shopgrid .card__cmp:visible");
+  await compareButtons.nth(0).click();
+  await compareButtons.nth(1).click();
+  const tray = page.getByRole("region", { name: "Compare tray" });
+  await expect(tray).toContainText("2 of 2 selected");
+  await tray.getByRole("link", { name: "Compare" }).click();
+  await expect(page.locator(".cmp__head:visible")).toHaveCount(2);
+  await expectAccessible(page);
+});
+
+test("keyboard: skip link first, Escape closes search", async ({ page }) => {
+  await page.goto("/en/about");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search shades" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("searchbox", { name: "Search shades" })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("try-on: a Try on button per shade; the try-on's Add to cart opens that shade at the power picker", async ({
+  page,
+}) => {
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-OLIVEGRE");
+  await expect(page.locator('[data-vto-sku="PRZ-OLS-OLIVEGRE"]')).toHaveCount(1); // the SDK shows it if the try-on has it
+  await page.waitForFunction(() => document.documentElement.classList.contains("hydrated"));
+  // What the SDK fires when the shopper taps "Add to cart" in the try-on, here for another product's shade.
+  await page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-ALB-AMBERHAZ" } })));
+  // The message shows as the page changes and fades after a few seconds: check it first, then where we landed.
+  await expect(page.getByText("Choose your power to add Amber Hazel to your bag.")).toBeVisible();
+  await expect(page).toHaveURL(/\/en\/p\/puralenses-almond-brown\?shade=PRZ-ALB-AMBERHAZ&pick=power$/);
+  await expect(page.getByRole("combobox", { name: "Power (SPH)" })).toBeFocused();
+  // Every product card offers its shown shade too (visible once the try-on confirms it has it).
+  await page.goto("/en/shop");
+  await expect(page.locator("#shopgrid .card:visible")).toHaveCount(10);
+  await expect(page.locator("#shopgrid .card:visible .card__try[data-vto-sku]")).toHaveCount(10);
+});
+
+test("about: short, with the catalogue's real numbers and one way on; accessible", async ({ page }) => {
+  const api = "http://localhost:8000/api/v1/store";
+  const filters = await (await page.request.get(`${api}/filters?category=coloured-lenses`)).json();
+  const families = filters.attributes.find(
+    (a: { attribute_code: string }) => a.attribute_code === "color_family",
+  ).options;
+  await page.goto("/en/about");
+  await expect(page.getByRole("heading", { level: 1, name: "Beauty is personal." })).toBeVisible();
+  const stats = page.locator(".ab-stats");
+  await expect(stats.locator("div", { hasText: "Colour families" }).locator("dd")).toHaveText(String(families.length));
+  await expect(page.locator(".ab-points li")).toHaveCount(3);
+  await expect(page.locator(".ab-end").getByRole("link", { name: "Explore the collection" })).toHaveAttribute(
+    "href",
+    "/en/shop",
+  );
+  await expectAccessible(page);
+});
+
+// Found 2026-11-22: pages opened from halfway down another page kept part of that scroll (smooth scrolling and
+// the browser following the footer while results loaded). Every page now opens at the top.
+test("a page opened from halfway down another one starts at the top", async ({ page }) => {
+  for (const [from, link, to] of [
+    ["/en", "footer >> text=About us", /\/en\/about$/],
+    ["/en", "header nav >> text=Bestsellers", /\/en\/shop\/bestsellers$/],
+  ] as const) {
+    await page.goto(from);
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight / 2));
+    await page.locator(link).first().click();
+    await expect(page).toHaveURL(to);
+    await expect(page.locator("#shopgrid .card:visible, .ab-stats").first()).toBeVisible();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  }
+});

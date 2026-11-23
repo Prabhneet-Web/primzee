@@ -1,0 +1,641 @@
+import {
+  CarOutlined,
+  CheckCircleOutlined,
+  DeleteOutlined,
+  InboxOutlined,
+  PlusOutlined,
+  PrinterOutlined,
+  StopOutlined,
+} from "@ant-design/icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Alert,
+  App,
+  Breadcrumb,
+  Button,
+  Card,
+  Col,
+  Descriptions,
+  Drawer,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Result,
+  Row,
+  Select,
+  Table,
+  Tag,
+  Timeline,
+  Typography,
+} from "antd";
+import dayjs from "dayjs";
+import { useState } from "react";
+import { Link, useParams } from "react-router";
+
+import { client, unwrap, type ApiFailure, type Schemas } from "../api";
+import {
+  day,
+  money,
+  ORDER_STATUS,
+  PAYMENT_METHOD,
+  PAYMENT_STATUS,
+  power,
+  SHIPMENT_STATUS,
+  StatusTag,
+  when,
+  CARRIER,
+} from "../format";
+import { t } from "../i18n";
+import { Loading } from "../loading";
+
+/** A payment's own progress (an order's payment status is the summary in the header). */
+const PAYMENT_STEP: Record<string, string> = {
+  initiated: t("Started"),
+  authorized: t("Approved"),
+  captured: t("Paid"),
+  failed: t("Failed"),
+  cancelled: t("Cancelled"),
+  refunded: t("Refunded"),
+  partially_refunded: t("Partly refunded"),
+};
+const REFUND_STEP: Record<string, string> = {
+  requested: t("To send"),
+  processing: t("Awaiting transfer"),
+  succeeded: t("Refunded"),
+  failed: t("Failed"),
+};
+
+type Order = Schemas["StaffOrder"];
+type Item = Order["items"][number];
+type Pick = { lot_id: number; quantity: number };
+
+/** First-expiring lots first, spilling into the next lot when one runs short (the default a packer confirms). */
+export function fefo(item: Item): Pick[] {
+  const picks: Pick[] = [];
+  let left = item.quantity;
+  for (const lot of item.pickable_lots) {
+    if (left <= 0) break;
+    const take = Math.min(left, lot.quantity_on_hand);
+    picks.push({ lot_id: lot.id, quantity: take });
+    left -= take;
+  }
+  return picks;
+}
+
+function useAction(number: string) {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  return useMutation<
+    Order,
+    ApiFailure,
+    { action: "pack" | "ship" | "deliver" | "cancel"; body?: object; done: string }
+  >({
+    mutationFn: ({ action, body }) =>
+      unwrap(
+        client.POST(`/api/v1/admin/orders/{order_number}/${action}` as "/api/v1/admin/orders/{order_number}/ship", {
+          params: { path: { order_number: number } },
+          body: body as Schemas["ShipInputRequest"],
+        }),
+      ),
+    onSuccess: (order, { done }) => {
+      queryClient.setQueryData(["order", number], order);
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void message.success(done);
+    },
+  });
+}
+
+export function OrderDetail() {
+  const { number = "" } = useParams();
+  const order = useQuery({
+    queryKey: ["order", number],
+    queryFn: () =>
+      unwrap(client.GET("/api/v1/admin/orders/{order_number}", { params: { path: { order_number: number } } })),
+  });
+  const act = useAction(number);
+  const { modal } = App.useApp();
+  const [dialog, setDialog] = useState<"pack" | "ship" | "cancel" | null>(null);
+
+  const crumbs = (
+    <Breadcrumb
+      className="no-print"
+      style={{ marginBottom: 12 }}
+      items={[{ title: <Link to="/orders">{t("Orders")}</Link> }, { title: number }]}
+    />
+  );
+  if (order.error)
+    return (
+      <>
+        {crumbs}
+        <Result
+          status={order.error.status === 404 ? "404" : "error"}
+          title={order.error.status === 404 ? t("There's no order {number}.", { number }) : order.error.message}
+          extra={<Button onClick={() => order.refetch()}>{t("Retry")}</Button>}
+        />
+      </>
+    );
+  if (!order.data)
+    return (
+      <>
+        {crumbs}
+        <Loading shape="detail" />
+      </>
+    );
+
+  const o = order.data;
+  const address = o.shipping_address;
+  const cod = o.payment_method === "cash_on_delivery";
+  const can = (a: string) => o.actions.includes(a as Order["actions"][number]);
+  const deliver = () =>
+    modal.confirm({
+      title: t("Mark as delivered?"),
+      content: cod
+        ? t("This records {amount} as collected in cash by the courier.", { amount: money(o.total) })
+        : t("The customer can then request a return within the return window."),
+      okText: t("Mark delivered"),
+      onOk: () => act.mutateAsync({ action: "deliver", done: t("{number} delivered.", { number: o.order_number }) }),
+    });
+
+  return (
+    <>
+      {crumbs}
+      <Flex justify="space-between" align="flex-start" wrap gap={12} style={{ marginBottom: 16 }}>
+        <Flex vertical gap={6}>
+          <Typography.Title level={1} style={{ fontSize: 22, margin: 0 }} className="num">
+            {o.order_number}
+          </Typography.Title>
+          <Flex wrap gap={6} align="center">
+            <StatusTag status={o.order_status} />
+            <StatusTag status={o.payment_status} of={PAYMENT_STATUS} />
+            <Typography.Text type="secondary">{t("Placed {date}", { date: when(o.placed_at) })}</Typography.Text>
+          </Flex>
+        </Flex>
+        <Flex wrap gap={8} className="no-print">
+          {can("pack") && (
+            <Button type="primary" icon={<InboxOutlined aria-hidden />} onClick={() => setDialog("pack")}>
+              {t("Pack")}
+            </Button>
+          )}
+          {can("ship") && (
+            <Button type="primary" icon={<CarOutlined aria-hidden />} onClick={() => setDialog("ship")}>
+              {o.pickup_point ? t("Ready for collection") : t("Ship")}
+            </Button>
+          )}
+          {can("deliver") && (
+            <Button type="primary" icon={<CheckCircleOutlined aria-hidden />} onClick={deliver}>
+              {o.pickup_point ? t("Mark collected") : t("Mark delivered")}
+            </Button>
+          )}
+          <Button
+            icon={<PrinterOutlined aria-hidden />}
+            onClick={() => window.open(`/orders/print?numbers=${o.order_number}`, "_blank", "noopener")}
+          >
+            {t("Packing slip")}
+          </Button>
+          {can("cancel") && (
+            <Button
+              danger
+              icon={<StopOutlined aria-hidden />}
+              onClick={() => setDialog("cancel")}
+              style={{ marginInlineStart: 16 }}
+            >
+              {t("Cancel order")}
+            </Button>
+          )}
+        </Flex>
+      </Flex>
+
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={16}>
+          <Flex vertical gap={16}>
+            <Card title={t("Items")}>
+              <Table
+                size="small"
+                rowKey="id"
+                pagination={false}
+                scroll={{ x: 560 }}
+                dataSource={o.items}
+                columns={[
+                  {
+                    title: t("Product"),
+                    render: (_, i) => (
+                      <Flex vertical>
+                        <span>{i.product_name}</span>
+                        <Typography.Text type="secondary" className="num">
+                          {i.sku_code}
+                        </Typography.Text>
+                      </Flex>
+                    ),
+                  },
+                  { title: t("Shade"), dataIndex: "variant_name" },
+                  { title: t("Power"), render: (_, i) => power(i.attributes.lens_power) },
+                  { title: t("Boxes"), dataIndex: "quantity", align: "right", className: "num" },
+                  { title: t("Unit"), dataIndex: "unit_price", align: "right", className: "num", render: money },
+                  { title: t("Total"), dataIndex: "line_total", align: "right", className: "num", render: money },
+                ]}
+              />
+            </Card>
+
+            {o.shipments.map((s, n) => (
+              <Card
+                key={n}
+                title={t("Shipment · {carrier}", { carrier: CARRIER[s.carrier_code] ?? s.carrier_code })}
+                extra={<StatusTag status={s.status} of={SHIPMENT_STATUS} />}
+              >
+                <Descriptions
+                  size="small"
+                  column={{ xs: 1, sm: 2 }}
+                  items={[
+                    { label: t("Tracking"), children: s.tracking_number ?? "—" },
+                    { label: t("Cash to collect"), children: s.cod_amount ? money(s.cod_amount) : "—" },
+                    { label: t("Shipped"), children: when(s.shipped_at) },
+                    { label: t("Delivered"), children: when(s.delivered_at) },
+                  ]}
+                />
+                <Table
+                  size="small"
+                  style={{ marginTop: 12 }}
+                  rowKey={(r) => `${r.sku_code}-${r.lot_number}`}
+                  pagination={false}
+                  dataSource={s.items}
+                  columns={[
+                    { title: t("Item code"), dataIndex: "sku_code", className: "num" },
+                    { title: t("Batch"), dataIndex: "lot_number", className: "num" },
+                    { title: t("Expires"), dataIndex: "expiry_date", render: day },
+                    { title: t("Boxes"), dataIndex: "quantity", align: "right", className: "num" },
+                  ]}
+                />
+              </Card>
+            ))}
+
+            <Card title={t("History")}>
+              <Timeline
+                items={[...o.history].reverse().map((h) => ({
+                  title: when(h.at),
+                  content: (
+                    <Flex vertical>
+                      <span>
+                        {ORDER_STATUS[h.to_status]?.label ?? h.to_status}
+                        {h.by ? ` · ${t("by {name}", { name: h.by })}` : ""}
+                      </span>
+                      {h.note && <Typography.Text type="secondary">{h.note}</Typography.Text>}
+                    </Flex>
+                  ),
+                }))}
+              />
+            </Card>
+          </Flex>
+        </Col>
+
+        <Col xs={24} xl={8}>
+          <Flex vertical gap={16}>
+            <Card title={t("Customer")}>
+              <Descriptions
+                size="small"
+                column={1}
+                items={[
+                  { label: t("Name"), children: address.recipient_name ?? "—" },
+                  { label: t("Mobile"), children: <a href={`tel:${o.customer_phone}`}>{o.customer_phone}</a> },
+                  {
+                    label: t("Email"),
+                    children: o.customer_email ? <a href={`mailto:${o.customer_email}`}>{o.customer_email}</a> : "—",
+                  },
+                  { label: t("Account"), children: o.is_guest ? t("Guest checkout") : t("Registered") },
+                ]}
+              />
+            </Card>
+            <Card title={t("Delivery")}>
+              <Descriptions
+                size="small"
+                column={1}
+                items={[
+                  { label: t("Method"), children: o.shipping_method_name },
+                  ...(o.delivery_date
+                    ? [
+                        {
+                          label: t("Window"),
+                          children: `${dayjs(o.delivery_date).format("ddd D MMM YYYY")} · ${o.delivery_window}`,
+                        },
+                      ]
+                    : []),
+                  ...(o.pickup_point
+                    ? [
+                        {
+                          label: t("Collects from"),
+                          children: `${o.pickup_point.point_name}, ${o.pickup_point.address_text}`,
+                        },
+                      ]
+                    : []),
+                  ...(o.pickup_point
+                    ? [{ label: t("Collected by"), children: `${address.recipient_name} · ${address.phone_number}` }]
+                    : [
+                        {
+                          label: t("Address"),
+                          children: [
+                            address.unit_number && t("Unit {n}", { n: address.unit_number }),
+                            address.building_number && t("Building {n}", { n: address.building_number }),
+                            address.street_number && t("Street {n}", { n: address.street_number }),
+                            address.zone_number && t("Zone {n}", { n: address.zone_number }),
+                            address.city,
+                          ]
+                            .filter(Boolean)
+                            .join(", "),
+                        },
+                        { label: t("Directions"), children: address.address_line || "—" },
+                      ]),
+                  { label: t("Note"), children: o.customer_note || "—" },
+                ]}
+              />
+            </Card>
+            <Card title={t("Payment")}>
+              <Descriptions
+                size="small"
+                column={1}
+                items={[
+                  { label: t("Method"), children: PAYMENT_METHOD[o.payment_method] ?? "—" },
+                  { label: t("Subtotal"), children: <span className="num">{money(o.subtotal)}</span> },
+                  ...(Number(o.discount) > 0
+                    ? [{ label: t("Discount"), children: <span className="num">−{money(o.discount)}</span> }]
+                    : []),
+                  { label: t("Delivery"), children: <span className="num">{money(o.shipping)}</span> },
+                  {
+                    label: t("Total"),
+                    children: (
+                      <Typography.Text strong className="num">
+                        {money(o.total)}
+                      </Typography.Text>
+                    ),
+                  },
+                ]}
+              />
+              {o.payments.map((p, n) => (
+                <Flex key={n} justify="space-between" wrap gap={6} style={{ marginTop: 8 }}>
+                  <span>
+                    {PAYMENT_METHOD[p.payment_method] ?? p.payment_method}
+                    {p.failure_message && (
+                      <Typography.Text type="danger" style={{ display: "block" }}>
+                        {p.failure_message}
+                      </Typography.Text>
+                    )}
+                  </span>
+                  <Tag>{PAYMENT_STEP[p.payment_status] ?? p.payment_status}</Tag>
+                </Flex>
+              ))}
+              {o.refunds.map((r, n) => (
+                <Alert
+                  key={n}
+                  style={{ marginTop: 8 }}
+                  type={r.refund_status === "succeeded" ? "success" : "warning"}
+                  showIcon
+                  title={t("Refund {amount} · {status}", {
+                    amount: money(r.refund_amount),
+                    status: REFUND_STEP[r.refund_status] ?? r.refund_status,
+                  })}
+                  description={r.refund_reason}
+                />
+              ))}
+            </Card>
+          </Flex>
+        </Col>
+      </Row>
+
+      {dialog === "pack" && <PackDrawer order={o} act={act} onClose={() => setDialog(null)} />}
+      <ShipModal open={dialog === "ship"} order={o} act={act} onClose={() => setDialog(null)} />
+      <CancelModal open={dialog === "cancel"} order={o} act={act} onClose={() => setDialog(null)} />
+    </>
+  );
+}
+
+type Act = ReturnType<typeof useAction>;
+
+function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: () => void }) {
+  const [picks, setPicks] = useState<Record<number, Pick[]>>(() =>
+    Object.fromEntries(order.items.map((i) => [i.id, fefo(i)])),
+  );
+  const set = (itemId: number, rows: Pick[]) => setPicks((p) => ({ ...p, [itemId]: rows }));
+  const complete = order.items.every((i) => (picks[i.id] ?? []).reduce((n, p) => n + p.quantity, 0) === i.quantity);
+
+  return (
+    <Drawer
+      open
+      size="large"
+      title={t("Pack {number}", { number: order.order_number })}
+      onClose={onClose}
+      footer={
+        <Flex justify="flex-end" gap={8}>
+          <Button
+            type="primary"
+            disabled={!complete}
+            loading={act.isPending}
+            onClick={() =>
+              act.mutate(
+                {
+                  action: "pack",
+                  done: t("{number} packed.", { number: order.order_number }),
+                  body: {
+                    picks: Object.entries(picks).flatMap(([id, rows]) =>
+                      rows.map((r) => ({ order_item_id: Number(id), ...r })),
+                    ),
+                  },
+                },
+                { onSuccess: onClose },
+              )
+            }
+          >
+            {t("Confirm packed")}
+          </Button>
+        </Flex>
+      }
+    >
+      <Typography.Paragraph type="secondary">
+        {t(
+          "Take each box from the batch shown (the one that expires first comes first) and check the batch number on the box. Batches too close to expiry are never offered.",
+        )}
+      </Typography.Paragraph>
+      {act.error && <Alert type="error" showIcon title={act.error.message} style={{ marginBottom: 12 }} role="alert" />}
+      <Flex vertical gap={12}>
+        {order.items.map((item) => {
+          const rows = picks[item.id] ?? [];
+          const picked = rows.reduce((n, p) => n + p.quantity, 0);
+          const lots = item.pickable_lots;
+          return (
+            <Card
+              key={item.id}
+              size="small"
+              title={`${item.product_name} · ${item.variant_name} · ${power(item.attributes.lens_power)}`}
+              extra={
+                <Tag color={picked === item.quantity ? "success" : "warning"} className="num">
+                  {picked} of {item.quantity} boxes
+                </Tag>
+              }
+            >
+              {lots.length === 0 ? (
+                <Alert
+                  type="error"
+                  showIcon
+                  title={t("No batch of this power can be packed")}
+                  description={t("Nothing in stock has enough shelf life. Receive new stock, or cancel the order.")}
+                />
+              ) : (
+                <Flex vertical gap={8}>
+                  {rows.map((row, n) => (
+                    <Flex key={n} gap={8} wrap align="center">
+                      <Select
+                        aria-label={t("Batch for {sku_code}, row {value}", { sku_code: item.sku_code, value: n + 1 })}
+                        value={row.lot_id}
+                        style={{ minWidth: 280, flex: 1 }}
+                        onChange={(lot_id: number) =>
+                          set(
+                            item.id,
+                            rows.map((r, k) => (k === n ? { ...r, lot_id } : r)),
+                          )
+                        }
+                        options={lots.map((l) => ({
+                          value: l.id,
+                          label: t("{lot_number} · expires {date} · {quantity_on_hand} on shelf", {
+                            lot_number: l.lot_number,
+                            date: day(l.expiry_date),
+                            quantity_on_hand: l.quantity_on_hand,
+                          }),
+                        }))}
+                      />
+                      <InputNumber
+                        aria-label={t("Boxes from this batch, row {value}", { value: n + 1 })}
+                        min={1}
+                        max={lots.find((l) => l.id === row.lot_id)?.quantity_on_hand ?? item.quantity}
+                        value={row.quantity}
+                        onChange={(q) =>
+                          set(
+                            item.id,
+                            rows.map((r, k) => (k === n ? { ...r, quantity: q ?? 1 } : r)),
+                          )
+                        }
+                      />
+                      <Button
+                        aria-label={t("Remove this batch")}
+                        icon={<DeleteOutlined aria-hidden />}
+                        disabled={rows.length === 1}
+                        onClick={() =>
+                          set(
+                            item.id,
+                            rows.filter((_, k) => k !== n),
+                          )
+                        }
+                      />
+                    </Flex>
+                  ))}
+                  {picked < item.quantity && (
+                    <Button
+                      type="dashed"
+                      icon={<PlusOutlined aria-hidden />}
+                      onClick={() => set(item.id, [...rows, { lot_id: lots[0].id, quantity: item.quantity - picked }])}
+                    >
+                      {t("Split across another batch")}
+                    </Button>
+                  )}
+                </Flex>
+              )}
+            </Card>
+          );
+        })}
+      </Flex>
+    </Drawer>
+  );
+}
+
+function ShipModal({ open, order, act, onClose }: { open: boolean; order: Order; act: Act; onClose: () => void }) {
+  const [form] = Form.useForm<{ tracking_number?: string }>();
+  const pickup = Boolean(order.pickup_point);
+  const own = pickup || order.shipments[0]?.carrier_code === "primzee";
+  return (
+    <Modal
+      open={open}
+      title={
+        pickup
+          ? t("{order_number} ready for collection?", { order_number: order.order_number })
+          : t("Ship {number}", { number: order.order_number })
+      }
+      okText={pickup ? t("Mark ready") : t("Mark shipped")}
+      confirmLoading={act.isPending}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      destroyOnHidden
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        preserve={false}
+        onFinish={(body) =>
+          act.mutate(
+            { action: "ship", body, done: t("{number} shipped.", { number: order.order_number }) },
+            { onSuccess: onClose },
+          )
+        }
+      >
+        <Form.Item
+          label={t("Tracking number")}
+          name="tracking_number"
+          extra={
+            pickup
+              ? t("Pickup: leave empty. The customer is told the order is ready to collect.")
+              : own
+                ? t("PRIMZEE same-day delivery: leave empty.")
+                : t("The courier's waybill (AWB) number.")
+          }
+          rules={[{ required: !own, message: t("Enter the waybill number from the courier label.") }, { max: 60 }]}
+        >
+          <Input autoComplete="off" />
+        </Form.Item>
+        {act.error && <Alert type="error" showIcon title={act.error.message} role="alert" />}
+      </Form>
+    </Modal>
+  );
+}
+
+function CancelModal({ open, order, act, onClose }: { open: boolean; order: Order; act: Act; onClose: () => void }) {
+  const [form] = Form.useForm<{ reason: string }>();
+  const packed = ["packed", "shipped"].includes(order.order_status);
+  return (
+    <Modal
+      open={open}
+      title={t("Cancel {number}?", { number: order.order_number })}
+      okText={t("Cancel order")}
+      okButtonProps={{ danger: true }}
+      cancelText={t("Keep order")}
+      confirmLoading={act.isPending}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      destroyOnHidden
+    >
+      <Typography.Paragraph>
+        {packed
+          ? t("The packed boxes go back on the shelf, into the batches they came from.")
+          : t("Reserved stock is released for other customers.")}{" "}
+        {order.payment_status === "paid" && t("A refund request is created for finance.")} This can't be undone.
+      </Typography.Paragraph>
+      <Form
+        form={form}
+        layout="vertical"
+        preserve={false}
+        onFinish={(body) =>
+          act.mutate(
+            { action: "cancel", body, done: t("{number} cancelled.", { number: order.order_number }) },
+            { onSuccess: onClose },
+          )
+        }
+      >
+        <Form.Item
+          label={t("Reason")}
+          name="reason"
+          rules={[{ required: true, message: t("Say why, for the order history.") }]}
+        >
+          <Input.TextArea maxLength={255} showCount rows={3} />
+        </Form.Item>
+        {act.error && <Alert type="error" showIcon title={act.error.message} role="alert" />}
+      </Form>
+    </Modal>
+  );
+}

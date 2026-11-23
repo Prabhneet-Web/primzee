@@ -1,0 +1,403 @@
+import "./index.css";
+
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { App as AntApp, Button, ConfigProvider, Result } from "antd";
+import arEG from "antd/locale/ar_EG";
+import enGB from "antd/locale/en_GB";
+import dayjs from "dayjs";
+import "dayjs/locale/ar";
+import { lazy, StrictMode, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { createBrowserRouter, Link, RouterProvider } from "react-router";
+
+import { ApiFailure } from "./api";
+import { Login, useCan } from "./auth";
+import { lang, t } from "./i18n";
+// Pages load on first visit: the dashboard's chart library never reaches the orders screens.
+const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })));
+const Orders = lazy(() => import("./pages/Orders").then((m) => ({ default: m.Orders })));
+const PackingSlips = lazy(() => import("./pages/OrdersBulk").then((m) => ({ default: m.PackingSlips })));
+const OrderDetail = lazy(() => import("./pages/OrderDetail").then((m) => ({ default: m.OrderDetail })));
+const SiteText = lazy(() => import("./pages/SiteText").then((m) => ({ default: m.SiteText })));
+const ContentPages = lazy(() => import("./pages/ContentPages").then((m) => ({ default: m.ContentPages })));
+const ContentPageEditor = lazy(() => import("./pages/ContentPages").then((m) => ({ default: m.ContentPageEditor })));
+const Media = lazy(() => import("./pages/Media").then((m) => ({ default: m.Media })));
+const Products = lazy(() => import("./pages/Products").then((m) => ({ default: m.Products })));
+const ProductEditor = lazy(() => import("./pages/ProductEditor").then((m) => ({ default: m.ProductEditor })));
+const Options = lazy(() => import("./pages/Options").then((m) => ({ default: m.Options })));
+const Stock = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.Stock })));
+const Receive = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.Receive })));
+const Returns = lazy(() => import("./pages/Returns").then((m) => ({ default: m.Returns })));
+const ReturnDetail = lazy(() => import("./pages/Returns").then((m) => ({ default: m.ReturnDetail })));
+const Refunds = lazy(() => import("./pages/Returns").then((m) => ({ default: m.Refunds })));
+const Customers = lazy(() => import("./pages/People").then((m) => ({ default: m.Customers })));
+const CustomerDetail = lazy(() => import("./pages/People").then((m) => ({ default: m.CustomerDetail })));
+const StaffList = lazy(() => import("./pages/People").then((m) => ({ default: m.StaffList })));
+const AuditLog = lazy(() => import("./pages/Activity").then((m) => ({ default: m.Activity })));
+const Reviews = lazy(() => import("./pages/Reviews").then((m) => ({ default: m.Reviews })));
+const RewardTiers = lazy(() => import("./pages/Loyalty").then((m) => ({ default: m.RewardTiers })));
+const GiftCards = lazy(() => import("./pages/Loyalty").then((m) => ({ default: m.GiftCards })));
+const Questions = lazy(() => import("./pages/Questions").then((m) => ({ default: m.Questions })));
+const Reports = lazy(() => import("./pages/Reports").then((m) => ({ default: m.Reports })));
+const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
+const ShippingMethods = lazy(() => import("./pages/Settings").then((m) => ({ default: m.ShippingMethods })));
+const TryOn = lazy(() => import("./pages/TryOn").then((m) => ({ default: m.TryOn })));
+const Banners = lazy(() => import("./pages/Marketing").then((m) => ({ default: m.Banners })));
+const Promotions = lazy(() => import("./pages/Marketing").then((m) => ({ default: m.Promotions })));
+const PromotionEditor = lazy(() => import("./pages/Marketing").then((m) => ({ default: m.PromotionEditor })));
+import { Shell } from "./Shell";
+import { primzeeTheme } from "./theme";
+
+if (lang === "ar") dayjs.locale("ar");
+
+// Reports keep a minute's answer between tab switches (staleTime on each). Any save anywhere can change the books
+// (an order, refund, cost or expense), so every successful save marks them out of date.
+const REPORT = /^(analytics-|accounts-overview$|trial-balance$|campaigns$)/;
+// Tables, once per frame after the page changes or resizes:
+// - AntD copies each column title (select-all checkboxes too) into a hidden row it measures widths with; inert keeps
+//   keyboard focus out of that copy (axe: aria-hidden-focus). ponytail: drop once antd stops copying controls.
+// - A table that has to scroll sideways (a phone, a narrow window, 200% zoom) becomes one Tab stop, so it can be
+//   scrolled with the arrow keys; one that fits gets no extra stop (axe: scrollable-region-focusable).
+// - Tabs too many for the width: AntD puts its "…" button inside role=tablist, where only tabs may be; the role moves
+//   to the inner list that holds just the tabs (axe: aria-required-children).
+let queued = false;
+const tidyTables = () => {
+  queued = false;
+  document.querySelectorAll(".ant-tabs-nav[role=tablist]").forEach((nav) => {
+    const list = nav.querySelector(".ant-tabs-nav-list");
+    if (!list) return;
+    for (const { name, value } of [...nav.attributes].filter((a) => a.name === "role" || a.name.startsWith("aria-"))) {
+      list.setAttribute(name, value); // role and its aria-* (orientation…) travel together
+      nav.removeAttribute(name);
+    }
+  });
+  document.querySelectorAll(".ant-table-measure-row:not([inert])").forEach((row) => row.setAttribute("inert", ""));
+  document.querySelectorAll<HTMLElement>(".ant-table-content, .ant-table-wrapper").forEach((box) => {
+    const scrolls = box.scrollWidth > box.clientWidth;
+    if (scrolls && !box.hasAttribute("tabindex")) {
+      box.tabIndex = 0;
+      box.setAttribute("role", "region");
+      box.setAttribute("aria-label", t("Table: scroll sideways to see more"));
+    } else if (!scrolls && box.getAttribute("role") === "region") {
+      box.removeAttribute("tabindex");
+      box.removeAttribute("role");
+      box.removeAttribute("aria-label");
+    }
+  });
+};
+const tidySoon = () => {
+  if (!queued) {
+    queued = true;
+    requestAnimationFrame(tidyTables);
+  }
+};
+new MutationObserver(tidySoon).observe(document.body, { childList: true, subtree: true });
+addEventListener("resize", tidySoon);
+
+const queryClient: QueryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    onSuccess: () => queryClient.invalidateQueries({ predicate: (q) => REPORT.test(String(q.queryKey[0])) }),
+  }),
+  defaultOptions: {
+    // Client errors (4xx) won't fix themselves: show them at once. Network and 5xx get two retries.
+    queries: {
+      retry: (n, error) => !(error instanceof ApiFailure && error.status >= 400 && error.status < 500) && n < 2,
+    },
+  },
+});
+
+/** A page the role can't use says so (the API refuses it anyway). */
+function Allowed({ permission, children }: { permission: string; children: ReactNode }) {
+  const can = useCan();
+  return can(permission) ? children : <Result status="403" title={t("Your role doesn't include this section.")} />;
+}
+
+const router = createBrowserRouter([
+  { path: "/login", element: <Login /> },
+  {
+    path: "/",
+    element: <Shell />,
+    children: [
+      {
+        index: true,
+        element: (
+          <Allowed permission="dashboard.view">
+            <Dashboard />
+          </Allowed>
+        ),
+      },
+      {
+        path: "orders",
+        element: (
+          <Allowed permission="orders.view">
+            <Orders />
+          </Allowed>
+        ),
+      },
+      {
+        path: "orders/print",
+        element: (
+          <Allowed permission="orders.view">
+            <PackingSlips />
+          </Allowed>
+        ),
+      },
+      {
+        path: "orders/:number",
+        element: (
+          <Allowed permission="orders.view">
+            <OrderDetail />
+          </Allowed>
+        ),
+      },
+      {
+        path: "content/text",
+        element: (
+          <Allowed permission="content.update">
+            <SiteText />
+          </Allowed>
+        ),
+      },
+      {
+        path: "content/pages",
+        element: (
+          <Allowed permission="content.update">
+            <ContentPages />
+          </Allowed>
+        ),
+      },
+      {
+        path: "content/pages/:slug",
+        element: (
+          <Allowed permission="content.update">
+            <ContentPageEditor />
+          </Allowed>
+        ),
+      },
+      {
+        path: "content/media",
+        element: (
+          <Allowed permission="content.update">
+            <Media />
+          </Allowed>
+        ),
+      },
+      {
+        path: "marketing/banners",
+        element: (
+          <Allowed permission="marketing.view">
+            <Banners />
+          </Allowed>
+        ),
+      },
+      {
+        path: "marketing/promotions",
+        element: (
+          <Allowed permission="marketing.view">
+            <Promotions />
+          </Allowed>
+        ),
+      },
+      {
+        path: "marketing/promotions/:id",
+        element: (
+          <Allowed permission="marketing.view">
+            <PromotionEditor />
+          </Allowed>
+        ),
+      },
+      {
+        path: "marketing/rewards",
+        element: (
+          <Allowed permission="settings.update">
+            <RewardTiers />
+          </Allowed>
+        ),
+      },
+      {
+        path: "marketing/gift-cards",
+        element: (
+          <Allowed permission="marketing.view">
+            <GiftCards />
+          </Allowed>
+        ),
+      },
+      {
+        path: "settings",
+        element: (
+          <Allowed permission="settings.update">
+            <Settings />
+          </Allowed>
+        ),
+      },
+      {
+        path: "settings/delivery",
+        element: (
+          <Allowed permission="settings.update">
+            <ShippingMethods />
+          </Allowed>
+        ),
+      },
+      {
+        path: "catalog/products",
+        element: (
+          <Allowed permission="catalog.view">
+            <Products />
+          </Allowed>
+        ),
+      },
+      {
+        path: "catalog/products/:id",
+        element: (
+          <Allowed permission="catalog.view">
+            <ProductEditor />
+          </Allowed>
+        ),
+      },
+      {
+        path: "catalog/options",
+        element: (
+          <Allowed permission="catalog.view">
+            <Options />
+          </Allowed>
+        ),
+      },
+      {
+        path: "catalog/tryon",
+        element: (
+          <Allowed permission="tryon.publish">
+            <TryOn />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory",
+        element: (
+          <Allowed permission="inventory.view">
+            <Stock />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/receive",
+        element: (
+          <Allowed permission="inventory.update">
+            <Receive />
+          </Allowed>
+        ),
+      },
+      {
+        path: "returns",
+        element: (
+          <Allowed permission="returns.view">
+            <Returns />
+          </Allowed>
+        ),
+      },
+      {
+        path: "returns/:number",
+        element: (
+          <Allowed permission="returns.view">
+            <ReturnDetail />
+          </Allowed>
+        ),
+      },
+      {
+        path: "refunds",
+        element: (
+          <Allowed permission="orders.refund">
+            <Refunds />
+          </Allowed>
+        ),
+      },
+      {
+        path: "customers",
+        element: (
+          <Allowed permission="customers.view">
+            <Customers />
+          </Allowed>
+        ),
+      },
+      {
+        path: "customers/:id",
+        element: (
+          <Allowed permission="customers.view">
+            <CustomerDetail />
+          </Allowed>
+        ),
+      },
+      {
+        path: "staff",
+        element: (
+          <Allowed permission="staff.manage">
+            <StaffList />
+          </Allowed>
+        ),
+      },
+      {
+        path: "audit",
+        element: (
+          <Allowed permission="audit.view">
+            <AuditLog />
+          </Allowed>
+        ),
+      },
+      {
+        path: "reviews",
+        element: (
+          <Allowed permission="reviews.moderate">
+            <Reviews />
+          </Allowed>
+        ),
+      },
+      {
+        path: "reviews/questions",
+        element: (
+          <Allowed permission="reviews.moderate">
+            <Questions />
+          </Allowed>
+        ),
+      },
+      {
+        path: "reports",
+        element: (
+          <Allowed permission="reports.view">
+            <Reports />
+          </Allowed>
+        ),
+      },
+      {
+        path: "*",
+        element: (
+          <Result
+            status="404"
+            title={t("This page doesn't exist.")}
+            extra={
+              <Link to="/">
+                <Button type="primary">{t("Go to the dashboard")}</Button>
+              </Link>
+            }
+          />
+        ),
+      },
+    ],
+  },
+]);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <ConfigProvider
+      theme={primzeeTheme}
+      locale={lang === "ar" ? arEG : enGB}
+      direction={lang === "ar" ? "rtl" : "ltr"}
+      drawer={{ mask: { closable: false } }} // a stray click outside never throws away what was typed;
+      modal={{ mask: { closable: false } }} // Escape, the X and Cancel still close on purpose
+    >
+      <AntApp>
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </AntApp>
+    </ConfigProvider>
+  </StrictMode>,
+);

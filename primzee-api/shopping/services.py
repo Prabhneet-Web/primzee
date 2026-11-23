@@ -1,0 +1,162 @@
+"""Carts: a guest cart is found by its token (X-Cart-Token) and merged into the user's cart at sign-in."""
+
+import uuid
+
+from django.db import transaction
+from django.db.models import Q
+from django.utils.translation import gettext as _
+
+from catalog.models import Sku
+from core.errors import ApiError
+from inventory import services as stock
+from shopping.models import Cart, CartItem, Coupon
+
+MAX_PER_LINE = 20  # cart_items CHECK
+
+
+def _token(raw: str | None) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(raw) if raw else None
+    except ValueError:
+        return None
+
+
+def find_cart(user, token: str | None, *, create: bool = False) -> Cart | None:
+    guest_token = _token(token)
+    guest = (
+        Cart.objects.filter(cart_token=guest_token, cart_status="active", user__isnull=True).first()
+        if guest_token
+        else None
+    )
+    if user is None or not user.is_authenticated:
+        return guest or (Cart.objects.create() if create else None)
+    with transaction.atomic():
+        mine = Cart.objects.select_for_update().filter(user=user, cart_status="active").first()
+        if guest and mine is None:
+            guest.user = user  # adopt the guest cart
+            guest.save(update_fields=["user", "updated_at"])
+            return guest
+        if guest and mine:
+            _merge(guest, into=mine)
+        if mine is None and create:
+            mine = Cart.objects.create(user=user)
+        return mine
+
+
+def _merge(guest: Cart, into: Cart) -> None:
+    for item in guest.items.all():
+        line, made = CartItem.objects.get_or_create(
+            cart=into,
+            sku=item.sku,
+            defaults={"quantity": item.quantity, "reorder_every_days": item.reorder_every_days},
+        )
+        if not made:
+            line.quantity = min(MAX_PER_LINE, line.quantity + item.quantity)
+            line.reorder_every_days = line.reorder_every_days or item.reorder_every_days
+            line.save(update_fields=["quantity", "reorder_every_days", "updated_at"])
+    if guest.coupon_id and not into.coupon_id:
+        into.coupon_id = guest.coupon_id
+        into.save(update_fields=["coupon", "updated_at"])
+    guest.cart_status = "abandoned"
+    guest.save(update_fields=["cart_status", "updated_at"])
+
+
+def sellable_skus():
+    return Sku.objects.filter(
+        sku_status="active",
+        variant__variant_status="active",
+        variant__product__product_status="active",
+        variant__product__deleted_at__isnull=True,
+    )
+
+
+def _sku(code: str) -> Sku:
+    sku = sellable_skus().filter(sku_code=code).first()
+    if sku is None:
+        raise ApiError(
+            "sku_unavailable", _("This item is no longer available."), 404, fields={"sku_code": ["unavailable"]}
+        )
+    return sku
+
+
+def _check_stock(sku: Sku, quantity: int) -> None:
+    left = stock.available(sku)
+    if quantity > left:
+        raise stock.insufficient(sku, left)
+
+
+@transaction.atomic
+def add_items(
+    cart: Cart, lines: list[tuple[str, int]], reorder_every_days: int | None = None, from_tryon: bool = False
+) -> None:
+    """Adds boxes; `reorder_every_days` marks these lines "subscribe & reorder" (a later add without it keeps it),
+    and `from_tryon` marks them as chosen in the virtual try-on (kept, too)."""
+    from engagement.services import count
+
+    for code, quantity in lines:
+        sku = _sku(code)
+        line = CartItem.objects.select_for_update().filter(cart=cart, sku=sku).first()
+        wanted = min(MAX_PER_LINE, (line.quantity if line else 0) + quantity)
+        _check_stock(sku, wanted)
+        if line:
+            line.quantity = wanted
+            line.reorder_every_days = reorder_every_days or line.reorder_every_days
+            line.from_tryon = line.from_tryon or from_tryon
+            line.save(update_fields=["quantity", "reorder_every_days", "from_tryon", "updated_at"])
+        else:
+            CartItem.objects.create(
+                cart=cart, sku=sku, quantity=wanted, reorder_every_days=reorder_every_days, from_tryon=from_tryon
+            )
+        count("bag_add", sku.variant.product_id)  # only once the boxes are in the bag (stock checked)
+        if from_tryon:
+            count("tryon_add", sku.variant.product_id)
+
+
+@transaction.atomic
+def update_item(cart: Cart, code: str, quantity: int, replace_with: str | None = None) -> None:
+    """Sets a line's quantity; replace_with swaps the SKU (e.g. a different power), merging if already in the bag."""
+    line = CartItem.objects.select_for_update().filter(cart=cart, sku__sku_code=code).first()
+    if line is None:
+        raise ApiError("not_in_cart", _("That item isn't in your bag any more."), 404)
+    if replace_with and replace_with != code:
+        target = _sku(replace_with)
+        existing = CartItem.objects.filter(cart=cart, sku=target).first()
+        wanted = min(MAX_PER_LINE, quantity + (existing.quantity if existing else 0))
+        _check_stock(target, wanted)
+        if existing:
+            existing.quantity = wanted
+            existing.save(update_fields=["quantity", "updated_at"])
+            line.delete()
+        else:
+            line.sku, line.quantity = target, wanted
+            line.save(update_fields=["sku", "quantity", "updated_at"])
+        return
+    _check_stock(line.sku, quantity)
+    line.quantity = quantity
+    line.save(update_fields=["quantity", "updated_at"])
+
+
+def set_reorder(cart: Cart, code: str, days: int | None) -> None:
+    """Turns "subscribe & reorder" on (every `days`) or off (None) for one bag line."""
+    if not CartItem.objects.filter(cart=cart, sku__sku_code=code).update(reorder_every_days=days):
+        raise ApiError("not_in_cart", _("That item isn't in your bag any more."), 404)
+
+
+def remove_item(cart: Cart, code: str) -> None:
+    CartItem.objects.filter(cart=cart, sku__sku_code=code).delete()
+
+
+def set_coupon(cart: Cart, code: str | None) -> None:
+    """Attaches a code the quote will validate (and explain if it doesn't apply); None removes it."""
+    if code is None:
+        cart.coupon = None
+    else:
+        coupon = Coupon.objects.filter(Q(coupon_code=code.strip().upper())).first()
+        if coupon is None:
+            raise ApiError(
+                "invalid_coupon",
+                _("That code isn't valid. Check the spelling and try again."),
+                fields={"coupon_code": ["invalid"]},
+            )
+        cart.coupon = coupon
+    cart.save(update_fields=["coupon", "updated_at"])

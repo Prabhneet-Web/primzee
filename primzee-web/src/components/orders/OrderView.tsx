@@ -1,0 +1,521 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+
+import type { Dictionary } from "@/app/[lang]/dictionaries";
+import { useCommerce } from "@/components/commerce";
+import { Field } from "@/components/Field";
+import { LensSvg } from "@/components/illustrations";
+import { useShop } from "@/components/providers";
+import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
+import type { Locale } from "@/lib/api";
+import { client, messageOf, type Order } from "@/lib/client";
+import { money, power, t } from "@/lib/format";
+import { Skeleton } from "@/components/Skeleton";
+
+export type OrderStrings = Pick<Dictionary, "order" | "bag" | "common" | "notFound" | "checkout" | "error">;
+
+/** Guests reach their order with the signed token from checkout or tracking (kept for the browser session). */
+export const orderTokens = {
+  get: (n: string) => {
+    try {
+      return sessionStorage.getItem(`primzee-order:${n}`) ?? "";
+    } catch {
+      return "";
+    }
+  },
+  set: (n: string, token: string) => {
+    try {
+      sessionStorage.setItem(`primzee-order:${n}`, token);
+    } catch {
+      /* private mode */
+    }
+  },
+};
+
+const STEPS = ["processing", "packed", "shipped", "delivered"] as const;
+
+export function OrderView({
+  lang,
+  d,
+  number,
+  confirmation = false,
+}: {
+  lang: Locale;
+  d: OrderStrings;
+  number: string;
+  confirmation?: boolean;
+}) {
+  const { add, me } = useCommerce();
+  const { toast } = useShop();
+  // undefined: loading; null: no such order (or not yours); "failed": the server or the network let us down
+  const [order, setOrder] = useState<Order | null | undefined | "failed">(undefined);
+  const [returning, setReturning] = useState(false);
+  const [refundTo, setRefundTo] = useState<"original" | "wallet">("original");
+  const o = d.order;
+
+  const load = useCallback(async () => {
+    const token = new URLSearchParams(location.search).get("token") || orderTokens.get(number);
+    if (token) orderTokens.set(number, token);
+    try {
+      const { data, response } = await client.GET("/api/v1/store/orders/{order_number}", {
+        params: { path: { order_number: number } },
+        headers: token ? { "X-Order-Token": token } : {},
+      });
+      setOrder(data ?? (response.status === 404 ? null : "failed")); // a server error isn't "no such order"
+      return data;
+    } catch {
+      setOrder("failed"); // offline: an answer and a retry, never a skeleton forever
+      return undefined;
+    }
+  }, [number]);
+
+  // Card payments are confirmed by the gateway's webhook: poll briefly while it lands.
+  useEffect(() => {
+    let tries = 0,
+      timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      const data = await load();
+      if (data?.order_status === "pending_payment" && tries++ < 15) timer = setTimeout(tick, 2000);
+    };
+    void tick();
+    return () => clearTimeout(timer);
+  }, [load, me]);
+
+  if (order === undefined) return <Skeleton shape="order" lang={lang} />;
+  if (order === "failed")
+    return (
+      <div className="wrap section-sm">
+        <LoadFailed
+          d={d.error}
+          onRetry={() => {
+            setOrder(undefined);
+            void load();
+          }}
+        />
+      </div>
+    );
+  if (order === null)
+    return (
+      <div className="wrap section-sm">
+        <EmptyState
+          eyebrow={d.notFound.eyebrow}
+          title={d.notFound.title}
+          text={d.notFound.text}
+          action={
+            <Link className="btn btn--ghost" href={`/${lang}/track`}>
+              {o.all}
+            </Link>
+          }
+        />
+      </div>
+    );
+
+  const status = o.status[order.order_status as keyof typeof o.status] ?? order.order_status;
+  const reached = STEPS.indexOf(order.order_status as (typeof STEPS)[number]);
+  const tracking = order.shipments.find((s) => s.tracking_number);
+  const headers = { "X-Order-Token": orderTokens.get(number) };
+
+  const cancel = async () => {
+    if (!confirm(o.cancelConfirm)) return;
+    const { data, error } = await client.POST("/api/v1/store/orders/{order_number}/cancel", {
+      params: { path: { order_number: number } },
+      body: { refund_to: refundTo },
+      headers,
+    });
+    if (data) {
+      setOrder(data);
+      toast(o.cancelled);
+    } else toast(messageOf(error, d.bag.failed));
+  };
+
+  const requestReturn = async (form: HTMLFormElement) => {
+    const f = new FormData(form);
+    const items = order.items
+      .filter((i) => Number(f.get(i.sku_code)) > 0)
+      .map((i) => ({ sku_code: i.sku_code, quantity: Number(f.get(i.sku_code)) }));
+    const { data, error } = await client.POST("/api/v1/store/orders/{order_number}/returns", {
+      params: { path: { order_number: number } },
+      headers,
+      body: {
+        items,
+        reason_code: String(f.get("reason_code")) as keyof typeof o.returnReasons,
+        reason: String(f.get("reason") ?? ""),
+        unopened: f.get("unopened") === "on",
+        refund_to: refundTo,
+      },
+    });
+    if (data) {
+      setReturning(false);
+      toast(t(o.returnSent, { n: data.return_number }));
+    } else toast(messageOf(error, d.bag.failed));
+  };
+
+  return (
+    <>
+      {confirmation && (
+        <section className="confirm wrap">
+          <div className="confirm__mark">
+            <Icon name={order.order_status === "payment_failed" ? "close" : "check"} size={34} />
+          </div>
+          <p className="eyebrow">{o.confirmed}</p>
+          <h1 className="h-lg">{t(o.thanks, { name: "" })}</h1>
+          <p className="lede" aria-live="polite">
+            {order.order_status === "pending_payment"
+              ? o.awaiting
+              : order.order_status === "payment_failed"
+                ? o.failed
+                : o.lede}
+          </p>
+          <div className="ref">
+            <span>{o.reference}</span>
+            <b>{order.order_number}</b>
+            <span>{new Date(order.placed_at).toLocaleDateString(lang)}</span>
+          </div>
+        </section>
+      )}
+      {!confirmation && (
+        <section className="pagehead wrap">
+          <div className="pagehead__row">
+            <div>
+              <p className="eyebrow">{status}</p>
+              <h1 className="h-lg">
+                {o.reference} <em>{order.order_number}</em>
+              </h1>
+            </div>
+            <p className="muted">
+              {o.placed} {new Date(order.placed_at).toLocaleString(lang)}
+            </p>
+          </div>
+        </section>
+      )}
+      <div className="wrap split split--even section-sm">
+        <div className="panel">
+          <h2>
+            <Rich text={o.items} />
+          </h2>
+          {order.items.map((item) => (
+            <div className="mini" key={item.sku_code}>
+              <span className="mini__img">
+                <LensSvg hex={item.color_hex} />
+                <span className="mini__q">{item.quantity}</span>
+              </span>
+              <div>
+                <b>{item.product_name}</b>
+                <small className="muted">
+                  {item.variant_name} ·{" "}
+                  {item.attributes.lens_power === "0" ? d.bag.noPower : power(item.attributes.lens_power ?? "0")}
+                </small>
+              </div>
+              <span className="price">{money(item.line_total, lang)}</span>
+              {me && ["delivered", "partially_returned"].includes(order.order_status) && (
+                <ReviewForm number={number} item={item} d={d} />
+              )}
+            </div>
+          ))}
+          <h3 className="panel__sub">{o.next}</h3>
+          <ol className="track">
+            {STEPS.map((step, i) => (
+              <li key={step} className={i <= reached ? "done" : ""}>
+                <b>
+                  {order.pickup_point && step === "shipped"
+                    ? o.readyToCollect
+                    : order.pickup_point && step === "delivered"
+                      ? o.collected
+                      : o.status[step]}
+                </b>
+                <small>
+                  {order.history.find((h) => h.status === step)
+                    ? new Date(order.history.find((h) => h.status === step)!.at).toLocaleString(lang)
+                    : ""}
+                </small>
+              </li>
+            ))}
+          </ol>
+          {tracking && (
+            <p className="note">
+              {t(o.trackWith, { carrier: tracking.carrier_code, number: tracking.tracking_number ?? "" })}
+            </p>
+          )}
+        </div>
+        <aside className="panel">
+          <h2>{o.summary}</h2>
+          <div className="sumrow">
+            <span>{d.bag.subtotal}</span>
+            <span className="price">{money(order.subtotal, lang)}</span>
+          </div>
+          {Number(order.discount) - Number(order.points_discount) > 0 && (
+            <div className="sumrow">
+              <span>{d.checkout.discount}</span>
+              <span className="price">−{money(Number(order.discount) - Number(order.points_discount), lang)}</span>
+            </div>
+          )}
+          {Number(order.points_discount) > 0 && (
+            <div className="sumrow">
+              <span>{t(d.checkout.pointsRow, { n: order.points_redeemed.toLocaleString(lang) })}</span>
+              <span className="price">−{money(order.points_discount, lang)}</span>
+            </div>
+          )}
+          <div className="sumrow">
+            <span>
+              {d.checkout.shipping} · {order.shipping_method_name}
+            </span>
+            <span className="price">{Number(order.shipping) ? money(order.shipping, lang) : d.checkout.free}</span>
+          </div>
+          <div className="sumrow sumrow--total">
+            <span>{d.checkout.total}</span>
+            <span className="price">{money(order.total, lang)}</span>
+          </div>
+          {Number(order.gift_card_amount) > 0 && (
+            <div className="sumrow">
+              <span>{o.paidByGiftCard}</span>
+              <span className="price">{money(order.gift_card_amount, lang)}</span>
+            </div>
+          )}
+          {Number(order.wallet_amount) > 0 && (
+            <div className="sumrow">
+              <span>{o.paidByWallet}</span>
+              <span className="price">{money(order.wallet_amount, lang)}</span>
+            </div>
+          )}
+          {order.refunds.map((r, i) => (
+            <p className="note" key={i}>
+              {t(r.refund_status === "succeeded" ? o.refundDone : o.refundPending, {
+                amount: money(r.refund_amount, lang),
+                to:
+                  r.refund_to === "wallet" || r.payment_method === "wallet"
+                    ? o.toWallet
+                    : r.payment_method === "gift_card"
+                      ? o.toGiftCard
+                      : o.toOriginal,
+              })}
+            </p>
+          ))}
+          {order.payment_method === "cash_on_delivery" && order.payment_status !== "paid" && (
+            <p className="notice">
+              {t(o.codPay, { total: money(Number(order.total) - Number(order.gift_card_amount), lang) })}
+            </p>
+          )}
+          {order.delivery_date && (
+            <p className="note">
+              {o.deliveryWindow}:{" "}
+              {new Date(`${order.delivery_date}T12:00:00`).toLocaleDateString(
+                lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB",
+                {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                },
+              )}{" "}
+              · {order.delivery_window}
+            </p>
+          )}
+          {order.pickup_point ? (
+            <p className="note">
+              {o.collectFrom}: <b>{order.pickup_point.point_name}</b>, {order.pickup_point.address_text}
+              {order.pickup_point.opening_hours && ` · ${order.pickup_point.opening_hours}`}
+              {order.pickup_point.map_url && (
+                <>
+                  {" "}
+                  <a className="link" href={order.pickup_point.map_url} target="_blank" rel="noopener">
+                    {d.checkout.openMap}
+                  </a>
+                </>
+              )}
+            </p>
+          ) : (
+            <p className="note">
+              {o.deliveryTo}: {order.shipping_address.recipient_name},{" "}
+              {[
+                order.shipping_address.zone_number && `${d.checkout.zone} ${order.shipping_address.zone_number}`,
+                order.shipping_address.street_number && `${d.checkout.street} ${order.shipping_address.street_number}`,
+                order.shipping_address.building_number &&
+                  `${d.checkout.building} ${order.shipping_address.building_number}`,
+                order.shipping_address.city,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </p>
+          )}
+          <div className="stack">
+            <button
+              type="button"
+              className="btn btn--block"
+              onClick={() => add(order.items.map((i) => ({ sku_code: i.sku_code, quantity: i.quantity })))}
+            >
+              <Icon name="bag" size={16} /> {o.buyAgain}
+            </button>
+            <button type="button" className="btn btn--ghost btn--block" onClick={() => print()}>
+              {o.print}
+            </button>
+            {me && (order.can_return || (order.can_cancel && order.payment_status === "paid")) && (
+              <RefundChoice d={d} value={refundTo} onChange={setRefundTo} />
+            )}
+            {order.can_cancel && (
+              <button type="button" className="textbtn textbtn--danger" onClick={cancel}>
+                {o.cancel}
+              </button>
+            )}
+            {order.can_return && !returning && (
+              <button type="button" className="textbtn" onClick={() => setReturning(true)}>
+                {o.return}
+              </button>
+            )}
+          </div>
+          {returning && (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void requestReturn(e.currentTarget);
+              }}
+            >
+              <h3 className="panel__sub">{o.returnTitle}</h3>
+              {order.items.map((item) => (
+                <label key={item.sku_code} className="field">
+                  <span>
+                    {item.product_name} · {item.variant_name}
+                  </span>
+                  <input
+                    name={item.sku_code}
+                    type="number"
+                    min={0}
+                    max={item.quantity}
+                    defaultValue={0}
+                    inputMode="numeric"
+                  />
+                </label>
+              ))}
+              <div className="field">
+                <label htmlFor="reason_code">
+                  {o.returnReason}{" "}
+                  <span className="req" aria-hidden="true">
+                    *
+                  </span>
+                </label>
+                <select id="reason_code" name="reason_code" required defaultValue="">
+                  <option value="" disabled>
+                    {o.returnChoose}
+                  </option>
+                  {Object.entries(o.returnReasons).map(([code, label]) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="reason">{o.returnDetails}</label>
+                <input id="reason" name="reason" maxLength={255} />
+              </div>
+              <label className="check">
+                <input type="checkbox" name="unopened" required /> <span>{o.returnUnopened}</span>
+              </label>
+              <button className="btn" type="submit">
+                {o.returnSend}
+              </button>
+            </form>
+          )}
+          <p className="note" style={{ marginTop: 16 }}>
+            {o.help}
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+/** A verified-buyer review of one item's product (signed-in, delivered orders). Staff approve it before it shows. */
+function ReviewForm({ number, item, d }: { number: string; item: Order["items"][number]; d: OrderStrings }) {
+  const o = d.order;
+  const [open, setOpen] = useState(false);
+  const [rating, setRating] = useState(0);
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const [error, setError] = useState("");
+  if (state === "done")
+    return (
+      <p className="note" role="status">
+        {o.reviewThanks}
+      </p>
+    );
+  if (!open)
+    return (
+      <button type="button" className="textbtn" onClick={() => setOpen(true)}>
+        {o.review}
+      </button>
+    );
+  return (
+    <form
+      className="review-form"
+      aria-label={t(o.reviewOf, { name: item.product_name })}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!rating) return setError(o.reviewRating);
+        const f = new FormData(e.currentTarget);
+        setState("busy");
+        const { error: err } = await client.POST("/api/v1/store/orders/{order_number}/reviews", {
+          params: { path: { order_number: number } },
+          body: {
+            sku_code: item.sku_code,
+            rating,
+            review_title: String(f.get("title") ?? ""),
+            review_body: String(f.get("body") ?? ""),
+          },
+        });
+        if (err) {
+          setState("idle");
+          return setError(messageOf(err, d.bag.failed));
+        }
+        setState("done");
+      }}
+    >
+      <fieldset className="stars">
+        <legend>{o.reviewRating}</legend>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <label key={n} className={n <= rating ? "on" : ""}>
+            <input type="radio" name="rating" value={n} checked={rating === n} onChange={() => setRating(n)} />
+            <span aria-hidden="true">★</span>
+            <span className="sr-only">{t(o.reviewStars, { n })}</span>
+          </label>
+        ))}
+      </fieldset>
+      <Field id={`title-${item.sku_code}`} name="title" label={o.reviewTitle} maxLength={120} />
+      <div className="field">
+        <label htmlFor={`body-${item.sku_code}`}>{o.reviewBody}</label>
+        <textarea id={`body-${item.sku_code}`} name="body" maxLength={2000} />
+      </div>
+      <p className="field__err" role="alert">
+        {error}
+      </p>
+      <button className="btn btn--ghost" type="submit" disabled={state === "busy"} aria-busy={state === "busy"}>
+        {o.reviewSend}
+      </button>
+    </form>
+  );
+}
+
+/** Where money goes back: the original payment (the default), or instant wallet credit. */
+function RefundChoice({
+  d,
+  value,
+  onChange,
+}: {
+  d: OrderStrings;
+  value: "original" | "wallet";
+  onChange: (v: "original" | "wallet") => void;
+}) {
+  return (
+    <fieldset className="refund-to">
+      <legend className="opt__label">{d.order.refundTo}</legend>
+      <label className="check">
+        <input type="radio" name="refund_to" checked={value === "original"} onChange={() => onChange("original")} />
+        <span>{d.order.refundOriginal}</span>
+      </label>
+      <label className="check">
+        <input type="radio" name="refund_to" checked={value === "wallet"} onChange={() => onChange("wallet")} />
+        <span>{d.order.refundWallet}</span>
+      </label>
+    </fieldset>
+  );
+}

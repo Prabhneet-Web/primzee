@@ -1,0 +1,34 @@
+import os
+
+from celery import Celery
+from celery.schedules import crontab
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+
+app = Celery("primzee")
+app.config_from_object("django.conf:settings", namespace="CELERY")
+app.autodiscover_tasks()
+app.conf.beat_schedule = {
+    "expire-unpaid-orders": {"task": "orders.tasks.expire_unpaid_orders", "schedule": 60.0},
+    # Lots that fall below the minimum shelf life leave sellable stock (nightly, Doha 02:00 = 23:00 UTC).
+    "write-off-unsellable-lots": {
+        "task": "inventory.tasks.write_off_unsellable_lots",
+        "schedule": crontab(hour=23, minute=0),
+    },
+    # Lens replacement and reorder reminders, each morning (Doha 08:00 = 05:00 UTC).
+    "send-lens-reminders": {"task": "engagement.tasks.send_due_reminders", "schedule": crontab(hour=5, minute=0)},
+    "expire-wallet-credit": {"task": "wallet.tasks.expire_wallet_credit", "schedule": crontab(hour=21, minute=5)},
+    # Closed months recomputed against their saved balances (Doha 03:30 = 00:30 UTC).
+    "check-closed-books": {"task": "accounting.tasks.check_closed_books", "schedule": crontab(hour=0, minute=30)},
+    "remind-expiring-wallet-credit": {
+        "task": "wallet.tasks.remind_expiring_wallet_credit",
+        "schedule": crontab(hour=5, minute=15),
+    },
+    "send-gift-cards": {"task": "payments.tasks.send_due_gift_cards", "schedule": crontab(hour=5, minute=10)},
+    "send-reorder-reminders": {"task": "shopping.tasks.send_due_reorders", "schedule": crontab(hour=5, minute=5)},
+    # Last week's figures to finance staff: Sunday 08:00 Doha (05:00 UTC), the first day of Qatar's working week.
+    "send-weekly-summary": {
+        "task": "accounting.tasks.send_weekly_summary",
+        "schedule": crontab(hour=5, minute=0, day_of_week="sun"),
+    },
+}

@@ -1,0 +1,334 @@
+"""PRIMZEE Admin, Orders: find, open, pack (a lot per box), ship, deliver, cancel."""
+
+from datetime import date
+
+from django.db.models import Count, OuterRef, Prefetch, Q, Subquery, Sum
+from django.shortcuts import get_object_or_404
+from django.utils.translation import get_language
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
+from rest_framework import serializers
+from rest_framework.response import Response
+
+from administration.staff import StaffView, audit, permission_codes
+from core.pagination import PagePagination
+from core.parsers import query_date
+from inventory.services import pickable_lots
+from orders import services
+from orders.models import Order, OrderAddress, OrderStatus
+from orders.serializers import OrderItemSerializer, OrderSerializer, ShipmentSerializer, orders_with_details
+from payments.models import Payment
+from shipping import services as fulfilment
+from shipping.models import ShipmentItem
+
+# What staff can do next, by status; shown only with orders.update.
+NEXT_ACTIONS = {"processing": ["pack", "cancel"], "packed": ["ship", "cancel"], "shipped": ["deliver", "cancel"]}
+NEXT_ACTIONS |= {s: ["cancel"] for s in ("pending_payment", "paid")}
+
+
+class StaffOrderRowSerializer(serializers.Serializer):
+    order_number = serializers.CharField()
+    placed_at = serializers.DateTimeField()
+    order_status = serializers.CharField()
+    payment_status = serializers.CharField()
+    payment_method = serializers.CharField(allow_null=True)
+    recipient_name = serializers.CharField(allow_null=True)
+    customer_phone = serializers.CharField()
+    customer_email = serializers.CharField()
+    item_count = serializers.IntegerField()
+    total = serializers.DecimalField(source="total_amount", max_digits=12, decimal_places=3)
+    shipping_method_code = serializers.CharField(source="shipping_method.method_code")
+    shipping_method_name = serializers.CharField(source="shipping_method.method_name")
+    shipping_method_name_ar = serializers.CharField(source="shipping_method.method_name_ar")
+    delivery_date = serializers.DateField(allow_null=True)
+    delivery_window = serializers.SerializerMethodField()
+    pickup_point_name = serializers.SerializerMethodField()
+
+    def get_delivery_window(self, order) -> str:
+        return order.delivery_slot.slot_label if order.delivery_slot_id else ""
+
+    def get_pickup_point_name(self, order) -> str:
+        return order.pickup_point.point_name if order.pickup_point_id else ""
+
+
+class StaffOrderPage(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.CharField(allow_null=True)
+    previous = serializers.CharField(allow_null=True)
+    results = StaffOrderRowSerializer(many=True)
+
+
+class LotSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    lot_number = serializers.CharField()
+    expiry_date = serializers.DateField()
+    quantity_on_hand = serializers.IntegerField()
+
+
+class StaffOrderItemSerializer(OrderItemSerializer):
+    id = serializers.IntegerField()
+    pickable_lots = serializers.SerializerMethodField(
+        help_text="First-expiring first; only while the order is to pack."
+    )
+
+    def to_representation(self, item):
+        data = super().to_representation(item)
+        if get_language() == "ar":  # staff using the admin in Arabic: today's Arabic names (the snapshot stays English)
+            data["product_name"] = item.sku.variant.product.product_name_ar or data["product_name"]
+            data["variant_name"] = item.sku.variant.variant_name_ar or data["variant_name"]
+        return data
+
+    @extend_schema_field(LotSerializer(many=True))
+    def get_pickable_lots(self, item) -> list[dict]:
+        if not self.context.get("to_pack"):
+            return []
+        return list(LotSerializer(pickable_lots(item.sku_id)[:10], many=True).data)  # ponytail: a query per line
+
+
+class PickedSerializer(serializers.Serializer):
+    sku_code = serializers.CharField(source="order_item.sku_code")
+    lot_number = serializers.CharField(source="inventory_lot.lot_number", allow_null=True)
+    expiry_date = serializers.DateField(source="inventory_lot.expiry_date", allow_null=True)
+    quantity = serializers.IntegerField()
+
+
+class StaffShipmentSerializer(ShipmentSerializer):
+    cod_amount = serializers.DecimalField(max_digits=12, decimal_places=3, allow_null=True)
+    items = PickedSerializer(many=True)
+
+
+class StaffHistorySerializer(serializers.Serializer):
+    from_status = serializers.CharField()
+    to_status = serializers.CharField()
+    note = serializers.CharField()
+    by = serializers.CharField(source="changed_by_user.email", allow_null=True, default=None)
+    at = serializers.DateTimeField(source="created_at")
+
+
+class StaffPaymentSerializer(serializers.Serializer):
+    payment_method = serializers.CharField()
+    payment_provider = serializers.CharField()
+    payment_status = serializers.CharField()
+    amount = serializers.DecimalField(max_digits=12, decimal_places=3)
+    provider_payment_reference = serializers.CharField(allow_null=True)
+    failure_message = serializers.CharField()
+    captured_at = serializers.DateTimeField(allow_null=True)
+    created_at = serializers.DateTimeField()
+
+
+class StaffRefundSerializer(serializers.Serializer):
+    refund_amount = serializers.DecimalField(max_digits=12, decimal_places=3)
+    refund_status = serializers.CharField()
+    refund_reason = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class StaffOrderSerializer(OrderSerializer):
+    items = StaffOrderItemSerializer(many=True)  # type: ignore[assignment]
+    shipments = StaffShipmentSerializer(many=True)  # type: ignore[assignment]
+    history = StaffHistorySerializer(source="status_history", many=True)  # type: ignore[assignment]
+    payments = StaffPaymentSerializer(many=True)
+    refunds = StaffRefundSerializer(many=True)  # type: ignore[assignment]
+    customer_note = serializers.CharField()
+    cancellation_reason = serializers.CharField()
+    is_guest = serializers.SerializerMethodField()
+    actions = serializers.SerializerMethodField(help_text="What this staff member can do next.")
+
+    def get_is_guest(self, order) -> bool:
+        return order.user_id is None
+
+    @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(["pack", "ship", "deliver", "cancel"])))
+    def get_actions(self, order) -> list[str]:
+        allowed = "orders.update" in permission_codes(self.context["request"].user)
+        return NEXT_ACTIONS.get(order.order_status, []) if allowed else []
+
+
+def staff_orders():
+    return orders_with_details().prefetch_related(
+        Prefetch(
+            "shipments__items",
+            queryset=ShipmentItem.objects.select_related("order_item", "inventory_lot").order_by("pk"),
+        ),
+        "status_history__changed_by_user",
+        "refunds",
+    )
+
+
+def staff_order(request, order_number: str) -> Order:
+    return get_object_or_404(staff_orders(), order_number=order_number)
+
+
+def detail(request, order_number: str) -> Response:
+    order = staff_order(request, order_number)
+    context = {"request": request, "to_pack": order.order_status == "processing"}
+    return Response(StaffOrderSerializer(order, context=context).data)
+
+
+class StaffOrdersView(StaffView):
+    permissions = {"GET": "orders.view"}
+
+    @extend_schema(
+        tags=["admin"],
+        parameters=[
+            OpenApiParameter("status", str, description="One status, or several separated by commas"),
+            OpenApiParameter("q", str, description="Order number, phone or email"),
+            OpenApiParameter("placed_from", date),
+            OpenApiParameter("placed_to", date),
+            OpenApiParameter("payment_method", str),
+            OpenApiParameter("delivery_date", date, description="Orders booked into a window on this day"),
+            OpenApiParameter("ordering", str, enum=["placed_at", "-placed_at", "total", "-total", "delivery_date"]),
+            OpenApiParameter("page", int),
+            OpenApiParameter("page_size", int),
+        ],
+        responses=StaffOrderPage,
+        operation_id="admin_orders_list",
+    )
+    def get(self, request):
+        p = request.query_params
+        orders = Order.objects.select_related("shipping_method", "delivery_slot", "pickup_point").annotate(
+            item_count=Sum("items__quantity"),
+            recipient_name=Subquery(
+                OrderAddress.objects.filter(order=OuterRef("pk"), address_type="shipping").values("recipient_name")[:1]
+            ),
+            payment_method=Subquery(
+                Payment.objects.filter(order=OuterRef("pk")).order_by("-pk").values("payment_method")[:1]
+            ),
+        )
+        if p.get("status"):
+            orders = orders.filter(order_status__in=p["status"].split(","))
+        if q := p.get("q", "").strip():
+            orders = orders.filter(
+                Q(order_number__icontains=q) | Q(customer_phone__contains=q) | Q(customer_email__icontains=q)
+            )
+        if placed_from := query_date(request, "placed_from"):
+            orders = orders.filter(placed_at__date__gte=placed_from)
+        if placed_to := query_date(request, "placed_to"):
+            orders = orders.filter(placed_at__date__lte=placed_to)
+        if p.get("payment_method"):
+            orders = orders.filter(payment_method=p["payment_method"])
+        if delivery_date := query_date(request, "delivery_date"):
+            orders = orders.filter(delivery_date=delivery_date)
+        ordering = {
+            "placed_at": "placed_at",
+            "total": "total_amount",
+            "-total": "-total_amount",
+            "delivery_date": "delivery_date",
+        }
+        orders = orders.order_by(ordering.get(p.get("ordering", ""), "-placed_at"), "-pk")
+        pager = PagePagination()
+        page = pager.paginate_queryset(orders, request, view=self)
+        return pager.get_paginated_response(StaffOrderRowSerializer(page, many=True).data)
+
+
+class StaffOrderCountsView(StaffView):
+    """Numbers on the status tabs."""
+
+    permissions = {"GET": "orders.view"}
+
+    @extend_schema(
+        tags=["admin"],
+        responses={200: {"type": "object", "additionalProperties": {"type": "integer"}}},  # order_status -> count
+    )
+    def get(self, request):
+        counts = dict(
+            Order.objects.values_list("order_status").annotate(n=Count("pk")).values_list("order_status", "n")
+        )
+        return Response({status: counts.get(status, 0) for status in OrderStatus.values})
+
+
+class StaffOrderView(StaffView):
+    permissions = {"GET": "orders.view"}
+
+    @extend_schema(tags=["admin"], responses=StaffOrderSerializer)
+    def get(self, request, order_number: str):
+        return detail(request, order_number)
+
+
+class PickInput(serializers.Serializer):
+    order_item_id = serializers.IntegerField()
+    lot_id = serializers.IntegerField()
+    quantity = serializers.IntegerField(min_value=1, max_value=100)
+
+
+class PackInput(serializers.Serializer):
+    picks = serializers.ListField(child=PickInput(), allow_empty=False, max_length=200)
+
+
+class ShipInput(serializers.Serializer):
+    tracking_number = serializers.CharField(max_length=60, required=False, allow_blank=True)
+
+
+class CancelInput(serializers.Serializer):
+    reason = serializers.CharField(max_length=255)
+
+
+class _OrderAction(StaffView):
+    """POST, returns the updated order. Subclasses name the input and the service call."""
+
+    permissions = {"POST": "orders.update"}
+    action = ""
+    form: type[serializers.Serializer] | None = None
+
+    def run(self, request, order: Order, data: dict) -> None:
+        raise NotImplementedError
+
+    def post(self, request, order_number: str):
+        order = get_object_or_404(Order, order_number=order_number)
+        data: dict = {}
+        if self.form:
+            parsed = self.form(data=request.data)
+            parsed.is_valid(raise_exception=True)
+            data = parsed.validated_data
+        self.run(request, order, data)
+        audit(request, f"order.{self.action}", order, request.data or None)
+        return detail(request, order_number)
+
+
+class PackView(_OrderAction):
+    """Every box from a named lot (recall traceability). Stock leaves the shelf here."""
+
+    action, form = "pack", PackInput
+
+    @extend_schema(tags=["admin"], request=PackInput, responses=StaffOrderSerializer)
+    def post(self, request, order_number: str):
+        return super().post(request, order_number)
+
+    def run(self, request, order, data):
+        picks = [(p["order_item_id"], p["lot_id"], p["quantity"]) for p in data["picks"]]
+        fulfilment.pack(order, picks, by=request.user)
+
+
+class ShipView(_OrderAction):
+    action, form = "ship", ShipInput
+
+    @extend_schema(tags=["admin"], request=ShipInput, responses=StaffOrderSerializer)
+    def post(self, request, order_number: str):
+        return super().post(request, order_number)
+
+    def run(self, request, order, data):
+        fulfilment.ship(order, data.get("tracking_number", ""), by=request.user)
+
+
+class DeliverView(_OrderAction):
+    """Handed over; cash on delivery is recorded as collected."""
+
+    action = "deliver"
+
+    @extend_schema(tags=["admin"], request=None, responses=StaffOrderSerializer)
+    def post(self, request, order_number: str):
+        return super().post(request, order_number)
+
+    def run(self, request, order, data):
+        fulfilment.deliver(order, by=request.user)
+
+
+class CancelView(_OrderAction):
+    """Before delivery. Packed boxes go back to their lots; paid orders get a refund request for finance."""
+
+    action, form = "cancel", CancelInput
+
+    @extend_schema(tags=["admin"], request=CancelInput, responses=StaffOrderSerializer)
+    def post(self, request, order_number: str):
+        return super().post(request, order_number)
+
+    def run(self, request, order, data):
+        services.cancel(order, by=request.user, reason=data["reason"])

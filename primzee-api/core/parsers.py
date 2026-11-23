@@ -1,0 +1,59 @@
+"""Reading what callers send: a JSON object body, and typed ?query filters. A wrong value is a clear 400 with the
+field named, never a crash deeper in (int(), timedelta() or a date lookup raising a 500)."""
+
+from datetime import date
+
+from django.utils.translation import gettext_lazy as _
+from rest_framework.exceptions import ParseError, ValidationError
+from rest_framework.parsers import JSONParser
+
+UNREADABLE = _("Some text has characters we can't read. Remove them and try again.")
+
+
+class ObjectJSONParser(JSONParser):
+    """Every endpoint takes a JSON object; a bare list, string or number is refused here, once."""
+
+    def parse(self, stream, media_type=None, parser_context=None):
+        data = super().parse(stream, media_type, parser_context)
+        if not isinstance(data, dict):
+            raise ParseError()
+        if unreadable(data):
+            raise ParseError(UNREADABLE, code="unreadable_text")
+        return data
+
+
+def unreadable(value) -> bool:
+    """A NUL or half of a surrogate pair anywhere in the body: PostgreSQL can't store either, and a reply that echoed
+    one back couldn't be written."""
+    if isinstance(value, str):
+        try:
+            value.encode()
+        except UnicodeEncodeError:
+            return True
+        return "\x00" in value
+    if isinstance(value, dict):
+        return any(unreadable(k) or unreadable(v) for k, v in value.items())
+    if isinstance(value, list):
+        return any(unreadable(v) for v in value)
+    return False
+
+
+def query_date(request, name: str) -> date | None:
+    """?name=2026-11-01, or None when it isn't given."""
+    raw = request.query_params.get(name)
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise ValidationError({name: _("Use dates like 2026-11-01.")}) from None
+
+
+def query_int(request, name: str, default: int, highest: int) -> int:
+    """?name=30 as a whole number from 0, capped at `highest`; `default` when it isn't given."""
+    raw = request.query_params.get(name)
+    if not raw:
+        return default
+    if not raw.isdigit():
+        raise ValidationError({name: _("Use a whole number, like 30.")})
+    return min(int(raw), highest)

@@ -1,0 +1,506 @@
+"use client";
+
+import Link from "next/link";
+import { createContext, Suspense, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import type { Dictionary } from "@/app/[lang]/dictionaries";
+import type { Locale } from "@/lib/api";
+import type { components } from "@/lib/api-schema";
+import { cartToken, client, hasSession, messageOf, type Cart, type Me } from "@/lib/client";
+import { money, power, t } from "@/lib/format";
+
+import { LensSvg } from "./illustrations";
+import { useShop } from "./providers";
+import { Icon, Rich } from "./ui";
+
+export type SignInOptions = { google: boolean; apple: boolean; whatsapp: boolean };
+type Line = { sku_code: string; quantity: number };
+export type Reorder = number; // subscribe & reorder: remind every N days
+
+type Commerce = {
+  me: Me | null | undefined; // undefined while loading
+  refreshMe: () => Promise<Me | null>;
+  signOut: (everywhere?: boolean) => Promise<void>;
+  bag: Cart | null;
+  reloadBag: () => Promise<void>;
+  bagOpen: boolean;
+  openBag: () => void;
+  add: (lines: Line[], from?: Element | null, reorderEveryDays?: Reorder, fromTryOn?: boolean) => Promise<boolean>;
+  update: (sku: string, quantity: number, replaceWith?: string, reorder?: Reorder | null) => Promise<void>;
+  remove: (sku: string) => Promise<void>;
+  setCoupon: (code: string | null) => Promise<string>;
+  signIn: SignInOptions;
+  // Choices staff set in PRIMZEE Admin › Settings › Lists (days).
+  reorderDays: number[];
+  reminderDays: number[];
+};
+
+const CommerceContext = createContext<Commerce | null>(null);
+
+export function useCommerce(): Commerce {
+  const value = use(CommerceContext);
+  if (!value) throw new Error("useCommerce outside <CommerceProvider>");
+  return value;
+}
+
+/** Shrinks a copy of the product visual into the bag icon (the mockup's flyToBag). */
+function flyToBag(from: Element | null | undefined) {
+  const bag = document.getElementById("bag-btn");
+  if (!from || !bag || matchMedia("(prefers-reduced-motion: reduce)").matches || !Element.prototype.animate) return;
+  const a = from.getBoundingClientRect(),
+    b = bag.getBoundingClientRect();
+  const ghost = from.cloneNode(true) as HTMLElement;
+  ghost.removeAttribute("id");
+  ghost.className = "fly";
+  ghost.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
+  document.body.append(ghost);
+  const dx = b.left + b.width / 2 - a.left - a.width / 2,
+    dy = b.top + b.height / 2 - a.top - a.height / 2;
+  ghost.animate(
+    [
+      { transform: "translate(0,0) scale(1)", opacity: 1 },
+      { transform: `translate(${dx * 0.35}px,${dy * 0.35 - 140}px) scale(.5) rotate(-6deg)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${dx}px,${dy}px) scale(.05) rotate(-14deg)`, opacity: 0.3 },
+    ],
+    { duration: 900, easing: "cubic-bezier(.55,0,.25,1)" },
+  ).onfinish = () => ghost.remove();
+}
+
+export function CommerceProvider({
+  lang,
+  d,
+  signIn,
+  reorderDays,
+  reminderDays,
+  children,
+}: {
+  lang: Locale;
+  d: Dictionary["bag"];
+  signIn: SignInOptions;
+  reorderDays: number[];
+  reminderDays: number[];
+  children: ReactNode;
+}) {
+  const { toast, wishList, replaceWish } = useShop();
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [bag, setBag] = useState<Cart | null>(null);
+  const [bagOpen, setBagOpen] = useState(false);
+  const synced = useRef<string[] | null>(null);
+
+  const reloadBag = useCallback(async () => {
+    const { data } = await client.GET("/api/v1/store/cart");
+    setBag(data ?? null);
+  }, []);
+
+  const refreshMe = useCallback(async () => {
+    const { data } = await client.GET("/api/v1/store/me");
+    setMe(data ?? null);
+    return data ?? null;
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const me = hasSession() ? client.GET("/api/v1/store/me").then(({ data }) => data ?? null) : Promise.resolve(null);
+    void me.then((data) => alive && setMe(data));
+    if (cartToken.get()) void client.GET("/api/v1/store/cart").then(({ data }) => alive && setBag(data ?? null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Signed in: merge the guest's saved shades once, then keep server and browser in step.
+  useEffect(() => {
+    if (!me) {
+      synced.current = null;
+      return;
+    }
+    if (synced.current === null) {
+      synced.current = wishList;
+      void client.POST("/api/v1/store/wishlist", { body: { variant_codes: wishList } }).then(({ data }) => {
+        if (data) {
+          synced.current = data.variant_codes;
+          replaceWish(data.variant_codes);
+        }
+      });
+      void reloadBag(); // the API merges the guest bag into the account's bag
+      return;
+    }
+    const before = synced.current;
+    const added = wishList.filter((c) => !before.includes(c)),
+      removed = before.filter((c) => !wishList.includes(c));
+    synced.current = wishList;
+    if (added.length) void client.POST("/api/v1/store/wishlist", { body: { variant_codes: added } });
+    removed.forEach(
+      (code) =>
+        void client.DELETE("/api/v1/store/wishlist/{variant_code}", { params: { path: { variant_code: code } } }),
+    );
+  }, [me, wishList, replaceWish, reloadBag]);
+
+  const signOut = useCallback(
+    async (everywhere = false) => {
+      await client.POST(everywhere ? "/api/v1/auth/logout-all" : "/api/v1/auth/logout");
+      cartToken.set(null);
+      setMe(null);
+      setBag(null);
+      replaceWish([]);
+    },
+    [replaceWish],
+  );
+
+  const add = useCallback(
+    async (lines: Line[], from?: Element | null, reorderEveryDays?: Reorder, fromTryOn = false) => {
+      const { data, error } = await client.POST("/api/v1/store/cart/items", {
+        body: {
+          items: lines,
+          ...(reorderEveryDays ? { reorder_every_days: reorderEveryDays } : {}),
+          from_tryon: fromTryOn,
+        },
+      });
+      if (!data) {
+        toast(messageOf(error, d.failed));
+        return false;
+      }
+      flyToBag(from);
+      setBag(data);
+      setBagOpen(true);
+      return true;
+    },
+    [toast, d.failed],
+  );
+
+  const update = useCallback(
+    async (sku: string, quantity: number, replaceWith?: string, reorder?: Reorder | null) => {
+      const { data, error } = await client.PATCH("/api/v1/store/cart/items/{sku_code}", {
+        params: { path: { sku_code: sku } },
+        body: {
+          quantity,
+          ...(replaceWith ? { replace_with: replaceWith } : {}),
+          ...(reorder !== undefined ? { reorder_every_days: reorder } : {}),
+        },
+      });
+      if (data) setBag(data);
+      else toast(messageOf(error, d.failed));
+    },
+    [toast, d.failed],
+  );
+
+  const remove = useCallback(async (sku: string) => {
+    const { data } = await client.DELETE("/api/v1/store/cart/items/{sku_code}", {
+      params: { path: { sku_code: sku } },
+    });
+    if (data) setBag(data);
+  }, []);
+
+  const setCoupon = useCallback(
+    async (code: string | null) => {
+      const { data, error } = code
+        ? await client.POST("/api/v1/store/cart/coupon", { body: { coupon_code: code } })
+        : await client.DELETE("/api/v1/store/cart/coupon");
+      if (data) {
+        setBag(data);
+        return data.coupon_error;
+      }
+      return messageOf(error, d.failed);
+    },
+    [d.failed],
+  );
+
+  const value = useMemo<Commerce>(
+    () => ({
+      me,
+      refreshMe,
+      signOut,
+      bag,
+      reloadBag,
+      bagOpen,
+      openBag: () => setBagOpen(true),
+      add,
+      update,
+      remove,
+      setCoupon,
+      signIn,
+      reorderDays,
+      reminderDays,
+    }),
+    [
+      me,
+      refreshMe,
+      signOut,
+      bag,
+      reloadBag,
+      bagOpen,
+      add,
+      update,
+      remove,
+      setCoupon,
+      signIn,
+      reorderDays,
+      reminderDays,
+    ],
+  );
+
+  return (
+    <CommerceContext value={value}>
+      {children}
+      <BagDrawer
+        lang={lang}
+        d={d}
+        bag={bag}
+        open={bagOpen}
+        onClose={() => setBagOpen(false)}
+        update={update}
+        remove={remove}
+      />
+    </CommerceContext>
+  );
+}
+
+type Detail = components["schemas"]["ProductDetail"];
+type CartLine = Cart["lines"][number];
+
+// ponytail: product SKUs cached per page load for the bag selects; the API re-checks stock on every swap.
+const details = new Map<string, Promise<Detail | null>>();
+function detailOf(slug: string) {
+  let found = details.get(slug);
+  if (!found) {
+    found = client
+      .GET("/api/v1/store/products/{product_slug}", { params: { path: { product_slug: slug } } })
+      .then(({ data }) => data ?? null)
+      .catch(() => (details.delete(slug), null));
+    details.set(slug, found);
+  }
+  return found;
+}
+
+/** The mockup's line config: change shade or power in the bag (swaps the SKU, keeping power and pack size). */
+function LineConfig({ line, d, update }: { line: CartLine; d: Dictionary["bag"]; update: Commerce["update"] }) {
+  const product = use(detailOf(line.product_slug));
+  const variant = product?.variants.find((v) => v.variant_code === line.variant_code);
+  if (!product || !variant) return null;
+  const pack = line.attributes.pack_quantity;
+  const twin = (v: Detail["variants"][number] | undefined) =>
+    v?.skus.find((s) => s.attributes.lens_power === line.attributes.lens_power && s.attributes.pack_quantity === pack);
+  const swap = (sku?: string) => {
+    if (sku && sku !== line.sku_code) void update(line.sku_code, line.quantity, sku);
+  };
+  const label = (p = "0") => (p === "0" ? d.noPower : power(p));
+  return (
+    <div className="cfg">
+      <label className="select">
+        <span className="lbl">{d.shade}</span>
+        <select
+          value={line.variant_code}
+          onChange={(e) => swap(twin(product.variants.find((v) => v.variant_code === e.target.value))?.sku_code)}
+        >
+          {product.variants.map((v) => {
+            const sku = twin(v);
+            return (
+              <option key={v.variant_code} value={v.variant_code} disabled={!sku?.quantity_available}>
+                {v.variant_name}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+      <label className="select">
+        <span className="lbl">{d.power}</span>
+        <select value={line.sku_code} onChange={(e) => swap(e.target.value)}>
+          {variant.skus
+            .filter((s) => s.attributes.pack_quantity === pack)
+            .map((s) => (
+              <option
+                key={s.sku_code}
+                value={s.sku_code}
+                disabled={!s.quantity_available && s.sku_code !== line.sku_code}
+              >
+                {label(s.attributes.lens_power)}
+              </option>
+            ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+export function LineItem({
+  lang,
+  d,
+  line,
+  update,
+  remove,
+  compact = false,
+}: {
+  lang: Locale;
+  d: Dictionary["bag"];
+  line: CartLine;
+  compact?: boolean;
+  update: Commerce["update"];
+  remove: Commerce["remove"];
+}) {
+  const { reorderDays } = useCommerce();
+  return (
+    <div className={`line${compact ? " line--sm" : ""}`}>
+      <Link
+        className="line__img"
+        href={`/${lang}/p/${line.product_slug}?shade=${line.variant_code}`}
+        aria-label={line.product_name}
+      >
+        <LensSvg hex={line.color_hex} />
+      </Link>
+      <div>
+        <div className="line__top">
+          <h3 className="line__title">
+            <span className="brandtag">{line.brand_name}</span>
+            {line.product_name}
+          </h3>
+          <span className="price">{money(line.line_total, lang)}</span>
+        </div>
+        <p className="line__meta">
+          {line.attributes.pack_quantity ? `${t(d.lensesPerBox, { n: line.attributes.pack_quantity })} · ` : ""}
+          {t(d.each, { price: money(line.unit_price, lang) })}
+        </p>
+        <Suspense fallback={<div className="cfg" />}>
+          <LineConfig line={line} d={d} update={update} />
+        </Suspense>
+        <label className="cfg__reorder">
+          <span>{d.reorderLabel}</span>
+          <span className="select">
+            <select
+              value={line.reorder_every_days ?? ""}
+              onChange={(e) =>
+                update(
+                  line.sku_code,
+                  line.quantity,
+                  undefined,
+                  e.target.value ? (Number(e.target.value) as Reorder) : null,
+                )
+              }
+            >
+              <option value="">{d.oneTime}</option>
+              {[...new Set([...reorderDays, ...(line.reorder_every_days ? [line.reorder_every_days] : [])])].map(
+                (n) => (
+                  <option key={n} value={n}>
+                    {t(d.reorderEvery, { n })}
+                  </option>
+                ),
+              )}
+            </select>
+          </span>
+        </label>
+        <div className="line__actions">
+          <div className={`stepper${compact ? " stepper--sm" : ""}`}>
+            <button
+              type="button"
+              aria-label={d.decrease}
+              disabled={line.quantity <= 1}
+              onClick={() => update(line.sku_code, line.quantity - 1)}
+            >
+              <Icon name="minus" size={14} />
+            </button>
+            <output aria-live="polite">{line.quantity}</output>
+            <button
+              type="button"
+              aria-label={d.increase}
+              disabled={line.quantity >= Math.min(20, line.quantity_available)}
+              onClick={() => update(line.sku_code, line.quantity + 1)}
+            >
+              <Icon name="plus" size={14} />
+            </button>
+          </div>
+          <button type="button" className="textbtn textbtn--danger" onClick={() => remove(line.sku_code)}>
+            <Icon name="close" size={16} /> {d.remove}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BagDrawer({
+  lang,
+  d,
+  bag,
+  open,
+  onClose,
+  update,
+  remove,
+}: {
+  lang: Locale;
+  d: Dictionary["bag"];
+  bag: Cart | null;
+  open: boolean;
+  onClose: () => void;
+  update: Commerce["update"];
+  remove: Commerce["remove"];
+}) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const count = bag?.item_count ?? 0;
+
+  useEffect(() => {
+    document.body.classList.toggle("locked", open);
+    if (!open) return;
+    closeButton.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+        document.getElementById("bag-btn")?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  return (
+    <>
+      <div className={`overlay${open ? " open" : ""}`} onClick={onClose} aria-hidden="true" />
+      <aside
+        className={`drawer${open ? " open" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="drawer-title"
+        inert={!open}
+      >
+        <div className="drawer__head">
+          <h2 id="drawer-title">
+            {d.title} <span className="muted">({count})</span>
+          </h2>
+          <button ref={closeButton} type="button" className="iconbtn" aria-label={d.close} onClick={onClose}>
+            <Icon name="close" size={20} />
+          </button>
+        </div>
+        <div className="drawer__body" data-lenis-prevent>
+          {bag && bag.lines.length ? (
+            bag.lines.map((line) => (
+              <LineItem key={line.sku_code} lang={lang} d={d} line={line} update={update} remove={remove} compact />
+            ))
+          ) : (
+            <div className="drawer__empty">
+              <p className="h-md">
+                <Rich text={d.empty} />
+              </p>
+              <p className="muted">{d.emptyText}</p>
+              <Link className="btn btn--ghost" href={`/${lang}/shop`} onClick={onClose}>
+                {d.explore}
+              </Link>
+            </div>
+          )}
+        </div>
+        {bag && bag.lines.length > 0 && (
+          <div className="drawer__foot">
+            <div className="sumrow">
+              <span>{d.subtotal}</span>
+              <span className="price">{money(bag.subtotal, lang)}</span>
+            </div>
+            <p className="note">{d.note}</p>
+            <Link className="btn btn--block" href={`/${lang}/checkout`} onClick={onClose}>
+              <Icon name="lock" size={16} /> {d.checkout}
+            </Link>
+            <Link className="link" href={`/${lang}/bag`} onClick={onClose}>
+              {d.viewFull}
+            </Link>
+          </div>
+        )}
+      </aside>
+    </>
+  );
+}

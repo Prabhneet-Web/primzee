@@ -1,0 +1,62 @@
+name: admin
+on:
+  push: { branches: [main], paths: ["primzee-admin/**", "primzee-api/**", ".github/workflows/admin.yml"] }
+  pull_request: { paths: ["primzee-admin/**", "primzee-api/**", ".github/workflows/admin.yml"] }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_DB: primzee, POSTGRES_USER: primzee, POSTGRES_PASSWORD: primzee }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U primzee" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      # E2E drives the real API: seed_demo adds the demo catalogue and the local staff sign-ins.
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: ci-only-not-secret-0123456789abcdef-0123456789abcdef
+      POSTGRES_PASSWORD: primzee
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      VITE_API_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.13.6" }
+      - name: Start API with demo data
+        working-directory: primzee-api
+        run: |
+          uv sync --frozen
+          uv run python manage.py migrate
+          uv run python manage.py seed_demo
+          nohup uv run python manage.py runserver 127.0.0.1:8000 > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/v1/health && break; sleep 1; done
+      - uses: actions/setup-node@v4
+        with: { node-version-file: primzee-admin/.nvmrc, cache: npm, cache-dependency-path: primzee-admin/package-lock.json }
+      - working-directory: primzee-admin
+        run: npm ci
+      - working-directory: primzee-admin
+        run: npm run format:check
+      - working-directory: primzee-admin
+        run: npm run lint
+      - name: Every admin label has Arabic
+        working-directory: primzee-admin
+        run: npm run i18n:check
+      - name: Bulk packing shares batches between orders
+        working-directory: primzee-admin
+        run: npm run batches:check
+      - name: API types match the committed OpenAPI schema
+        working-directory: primzee-admin
+        run: npm run api:types && git diff --exit-code src/api-schema.d.ts
+      - working-directory: primzee-admin
+        run: npm run build # tsc -b (strict) + vite build
+      - working-directory: primzee-admin
+        run: npx playwright install --with-deps chromium && npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: admin-playwright-report, path: primzee-admin/playwright-report }
+      - working-directory: primzee-admin
+        run: npm audit --omit=dev --audit-level=high

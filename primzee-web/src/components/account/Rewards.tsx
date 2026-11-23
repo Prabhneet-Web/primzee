@@ -1,0 +1,185 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import type { Dictionary } from "@/app/[lang]/dictionaries";
+import { useShop } from "@/components/providers";
+import { EmptyState, Icon, LoadFailed } from "@/components/ui";
+import type { Locale } from "@/lib/api";
+import type { components } from "@/lib/api-schema";
+import { client } from "@/lib/client";
+import { money, t } from "@/lib/format";
+import { Skeleton } from "@/components/Skeleton";
+
+type Summary = components["schemas"]["Rewards"];
+type Strings = Pick<Dictionary, "account" | "error">;
+
+/** Points (what they're worth, what's been earned and spent), the tier ladder, and the shopper's referral code. */
+export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
+  const { toast } = useShop();
+  const a = d.account;
+  const [r, setR] = useState<Summary | null | "failed">(null);
+  const load = () =>
+    client.GET("/api/v1/store/me/rewards").then(
+      ({ data }) => setR(data ?? "failed"),
+      () => setR("failed"),
+    );
+  useEffect(() => {
+    void load();
+  }, []);
+
+  if (r === "failed")
+    return (
+      <LoadFailed
+        d={d.error}
+        onRetry={() => {
+          setR(null);
+          void load();
+        }}
+      />
+    );
+  if (!r) return <Skeleton shape="rows" lang={lang} />;
+  if (!r.enabled) return <EmptyState eyebrow={a.rewards} title={a.rewardsOff} text={a.rewardsOffText} action={null} />;
+
+  const n = (x: number) => x.toLocaleString(lang);
+  const date = (iso: string) => new Date(iso).toLocaleDateString(lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB");
+  const next = r.next_tier;
+  const progress = next ? Math.min(100, (Number(r.spend_12m) / Number(next.min_spend_12m)) * 100) : 100;
+  const offer = r.referral
+    ? r.referral.offer_type === "percentage"
+      ? t(a.referOfferPercent, { v: Number(r.referral.offer_value) })
+      : r.referral.offer_type === "fixed_amount"
+        ? t(a.referOfferFixed, { amount: money(r.referral.offer_value, lang) })
+        : a.referOfferShipping
+    : "";
+  const link = r.referral ? `${location.origin}/${lang}?ref=${r.referral.code}` : "";
+  const shareText = r.referral ? t(a.referShareText, { offer, link }) : "";
+
+  return (
+    <div className="split">
+      <div className="stack">
+        <section className="panel">
+          <p className="eyebrow">{r.tier ? r.tier.tier_name : a.rewards}</p>
+          <h2 className="h-lg">{t(a.pointsBalance, { n: n(r.balance) })}</h2>
+          <p className="lede">
+            {t(a.pointsWorth, { value: money(r.balance_value, lang) })} ·{" "}
+            {t(a.pointsEarnRate, { n: r.points_per_qar * Number(r.tier?.earn_multiplier ?? 1) })}
+          </p>
+          {next && (
+            <>
+              <div
+                className="meter"
+                role="progressbar"
+                aria-label={t(a.tierProgress, { tier: next.tier_name })}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(progress)}
+              >
+                <i style={{ width: `${progress}%` }} />
+              </div>
+              <p className="note">
+                {t(a.tierNext, {
+                  amount: money(Number(next.min_spend_12m) - Number(r.spend_12m), lang),
+                  tier: next.tier_name,
+                })}
+              </p>
+            </>
+          )}
+          {r.tier && r.tier.benefits.length > 0 && (
+            <ul className="assure">
+              {r.tier.benefits.map((b) => (
+                <li key={b}>
+                  <Icon name="check" /> {b}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="note">{t(a.pointsHow, { min: n(r.min_redeem) })}</p>
+        </section>
+
+        {r.referral && (
+          <section className="panel">
+            <p className="eyebrow">{a.referTitle}</p>
+            <h2>{t(a.referLede, { offer, points: n(r.referral.reward_points) })}</h2>
+            <p className="refcode" aria-label={a.referCodeLabel}>
+              {r.referral.code}
+            </p>
+            <div className="stack" style={{ maxWidth: 360 }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={async () => {
+                  if (navigator.share) {
+                    try {
+                      return await navigator.share({ text: shareText });
+                    } catch {
+                      return; // closed the share sheet
+                    }
+                  }
+                  await navigator.clipboard?.writeText(shareText);
+                  toast(a.referCopied);
+                }}
+              >
+                {a.referShare}
+              </button>
+              <a
+                className="btn btn--ghost"
+                href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                target="_blank"
+                rel="noopener"
+              >
+                <Icon name="chat" size={16} /> {a.referWhatsApp}
+              </a>
+            </div>
+            <p className="note">{t(a.referFriends, { n: n(r.referral.friends) })}</p>
+          </section>
+        )}
+      </div>
+
+      <section className="panel">
+        <h2>{a.pointsHistory}</h2>
+        {r.history.length ? (
+          <ul className="ledger">
+            {r.history.map((h, i) => (
+              <li key={i}>
+                <span>
+                  <b>{a.pointsTypes[h.entry_type as keyof typeof a.pointsTypes] ?? h.entry_type}</b>
+                  <small className="muted">
+                    {date(h.created_at)}
+                    {h.note ? ` · ${h.note}` : ""}
+                  </small>
+                </span>
+                <span className={`price${h.points < 0 ? " is-minus" : ""}`}>
+                  {h.points > 0 ? "+" : "−"}
+                  {n(Math.abs(h.points))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="note">{a.pointsNone}</p>
+        )}
+        {r.tiers.length > 0 && (
+          <>
+            <h3 className="panel__sub">{a.tiersTitle}</h3>
+            <ul className="ledger">
+              {r.tiers.map((tier) => (
+                <li key={tier.tier_name} aria-current={tier.tier_name === r.tier?.tier_name ? "true" : undefined}>
+                  <span>
+                    <b>{tier.tier_name}</b>
+                    <small className="muted">
+                      {Number(tier.min_spend_12m) ? t(a.tierFrom, { amount: money(tier.min_spend_12m, lang) }) : ""}
+                      {Number(tier.earn_multiplier) > 1
+                        ? ` · ${t(a.tierMultiplier, { x: Number(tier.earn_multiplier) })}`
+                        : ""}
+                    </small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

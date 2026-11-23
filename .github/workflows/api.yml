@@ -1,0 +1,42 @@
+name: api
+on:
+  push: { branches: [main], paths: ["primzee-api/**", ".github/workflows/api.yml"] }
+  pull_request: { paths: ["primzee-api/**", ".github/workflows/api.yml"] }
+
+defaults:
+  run: { working-directory: primzee-api }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_DB: primzee, POSTGRES_USER: primzee, POSTGRES_PASSWORD: primzee }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U primzee" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-secret-0123456789abcdef-0123456789abcdef
+      POSTGRES_PASSWORD: primzee
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.13.6" }
+      - run: uv sync --frozen
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy .
+      - run: uv run python manage.py makemigrations --check --dry-run
+      - name: OpenAPI schema is valid and committed (web types are generated from it)
+        run: |
+          uv run python manage.py spectacular --file openapi.yaml --validate --fail-on-warn
+          git diff --exit-code openapi.yaml
+      - run: uv run pytest
+      - run: uv export --frozen --no-dev --no-emit-project -o req.txt && uv run pip-audit -r req.txt --disable-pip
+      - run: DJANGO_DEBUG=0 DJANGO_ALLOWED_HOSTS=api.primzee.com uv run python manage.py check --deploy --fail-level WARNING
+        env: { DJANGO_SECRET_KEY: "${{ github.run_id }}-ci-deploy-check-secret-value-0123456789abcdefghijklmnop" }
+      - run: docker build -t primzee-api .

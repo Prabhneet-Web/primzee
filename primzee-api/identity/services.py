@@ -1,0 +1,350 @@
+"""Sign-in and the session/token lifecycle. Views stay thin; all rules live here.
+
+Shoppers (web, app): a phone number verified by a WhatsApp code, or Google / Apple.
+Staff (PRIMZEE Admin): email and password, staff accounts only.
+"""
+
+import functools
+import hashlib
+import hmac
+import json
+import logging
+import re
+import secrets
+import urllib.error
+import urllib.request
+import uuid
+from datetime import timedelta
+from typing import NamedTuple
+
+import jwt
+from django.conf import settings
+from django.contrib.auth import authenticate
+from django.core.cache import cache
+from django.db import transaction
+from django.utils import timezone
+from django.utils.translation import get_language, gettext_lazy
+from django.utils.translation import gettext as _
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from core.errors import ApiError
+from identity.models import IdentityProvider, OtpChallenge, User, UserIdentity, UserSession
+
+log = logging.getLogger(__name__)
+_E164 = re.compile(r"^\+[1-9]\d{7,14}$")
+
+
+def normalize_phone(phone_number: str) -> str:
+    """To E.164; an 8-digit local number is taken as Qatar (+974)."""
+    phone = re.sub(r"[\s()-]", "", phone_number.strip())
+    if re.fullmatch(r"\d{8}", phone):
+        phone = "+974" + phone
+    elif phone.startswith("00"):
+        phone = "+" + phone[2:]
+    if not _E164.match(phone):
+        raise ApiError(
+            "invalid_phone_number",
+            _("Enter a valid mobile number, for example +974 5555 1234."),
+            fields={"phone_number": ["invalid"]},
+        )
+    return phone
+
+
+def _code_hash(phone: str, code: str) -> str:
+    # Keyed hash: a leaked table can't be brute-forced without the secret key.
+    return hmac.new(settings.SECRET_KEY.encode(), f"{phone}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def request_otp(phone: str, purpose: str = OtpChallenge.Purpose.LOGIN) -> None:
+    hour_ago = timezone.now() - timedelta(hours=1)
+    sent_last_hour = OtpChallenge.objects.filter(destination=phone, created_at__gte=hour_ago).count()
+    if sent_last_hour >= settings.OTP_MAX_PER_HOUR:
+        raise ApiError("otp_rate_limited", _("Too many codes requested. Please try again in an hour."), 429)
+    code = f"{secrets.randbelow(10**6):06d}"
+    OtpChallenge.objects.create(
+        destination=phone,
+        channel=OtpChallenge.Channel.WHATSAPP,
+        purpose=purpose,
+        code_hash=_code_hash(phone, code),
+        expires_at=timezone.now() + settings.OTP_TTL,
+    )
+    if settings.WHATSAPP_TOKEN:
+        send_whatsapp_code(phone, code)
+    elif settings.DEBUG:
+        log.info("dev otp for %s: %s", phone, code)  # no WhatsApp credentials locally
+    else:
+        raise ApiError(
+            "otp_channel_unavailable", _("WhatsApp codes are unavailable right now. Please try again soon."), 503
+        )
+
+
+def send_whatsapp_code(phone: str, code: str) -> None:
+    """WhatsApp Cloud API authentication template with a copy-code button (the code goes in body and button)."""
+    url = f"https://graph.facebook.com/{settings.WHATSAPP_API_VERSION}/{settings.WHATSAPP_PHONE_NUMBER_ID}/messages"
+    payload = {
+        "messaging_product": "whatsapp",
+        "to": phone.lstrip("+"),
+        "type": "template",
+        "template": {
+            "name": settings.WHATSAPP_OTP_TEMPLATE,
+            "language": {"code": "ar" if get_language() == "ar" else "en"},
+            "components": [
+                {"type": "body", "parameters": [{"type": "text", "text": code}]},
+                {"type": "button", "sub_type": "url", "index": "0", "parameters": [{"type": "text", "text": code}]},
+            ],
+        },
+    }
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode(),
+        headers={"Authorization": f"Bearer {settings.WHATSAPP_TOKEN}", "Content-Type": "application/json"},
+    )
+    try:
+        urllib.request.urlopen(request, timeout=10).close()  # noqa: S310 (fixed https URL)
+    except (urllib.error.URLError, TimeoutError):
+        log.exception("whatsapp otp send failed")
+        raise ApiError(
+            "otp_send_failed",
+            _("We couldn't send the WhatsApp code. Check the number has WhatsApp and try again."),
+            502,
+        ) from None
+
+
+_VERIFY_ERRORS = {  # lazy: translated per request, not frozen at import
+    "code_expired": (gettext_lazy("This code has expired. Request a new one."), 400),
+    "too_many_attempts": (gettext_lazy("Too many wrong codes. Request a new one."), 429),
+    "invalid_code": (gettext_lazy("That code isn't right. Check it and try again."), 400),
+}
+
+
+def _consume_code(phone: str, code: str, purpose: str) -> None:
+    """Checks a code for this phone and purpose; wrong guesses are counted (and committed) before the error."""
+    now = timezone.now()
+    with transaction.atomic():
+        challenge = (
+            OtpChallenge.objects.select_for_update()
+            .filter(destination=phone, purpose=purpose, consumed_at__isnull=True, expires_at__gt=now)
+            .order_by("-created_at")
+            .first()
+        )
+        if challenge is None:
+            error = "code_expired"
+        elif challenge.attempt_count >= settings.OTP_MAX_ATTEMPTS:
+            error = "too_many_attempts"
+        elif hmac.compare_digest(challenge.code_hash, _code_hash(phone, code)):
+            challenge.consumed_at = now
+            challenge.save(update_fields=["consumed_at"])
+            return
+        else:
+            challenge.attempt_count += 1  # committed: the raise below is outside the transaction
+            challenge.save(update_fields=["attempt_count"])
+            error = "invalid_code"
+    message, http_status = _VERIFY_ERRORS[error]
+    raise ApiError(error, message, http_status, fields={"code": [error]})
+
+
+def verify_otp(phone: str, code: str) -> User:
+    """Phone sign-in: the account is found or created by the verified number."""
+    _consume_code(phone, code, OtpChallenge.Purpose.LOGIN)
+    now = timezone.now()
+    user = User.objects.filter(phone_number=phone).first() or User.objects.create_user(phone_number=phone)
+    _check_active(user)
+    user.phone_verified_at = user.phone_verified_at or now
+    user.last_login = now
+    user.save(update_fields=["phone_verified_at", "last_login", "updated_at"])
+    return user
+
+
+def verify_phone_for(user: User, phone: str, code: str) -> User:
+    """A signed-in shopper (e.g. Google / Apple) proves a mobile number, needed for cash on delivery."""
+    _consume_code(phone, code, OtpChallenge.Purpose.VERIFY_CONTACT)
+    if User.objects.filter(phone_number=phone).exclude(pk=user.pk).exists():
+        raise ApiError(
+            "phone_in_use",
+            _("This number belongs to another PRIMZEE account. Sign in with your phone number instead."),
+            409,
+        )
+    user.phone_number, user.phone_verified_at = phone, timezone.now()
+    user.save(update_fields=["phone_number", "phone_verified_at", "updated_at"])
+    return user
+
+
+def staff_login(email: str, password: str) -> User:
+    """PRIMZEE Admin. authenticate() hashes even for unknown emails, so timing reveals nothing."""
+    email = email.strip().lower()
+    failures_key = f"staff-login-failures:{email}"
+    if cache.get(failures_key, 0) >= settings.STAFF_LOGIN_MAX_FAILURES:
+        raise ApiError("too_many_attempts", _("Too many failed sign-ins. Try again in 15 minutes."), 429)
+    user = authenticate(username=email, password=password)
+    if user is None or not user.is_staff:
+        cache.set(
+            failures_key, cache.get(failures_key, 0) + 1, timeout=int(settings.STAFF_LOGIN_LOCKOUT.total_seconds())
+        )
+        raise ApiError("invalid_credentials", _("Email or password is incorrect."), 401)
+    cache.delete(failures_key)
+    user.last_login = timezone.now()
+    user.save(update_fields=["last_login", "updated_at"])
+    return user
+
+
+def _check_active(user: User) -> None:
+    if not user.is_active:
+        raise ApiError("account_disabled", _("This account is disabled. Contact PRIMZEE support."), 403)
+
+
+class _Provider(NamedTuple):
+    jwks_url: str
+    issuers: list[str]
+    audiences_setting: str  # our client ids: the token's `aud` must be one of them
+
+
+_PROVIDERS = {
+    IdentityProvider.GOOGLE: _Provider(
+        "https://www.googleapis.com/oauth2/v3/certs",
+        ["https://accounts.google.com", "accounts.google.com"],
+        "GOOGLE_CLIENT_IDS",
+    ),
+    IdentityProvider.APPLE: _Provider(
+        "https://appleid.apple.com/auth/keys", ["https://appleid.apple.com"], "APPLE_CLIENT_IDS"
+    ),
+}
+
+
+@functools.cache
+def _jwks_client(url: str) -> jwt.PyJWKClient:
+    return jwt.PyJWKClient(url, cache_keys=True, lifespan=3600)
+
+
+def verify_id_token(provider: str, id_token: str, nonce: str | None = None) -> dict:
+    """Checks a Google / Apple ID token: signature (provider JWKS), issuer, audience (our client ids), expiry, nonce."""
+    config = _PROVIDERS[IdentityProvider(provider)]
+    audiences: list[str] = getattr(settings, config.audiences_setting)
+    if not audiences:
+        raise ApiError(
+            "provider_unavailable", _("This sign-in option isn't available yet. Use your phone number."), 503
+        )
+    rejected = ApiError("invalid_id_token", _("We couldn't confirm that sign-in. Please try again."), 401)
+    try:
+        signing_key = _jwks_client(config.jwks_url).get_signing_key_from_jwt(id_token)
+        claims = jwt.decode(
+            id_token,
+            signing_key.key,
+            algorithms=["RS256"],
+            audience=audiences,
+            issuer=config.issuers,
+            options={"require": ["exp", "iat", "iss", "aud", "sub"]},
+        )
+    except jwt.PyJWKClientConnectionError:
+        raise ApiError(
+            "provider_unavailable", _("Sign-in is busy right now. Please try again in a moment."), 503
+        ) from None
+    except jwt.PyJWTError:
+        raise rejected from None
+    if nonce is not None and claims.get("nonce") not in (nonce, hashlib.sha256(nonce.encode()).hexdigest()):
+        raise rejected
+    return claims
+
+
+def social_user(provider: str, claims: dict, first_name: str = "", last_name: str = "") -> User:
+    """Finds the user for a provider account, linking by verified email the first time."""
+    email_verified = str(claims.get("email_verified", "")).lower() == "true"
+    email = (claims.get("email") or "").lower() if email_verified else ""
+    with transaction.atomic():
+        identity = (
+            UserIdentity.objects.select_related("user")
+            .filter(provider=provider, provider_subject=claims["sub"])
+            .first()
+        )
+        if identity:
+            user = identity.user
+        else:
+            if not email:
+                raise ApiError(
+                    "email_required",
+                    _("Allow PRIMZEE to see your email when you sign in, or sign in with your phone number."),
+                )
+            user = User.objects.filter(email=email).first() or User.objects.create_user(
+                email=email, first_name=first_name[:80], last_name=last_name[:80]
+            )
+            if user.is_staff:  # staff sign in to PRIMZEE Admin with email and password, never via a shopper login
+                raise ApiError(
+                    "staff_account", _("This email belongs to a PRIMZEE staff account. Use a personal account.")
+                )
+            UserIdentity.objects.create(user=user, provider=provider, provider_subject=claims["sub"], email=email)
+        _check_active(user)
+        now = timezone.now()
+        if email and user.email == email and user.email_verified_at is None:
+            user.email_verified_at = now
+        if not user.first_name and first_name:  # Apple sends the name to the client only on first sign-in
+            user.first_name, user.last_name = first_name[:80], last_name[:80]
+        user.last_login = now
+        user.save(update_fields=["email_verified_at", "first_name", "last_name", "last_login", "updated_at"])
+    return user
+
+
+def start_session(user: User, platform: str, device_name: str = "", ip_address: str | None = None) -> tuple[str, str]:
+    session = UserSession.objects.create(
+        user=user,
+        client_platform=platform,
+        device_name=device_name[:120],
+        ip_address=ip_address,
+        refresh_token_jti=uuid.uuid4(),
+        expires_at=timezone.now() + settings.REFRESH_TOKEN_LIFETIME,
+    )
+    return _issue_tokens(session)
+
+
+def _issue_tokens(session: UserSession) -> tuple[str, str]:
+    refresh = RefreshToken.for_user(session.user)
+    refresh["sid"] = session.pk  # copied into the access token too, so logout knows its session
+    session.refresh_token_jti = uuid.UUID(refresh["jti"])
+    session.save(update_fields=["refresh_token_jti"])
+    return str(refresh.access_token), str(refresh)
+
+
+def rotate_refresh_token(raw_refresh: str) -> tuple[str, str]:
+    """Refresh tokens are single-use. Presenting an old one revokes the session (it was copied)."""
+    expired = ApiError("session_expired", _("Your session has expired. Please sign in again."), 401)
+    try:
+        token = RefreshToken(raw_refresh)  # type: ignore[arg-type]
+    except TokenError:
+        raise expired from None
+    now = timezone.now()
+    with transaction.atomic():
+        session = UserSession.objects.select_for_update().select_related("user").filter(pk=token.get("sid")).first()
+        if session is None or session.revoked_at or session.expires_at <= now or not session.user.is_active:
+            raise expired
+        if session.refresh_token_jti != uuid.UUID(token["jti"]):
+            session.revoked_at = now  # committed: the raise below is outside the transaction
+            session.save(update_fields=["revoked_at"])
+        else:
+            return _issue_tokens(session)
+    log.warning("refresh token reuse; session %s revoked", session.pk)
+    raise expired
+
+
+def revoke_sessions(user: User, session_id: int | None = None, keep: int | None = None) -> None:
+    """Signs out one session, or every one (but `keep`, the device making the change)."""
+    sessions = UserSession.objects.filter(user=user, revoked_at__isnull=True)
+    if session_id is not None:
+        sessions = sessions.filter(pk=session_id)
+    if keep is not None:
+        sessions = sessions.exclude(pk=keep)
+    sessions.update(revoked_at=timezone.now())
+
+
+def set_staff_password(user: User, password: str, *, must_change: bool, keep_session: int | None = None) -> None:
+    """Staff passwords are set in PRIMZEE Admin, never by email: by an owner (adding someone, or a reset: they choose
+    their own at next sign-in when `must_change`) or by the staff member themselves. Every other session ends."""
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError
+
+    try:
+        validate_password(password, user)
+    except ValidationError as error:
+        raise ApiError("weak_password", " ".join(error.messages), fields={"password": ["weak"]}) from None
+    user.set_password(password)
+    user.must_change_password = must_change
+    user.save(update_fields=["password", "must_change_password", "updated_at"])
+    revoke_sessions(user, keep=keep_session)

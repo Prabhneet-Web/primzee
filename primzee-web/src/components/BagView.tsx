@@ -1,0 +1,119 @@
+"use client";
+
+import Link from "next/link";
+import type { CSSProperties, ReactNode } from "react";
+
+import type { Dictionary } from "@/app/[lang]/dictionaries";
+import type { Locale } from "@/lib/api";
+import { cartToken } from "@/lib/client";
+import { money, t } from "@/lib/format";
+
+import { LineItem, useCommerce } from "./commerce";
+import { EmptyState, Icon, Rich } from "./ui";
+import { Skeleton } from "@/components/Skeleton";
+
+export function BagView({
+  lang,
+  d,
+  crumbs,
+}: {
+  lang: Locale;
+  d: Pick<Dictionary, "bag" | "pdp" | "home" | "checkout">;
+  crumbs: ReactNode;
+}) {
+  const { me, bag, update, remove } = useCommerce();
+  const b = d.bag;
+  // A guest without a cart token has no bag to load: that's empty, not loading.
+  const loading = bag === null && (me === undefined || Boolean(me) || Boolean(cartToken.get()));
+  const n = bag?.item_count ?? 0;
+  const threshold = Number(bag?.free_shipping_from ?? 0);
+  const left = threshold - Number(bag?.subtotal ?? 0) + Number(bag?.discount ?? 0);
+
+  return (
+    <>
+      <section className="pagehead wrap">
+        {crumbs}
+        <div className="pagehead__row">
+          <h1 className="h-lg">
+            <Rich text={b.heading} />
+          </h1>
+          <p className="muted">{n === 1 ? b.piece : t(b.pieces, { n })}</p>
+        </div>
+      </section>
+      {loading ? (
+        <Skeleton shape="bag" lang={lang} />
+      ) : !bag?.lines.length ? (
+        <div className="wrap section-sm">
+          <EmptyState
+            eyebrow={b.title}
+            title={b.empty}
+            text={b.emptyText}
+            action={
+              <Link className="btn btn--ghost" href={`/${lang}/shop`}>
+                {b.explore} <Icon name="arrow" size={16} />
+              </Link>
+            }
+          />
+        </div>
+      ) : (
+        <div className="wrap split section-sm">
+          <div>
+            <div className="lines">
+              {bag.lines.map((line) => (
+                <LineItem key={line.sku_code} lang={lang} d={b} line={line} update={update} remove={remove} />
+              ))}
+            </div>
+            <Link className="link" style={{ marginTop: 22 }} href={`/${lang}/shop`}>
+              <Icon name="arrow" size={14} className="flip" /> {b.continue}
+            </Link>
+          </div>
+          <aside className="summary">
+            <h2>{b.summary}</h2>
+            {threshold > 0 && (
+              <>
+                <p className="note">{left > 0 ? t(b.freeFrom, { amount: money(left, lang) }) : b.freeNow}</p>
+                <span className="freebar" aria-hidden="true">
+                  <i style={{ transform: `scaleX(${Math.min(1, 1 - left / threshold)})` } as CSSProperties} />
+                </span>
+              </>
+            )}
+            <div className="sumrow">
+              <span>{b.subtotal}</span>
+              <span className="price">{money(bag.subtotal, lang)}</span>
+            </div>
+            {Number(bag.discount) > 0 && (
+              <div className="sumrow">
+                <span>{bag.coupon_code}</span>
+                <span className="price">−{money(bag.discount, lang)}</span>
+              </div>
+            )}
+            <div className="sumrow">
+              <span>{d.checkout.shipping}</span>
+              <span className="muted">{b.deliveryAtCheckout}</span>
+            </div>
+            <div className="sumrow sumrow--total">
+              <span>{b.estimated}</span>
+              <span className="price">{money(Number(bag.subtotal) - Number(bag.discount), lang)}</span>
+            </div>
+            <Link className="btn btn--block" href={`/${lang}/checkout`}>
+              <Icon name="lock" size={16} /> {b.checkout}
+            </Link>
+            <ul className="assure">
+              <li>
+                <Icon name="truck" /> {d.pdp.freeDelivery}
+              </li>
+              <li>
+                <Icon name="shield" /> {d.pdp.secure}
+              </li>
+            </ul>
+            {!bag.coupon_code && (
+              <p className="note" style={{ marginTop: 18 }}>
+                {d.home.codeUse}
+              </p>
+            )}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,81 @@
+import createClient, { type Middleware } from "openapi-fetch";
+
+import type { components, paths } from "./api-schema";
+import { lang, t } from "./i18n";
+
+export type Schemas = components["schemas"];
+
+const API = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+const CLIENT = "primzee-admin/0.1.0"; // the API keeps admin sessions in their own cookies
+
+/** The API's readable "a staff session may exist" cookie; the tokens themselves are httpOnly. */
+export const hasSession = () => /(?:^|; )primzee_admin_session=/.test(document.cookie);
+
+let refreshing: Promise<boolean> | null = null;
+
+/** One refresh at a time: the API rotates refresh tokens and treats a replayed one as theft. */
+function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch(`${API}/api/v1/auth/token/refresh`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-Client": CLIENT },
+    body: "{}",
+  })
+    .then((r) => r.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+const replays = new WeakMap<Request, Request>(); // pristine copies, so a 401 can be replayed once after refresh
+
+const session: Middleware = {
+  onRequest({ request }) {
+    request.headers.set("X-Client", CLIENT);
+    request.headers.set("Accept-Language", lang); // API messages and setting names in the admin's language
+    replays.set(request, request.clone());
+    return request;
+  },
+  async onResponse({ request, response }) {
+    const copy = replays.get(request);
+    if (response.status === 401 && copy && !request.url.includes("/auth/") && hasSession() && (await refreshSession()))
+      return fetch(copy);
+    return response;
+  },
+};
+
+export const client = createClient<paths>({ baseUrl: API, credentials: "include" });
+client.use(session);
+
+/** An API error envelope as a thrown Error: `message` is written for people and shown as is. */
+export class ApiFailure extends Error {
+  status: number;
+  fields: Record<string, string>; // field -> a sentence saying what to fix
+
+  constructor(status: number, message: string, fields: Record<string, string> = {}) {
+    super(message);
+    this.status = status;
+    this.fields = fields;
+  }
+}
+
+// Every query and mutation error is an ApiFailure (unwrap guarantees it).
+declare module "@tanstack/react-query" {
+  interface Register {
+    defaultError: ApiFailure;
+  }
+}
+
+type Envelope = { error?: { message?: string; field_messages?: Record<string, string> } };
+
+/** openapi-fetch result -> data, or a thrown ApiFailure (what TanStack Query expects). */
+export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
+  const { data, error, response } = await call.catch(() => {
+    throw new ApiFailure(0, t("Can't reach PRIMZEE. Check your connection and try again."));
+  });
+  if (response.ok) return data as T;
+  const body = (error as Envelope | undefined)?.error;
+  throw new ApiFailure(response.status, body?.message ?? t("Something went wrong. Try again."), body?.field_messages);
+}

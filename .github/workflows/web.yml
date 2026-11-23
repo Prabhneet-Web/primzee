@@ -1,0 +1,62 @@
+name: web
+on:
+  push: { branches: [main], paths: ["primzee-web/**", "primzee-api/**", ".github/workflows/web.yml"] }
+  pull_request: { paths: ["primzee-web/**", "primzee-api/**", ".github/workflows/web.yml"] }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_DB: primzee, POSTGRES_USER: primzee, POSTGRES_PASSWORD: primzee }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U primzee" --health-interval 2s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      # The site prerenders from the API, so CI runs the real API with the demo catalogue.
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: ci-only-not-secret-0123456789abcdef-0123456789abcdef
+      POSTGRES_PASSWORD: primzee
+      CORS_ALLOWED_ORIGINS: http://localhost:3100
+      # Admin edits refresh the site at once (content.spec.ts checks it end to end).
+      WEB_REVALIDATE_URL: http://localhost:3100/api/revalidate
+      REVALIDATE_SECRET: ci-only-revalidate-secret
+      API_URL: http://127.0.0.1:8000
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { version: "0.13.6" }
+      - name: Start API with demo data
+        working-directory: primzee-api
+        run: |
+          uv sync --frozen
+          uv run python manage.py migrate
+          uv run python manage.py seed_demo
+          nohup uv run python manage.py runserver 127.0.0.1:8000 > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/v1/health && break; sleep 1; done
+      - uses: actions/setup-node@v4
+        with: { node-version-file: primzee-web/.nvmrc, cache: npm, cache-dependency-path: primzee-web/package-lock.json }
+      - working-directory: primzee-web
+        run: npm ci
+      - working-directory: primzee-web
+        run: npm run format:check
+      - working-directory: primzee-web
+        run: npm run lint
+      - working-directory: primzee-web
+        run: npm run typecheck
+      - working-directory: primzee-web
+        run: npm run build
+      - working-directory: primzee-web
+        run: npx playwright install --with-deps chromium && npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: primzee-web/playwright-report }
+      - working-directory: primzee-web
+        run: npm audit --omit=dev --audit-level=high
+      - working-directory: primzee-web
+        run: docker build --network host --build-arg API_URL=http://127.0.0.1:8000 --build-arg DEPLOYMENT_VERSION=${{ github.sha }} -t primzee-web .

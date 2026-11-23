@@ -1,0 +1,6 @@
+.next
+node_modules
+src/lib/api-schema.d.ts
+playwright-report
+test-results
+src/app/globals.css

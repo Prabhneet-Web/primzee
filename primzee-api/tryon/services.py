@@ -1,0 +1,84 @@
+"""The try-on catalogue: PRIMZEE's live shades as the VTO app's `contacts` list (sku = PRIMZEE shade code).
+
+Publish saves a numbered snapshot (storage: vto/<client>/catalog-v<N>.json, served at GET /api/v1/store/vto/catalog)
+and starts the VTO's deploy with that list in the request (tasks.deploy_vto), so PRIMZEE needs no public address for
+it. The VTO build checks every lens and deploys; shoppers then load the VTO's own catalog.json. The VTO keeps its
+frames, textures, brand colour and allowed websites.
+"""
+
+import json
+
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.db import transaction
+from django.db.models import Max
+
+from administration import store_settings
+from tryon.models import VtoAsset, VtoCatalogPublication
+from tryon.tasks import deploy_vto
+
+
+def path(client: str, version: int) -> str:
+    # One file per version, never rewritten: a read during a publish gets the previous version, not half a file.
+    # ponytail: old versions stay (a few KB each) as the publish history; prune if storage ever matters.
+    return f"vto/{client}/catalog-v{version}.json"
+
+
+def catalog() -> dict:
+    """Every active texture on a live shade of a live product."""
+    assets = (
+        VtoAsset.objects.filter(
+            is_active=True, variant__variant_status="active", variant__product__product_status="active"
+        )
+        .select_related("variant__product")
+        .order_by("variant__product__product_name", "variant__sort_order")
+    )
+    return {
+        "contacts": [
+            {
+                "sku": a.variant.variant_code,
+                "name": f"{a.variant.product.product_name} {a.variant.variant_name}",
+                "texture": a.texture_url,
+                "opacity": float(a.opacity),
+            }
+            for a in assets
+        ],
+    }
+
+
+def publish(by=None) -> VtoCatalogPublication:
+    data, client = catalog(), store_settings.get("vto_client_code")
+    version = (VtoCatalogPublication.objects.aggregate(v=Max("catalog_version"))["v"] or 0) + 1
+    status = "succeeded"
+    try:
+        snapshot = json.dumps({"version": version, **data}, ensure_ascii=False).encode()
+        default_storage.save(path(client, version), ContentFile(snapshot))
+    except OSError:
+        status = "failed"  # ponytail: storage errors are logged as a failed publication; staff press Publish again
+    publication = VtoCatalogPublication.objects.create(
+        client_code=client,
+        catalog_version=version,
+        item_count=len(data["contacts"]),
+        publication_status=status,
+        published_by_user=by,
+    )
+    if status == "succeeded":
+        transaction.on_commit(lambda: deploy_vto.delay(publication.client_code, version, data["contacts"]))
+    return publication
+
+
+def published() -> dict | None:
+    """The catalogue as last published (what the VTO deploys), or None before the first publish."""
+    client = store_settings.get("vto_client_code")
+    last = (
+        VtoCatalogPublication.objects.filter(client_code=client, publication_status="succeeded")
+        .order_by("-catalog_version")
+        .first()
+    )
+    if last is None:
+        return None
+    try:
+        with default_storage.open(path(client, last.catalog_version)) as f:
+            return json.loads(f.read())
+    except FileNotFoundError:
+        return None  # its file was removed by hand: treated as not published
