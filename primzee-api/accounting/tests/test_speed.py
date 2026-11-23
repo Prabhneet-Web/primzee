@@ -1,13 +1,16 @@
 """Speed with a real-sized history: two years of delivered orders (each with its line, payment, delivery and the
 boxes it shipped). Run on its own (`pytest -m speed -s`) to print timings; the suite runs it as a guard."""
 
+import io
 import time
 import uuid
 from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.core.management import call_command
 from django.db import connection
+from django.test import override_settings
 from django.utils import timezone
 
 from administration.tests.test_admin_orders import staff
@@ -131,8 +134,16 @@ def timed(client, path: str, **query) -> float:
     return took
 
 
+@pytest.mark.django_db(transaction=True)
 def test_accounts_and_analytics_stay_quick_with_two_years_of_history():
+    """The history is committed and analysed, as a live database's would be. Left uncommitted, it is invisible to
+    autovacuum's ANALYZE (its own connection): when that ran mid-test (CI, 2026-11-24) it recorded the tables as
+    empty, the planner chose plans for empty tables, and every report took 15-65 seconds."""
+    with override_settings(DEBUG=True):
+        call_command("seed_demo", stdout=io.StringIO())  # transactional tests start from an empty database
     history()
+    with connection.cursor() as c:
+        c.execute("ANALYZE")
     finance = staff("finance_manager", "speed@example.com")
     paths = [
         f"{ACC}/overview",

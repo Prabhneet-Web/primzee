@@ -152,7 +152,7 @@
 | X-01 | S | Every write endpoint with type-confused bodies (wrong types, huge numbers, injection text, bad dates) | 4xx, never 5xx | `test_bad_input.py` (2 tests) | Pass |
 | X-02 | S | Every endpoint, read from the URL config, with a NUL or half a surrogate pair in the body, the query or the address | 400 `unreadable_text`, never 5xx | `test_unreadable_text.py` (2 tests) | **Bug fixed (B6)** |
 | X-03 | S | axe (WCAG A/AA) on every page the browser specs visit, admin and shop | No serious or critical issues | `expectAccessible` in each spec | **Bug fixed (B4)** |
-| X-04 | P | Accounts and analytics with two years of history | Quick, with a fixed number of queries | `test_speed.py` | Pass (one 49 s run seen once, not reproduced) |
+| X-04 | P | Accounts and analytics with two years of history | Quick, with a fixed number of queries | `test_speed.py` | Pass. The one-off 49 s run returned on CI (15–65 s): statistics refreshed mid-test from another connection, which can't see uncommitted rows. Reproduced and fixed; the test now commits and analyses its history |
 
 ## Results (2026-11-23)
 
@@ -190,7 +190,9 @@ than you have uses what you have rather than refusing. Both are now tested as de
   Email is deliberately not used.
 - **Scale:** races are tested with two buyers at once, not production volume. No load test.
 - **Scheduled jobs:** tests call the job functions directly; the scheduler itself isn't run.
-- **Hosting:** the admin's security headers and the upload size limit must be set where it is hosted.
+- **Hosting:** the admin's security headers and the upload size limit must be set where it is hosted. After any bulk
+  import into the live database (old orders, a catalogue load), run `ANALYZE`: until the statistics catch up, reports
+  can take tens of seconds.
 - **People:** browser checks are scripted. No hands-on exploratory session on a real phone yet.
 - **Slow phones:** a power chosen in the first moment, before the page has finished loading, resets to "Choose your
   power". It's visible, so the shopper picks again; a fix means reworking how the picker holds its value.
