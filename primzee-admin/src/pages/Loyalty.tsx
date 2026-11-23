@@ -176,7 +176,7 @@ export function GiftCards() {
   });
   const [open, setOpen] = useState<number | null>(null);
   const update = (next: Record<string, string | undefined>) => {
-    const p = new URLSearchParams(params);
+    const p = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(next)) {
       if (v) p.set(k, v);
       else p.delete(k);
@@ -267,7 +267,7 @@ export function GiftCards() {
             hideOnSinglePage
             showSizeChanger={false}
             onChange={(p) => {
-              const next = new URLSearchParams(params);
+              const next = new URLSearchParams(window.location.search);
               next.set("page", String(p));
               setParams(next);
             }}

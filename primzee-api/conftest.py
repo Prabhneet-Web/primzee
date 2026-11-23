@@ -20,6 +20,12 @@ def _isolated_cache(settings):
 
 
 @pytest.fixture(autouse=True)
+def _plain_http(settings):
+    """The test client speaks plain http; in production TLS ends at the proxy. Every other production setting stays."""
+    settings.SECURE_SSL_REDIRECT = False
+
+
+@pytest.fixture(autouse=True)
 def _eager_tasks():
     from config.celery import app
 

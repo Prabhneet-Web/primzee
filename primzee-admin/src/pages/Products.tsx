@@ -36,7 +36,7 @@ export function Products() {
     placeholderData: keepPreviousData,
   });
   const set = (changes: Record<string, string | undefined>) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(changes)) {
       if (v) next.set(k, v);
       else next.delete(k);

@@ -46,6 +46,18 @@ test.describe("as a super admin", () => {
     expect((await shop("en")).texts["home.heroTitle"]).toBeUndefined();
   });
 
+  // Found 2026-11-24 on CI: ticking a box right after a search brought the previous search back, because the tick
+  // started from the page's last copy of the address, not the address itself.
+  test("filters: a search and a tick made straight after it both stick", async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 }); // as slow as CI
+    await page.goto("/content/text?q=lenses+per+box");
+    await page.getByLabel("Search text").fill("heroTitle");
+    await page.getByLabel("Search text").press("Enter");
+    await page.getByRole("checkbox", { name: "Edited only" }).click();
+    await expect(page).toHaveURL(/[?&]q=heroTitle&edited=1$/);
+  });
+
   test("pages: create a help page with sections, publish, then delete", async ({ page, request }) => {
     const slug = `e2e-${Date.now()}`;
     await page.goto("/content/pages");

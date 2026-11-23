@@ -36,7 +36,8 @@ export function SiteText() {
   }, [edits.data, section, q, editedOnly]);
 
   const set = (key: string, value?: string) => {
-    const next = new URLSearchParams(params);
+    // From the address as it is now: `params` can be a render behind, and a quick second change would undo the first.
+    const next = new URLSearchParams(window.location.search);
     if (value) next.set(key, value);
     else next.delete(key);
     setParams(next, { replace: true });

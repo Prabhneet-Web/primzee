@@ -179,6 +179,7 @@ gaps found while mapping scenarios to tests (R1-07, R1-10, R1-11, R2-06, R5-04, 
 | B5 | Shop, loading (R12-02) | The order page said "not found" when the server failed, and showed a skeleton for ever when offline; account tabs too | "We couldn't load this" with Try again |
 | B6 | API, every endpoint (X-02) | A NUL or broken character in a body, query or address crashed list and search endpoints with a 500 | Refused once, where requests come in, with a clear message in English and Arabic |
 | B7 | API, coupons (R1-10) | A code that hadn't started yet told the shopper "This code has expired." | It now says the date it starts |
+| B8 | Admin, list filters (found by CI, 2026-11-24) | A search followed quickly by a tick ("Edited only", a status, a page) brought the previous search back, on Orders, Products, Inventory, People, Activity, Loyalty and Website text | Each change starts from the address as it is now; `content.spec` repeats it at CI speed |
 
 Two expectations in the first draft were wrong, not the product: asking for more points (R1-11) or wallet money (R11-01)
 than you have uses what you have rather than refusing. Both are now tested as designed.
@@ -191,6 +192,8 @@ than you have uses what you have rather than refusing. Both are now tested as de
 - **Scheduled jobs:** tests call the job functions directly; the scheduler itself isn't run.
 - **Hosting:** the admin's security headers and the upload size limit must be set where it is hosted.
 - **People:** browser checks are scripted. No hands-on exploratory session on a real phone yet.
+- **Slow phones:** a power chosen in the first moment, before the page has finished loading, resets to "Choose your
+  power". It's visible, so the shopper picks again; a fix means reworking how the picker holds its value.
 
 ### Release readiness
 

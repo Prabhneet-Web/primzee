@@ -164,6 +164,7 @@ Minor(2)         Search      Admin search           Reviews · Weekly email     
 | MEDIUM | happy path plus key errors | happy path | on change |
 | LOW | existing | none | none |
 
-**Tested 2026-11-23:** every scenario and result is in [test-scenarios.md](test-scenarios.md); 7 bugs found and fixed.
+**Tested 2026-11-23:** every scenario and result is in [test-scenarios.md](test-scenarios.md); 7 bugs found and fixed, and an 8th by
+the first CI runs.
 
 **Reassess:** after any production incident (within 48 hours), when the real payment gateway, WhatsApp or email is connected, and quarterly.

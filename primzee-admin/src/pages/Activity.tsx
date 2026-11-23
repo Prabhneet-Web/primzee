@@ -331,7 +331,7 @@ export function Activity() {
       );
   }, [needsTexts]);
   const set = (k: string, v: string) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(window.location.search);
     if (v || k === "days") next.set(k, v);
     else next.delete(k);
     next.delete("page");
@@ -418,7 +418,7 @@ export function Activity() {
             showSizeChanger={false}
             showTotal={(n) => t("{n} changes", { n })}
             onChange={(p) => {
-              const next = new URLSearchParams(params);
+              const next = new URLSearchParams(window.location.search);
               next.set("page", String(p));
               setParams(next);
             }}

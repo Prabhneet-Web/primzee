@@ -37,7 +37,7 @@ jobs:
           uv sync --frozen
           uv run python manage.py migrate
           uv run python manage.py seed_demo
-          nohup uv run python manage.py runserver 127.0.0.1:8000 > api.log 2>&1 &
+          nohup .venv/bin/python manage.py runserver 127.0.0.1:8000 > api.log 2>&1 & # not `uv run`: it would hold the uv cache lock the cleanup step needs
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/v1/health && break; sleep 1; done
       - uses: actions/setup-node@v4
         with: { node-version-file: primzee-web/.nvmrc, cache: npm, cache-dependency-path: primzee-web/package-lock.json }

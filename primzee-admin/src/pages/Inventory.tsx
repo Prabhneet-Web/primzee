@@ -94,7 +94,7 @@ function SkuList() {
     placeholderData: keepPreviousData,
   });
   const set = (k: string, v?: string) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(window.location.search);
     if (v) next.set(k, v);
     else next.delete(k);
     if (k !== "page") next.delete("page");

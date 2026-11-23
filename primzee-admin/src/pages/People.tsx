@@ -84,7 +84,7 @@ export function Customers() {
             total: rows.data?.count ?? 0,
             showSizeChanger: false,
             onChange: (p) => {
-              const next = new URLSearchParams(params);
+              const next = new URLSearchParams(window.location.search);
               next.set("page", String(p));
               setParams(next);
             },

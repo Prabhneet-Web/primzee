@@ -55,7 +55,7 @@ export function Orders() {
 
   /** Filters live in the URL: shareable, and Back restores them. Any filter change goes back to page 1. */
   const update = (changes: Record<string, string | undefined>) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(changes)) {
       if (v) next.set(k, v);
       else next.delete(k);
