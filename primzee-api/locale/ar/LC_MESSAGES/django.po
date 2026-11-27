@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 14:58+0300\n"
+"POT-Creation-Date: 2026-11-27 15:37+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -197,7 +197,7 @@ msgstr "أصلح هذا أولاً: %(what)s"
 msgid "Pick a month end before the one closed now."
 msgstr "اختر نهاية شهر قبل الشهر المقفل حالياً."
 
-#: accounting/insights.py:597
+#: accounting/insights.py:599
 #, python-format
 msgid "Download one of: %(list)s."
 msgstr "نزّل أحد هذه: %(list)s."
@@ -220,40 +220,40 @@ msgid ""
 "This is matched to a line on the bank statement. Unmatch it in Bank first."
 msgstr "هذا مطابق لسطر في كشف البنك. ألغِ المطابقة في صفحة البنك أولاً."
 
-#: accounting/suppliers.py:180
+#: accounting/suppliers.py:186
 msgid "Stock delivered"
 msgstr "بضاعة مستلمة"
 
-#: accounting/suppliers.py:188
+#: accounting/suppliers.py:194
 msgid "Payment"
 msgstr "دفعة"
 
-#: accounting/suppliers.py:251
+#: accounting/suppliers.py:257
 msgid "A bill can't be dated in the future."
 msgstr "لا يمكن أن تكون الفاتورة بتاريخ مستقبلي."
 
-#: accounting/suppliers.py:253
+#: accounting/suppliers.py:259
 msgid "The due date can't be before the bill date."
 msgstr "لا يمكن أن يسبق تاريخ الاستحقاق تاريخ الفاتورة."
 
-#: accounting/suppliers.py:301
+#: accounting/suppliers.py:307
 #, python-format
 msgid "QAR %(paid)s is already paid on this bill; it can't be less than that."
 msgstr "تم دفع %(paid)s ر.ق من هذه الفاتورة؛ لا يمكن أن تقل عن ذلك."
 
-#: accounting/suppliers.py:307
+#: accounting/suppliers.py:313
 msgid "This bill has payments; its supplier can't change."
 msgstr "لهذه الفاتورة دفعات؛ لا يمكن تغيير موردها."
 
-#: accounting/suppliers.py:319
+#: accounting/suppliers.py:325
 msgid "This bill has payments. Delete them first."
 msgstr "لهذه الفاتورة دفعات. احذفها أولاً."
 
-#: accounting/suppliers.py:382
+#: accounting/suppliers.py:388
 msgid "That bill is from another supplier."
 msgstr "هذه الفاتورة من مورد آخر."
 
-#: accounting/suppliers.py:388
+#: accounting/suppliers.py:394
 #, python-format
 msgid "Only QAR %(left)s is left to pay on this bill."
 msgstr "المتبقي على هذه الفاتورة %(left)s ر.ق فقط."
@@ -412,12 +412,12 @@ msgid ""
 "Enter the amount when you receive that delivery against its purchase order."
 msgstr "أدخل المبلغ عند استلام ذلك التوريد على أمر الشراء الخاص به."
 
-#: accounting/views.py:203 administration/alerts.py:215
+#: accounting/views.py:203 administration/alerts.py:228
 #, python-format
 msgid "%(n)s delivered orders were paid more or less than their total"
 msgstr "%(n)s طلبات مسلَّمة دُفع لها أكثر أو أقل من إجماليها"
 
-#: accounting/views.py:212 administration/alerts.py:206
+#: accounting/views.py:212 administration/alerts.py:219
 msgid "Closed months have changed since they were closed"
 msgstr "تغيّرت أشهر مقفلة بعد إقفالها"
 
@@ -609,50 +609,64 @@ msgstr ""
 msgid "Mark them down"
 msgstr "خفّض أسعارها"
 
-#: administration/alerts.py:170
+#: administration/alerts.py:165
+#, python-format
+msgid "%(n)s supplier invoices don't match what arrived"
+msgstr "%(n)s فواتير موردين لا تطابق ما وصل"
+
+#: administration/alerts.py:166
+msgid ""
+"Check them before paying: the supplier may have billed boxes that never came."
+msgstr "تحقّق منها قبل الدفع: قد يكون المورّد فوتر علبًا لم تصل."
+
+#: administration/alerts.py:168
+msgid "Check them"
+msgstr "تحقّق منها"
+
+#: administration/alerts.py:183
 #, python-format
 msgid "%(n)s of your follow-ups are overdue"
 msgstr "%(n)s من متابعاتك متأخرة"
 
-#: administration/alerts.py:171
+#: administration/alerts.py:184
 msgid "Things you or a colleague said would be done by now."
 msgstr "أمور قلتَ أنت أو زميل إنها ستُنجز بحلول الآن."
 
-#: administration/alerts.py:173
+#: administration/alerts.py:186
 msgid "Do them"
 msgstr "أنجزها"
 
-#: administration/alerts.py:182
+#: administration/alerts.py:195
 #, python-format
 msgid "%(n)s customer messages are over a day old"
 msgstr "%(n)s رسالة من العملاء مضى عليها أكثر من يوم"
 
-#: administration/alerts.py:183
+#: administration/alerts.py:196
 msgid "They haven't been marked done."
 msgstr "لم تُحدَّد كمنجزة."
 
-#: administration/alerts.py:185
+#: administration/alerts.py:198
 msgid "Answer them"
 msgstr "الرد عليها"
 
-#: administration/alerts.py:194
+#: administration/alerts.py:207
 #, python-format
 msgid "%(n)s returns have waited over 3 days for a decision"
 msgstr "%(n)s مرتجعات تنتظر قرارًا منذ أكثر من 3 أيام"
 
-#: administration/alerts.py:195
+#: administration/alerts.py:208
 msgid "Approve or reject them so the customers know what to do."
 msgstr "وافق عليها أو ارفضها ليعرف العملاء ما يفعلون."
 
-#: administration/alerts.py:197
+#: administration/alerts.py:210
 msgid "Decide"
 msgstr "اتخذ القرار"
 
-#: administration/alerts.py:207
+#: administration/alerts.py:220
 msgid "The accountant's figures no longer match. Month end shows what changed."
 msgstr "أرقام المحاسب لم تعد مطابقة. تعرض نهاية الشهر ما تغيّر."
 
-#: administration/alerts.py:209 administration/alerts.py:218
+#: administration/alerts.py:222 administration/alerts.py:231
 msgid "Check"
 msgstr "تحقق"
 
@@ -844,26 +858,36 @@ msgstr "غيّر كلمة مرورك من قائمة حسابك، باستخدا
 msgid "version %(n)s"
 msgstr "الإصدار %(n)s"
 
-#: administration/purchasing.py:142
+#: administration/purchasing.py:174
 #, python-format
 msgid "No item has the code %(codes)s."
 msgstr "لا يوجد منتج بالرمز %(codes)s."
 
-#: administration/purchasing.py:162
+#: administration/purchasing.py:194
 msgid "Each item once: add the boxes up on one line."
 msgstr "كل منتج مرة واحدة: اجمع العلب في سطر واحد."
 
-#: administration/purchasing.py:244
+#: administration/purchasing.py:286
 #, python-format
 msgid ""
 "%(po)s has been sent, so it can't be changed. Close it and make a new one."
 msgstr "أُرسل %(po)s، لذا لا يمكن تعديله. أغلقه وأنشئ أمرًا جديدًا."
 
-#: administration/purchasing.py:300
+#: administration/purchasing.py:344
 msgid "Add the boxes to order before sending it."
 msgstr "أضف العلب المطلوبة قبل إرساله."
 
-#: administration/purchasing.py:494
+#: administration/purchasing.py:348
+#, python-format
+msgid "Enter the exchange rate first: QAR for one %(currency)s."
+msgstr "أدخل سعر الصرف أولًا: الريال القطري مقابل 1 %(currency)s."
+
+#: administration/purchasing.py:391
+#, python-format
+msgid "%(po)s hasn't been sent, so there's no invoice for it."
+msgstr "لم يُرسل %(po)s بعد، لذا لا توجد فاتورة له."
+
+#: administration/purchasing.py:590
 msgid ""
 "This supplier already has a price for that product. Change that one instead."
 msgstr "لهذا المورّد سعر لهذا المنتج بالفعل. عدّل ذلك السعر بدلًا من ذلك."
@@ -1921,27 +1945,33 @@ msgstr "لا توجد علب على الرف لهذه المنتجات لجرد�
 msgid "%(count)s is finished, so it can't change. Start a new count."
 msgstr "انتهى %(count)s، لذا لا يمكن تغييره. ابدأ جردًا جديدًا."
 
-#: inventory/counts.py:47
+#: inventory/counts.py:52
+#, python-format
+msgid ""
+"Batch %(lot)s is another product's. Count it in a count of that product."
+msgstr "الدفعة %(lot)s لمنتج آخر. عُدّها ضمن جرد ذلك المنتج."
+
+#: inventory/counts.py:78
 msgid "Some lines aren't on this count any more. Reload and try again."
 msgstr "بعض الأسطر لم تعد في هذا الجرد. أعد تحميل الصفحة وحاول مرة أخرى."
 
-#: inventory/counts.py:69
+#: inventory/counts.py:100
 msgid "Count at least one batch before applying the count."
 msgstr "عُدّ دفعة واحدة على الأقل قبل اعتماد الجرد."
 
-#: inventory/expiry.py:106
+#: inventory/expiry.py:119
 msgid "Take between 1% and 90% off."
 msgstr "اختر خصمًا بين 1٪ و90٪."
 
-#: inventory/expiry.py:111
+#: inventory/expiry.py:124
 msgid "End it after today and within a year."
 msgstr "اختر تاريخ انتهاء بعد اليوم وخلال سنة."
 
-#: inventory/expiry.py:139
+#: inventory/expiry.py:152
 msgid "Some of those items don't exist any more. Reload and try again."
 msgstr "بعض هذه المنتجات لم تعد موجودة. أعد تحميل الصفحة وحاول مرة أخرى."
 
-#: inventory/purchasing.py:108
+#: inventory/purchasing.py:109
 #, python-format
 msgid ""
 "%(product)s has no price from this supplier. Add it on the Supplier prices "
@@ -1950,7 +1980,7 @@ msgstr ""
 "لا يوجد سعر لـ %(product)s من هذا المورّد. أضفه أولًا في تبويب أسعار الموردين "
 "ضمن أوامر الشراء."
 
-#: inventory/purchasing.py:150
+#: inventory/purchasing.py:176
 #, python-format
 msgid ""
 "No supplier has a price for %(items)s. Add one under Supplier prices, or "
@@ -1958,17 +1988,22 @@ msgid ""
 msgstr ""
 "لا يوجد سعر من أي مورّد لـ %(items)s. أضف سعرًا في أسعار الموردين، أو استبعدها."
 
-#: inventory/purchasing.py:182
+#: inventory/purchasing.py:210
 #, python-format
 msgid ""
 "%(po)s isn't waiting for a delivery. Send it first, or open the right order."
 msgstr "%(po)s ليس بانتظار توريد. أرسله أولًا، أو افتح الأمر الصحيح."
 
-#: inventory/purchasing.py:188
+#: inventory/purchasing.py:219
+#, python-format
+msgid "Enter today's exchange rate: QAR for one %(currency)s."
+msgstr "أدخل سعر صرف اليوم: الريال القطري مقابل 1 %(currency)s."
+
+#: inventory/purchasing.py:225
 msgid "Some lines aren't on this order any more. Reload and try again."
 msgstr "بعض الأسطر لم تعد في هذا الأمر. أعد تحميل الصفحة وحاول مرة أخرى."
 
-#: inventory/purchasing.py:217
+#: inventory/purchasing.py:255
 #, python-format
 msgid "%(po)s is already closed."
 msgstr "%(po)s مغلق بالفعل."

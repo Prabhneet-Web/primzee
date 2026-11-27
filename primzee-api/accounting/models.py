@@ -106,6 +106,8 @@ class Supplier(Timestamped):
 
     name = models.CharField(max_length=120, unique=True)
     contact = models.CharField(max_length=200, blank=True, default="", db_default="", help_text="Phone or email")
+    # What they bill stock in. The books stay in QAR: a delivery is valued at the order's exchange rate.
+    currency_code = models.CharField(max_length=3, default="QAR", db_default="QAR")
     note = models.CharField(max_length=255, blank=True, default="", db_default="")
     is_active = models.BooleanField(default=True, db_default=True)
 

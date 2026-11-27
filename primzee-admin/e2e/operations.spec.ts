@@ -20,9 +20,10 @@ test("orders: group by payment, filter to a group, save that view and open it ag
   const groups = page.locator(".ant-card").filter({ hasText: "Orders by payment" });
   await expect(groups).toBeVisible();
   await expectAccessible(page);
-  await groups.getByRole("button", { name: "Cash on delivery" }).click();
-  await expect(page).toHaveURL(/payment=cash_on_delivery/);
+  await groups.getByRole("button").first().click(); // the biggest payment group, whichever it is
+  await expect(page).toHaveURL(/payment=\w+/);
   await expect(page).not.toHaveURL(/group=/);
+  const payment = new URL(page.url()).searchParams.get("payment") ?? "";
 
   await page.getByRole("button", { name: "Save view" }).click();
   const dialog = page.getByRole("dialog");
@@ -34,7 +35,7 @@ test("orders: group by payment, filter to a group, save that view and open it ag
   await page.goto("/orders");
   await pick(page, page.getByLabel("Saved views"), name);
   await expect(page).toHaveURL(/status=all/);
-  await expect(page).toHaveURL(/payment=cash_on_delivery/);
+  await expect(page).toHaveURL(new RegExp(`payment=${payment}`));
 
   // Tidy: delete it from the save dialog's list
   await page.getByRole("button", { name: "Save view" }).click();

@@ -36,8 +36,23 @@ def _orders():
         boxes=Coalesce(Sum("lines__quantity"), 0, output_field=IntegerField()),
         received=Coalesce(Sum("lines__received_quantity"), 0, output_field=IntegerField()),
         value=Coalesce(Sum(value), Decimal(0), output_field=DecimalField(max_digits=14, decimal_places=3)),
+        received_value=Coalesce(
+            Sum(F("lines__received_quantity") * F("lines__unit_cost")),
+            Decimal(0),
+            output_field=DecimalField(max_digits=14, decimal_places=3),
+        ),
         line_count=Count("lines"),
     )
+
+
+def _mismatched(rows):
+    """Orders whose supplier invoice differs from what arrived by a riyal (or unit) or more."""
+    from django.db.models.functions import Abs
+
+    gap = ExpressionWrapper(
+        Abs(F("invoice_amount") - F("received_value")), output_field=DecimalField(max_digits=14, decimal_places=3)
+    )
+    return rows.filter(invoice_amount__isnull=False).annotate(gap=gap).filter(gap__gte=1)
 
 
 class PurchaseOrderRowSerializer(serializers.Serializer):
@@ -52,8 +67,9 @@ class PurchaseOrderRowSerializer(serializers.Serializer):
     boxes = serializers.IntegerField(help_text="Boxes ordered")
     received = serializers.IntegerField(help_text="Boxes delivered so far")
     value = serializers.DecimalField(
-        max_digits=14, decimal_places=3, help_text="What the boxes cost at the order's prices"
+        max_digits=14, decimal_places=3, help_text="What the boxes cost at the order's prices, in its currency"
     )
+    currency_code = serializers.CharField()
     late = serializers.SerializerMethodField(help_text="Sent, past its expected date, and not all delivered")
 
     def get_late(self, po) -> bool:
@@ -110,6 +126,22 @@ class PurchaseDeliverySerializer(serializers.Serializer):
 
 class PurchaseOrderSerializer(PurchaseOrderRowSerializer):
     note = serializers.CharField()
+    exchange_rate = serializers.DecimalField(
+        source="rate", max_digits=12, decimal_places=6, allow_null=True, help_text="QAR for one unit of its currency"
+    )
+    received_value = serializers.DecimalField(
+        max_digits=14, decimal_places=3, help_text="What arrived, at the order's prices, in its currency"
+    )
+    invoice_number = serializers.CharField()
+    invoice_date = serializers.DateField(allow_null=True)
+    invoice_amount = serializers.DecimalField(max_digits=14, decimal_places=3, allow_null=True)
+    invoice_difference = serializers.SerializerMethodField(
+        help_text="Invoice less what arrived (positive: billed for more than arrived); null until an invoice is in"
+    )
+
+    def get_invoice_difference(self, po) -> Decimal | None:
+        return None if po.invoice_amount is None else po.invoice_amount - po.received_value
+
     supplier_contact = serializers.CharField(source="supplier.contact")
     closed_at = serializers.DateTimeField(allow_null=True)
     created_by = serializers.EmailField(source="created_by.email", allow_null=True, default=None)
@@ -182,7 +214,7 @@ class OrdersView(StaffView):
         tags=["admin"],
         operation_id="admin_purchase_orders_list",
         parameters=[
-            OpenApiParameter("status", str, enum=[*PurchaseOrderStatus.values, "open", "late"]),
+            OpenApiParameter("status", str, enum=[*PurchaseOrderStatus.values, "open", "late", "mismatch"]),
             OpenApiParameter("q", str, description="Order number (PO-00012) or supplier"),
             OpenApiParameter("page", int),
         ],
@@ -198,6 +230,8 @@ class OrdersView(StaffView):
             rows = rows.filter(po_status__in=("draft", "sent", "partly_received"))
         elif status == "late":
             rows = rows.filter(po_status__in=("sent", "partly_received"), expected_on__lt=timezone.localdate())
+        elif status == "mismatch":
+            rows = _mismatched(rows)
         if q := p.get("q", "").strip():
             digits = q.upper().removeprefix("PO-").lstrip("0")
             rows = rows.filter(Q(supplier__name__icontains=q) | (Q(pk=int(digits)) if digits.isdigit() else Q()))
@@ -232,6 +266,14 @@ class PurchaseOrderEdit(serializers.Serializer):
     lines = serializers.ListField(child=PurchaseLineInput(), max_length=500)
     expected_on = serializers.DateField(allow_null=True)
     note = serializers.CharField(max_length=255, allow_blank=True)
+    exchange_rate = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=6,
+        min_value=Decimal("0.000001"),
+        required=False,
+        allow_null=True,
+        help_text="QAR for one unit of the order's currency (ignored for QAR orders)",
+    )
 
     def validate_lines(self, lines):
         return _unique(lines)
@@ -275,7 +317,9 @@ class OrderView(StaffView):
                     purchase_order=po, sku=sku, defaults={"quantity": x["quantity"], "unit_cost": cost}
                 )
             po.expected_on, po.note = v["expected_on"], v["note"]
-            po.save(update_fields=["expected_on", "note"])
+            if po.currency_code != "QAR" and v.get("exchange_rate"):
+                po.exchange_rate = v["exchange_rate"]
+            po.save(update_fields=["expected_on", "note", "exchange_rate"])
         audit(request, "purchase_order.update", po, {"lines": len(v["lines"])})
         return Response(PurchaseOrderSerializer(_order(po_id)).data)
 
@@ -298,6 +342,13 @@ class SendView(StaffView):
             po = _draft(get_object_or_404(PurchaseOrder.objects.select_for_update(), pk=po_id))
             if not po.lines.exists():
                 raise ApiError("order_empty", _("Add the boxes to order before sending it."), 409)
+            if po.rate is None:
+                raise ApiError(
+                    "exchange_rate_needed",
+                    _("Enter the exchange rate first: QAR for one %(currency)s.") % {"currency": po.currency_code},
+                    409,
+                    fields={"exchange_rate": ["required"]},
+                )
             po.po_status, po.sent_at = "sent", timezone.now()
             products = po.lines.values_list("sku__variant__product_id", flat=True)
             po.expected_on = po.expected_on or purchasing.expected(po.supplier_id, products)  # staff's date wins
@@ -319,6 +370,35 @@ class CloseView(StaffView):
         return Response(PurchaseOrderSerializer(_order(po_id)).data)
 
 
+class InvoiceInput(serializers.Serializer):
+    invoice_number = serializers.CharField(max_length=60, allow_blank=True)
+    invoice_date = serializers.DateField(allow_null=True)
+    invoice_amount = serializers.DecimalField(
+        max_digits=14, decimal_places=3, min_value=Decimal(0), allow_null=True, help_text="In the order's currency"
+    )
+
+
+class InvoiceView(StaffView):
+    """The supplier's invoice for an order, checked against what arrived (finance or stock staff enter it)."""
+
+    permissions = {"PUT": (WRITE, "accounts.manage")}
+
+    @extend_schema(tags=["admin"], request=InvoiceInput, responses=PurchaseOrderSerializer)
+    def put(self, request, po_id: int):
+        po = get_object_or_404(PurchaseOrder, pk=po_id)
+        if po.po_status in ("draft", "cancelled"):
+            raise ApiError(
+                "order_not_sent", _("%(po)s hasn't been sent, so there's no invoice for it.") % {"po": po.number}, 409
+            )
+        data = InvoiceInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        for k, v in data.validated_data.items():
+            setattr(po, k, v)
+        po.save(update_fields=list(data.validated_data))
+        audit(request, "purchase_order.invoice", po, {k: str(v) for k, v in data.validated_data.items()})
+        return Response(PurchaseOrderSerializer(_order(po_id)).data)
+
+
 class PurchaseDeliveryLine(serializers.Serializer):
     line_id = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
@@ -337,6 +417,14 @@ class PurchaseDeliveryInput(serializers.Serializer):
         help_text="Shipping and customs for this delivery, spread over its boxes by value. Record the bill for it "
         "under Accounts with the category Shipping and customs on stock.",
     )
+    exchange_rate = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=6,
+        min_value=Decimal("0.000001"),
+        required=False,
+        allow_null=True,
+        help_text="QAR for one unit of the order's currency (ignored for QAR orders)",
+    )
 
 
 class ReceiveView(StaffView):
@@ -349,7 +437,13 @@ class ReceiveView(StaffView):
         data = PurchaseDeliveryInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        po = purchasing.receive(get_object_or_404(PurchaseOrder, pk=po_id), v["lines"], v["extra_costs"], request.user)
+        po = purchasing.receive(
+            get_object_or_404(PurchaseOrder, pk=po_id),
+            v["lines"],
+            v["extra_costs"],
+            request.user,
+            v.get("exchange_rate"),
+        )
         boxes = sum(x["quantity"] for x in v["lines"])
         audit(request, "purchase_order.receive", po, {"boxes": boxes, "extra_costs": str(v["extra_costs"])})
         published("catalog")  # sold-out shades come back on the site
@@ -405,6 +499,7 @@ class FromPlanView(StaffView):
 
 class SupplierPriceSerializer(serializers.ModelSerializer):
     supplier = serializers.CharField(source="supplier.name", read_only=True)
+    currency_code = serializers.CharField(source="supplier.currency_code", read_only=True)
     product_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -415,6 +510,7 @@ class SupplierPriceSerializer(serializers.ModelSerializer):
             "supplier",
             "product_id",
             "product_name",
+            "currency_code",
             "unit_cost",
             "lead_time_days",
             "min_boxes",

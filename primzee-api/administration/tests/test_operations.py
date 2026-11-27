@@ -114,3 +114,57 @@ def test_the_orders_list_groups_every_matching_order_and_filters_by_a_group(api)
         method["name"]
         and manager.get(f"{ADMIN}/orders", {"shipping_method": method["key"]}).json()["count"] == method["count"]
     )
+
+
+def test_a_count_adds_a_batch_the_system_shows_as_empty_and_books_the_boxes_found():
+    lot = InventoryLot.objects.filter(quantity_on_hand__gte=1, inventory_item__quantity_reserved=0).first()
+    assert lot
+    sibling = InventoryLot.objects.create(
+        inventory_item=lot.inventory_item, lot_number="FOUND-1", expiry_date=lot.expiry_date, unit_cost=lot.unit_cost
+    )
+    keeper = staff("inventory_manager", "finder@example.com")
+    product = lot.inventory_item.sku.variant.product_id
+    count = keeper.post(f"{ADMIN}/stock-counts", {"product_ids": [product]}, format="json").json()
+    assert sibling.pk in [b["id"] for b in count["empty_batches"]]
+    added = keeper.post(f"{ADMIN}/stock-counts/{count['id']}/batches", {"lot_id": sibling.pk}, format="json").json()
+    line = next(x for x in added["lines"] if x["lot_id"] == sibling.pk)
+    assert line["expected"] == 0 and sibling.pk not in [b["id"] for b in added["empty_batches"]]
+    keeper.patch(
+        f"{ADMIN}/stock-counts/{count['id']}", {"lines": [{"line_id": line["id"], "counted": 2}]}, format="json"
+    )
+    keeper.post(f"{ADMIN}/stock-counts/{count['id']}/apply")
+    sibling.refresh_from_db()
+    assert sibling.quantity_on_hand == 2  # found, booked back on the shelf
+    other = InventoryLot.objects.exclude(inventory_item__sku__variant__product_id=product).first()
+    assert other
+    fresh = keeper.post(f"{ADMIN}/stock-counts", {"product_ids": [product]}, format="json").json()
+    wrong = keeper.post(f"{ADMIN}/stock-counts/{fresh['id']}/batches", {"lot_id": other.pk}, format="json")
+    assert wrong.status_code == 409 and wrong.json()["error"]["code"] == "not_in_count"
+
+
+def test_alerts_cost_the_same_number_of_queries_however_many_batches_there_are(django_assert_max_num_queries):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    owner = staff("super_admin", "speed-owner@example.com")
+
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as seen:
+            assert owner.get(f"{ADMIN}/alerts").status_code == 200
+        return len(seen)
+
+    item = InventoryLot.objects.first().inventory_item  # type: ignore[union-attr]
+    soon = timezone.localdate() + timedelta(days=200)  # sell-by within the radar's 30 days
+
+    def batches(names):
+        InventoryLot.objects.bulk_create(
+            InventoryLot(inventory_item=item, lot_number=name, expiry_date=soon, quantity_on_hand=3) for name in names
+        )
+
+    batches(["SPEED-0"])  # the radar has a row: its own fixed queries run
+    queries()  # the first request also warms per-session caches
+    before = queries()
+    batches([f"SPEED-{n}" for n in range(1, 61)])
+    assert queries() <= before  # no query per batch
+    with django_assert_max_num_queries(before):
+        owner.get(f"{ADMIN}/alerts")

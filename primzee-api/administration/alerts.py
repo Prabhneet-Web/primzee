@@ -155,6 +155,19 @@ def alerts(perms: set[str], user=None) -> list[dict]:
                 count=boxes,
                 amount=sum((r["at_risk_cost"] or Decimal(0) for r in at_risk), Decimal(0)),
             )
+    if "inventory.view" in perms or "reports.finance" in perms:
+        from administration.purchasing import _mismatched, _orders
+
+        if n := _mismatched(_orders()).count():
+            add(
+                "warning",
+                "invoices_differ",
+                _("%(n)s supplier invoices don't match what arrived") % {"n": n},
+                _("Check them before paying: the supplier may have billed boxes that never came."),
+                "/purchase-orders?status=mismatch",
+                _("Check them"),
+                count=n,
+            )
     if user is not None:
         from django.db.models import Q
 

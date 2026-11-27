@@ -26,6 +26,18 @@ const qar = new Intl.NumberFormat(locale, { style: "currency", currency: "QAR", 
 export const money = (amount: string | number | null | undefined) =>
   amount === null || amount === undefined || amount === "" ? "—" : qar.format(Number(amount));
 
+const formats = new Map<string, Intl.NumberFormat>();
+/** An amount in a supplier's currency: "EUR 10.00", "USD 3.50" (QAR as money()). */
+export const moneyIn = (amount: string | number | null | undefined, currency = "QAR") => {
+  if (amount === null || amount === undefined || amount === "") return "—";
+  if (!formats.has(currency))
+    formats.set(currency, new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 2 }));
+  return formats.get(currency)!.format(Number(amount));
+};
+
+/** Currencies a supplier can bill in (QAR first; the riyal is pegged to the dollar). */
+export const CURRENCIES = ["QAR", "USD", "EUR", "GBP", "AED", "SAR", "KWD", "CNY", "KRW", "JPY", "TRY", "INR"];
+
 /** A headline amount with the currency set small, so the figure itself has the room. */
 export function BigMoney({ amount }: { amount: string | number | null | undefined }) {
   if (amount === null || amount === undefined || amount === "") return "—";

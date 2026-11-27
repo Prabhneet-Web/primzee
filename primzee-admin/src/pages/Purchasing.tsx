@@ -37,7 +37,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, DeleteButton, money, PO_STATUS, power, StatusTag, useUnsaved, when } from "../format";
+import { day, DeleteButton, money, moneyIn, PO_STATUS, power, StatusTag, useUnsaved, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { SavedViews } from "../views";
@@ -195,6 +195,7 @@ function Orders() {
               { value: "draft", label: t("Drafts") },
               { value: "received", label: t("Received") },
               { value: "cancelled", label: t("Cancelled") },
+              { value: "mismatch", label: t("Invoice differs") },
               { value: "all", label: t("All") },
             ]}
           />
@@ -247,7 +248,12 @@ function Orders() {
             className: "num",
             render: (_, r) => (r.received ? `${r.received} / ${r.boxes}` : r.boxes),
           },
-          { title: t("Value"), dataIndex: "value", align: "end", className: "num", render: money },
+          {
+            title: t("Value"),
+            align: "end",
+            className: "num",
+            render: (_, r) => moneyIn(r.value, r.currency_code),
+          },
         ]}
       />
       <Pagination
@@ -369,7 +375,7 @@ function Plan() {
                 <Flex vertical>
                   <span>{r.supplier}</span>
                   <span className="num" style={{ fontSize: 12 }}>
-                    {t("{amount} a box", { amount: money(r.unit_cost) })}
+                    {t("{amount} a box", { amount: moneyIn(r.unit_cost, r.currency_code ?? "QAR") })}
                   </span>
                 </Flex>
               ) : (
@@ -461,7 +467,12 @@ function Prices() {
         columns={[
           { title: t("Supplier"), dataIndex: "supplier" },
           { title: t("Product"), dataIndex: "product_name" },
-          { title: t("Cost a box"), dataIndex: "unit_cost", align: "end", className: "num", render: money },
+          {
+            title: t("Cost a box"),
+            align: "end",
+            className: "num",
+            render: (_, p) => moneyIn(p.unit_cost, p.currency_code),
+          },
           {
             title: t("Delivery"),
             align: "end",
@@ -593,7 +604,7 @@ function PriceDialog({
         <Flex gap={12} wrap>
           <Form.Item
             name="unit_cost"
-            label={t("Cost a box (QAR)")}
+            label={t("Cost a box, in the supplier's currency")}
             rules={[{ required: true, message: t("Enter what one box costs.") }]}
             style={{ flex: "1 1 140px" }}
           >
@@ -681,14 +692,15 @@ export function PurchaseOrderPage() {
   const o = po.data;
   const draft = o.po_status === "draft";
   const open = o.po_status === "sent" || o.po_status === "partly_received";
+  const cur = (v: string | number | null | undefined) => moneyIn(v, o.currency_code);
   const text = [
     t("PRIMZEE purchase order {number}", { number: o.number }),
     t("Supplier: {name}", { name: o.supplier }),
     ...(o.expected_on ? [t("Needed by: {date}", { date: day(o.expected_on) })] : []),
     "",
-    ...o.lines.map((l) => `• ${item(l)} (${l.sku_code}): ${t("{n} boxes", { n: l.quantity })} × ${money(l.unit_cost)}`),
+    ...o.lines.map((l) => `• ${item(l)} (${l.sku_code}): ${t("{n} boxes", { n: l.quantity })} × ${cur(l.unit_cost)}`),
     "",
-    t("Total: {boxes} boxes, {amount}", { boxes: o.boxes, amount: money(o.value) }),
+    t("Total: {boxes} boxes, {amount}", { boxes: o.boxes, amount: cur(o.value) }),
     ...(o.note ? [o.note] : []),
   ].join("\n");
   return (
@@ -759,7 +771,17 @@ export function PurchaseOrderPage() {
             { label: t("Expected"), children: day(o.expected_on) },
             { label: t("Made"), children: `${when(o.created_at)}${o.created_by ? ` · ${o.created_by}` : ""}` },
             { label: t("Sent"), children: when(o.sent_at) },
-            { label: t("Value"), children: <span className="num">{money(o.value)}</span> },
+            { label: t("Value"), children: <span className="num">{cur(o.value)}</span> },
+            ...(o.currency_code !== "QAR"
+              ? [
+                  {
+                    label: t("Exchange rate"),
+                    children: o.exchange_rate
+                      ? t("1 {currency} = {rate} QAR", { currency: o.currency_code, rate: Number(o.exchange_rate) })
+                      : t("Not set yet"),
+                  },
+                ]
+              : []),
             ...(o.note ? [{ label: t("Note"), children: o.note }] : []),
           ]}
         />
@@ -816,12 +838,18 @@ export function PurchaseOrderPage() {
                   </span>
                 ),
               },
-              { title: t("Cost a box"), dataIndex: "unit_cost", align: "end", className: "num", render: money },
+              {
+                title: t("Cost a box"),
+                dataIndex: "unit_cost",
+                align: "end",
+                className: "num",
+                render: (v: string) => cur(v),
+              },
               {
                 title: t("Value"),
                 align: "end",
                 className: "num",
-                render: (_, l) => money(Number(l.unit_cost) * l.quantity),
+                render: (_, l) => cur(Number(l.unit_cost) * l.quantity),
               },
             ]}
             summary={() => (
@@ -835,12 +863,15 @@ export function PurchaseOrderPage() {
                 </Table.Summary.Cell>
                 <Table.Summary.Cell index={3} />
                 <Table.Summary.Cell index={4} align="end" className="num">
-                  {money(o.value)}
+                  {cur(o.value)}
                 </Table.Summary.Cell>
               </Table.Summary.Row>
             )}
           />
         </Card>
+      )}
+      {!draft && o.po_status !== "cancelled" && (
+        <InvoiceCard po={o} canEdit={can(BUY) || can("accounts.manage")} onSaved={(data) => after(data, t("Saved."))} />
       )}
       {can("inventory.view") && <RecordNotes type="purchase_order" recordKey={String(o.id)} />}
       {o.deliveries.length > 0 && (
@@ -915,6 +946,7 @@ function DraftEditor({
   const [lines, setLines] = useState<Draft[]>(() => fromPo(po));
   const [expected, setExpected] = useState<Dayjs | null>(po.expected_on ? dayjs(po.expected_on) : null);
   const [note, setNote] = useState(po.note);
+  const [rate, setRate] = useState<number | null>(po.exchange_rate ? Number(po.exchange_rate) : null);
   const [search, setSearch] = useState("");
   const [dirty, setDirty] = useUnsaved();
   const found = useQuery({
@@ -934,6 +966,7 @@ function DraftEditor({
               ...(l.unit_cost != null ? { unit_cost: String(l.unit_cost) } : {}),
             })),
             expected_on: expected?.format("YYYY-MM-DD") ?? null,
+            exchange_rate: rate ? String(rate) : null,
             note,
           },
         }),
@@ -1031,7 +1064,7 @@ function DraftEditor({
             ),
           },
           {
-            title: t("Cost a box (QAR)"),
+            title: t("Cost a box ({currency})", { currency: po.currency_code }),
             render: (_, l, i) => (
               <InputNumber
                 aria-label={t("Cost per box of {code}", { code: l.sku_code })}
@@ -1059,6 +1092,23 @@ function DraftEditor({
       />
       <Form layout="vertical" component="div">
         <Flex wrap gap={12} align="flex-end" style={{ marginTop: 16 }}>
+          {po.currency_code !== "QAR" && (
+            <Form.Item
+              label={t("Exchange rate: QAR for 1 {currency}", { currency: po.currency_code })}
+              htmlFor="po-rate"
+              style={{ marginBottom: 0 }}
+            >
+              <InputNumber
+                id="po-rate"
+                min={0.000001}
+                precision={6}
+                value={rate}
+                onChange={(v) => change(() => setRate(v === null ? null : Number(v)))}
+                className="num"
+                style={{ width: 160 }}
+              />
+            </Form.Item>
+          )}
           <Form.Item label={t("Needed by")} htmlFor="po-expected" style={{ marginBottom: 0 }}>
             <DatePicker
               id="po-expected"
@@ -1129,6 +1179,8 @@ function ReceiveDialog({
   const [lot, setLot] = useState("");
   const [expiry, setExpiry] = useState<Dayjs | null>(null);
   const [extra, setExtra] = useState<number | null>(null);
+  const foreign = po.currency_code !== "QAR";
+  const [rate, setRate] = useState<number | null>(po.exchange_rate ? Number(po.exchange_rate) : null);
   const arriving = rows
     .filter((r) => r.quantity > 0)
     .map((r) => ({ ...r, lot: r.lot || lot, expiry: r.expiry ?? expiry }));
@@ -1147,6 +1199,7 @@ function ReceiveDialog({
               expiry_date: r.expiry?.format("YYYY-MM-DD") ?? "",
             })),
             extra_costs: String(extra ?? 0),
+            ...(foreign && rate ? { exchange_rate: String(rate) } : {}),
           },
         }),
       ),
@@ -1160,7 +1213,7 @@ function ReceiveDialog({
       width={960}
       title={t("Receive a delivery for {number}", { number: po.number })}
       okText={boxes === 1 ? t("Receive 1 box") : t("Receive {n} boxes", { n: boxes })}
-      okButtonProps={{ disabled: !boxes || missing, loading: save.isPending }}
+      okButtonProps={{ disabled: !boxes || missing || (foreign && !rate), loading: save.isPending }}
       onOk={() => save.mutate()}
       onCancel={onClose}
     >
@@ -1252,6 +1305,23 @@ function ReceiveDialog({
         ]}
       />
       <Form layout="vertical" requiredMark={false} style={{ marginTop: 16 }}>
+        {foreign && (
+          <Form.Item
+            label={t("Exchange rate today: QAR for 1 {currency}", { currency: po.currency_code })}
+            htmlFor="po-day-rate"
+            extra={t("The boxes are valued in QAR at this rate; what's owed to the supplier follows it.")}
+          >
+            <InputNumber
+              id="po-day-rate"
+              min={0.000001}
+              precision={6}
+              value={rate}
+              onChange={(v) => setRate(v === null ? null : Number(v))}
+              className="num"
+              style={{ width: 180 }}
+            />
+          </Form.Item>
+        )}
         <Form.Item
           label={t("Shipping and customs for this delivery (QAR)")}
           htmlFor="po-extra"
@@ -1277,5 +1347,85 @@ function ReceiveDialog({
         </Typography.Paragraph>
       )}
     </Modal>
+  );
+}
+
+/** The supplier's invoice, checked against what arrived: a difference is flagged before anyone pays it. */
+function InvoiceCard({ po, canEdit, onSaved }: { po: Po; canEdit: boolean; onSaved: (data: Po) => void }) {
+  const [number, setNumber] = useState(po.invoice_number);
+  const [date, setDate] = useState<Dayjs | null>(po.invoice_date ? dayjs(po.invoice_date) : null);
+  const [amount, setAmount] = useState<number | null>(po.invoice_amount ? Number(po.invoice_amount) : null);
+  const save = useMutation({
+    mutationFn: () =>
+      unwrap(
+        client.PUT("/api/v1/admin/purchase-orders/{po_id}/invoice", {
+          params: { path: { po_id: po.id } },
+          body: {
+            invoice_number: number.trim(),
+            invoice_date: date?.format("YYYY-MM-DD") ?? null,
+            invoice_amount: amount === null ? null : String(amount),
+          },
+        }),
+      ),
+    onSuccess: onSaved,
+  });
+  const cur = (v: string | number | null | undefined) => moneyIn(v, po.currency_code);
+  const gap = po.invoice_difference === null ? 0 : Number(po.invoice_difference);
+  return (
+    <Card title={t("Supplier invoice")} style={{ marginBottom: 16 }} className="no-print">
+      <Flex wrap gap={24} style={{ marginBottom: 12 }}>
+        <span>
+          {t("Arrived")}: <strong className="num">{cur(po.received_value)}</strong>
+        </span>
+        <span>
+          {t("Invoiced")}: <strong className="num">{po.invoice_amount === null ? "—" : cur(po.invoice_amount)}</strong>
+        </span>
+      </Flex>
+      {Math.abs(gap) >= 1 && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={
+            gap > 0
+              ? t("Billed {amount} more than what arrived. Check before paying.", { amount: cur(gap) })
+              : t("Billed {amount} less than what arrived. More may be billed later.", { amount: cur(-gap) })
+          }
+        />
+      )}
+      {save.error && (
+        <Alert type="error" showIcon role="alert" title={save.error.message} style={{ marginBottom: 12 }} />
+      )}
+      {canEdit && (
+        <Form layout="vertical" requiredMark={false} component="div">
+          <Flex wrap gap={12} align="flex-end">
+            <Form.Item label={t("Invoice number")} htmlFor="inv-number" style={{ marginBottom: 0 }}>
+              <Input id="inv-number" value={number} maxLength={60} onChange={(e) => setNumber(e.target.value)} />
+            </Form.Item>
+            <Form.Item label={t("Invoice date")} htmlFor="inv-date" style={{ marginBottom: 0 }}>
+              <DatePicker id="inv-date" value={date} onChange={setDate} format="D MMM YYYY" />
+            </Form.Item>
+            <Form.Item
+              label={t("Invoice total ({currency})", { currency: po.currency_code })}
+              htmlFor="inv-amount"
+              style={{ marginBottom: 0 }}
+            >
+              <InputNumber
+                id="inv-amount"
+                min={0}
+                precision={3}
+                value={amount}
+                onChange={(v) => setAmount(v === null ? null : Number(v))}
+                className="num"
+                style={{ width: 160 }}
+              />
+            </Form.Item>
+            <Button onClick={() => save.mutate()} loading={save.isPending}>
+              {t("Save invoice")}
+            </Button>
+          </Flex>
+        </Form>
+      )}
+    </Card>
   );
 }

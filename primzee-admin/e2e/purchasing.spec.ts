@@ -34,9 +34,9 @@ test("purchase order: price a product, draft an order, send it, receive the boxe
   await page.reload();
   await page.getByRole("button", { name: "Add a price" }).click();
   const priceDialog = page.getByRole("dialog");
-  await pick(page, priceDialog.getByLabel("Supplier"), supplierName);
+  await pick(page, priceDialog.getByLabel("Supplier", { exact: true }), supplierName);
   await pick(page, priceDialog.getByLabel("Product"), sku.product_name);
-  await priceDialog.getByLabel("Cost a box (QAR)").fill("40");
+  await priceDialog.getByLabel("Cost a box, in the supplier's currency").fill("40");
   await priceDialog.getByLabel("Delivery (days)").fill("7");
   await expectAccessible(page, ".ant-modal");
   await priceDialog.getByRole("button", { name: "Save" }).click();
@@ -46,7 +46,7 @@ test("purchase order: price a product, draft an order, send it, receive the boxe
   // A draft, filled in by searching for the item, then sent
   await page.goto("/purchase-orders");
   await page.getByRole("button", { name: "New purchase order" }).click();
-  await pick(page, page.getByRole("dialog").getByLabel("Supplier"), supplierName);
+  await pick(page, page.getByRole("dialog").getByLabel("Supplier", { exact: true }), supplierName);
   await page.getByRole("button", { name: "Make draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^PO-\d{5}$/ })).toBeVisible();
   const number = await page.getByRole("heading", { level: 1 }).innerText();
@@ -78,6 +78,14 @@ test("purchase order: price a product, draft an order, send it, receive the boxe
   const deliveries = page.locator(".ant-card").filter({ hasText: "Deliveries" });
   await expect(deliveries.getByRole("link", { name: `E2EPO${stamp}` })).toBeVisible();
   await expect(deliveries.getByText("QAR 2.00")).toBeVisible(); // 8 over 4 boxes
+
+  // The supplier's invoice: billed for 5 boxes, 4 came, so it's flagged before anyone pays it
+  const invoice = page.locator(".ant-card").filter({ hasText: "Supplier invoice" });
+  await invoice.getByLabel("Invoice number").fill(`INV-${stamp}`);
+  await invoice.getByLabel("Invoice total (QAR)").fill("200");
+  await invoice.getByRole("button", { name: "Save invoice" }).click();
+  await expect(invoice.getByText("Billed QAR 40.00 more than what arrived. Check before paying.")).toBeVisible();
+  await expectAccessible(page);
 
   // The forwarder's bill for that shipping, as finance records it: the books' "costs to spread" come back to zero
   const bill = await page.request.post(`${API}/admin/accounts/bills`, {

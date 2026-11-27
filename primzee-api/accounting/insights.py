@@ -543,6 +543,7 @@ class Suggestion(serializers.Serializer):
     supplier_id = serializers.IntegerField(allow_null=True)
     supplier = serializers.CharField(allow_null=True, help_text="Who to buy it from: the cheapest, then quickest")
     unit_cost = serializers.DecimalField(max_digits=12, decimal_places=3, allow_null=True)
+    currency_code = serializers.CharField(allow_null=True, help_text="The supplier's currency for unit_cost")
 
 
 class Reorder(serializers.Serializer):
@@ -573,6 +574,7 @@ def reorder(cover: int) -> dict:
                 "supplier_id": r["price"].supplier_id if r["price"] else None,
                 "supplier": r["price"].supplier.name if r["price"] else None,
                 "unit_cost": r["price"].unit_cost if r["price"] else None,
+                "currency_code": r["price"].supplier.currency_code if r["price"] else None,
             }
             for r in rows
         ],

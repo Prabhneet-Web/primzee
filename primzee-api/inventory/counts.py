@@ -39,6 +39,37 @@ def _open(count: StockCount) -> StockCount:
     return count
 
 
+def add_batch(count: StockCount, lot: InventoryLot) -> StockCountLine:
+    """Boxes found of a batch the system shows as empty (not listed when the count started): count it too. The
+    batch must belong to a product being counted; a batch never received goes through Receive stock instead."""
+    _open(count)
+    products = set(
+        count.lines.values_list("inventory_lot__inventory_item__sku__variant__product_id", flat=True).distinct()
+    )
+    if lot.inventory_item.sku.variant.product_id not in products:
+        raise ApiError(
+            "not_in_count",
+            _("Batch %(lot)s is another product's. Count it in a count of that product.") % {"lot": lot.lot_number},
+            409,
+        )
+    line, _made = StockCountLine.objects.get_or_create(
+        stock_count=count, inventory_lot=lot, defaults={"expected": lot.quantity_on_hand}
+    )
+    return line
+
+
+def empty_batches(count: StockCount):
+    """Batches of the counted products the count doesn't list (the system holds none of them)."""
+    products = count.lines.values_list("inventory_lot__inventory_item__sku__variant__product_id", flat=True)
+    listed = count.lines.values_list("inventory_lot_id", flat=True)
+    return (
+        InventoryLot.objects.filter(inventory_item__sku__variant__product_id__in=products)
+        .exclude(pk__in=listed)
+        .select_related("inventory_item__sku")
+        .order_by("inventory_item__sku__sku_code", "-expiry_date")
+    )
+
+
 def record(count: StockCount, counts: dict[int, int | None]) -> None:
     """line id -> boxes counted (None clears it). Each line remembers when it was counted."""
     _open(count)

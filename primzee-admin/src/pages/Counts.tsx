@@ -198,6 +198,12 @@ export function StockCountPage() {
       ),
     onSuccess: (data) => done(data, t("Saved.")),
   });
+  const addBatch = useMutation({
+    mutationFn: (lotId: number) =>
+      unwrap(client.POST("/api/v1/admin/stock-counts/{count_id}/batches", { ...path, body: { lot_id: lotId } })),
+    onSuccess: (data) => queryClient.setQueryData(["stock-count", id], data),
+    onError: (e) => void message.error(e.message),
+  });
   const apply = useMutation({
     mutationFn: () => unwrap(client.POST("/api/v1/admin/stock-counts/{count_id}/apply", path)),
     onSuccess: (data) => done(data, t("Count applied. Stock now matches what you counted.")),
@@ -359,6 +365,27 @@ export function StockCountPage() {
           </label>
         )}
       </Flex>
+      {open && c.empty_batches.length > 0 && (
+        <Flex wrap gap={8} align="center" style={{ marginBottom: 12 }}>
+          <Select
+            aria-label={t("Add a batch the system shows as empty")}
+            placeholder={t("Found boxes of a batch not listed? Add it")}
+            showSearch
+            optionFilterProp="label"
+            value={null}
+            loading={addBatch.isPending}
+            onChange={(lotId: number | null) => lotId && addBatch.mutate(lotId)}
+            options={c.empty_batches.map((b) => ({
+              value: b.id,
+              label: `${b.lot_number} · ${b.sku_code} · ${t("expires {date}", { date: day(b.expiry_date) })}`,
+            }))}
+            style={{ width: 360, maxWidth: "100%" }}
+          />
+          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+            {t("A batch never received? Use Receive stock.")}
+          </Typography.Text>
+        </Flex>
+      )}
       {/* Item, batch and expiry share one cell so the box to type in stays on screen on a phone. */}
       <Table<Line>
         rowKey="id"

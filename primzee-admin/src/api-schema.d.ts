@@ -2060,6 +2060,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/purchase-orders/{po_id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description The supplier's invoice for an order, checked against what arrived (finance or stock staff enter it). */
+        put: operations["admin_purchase_orders_invoice_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/purchase-orders/{po_id}/receipts": {
         parameters: {
             query?: never;
@@ -2820,6 +2837,23 @@ export interface paths {
         put?: never;
         /** @description Book the differences: stock becomes what was counted (allowing for what moved since). */
         post: operations["admin_stock_counts_apply_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stock-counts/{count_id}/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Count a batch the count didn't list: boxes found that the system shows as none. */
+        post: operations["admin_stock_counts_batches_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4141,6 +4175,9 @@ export interface components {
          * @enum {string}
          */
         ActiveStatusEnum: "active" | "inactive";
+        AddBatchInputRequest: {
+            lot_id: number;
+        };
         AddItemsInputRequest: {
             items: components["schemas"]["CartItemInputRequest"][];
             /** @description Subscribe & reorder these lines (days, from app-config). */
@@ -5181,6 +5218,8 @@ export interface components {
             lines_total: number;
             lines_counted: number;
             readonly lines: components["schemas"]["CountLine"][];
+            /** @description Batches of these products the system shows as empty, to add if boxes turn up */
+            readonly empty_batches: components["schemas"]["EmptyBatch"][];
         };
         CountLine: {
             id: number;
@@ -5391,6 +5430,13 @@ export interface components {
             /** Format: date */
             date: string;
             slots: components["schemas"]["Slot"][];
+        };
+        EmptyBatch: {
+            id: number;
+            lot_number: string;
+            sku_code: string;
+            /** Format: date */
+            expiry_date: string;
         };
         EntrySummary: {
             key: string;
@@ -5718,6 +5764,16 @@ export interface components {
             added: number;
             /** @description Already imported before */
             skipped: number;
+        };
+        InvoiceInputRequest: {
+            invoice_number: string;
+            /** Format: date */
+            invoice_date: string | null;
+            /**
+             * Format: decimal
+             * @description In the order's currency
+             */
+            invoice_amount: string | null;
         };
         /**
          * @description * `unopened` - Unopened
@@ -6946,6 +7002,11 @@ export interface components {
              * @default 0.000
              */
             extra_costs: string;
+            /**
+             * Format: decimal
+             * @description QAR for one unit of the order's currency (ignored for QAR orders)
+             */
+            exchange_rate?: string | null;
         };
         PurchaseDeliveryLineRequest: {
             line_id: number;
@@ -6993,12 +7054,33 @@ export interface components {
             received: number;
             /**
              * Format: decimal
-             * @description What the boxes cost at the order's prices
+             * @description What the boxes cost at the order's prices, in its currency
              */
             value: string;
+            currency_code: string;
             /** @description Sent, past its expected date, and not all delivered */
             readonly late: boolean;
             note: string;
+            /**
+             * Format: decimal
+             * @description QAR for one unit of its currency
+             */
+            exchange_rate: string | null;
+            /**
+             * Format: decimal
+             * @description What arrived, at the order's prices, in its currency
+             */
+            received_value: string;
+            invoice_number: string;
+            /** Format: date */
+            invoice_date: string | null;
+            /** Format: decimal */
+            invoice_amount: string | null;
+            /**
+             * Format: double
+             * @description Invoice less what arrived (positive: billed for more than arrived); null until an invoice is in
+             */
+            readonly invoice_difference: number | null;
             supplier_contact: string;
             /** Format: date-time */
             closed_at: string | null;
@@ -7013,6 +7095,11 @@ export interface components {
             /** Format: date */
             expected_on: string | null;
             note: string;
+            /**
+             * Format: decimal
+             * @description QAR for one unit of the order's currency (ignored for QAR orders)
+             */
+            exchange_rate?: string | null;
         };
         PurchaseOrderInputRequest: {
             supplier_id: number;
@@ -7040,9 +7127,10 @@ export interface components {
             received: number;
             /**
              * Format: decimal
-             * @description What the boxes cost at the order's prices
+             * @description What the boxes cost at the order's prices, in its currency
              */
             value: string;
+            currency_code: string;
             /** @description Sent, past its expected date, and not all delivered */
             readonly late: boolean;
         };
@@ -8223,6 +8311,8 @@ export interface components {
             supplier: string | null;
             /** Format: decimal */
             unit_cost: string | null;
+            /** @description The supplier's currency for unit_cost */
+            currency_code: string | null;
         };
         Supplier: {
             readonly id: number;
@@ -8231,6 +8321,8 @@ export interface components {
             contact?: string;
             note?: string;
             is_active?: boolean;
+            /** @description What they bill stock in (ISO code, e.g. QAR, USD, EUR) */
+            currency_code?: string;
         };
         SupplierDetail: {
             supplier: components["schemas"]["SupplierRow"];
@@ -8270,6 +8362,7 @@ export interface components {
             readonly supplier: string;
             readonly product_id: number;
             readonly product_name: string;
+            readonly currency_code: string;
             /** Format: decimal */
             unit_cost: string;
             lead_time_days?: number;
@@ -8299,6 +8392,8 @@ export interface components {
             contact?: string;
             note?: string;
             is_active?: boolean;
+            /** @description What they bill stock in (ISO code, e.g. QAR, USD, EUR) */
+            currency_code?: string;
         };
         SupplierRow: {
             id: number;
@@ -8306,6 +8401,7 @@ export interface components {
             contact: string;
             note: string;
             is_active: boolean;
+            currency_code: string;
             /** Format: decimal */
             stock_received: string;
             /** Format: decimal */
@@ -11913,7 +12009,7 @@ export interface operations {
                 page?: number;
                 /** @description Order number (PO-00012) or supplier */
                 q?: string;
-                status?: "cancelled" | "draft" | "late" | "open" | "partly_received" | "received" | "sent";
+                status?: "cancelled" | "draft" | "late" | "mismatch" | "open" | "partly_received" | "received" | "sent";
             };
             header?: never;
             path?: never;
@@ -12030,6 +12126,31 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrder"];
+                };
+            };
+        };
+    };
+    admin_purchase_orders_invoice_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                po_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceInputRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -13201,6 +13322,31 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Count"];
+                };
+            };
+        };
+    };
+    admin_stock_counts_batches_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                count_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddBatchInputRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

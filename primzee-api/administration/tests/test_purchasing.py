@@ -179,3 +179,46 @@ def test_a_draft_is_edited_or_deleted_closing_a_sent_order_cancels_it_and_suppor
     assert support.post(PRICES, {}, format="json").status_code == 403
     page = keeper.get(PO, {"q": po["number"]}).json()
     assert page["count"] == 1 and page["counts"]["cancelled"] == 1
+
+
+def test_a_supplier_billing_in_euros_is_valued_in_riyals_and_its_invoice_is_checked():
+    keeper = staff("inventory_manager", "fx-buyer@example.com")
+    euro = Supplier.objects.create(name="Lens Europe", currency_code="EUR")
+    sku = Sku.objects.select_related("variant").order_by("pk").first()
+    assert sku
+    SupplierPrice.objects.create(supplier=euro, product=sku.variant.product, unit_cost=D("10"))
+    po = keeper.post(PO, {"supplier_id": euro.pk, "lines": [{"sku_code": sku.sku_code, "quantity": 6}]}, format="json")
+    po = po.json()
+    url = f"{PO}/{po['id']}"
+    assert (po["currency_code"], po["exchange_rate"], D(po["value"])) == ("EUR", None, 60)
+    refused = keeper.post(f"{url}/send")
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "exchange_rate_needed"
+    edit = {"lines": [{"sku_code": sku.sku_code, "quantity": 6}], "expected_on": None, "note": "", "exchange_rate": "4"}
+    assert D(keeper.put(url, edit, format="json").json()["exchange_rate"]) == 4
+    assert keeper.post(f"{url}/send").status_code == 200
+
+    expiry = str(timezone.localdate() + timedelta(days=700))
+    line = {"line_id": po["lines"][0]["id"], "quantity": 5, "lot_number": "EU-1", "expiry_date": expiry}
+    got = keeper.post(f"{url}/receipts", {"lines": [line], "exchange_rate": "4.1"}, format="json")
+    assert got.status_code == 201, got.json()
+    lot = InventoryLot.objects.get(inventory_item__sku=sku, lot_number="EU-1")
+    assert lot.unit_cost == D("41.000")  # EUR 10 at the day's 4.10
+    assert _received([euro.pk])[euro.pk] == D("205")  # owed in riyals
+    nxt = keeper.post(PO, {"supplier_id": euro.pk}, format="json").json()
+    assert D(nxt["exchange_rate"]) == D("4.1")  # the last rate used, ready to check
+    dollars = Supplier.objects.create(name="Lens USA", currency_code="USD")
+    assert D(keeper.post(PO, {"supplier_id": dollars.pk}, format="json").json()["exchange_rate"]) == D("3.64")
+
+    billed = keeper.put(
+        f"{url}/invoice",
+        {"invoice_number": "INV-77", "invoice_date": str(timezone.localdate()), "invoice_amount": "60"},
+        format="json",
+    ).json()
+    assert D(billed["received_value"]) == 50 and D(billed["invoice_difference"]) == 10  # billed 6, 5 came
+    assert [r["id"] for r in keeper.get(PO, {"status": "mismatch"}).json()["results"]] == [po["id"]]
+    codes = {a["code"] for a in keeper.get("/api/v1/admin/alerts").json()}
+    assert "invoices_differ" in codes
+    keeper.put(
+        f"{url}/invoice", {"invoice_number": "INV-77", "invoice_date": None, "invoice_amount": "50"}, format="json"
+    )
+    assert keeper.get(PO, {"status": "mismatch"}).json()["count"] == 0

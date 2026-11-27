@@ -4,6 +4,8 @@ Lots (B2 addition): every receipt records lot number and expiry so a recall can 
 Invariant kept by inventory.services: sum(lots.quantity_on_hand) == inventory_items.quantity_on_hand.
 """
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
@@ -256,11 +258,23 @@ class PurchaseOrder(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
     sent_at = models.DateTimeField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
+    # The supplier's currency, and QAR for one unit of it (1 for QAR; needed before sending in any other).
+    currency_code = models.CharField(max_length=3, default="QAR", db_default="QAR")
+    exchange_rate = models.DecimalField(max_digits=12, decimal_places=6, null=True, blank=True)
+    # The supplier's invoice for it, checked against what arrived (in the order's currency).
+    invoice_number = models.CharField(max_length=60, blank=True, default="", db_default="")
+    invoice_date = models.DateField(null=True, blank=True)
+    invoice_amount = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
 
     class Meta:
         db_table = "purchase_orders"
         indexes = [models.Index(fields=["po_status", "-created_at"], name="purchase_orders_status_idx")]
-        constraints = [in_choices("purchase_orders_status_check", "po_status", PurchaseOrderStatus)]
+        constraints = [
+            in_choices("purchase_orders_status_check", "po_status", PurchaseOrderStatus),
+            models.CheckConstraint(
+                condition=Q(exchange_rate__isnull=True) | Q(exchange_rate__gt=0), name="purchase_orders_rate_positive"
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.number
@@ -268,6 +282,11 @@ class PurchaseOrder(models.Model):
     @property
     def number(self) -> str:
         return f"PO-{self.pk:05d}"
+
+    @property
+    def rate(self) -> Decimal | None:
+        """QAR for one unit of the order's currency; None while a foreign rate isn't set."""
+        return Decimal(1) if self.currency_code == "QAR" else self.exchange_rate
 
 
 class PurchaseOrderLine(models.Model):

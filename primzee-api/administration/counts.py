@@ -74,8 +74,24 @@ class CountLineSerializer(serializers.Serializer):
         return line.counted - counts.held_when_counted(line)
 
 
+class EmptyBatchSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    lot_number = serializers.CharField()
+    sku_code = serializers.CharField(source="inventory_item.sku.sku_code")
+    expiry_date = serializers.DateField()
+
+
 class CountSerializer(CountRowSerializer):
     lines = serializers.SerializerMethodField()
+    empty_batches = serializers.SerializerMethodField(
+        help_text="Batches of these products the system shows as empty, to add if boxes turn up"
+    )
+
+    @extend_schema_field(EmptyBatchSerializer(many=True))
+    def get_empty_batches(self, count) -> list[dict]:
+        if count.count_status != "counting":
+            return []
+        return list(EmptyBatchSerializer(counts.empty_batches(count)[:300], many=True).data)
 
     @extend_schema_field(CountLineSerializer(many=True))
     def get_lines(self, count) -> list[dict]:
@@ -152,6 +168,28 @@ class CountView(StaffView):
         count.count_status = "cancelled"
         count.save(update_fields=["count_status"])
         audit(request, "inventory.count_cancel", count)
+        return Response(CountSerializer(_count(count_id)).data)
+
+
+class AddBatchInput(serializers.Serializer):
+    lot_id = serializers.IntegerField()
+
+
+class AddBatchView(StaffView):
+    """Count a batch the count didn't list: boxes found that the system shows as none."""
+
+    permissions = {"POST": WRITE}
+
+    @extend_schema(tags=["admin"], request=AddBatchInput, responses=CountSerializer)
+    def post(self, request, count_id: int):
+        from inventory.models import InventoryLot
+
+        data = AddBatchInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        lot = get_object_or_404(
+            InventoryLot.objects.select_related("inventory_item__sku__variant"), pk=data.validated_data["lot_id"]
+        )
+        counts.add_batch(_count(count_id), lot)
         return Response(CountSerializer(_count(count_id)).data)
 
 

@@ -21,9 +21,15 @@ from inventory.services import sellable_from
 PACE_DAYS = 60  # recent sales that set the pace
 
 
-def sell_by(lot: InventoryLot) -> date:
+def shelf_life() -> timedelta:
+    """The minimum shelf life a box must have left to be sold (Settings > Stock). Read it once per request and pass
+    it down: it's a database read."""
+    return timedelta(days=int(store_settings.get("min_expiry_days")))
+
+
+def sell_by(lot: InventoryLot, margin: timedelta | None = None) -> date:
     """The last day a box from this batch is sold."""
-    return lot.expiry_date - timedelta(days=int(store_settings.get("min_expiry_days")))
+    return lot.expiry_date - (margin if margin is not None else shelf_life())
 
 
 def pace(sku_ids: set[int]) -> dict[int, Decimal]:
@@ -39,12 +45,15 @@ def pace(sku_ids: set[int]) -> dict[int, Decimal]:
     return {r["inventory_item__sku_id"]: Decimal(-r["n"]) / PACE_DAYS for r in shipped}
 
 
-def sells_in_time(lots: list[InventoryLot], per_day: Decimal, today: date) -> list[int]:
+def sells_in_time(
+    lots: list[InventoryLot], per_day: Decimal, today: date, margin: timedelta | None = None
+) -> list[int]:
     """Per lot (first-expiring first): how many boxes sell before its sell-by date at `per_day`. A lot's leftovers
     stop selling at its sell-by date, so the next lot starts then: only boxes actually sold count as "before"."""
+    margin = margin if margin is not None else shelf_life()
     sold: list[int] = []
     for lot in lots:
-        days = max(0, (sell_by(lot) - today).days)
+        days = max(0, (sell_by(lot, margin) - today).days)
         sold.append(min(lot.quantity_on_hand, int(max(Decimal(0), per_day * days - sum(sold)))))
     return sold
 
@@ -56,7 +65,8 @@ def radar(within_days: int) -> list[dict[str, Any]]:
     sellable = InventoryLot.objects.filter(
         quantity_on_hand__gt=0, recalled_at__isnull=True, expiry_date__gte=sellable_from()
     ).select_related("inventory_item__sku__variant__product")
-    soon = [lot for lot in sellable if sell_by(lot) <= today + timedelta(days=within_days)]
+    margin = shelf_life()
+    soon = [lot for lot in sellable if sell_by(lot, margin) <= today + timedelta(days=within_days)]
     if not soon:
         return []
     skus = {lot.inventory_item.sku_id for lot in soon}
@@ -66,19 +76,22 @@ def radar(within_days: int) -> list[dict[str, Any]]:
     daily = pace(skus)
     live = {m.sku_id: m for m in PriceMarkdown.objects.filter(sku_id__in=skus, ended_at__isnull=True)}
     rows: list[dict[str, Any]] = []
+    in_time: dict[int, list[int]] = {}
     for lot in soon:
         sku = lot.inventory_item.sku
         queue = per_sku[sku.pk]
-        days_left = max(0, (sell_by(lot) - today).days)
+        days_left = max(0, (sell_by(lot, margin) - today).days)
         per_day = daily.get(sku.pk, Decimal(0))
-        will_sell = sells_in_time(queue, per_day, today)[queue.index(lot)]
+        if sku.pk not in in_time:  # once per item, not once per batch
+            in_time[sku.pk] = sells_in_time(queue, per_day, today, margin)
+        will_sell = in_time[sku.pk][queue.index(lot)]
         at_risk = lot.quantity_on_hand - will_sell
         markdown = live.get(sku.pk)
         rows.append(
             {
                 "lot": lot,
                 "sku": sku,
-                "sell_by": sell_by(lot),
+                "sell_by": sell_by(lot, margin),
                 "days_left": days_left,
                 "per_day": per_day.quantize(Decimal("0.01")),
                 "will_sell": will_sell,

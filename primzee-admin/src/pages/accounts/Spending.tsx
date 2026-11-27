@@ -35,7 +35,7 @@ import { useState, type ReactNode } from "react";
 
 import { client, unwrap, type Schemas } from "../../api";
 import { useCan } from "../../auth";
-import { day, money } from "../../format";
+import { CURRENCIES, day, money } from "../../format";
 import { t } from "../../i18n";
 import { CampaignField, CATEGORY, Expenses, Failed, Kpi, n, useLock, type Period } from "../Accounts";
 import { ImageUpload } from "../Media";
@@ -660,9 +660,15 @@ function SupplierDrawer({ supplier, onClose }: { supplier: SupplierRow | null; o
       <Form
         form={form}
         layout="vertical"
-        initialValues={supplier ?? { is_active: true }}
+        initialValues={supplier ?? { is_active: true, currency_code: "QAR" }}
         onFinish={(v) =>
-          save.mutate({ name: v.name, contact: v.contact ?? "", note: v.note ?? "", is_active: v.is_active })
+          save.mutate({
+            name: v.name,
+            contact: v.contact ?? "",
+            note: v.note ?? "",
+            is_active: v.is_active,
+            currency_code: v.currency_code ?? "QAR",
+          })
         }
       >
         <Form.Item name="name" label={t("Name")} rules={[{ required: true, message: t("Enter the supplier's name.") }]}>
@@ -673,6 +679,13 @@ function SupplierDrawer({ supplier, onClose }: { supplier: SupplierRow | null; o
         </Form.Item>
         <Form.Item name="note" label={t("Note")}>
           <Input maxLength={255} />
+        </Form.Item>
+        <Form.Item
+          name="currency_code"
+          label={t("Bills stock in")}
+          extra={t("Purchase orders use this currency; deliveries are valued in QAR at the order's exchange rate.")}
+        >
+          <Select showSearch options={CURRENCIES.map((c) => ({ value: c, label: c }))} />
         </Form.Item>
         <Form.Item
           name="is_active"

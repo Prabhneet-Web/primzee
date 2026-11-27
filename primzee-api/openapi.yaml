@@ -3481,6 +3481,7 @@ paths:
           - cancelled
           - draft
           - late
+          - mismatch
           - open
           - partly_received
           - received
@@ -3596,6 +3597,34 @@ paths:
         required: true
       tags:
       - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+  /api/v1/admin/purchase-orders/{po_id}/invoice:
+    put:
+      operationId: admin_purchase_orders_invoice_update
+      description: The supplier's invoice for an order, checked against what arrived
+        (finance or stock staff enter it).
+      parameters:
+      - in: path
+        name: po_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceInputRequest'
+        required: true
       security:
       - jwtAuth: []
       responses:
@@ -4848,6 +4877,34 @@ paths:
         required: true
       tags:
       - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Count'
+          description: ''
+  /api/v1/admin/stock-counts/{count_id}/batches:
+    post:
+      operationId: admin_stock_counts_batches_create
+      description: 'Count a batch the count didn''t list: boxes found that the system
+        shows as none.'
+      parameters:
+      - in: path
+        name: count_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddBatchInputRequest'
+        required: true
       security:
       - jwtAuth: []
       responses:
@@ -6890,6 +6947,13 @@ components:
       description: |-
         * `active` - Active
         * `inactive` - Inactive
+    AddBatchInputRequest:
+      type: object
+      properties:
+        lot_id:
+          type: integer
+      required:
+      - lot_id
     AddItemsInputRequest:
       type: object
       properties:
@@ -9492,10 +9556,18 @@ components:
           items:
             $ref: '#/components/schemas/CountLine'
           readOnly: true
+        empty_batches:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmptyBatch'
+          readOnly: true
+          description: Batches of these products the system shows as empty, to add
+            if boxes turn up
       required:
       - applied_at
       - count_status
       - created_at
+      - empty_batches
       - id
       - lines
       - lines_counted
@@ -10041,6 +10113,23 @@ components:
       required:
       - date
       - slots
+    EmptyBatch:
+      type: object
+      properties:
+        id:
+          type: integer
+        lot_number:
+          type: string
+        sku_code:
+          type: string
+        expiry_date:
+          type: string
+          format: date
+      required:
+      - expiry_date
+      - id
+      - lot_number
+      - sku_code
     EntrySummary:
       type: object
       properties:
@@ -10833,6 +10922,26 @@ components:
       required:
       - added
       - skipped
+    InvoiceInputRequest:
+      type: object
+      properties:
+        invoice_number:
+          type: string
+          maxLength: 60
+        invoice_date:
+          type: string
+          format: date
+          nullable: true
+        invoice_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          nullable: true
+          description: In the order's currency
+      required:
+      - invoice_amount
+      - invoice_date
+      - invoice_number
     ItemConditionEnum:
       enum:
       - unopened
@@ -13816,6 +13925,12 @@ components:
           description: Shipping and customs for this delivery, spread over its boxes
             by value. Record the bill for it under Accounts with the category Shipping
             and customs on stock.
+        exchange_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,6})?$
+          nullable: true
+          description: QAR for one unit of the order's currency (ignored for QAR orders)
       required:
       - lines
     PurchaseDeliveryLineRequest:
@@ -13926,13 +14041,44 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
-          description: What the boxes cost at the order's prices
+          description: What the boxes cost at the order's prices, in its currency
+        currency_code:
+          type: string
         late:
           type: boolean
           readOnly: true
           description: Sent, past its expected date, and not all delivered
         note:
           type: string
+        exchange_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,6})?$
+          nullable: true
+          description: QAR for one unit of its currency
+        received_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          description: What arrived, at the order's prices, in its currency
+        invoice_number:
+          type: string
+        invoice_date:
+          type: string
+          format: date
+          nullable: true
+        invoice_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          nullable: true
+        invoice_difference:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+          description: 'Invoice less what arrived (positive: billed for more than
+            arrived); null until an invoice is in'
         supplier_contact:
           type: string
         closed_at:
@@ -13958,15 +14104,22 @@ components:
       - boxes
       - closed_at
       - created_at
+      - currency_code
       - deliveries
+      - exchange_rate
       - expected_on
       - id
+      - invoice_amount
+      - invoice_date
+      - invoice_difference
+      - invoice_number
       - late
       - lines
       - note
       - number
       - po_status
       - received
+      - received_value
       - sent_at
       - supplier
       - supplier_contact
@@ -13987,6 +14140,12 @@ components:
         note:
           type: string
           maxLength: 255
+        exchange_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,6})?$
+          nullable: true
+          description: QAR for one unit of the order's currency (ignored for QAR orders)
       required:
       - expected_on
       - lines
@@ -14045,7 +14204,9 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
-          description: What the boxes cost at the order's prices
+          description: What the boxes cost at the order's prices, in its currency
+        currency_code:
+          type: string
         late:
           type: boolean
           readOnly: true
@@ -14053,6 +14214,7 @@ components:
       required:
       - boxes
       - created_at
+      - currency_code
       - expected_on
       - id
       - late
@@ -16994,8 +17156,13 @@ components:
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
           nullable: true
+        currency_code:
+          type: string
+          nullable: true
+          description: The supplier's currency for unit_cost
       required:
       - available
+      - currency_code
       - days_left
       - lead_time_days
       - lens_power
@@ -17028,6 +17195,10 @@ components:
           maxLength: 255
         is_active:
           type: boolean
+        currency_code:
+          type: string
+          description: What they bill stock in (ISO code, e.g. QAR, USD, EUR)
+          pattern: ^[A-Z]{3}$
       required:
       - id
       - name
@@ -17133,6 +17304,9 @@ components:
         product_name:
           type: string
           readOnly: true
+        currency_code:
+          type: string
+          readOnly: true
         unit_cost:
           type: string
           format: decimal
@@ -17153,6 +17327,7 @@ components:
           format: date-time
           readOnly: true
       required:
+      - currency_code
       - id
       - product_id
       - product_name
@@ -17220,6 +17395,11 @@ components:
           maxLength: 255
         is_active:
           type: boolean
+        currency_code:
+          type: string
+          minLength: 1
+          description: What they bill stock in (ISO code, e.g. QAR, USD, EUR)
+          pattern: ^[A-Z]{3}$
       required:
       - name
     SupplierRow:
@@ -17235,6 +17415,8 @@ components:
           type: string
         is_active:
           type: boolean
+        currency_code:
+          type: string
         stock_received:
           type: string
           format: decimal
@@ -17266,6 +17448,7 @@ components:
       required:
       - billed
       - contact
+      - currency_code
       - id
       - is_active
       - last_activity

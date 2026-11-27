@@ -55,9 +55,13 @@ def bill_status(bill: Bill, paid: Decimal, today: date) -> str:
 
 
 class SupplierSerializer(serializers.ModelSerializer):
+    currency_code = serializers.RegexField(
+        r"^[A-Z]{3}$", required=False, help_text="What they bill stock in (ISO code, e.g. QAR, USD, EUR)"
+    )
+
     class Meta:
         model = Supplier
-        fields = ["id", "name", "contact", "note", "is_active"]
+        fields = ["id", "name", "contact", "note", "is_active", "currency_code"]
         read_only_fields = ["id"]
 
 
@@ -67,6 +71,7 @@ class SupplierRow(serializers.Serializer):
     contact = serializers.CharField()
     note = serializers.CharField()
     is_active = serializers.BooleanField()
+    currency_code = serializers.CharField()
     stock_received = money()
     billed = money()
     paid = money()
@@ -111,6 +116,7 @@ def _rows(suppliers) -> list[dict]:
                 "contact": s.contact,
                 "note": s.note,
                 "is_active": s.is_active,
+                "currency_code": s.currency_code,
                 "stock_received": r,
                 "billed": b,
                 "paid": p,

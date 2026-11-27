@@ -45,6 +45,7 @@ import {
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { RecordNotes } from "../notes";
+import { SavedViews } from "../views";
 
 type Staff = Schemas["Staff"];
 
@@ -69,15 +70,18 @@ export function Customers() {
         )}
       </Typography.Paragraph>
       <search>
-        <Input.Search
-          aria-label={t("Search customers")}
-          placeholder={t("Name, email or phone")}
-          allowClear
-          key={params.get("q") ?? ""}
-          defaultValue={params.get("q") ?? ""}
-          onSearch={(q) => setParams(q.trim() ? { q: q.trim() } : {})}
-          style={{ width: 300, maxWidth: "100%", marginBottom: 12 }}
-        />
+        <Flex wrap gap={8} align="flex-start">
+          <Input.Search
+            aria-label={t("Search customers")}
+            placeholder={t("Name, email or phone")}
+            allowClear
+            key={params.get("q") ?? ""}
+            defaultValue={params.get("q") ?? ""}
+            onSearch={(q) => setParams(q.trim() ? { q: q.trim() } : {})}
+            style={{ width: 300, maxWidth: "100%", marginBottom: 12 }}
+          />
+          <SavedViews />
+        </Flex>
       </search>
       {rows.error ? (
         <Result

@@ -16,7 +16,7 @@ from django.utils.translation import gettext as _
 
 from core.errors import ApiError
 from inventory import services as stock
-from inventory.expiry import sells_in_time
+from inventory.expiry import sells_in_time, shelf_life
 from inventory.models import OPEN_ORDER, InventoryItem, InventoryLot, PurchaseOrder, PurchaseOrderLine, SupplierPrice
 
 PACE_DAYS = 90
@@ -67,6 +67,7 @@ def reorder(cover: int) -> list[dict[str, Any]]:
         InventoryItem.objects.filter(sku__in=list(sold)).values_list("sku").annotate(n=Sum("quantity_reserved"))
     )
     coming = on_order(list(sold))
+    margin = shelf_life()
     skus = {s.pk: s for s in Sku.objects.filter(pk__in=list(sold)).select_related("variant__product")}
     prices = best_prices({s.variant.product_id for s in skus.values()})
     rows = []
@@ -75,7 +76,7 @@ def reorder(cover: int) -> list[dict[str, Any]]:
         if sku is None:
             continue
         per_day = Decimal(n) / PACE_DAYS
-        in_time = sells_in_time(lots[sku_id], per_day, today)
+        in_time = sells_in_time(lots[sku_id], per_day, today, margin)
         usable = max(0, sum(in_time) - held.get(sku_id, 0))
         price = prices.get(sku.variant.product_id)
         lead = price.lead_time_days if price else 0
@@ -125,11 +126,36 @@ def expected(supplier_id: int, product_ids) -> date | None:
     return timezone.localdate() + timedelta(days=lead) if lead else None
 
 
+PEGGED = {"QAR": Decimal(1), "USD": Decimal("3.64")}  # the riyal is pegged to the dollar
+
+
+def default_rate(currency: str) -> Decimal | None:
+    """QAR for one unit: fixed for QAR and USD, else the last rate used for that currency (None if never)."""
+    if currency in PEGGED:
+        return PEGGED[currency]
+    return (
+        PurchaseOrder.objects.filter(currency_code=currency, exchange_rate__isnull=False)
+        .order_by("-pk")
+        .values_list("exchange_rate", flat=True)
+        .first()
+    )
+
+
 def draft(supplier_id: int, lines: list[tuple[Any, int]], by=None) -> PurchaseOrder:
-    """A draft order for (sku, boxes) lines at the supplier's prices. Expected after their delivery time."""
+    """A draft order for (sku, boxes) lines at the supplier's prices, in their currency. Expected after their
+    delivery time."""
+    from accounting.models import Supplier
+
+    currency = Supplier.objects.values_list("currency_code", flat=True).get(pk=supplier_id)
     with transaction.atomic():
         when = expected(supplier_id, {sku.variant.product_id for sku, _n in lines})
-        po = PurchaseOrder.objects.create(supplier_id=supplier_id, created_by=by, expected_on=when)
+        po = PurchaseOrder.objects.create(
+            supplier_id=supplier_id,
+            created_by=by,
+            expected_on=when,
+            currency_code=currency,
+            exchange_rate=default_rate(currency),
+        )
         for sku, boxes in lines:
             PurchaseOrderLine.objects.create(
                 purchase_order=po, sku=sku, quantity=boxes, unit_cost=_line_cost(sku, supplier_id)
@@ -158,22 +184,24 @@ def from_reorder(picks: dict[int, int], by=None) -> list[PurchaseOrder]:
         return [draft(supplier_id, lines, by) for supplier_id, lines in sorted(by_supplier.items())]
 
 
-def _shares(lines: list[tuple[PurchaseOrderLine, int]], extra: Decimal) -> dict[int, Decimal]:
-    """line id -> one box's share of `extra` (shipping and customs), spread by value; by boxes if nothing has a cost.
+def _shares(lines: list[tuple[int, Decimal, int]], extra: Decimal) -> dict[int, Decimal]:
+    """(line id, box cost in QAR, boxes) -> one box's share of `extra` (shipping and customs, QAR), spread by value;
+    by boxes if nothing has a cost.
     ponytail: rounded to 0.001 a box, so the spread can be a few fils off the bill; that stays in 1250."""
-    value = sum((line.unit_cost * n for line, n in lines), Decimal(0))
-    boxes = sum(n for _line, n in lines)
+    value = sum((cost * n for _pk, cost, n in lines), Decimal(0))
+    boxes = sum(n for _pk, _cost, n in lines)
     return {
-        line.pk: (extra * (line.unit_cost / value if value else Decimal(1) / boxes)).quantize(
-            Decimal("0.001"), ROUND_HALF_UP
-        )
-        for line, _n in lines
+        pk: (extra * (cost / value if value else Decimal(1) / boxes)).quantize(Decimal("0.001"), ROUND_HALF_UP)
+        for pk, cost, _n in lines
     }
 
 
-def receive(po: PurchaseOrder, deliveries: list[dict], extra: Decimal = Decimal(0), by=None) -> PurchaseOrder:
+def receive(
+    po: PurchaseOrder, deliveries: list[dict], extra: Decimal = Decimal(0), by=None, rate: Decimal | None = None
+) -> PurchaseOrder:
     """A delivery against the order: each {line_id, quantity, lot_number, expiry_date} lands as stock owed to the
-    supplier at the order's price, plus its share of `extra` shipping and customs (from "Stock costs to spread")."""
+    supplier at the order's price in QAR (at `rate`, the day's exchange rate, else the order's), plus its share of
+    `extra` shipping and customs in QAR (from "Stock costs to spread")."""
     with transaction.atomic():
         po = PurchaseOrder.objects.select_for_update().get(pk=po.pk)
         if po.po_status not in ("sent", "partly_received"):
@@ -182,11 +210,21 @@ def receive(po: PurchaseOrder, deliveries: list[dict], extra: Decimal = Decimal(
                 _("%(po)s isn't waiting for a delivery. Send it first, or open the right order.") % {"po": po.number},
                 409,
             )
+        if rate is not None and po.currency_code != "QAR":
+            po.exchange_rate = rate
+            po.save(update_fields=["exchange_rate"])
+        if po.rate is None:
+            raise ApiError(
+                "exchange_rate_needed",
+                _("Enter today's exchange rate: QAR for one %(currency)s.") % {"currency": po.currency_code},
+                fields={"exchange_rate": ["required"]},
+            )
         lines = {line.pk: line for line in po.lines.select_related("sku")}
         unknown = [d["line_id"] for d in deliveries if d["line_id"] not in lines]
         if unknown:
             raise ApiError("unknown_line", _("Some lines aren't on this order any more. Reload and try again."), 404)
-        shares = _shares([(lines[d["line_id"]], d["quantity"]) for d in deliveries], extra)
+        qar = {pk: (line.unit_cost * po.rate).quantize(Decimal("0.001"), ROUND_HALF_UP) for pk, line in lines.items()}
+        shares = _shares([(d["line_id"], qar[d["line_id"]], d["quantity"]) for d in deliveries], extra)
         for d in deliveries:
             line = lines[d["line_id"]]
             stock.receive(
@@ -196,7 +234,7 @@ def receive(po: PurchaseOrder, deliveries: list[dict], extra: Decimal = Decimal(
                 d["expiry_date"],
                 by,
                 po.number,
-                line.unit_cost,
+                qar[line.pk],
                 po.supplier,
                 landed=shares[line.pk] if extra else None,
                 purchase_order=po,
