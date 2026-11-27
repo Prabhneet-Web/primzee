@@ -81,6 +81,7 @@ def facts(start: date, end: date) -> dict[tuple, dict[str, Decimal]]:
             refund_status="succeeded",
             payment__gift_card__isnull=True,
             payment__wallet_lot__isnull=True,
+            paid_back_from__isnull=True,  # wallet credit paid back isn't a second refund
         ).select_related("payment__order", "order", "return_request")
     )
     ids = {(r.order_id or r.payment.order_id) for r in refunds} - {None}

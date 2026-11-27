@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 17:32+0300\n"
+"POT-Creation-Date: 2026-11-27 08:23+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,37 +18,36 @@ msgstr ""
 "Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 "
 "&& n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
 
-#: accounting/analytics.py:203
+#: accounting/analytics.py:204
 msgid "Not by product: delivery charges and other refunds"
 msgstr "ليست حسب المنتج: رسوم التوصيل ومبالغ مستردة أخرى"
 
-#: accounting/analytics.py:213
+#: accounting/analytics.py:214
 msgid "Not tied to an order"
 msgstr "غير مرتبط بطلب"
 
-#: accounting/analytics.py:220
+#: accounting/analytics.py:221
 msgid "No code"
 msgstr "بدون رمز"
 
-#: accounting/analytics.py:221
+#: accounting/analytics.py:222
 msgid "First order"
 msgstr "الطلب الأول"
 
-#
-#: accounting/analytics.py:221
+#: accounting/analytics.py:222
 msgid "Returning customer"
 msgstr "عميل عائد"
 
-#: accounting/analytics.py:242
+#: accounting/analytics.py:243
 msgid "Total"
 msgstr "الإجمالي"
 
-#: accounting/analytics.py:268
+#: accounting/analytics.py:269
 #, python-format
 msgid "Group by one of: %(list)s."
 msgstr "اختر التجميع حسب أحد: %(list)s."
 
-#: accounting/analytics.py:608
+#: accounting/analytics.py:609
 msgid "Guest"
 msgstr "زائر"
 
@@ -56,12 +55,10 @@ msgstr "زائر"
 msgid "A statement line needs an amount."
 msgstr "سطر كشف الحساب يحتاج إلى مبلغ."
 
-#
 #: accounting/bank.py:172
 msgid "That date is in the future."
 msgstr "هذا التاريخ في المستقبل."
 
-#
 #: accounting/bank.py:227
 msgid "That entry doesn't touch the bank. Reload and pick again."
 msgstr "هذا القيد لا يخص البنك. أعد تحميل الصفحة واختر مرة أخرى."
@@ -78,7 +75,6 @@ msgstr ""
 msgid "Another statement line is already matched to that entry."
 msgstr "سطر آخر من الكشف مطابق لهذا القيد بالفعل."
 
-#
 #: accounting/bank.py:290
 msgid "This line is already matched. Unmatch it first."
 msgstr "هذا السطر مطابق بالفعل. ألغِ المطابقة أولاً."
@@ -112,7 +108,6 @@ msgstr "لا يوجد حساب برقم %(code)s."
 msgid "Each line is a debit or a credit, not both and not zero."
 msgstr "كل بند إما مدين أو دائن، ليس كليهما وليس صفراً."
 
-#
 #: accounting/closing.py:222
 msgid "An adjustment needs at least two lines (and at most 50)."
 msgstr "قيد التسوية يحتاج إلى بندين على الأقل (و50 على الأكثر)."
@@ -172,7 +167,6 @@ msgstr "كانت شركات التوصيل تحتفظ بنقد من %(n)s عمل
 msgid "Record any payouts that reached the bank by then."
 msgstr "سجّل أي تحويلات وصلت إلى البنك حتى ذلك التاريخ."
 
-#
 #: accounting/closing.py:368
 msgid "Card money still at the gateway at month end"
 msgstr "أموال بطاقات ما زالت لدى بوابة الدفع في نهاية الشهر"
@@ -234,7 +228,6 @@ msgstr "بضاعة مستلمة"
 msgid "Payment"
 msgstr "دفعة"
 
-#
 #: accounting/suppliers.py:251
 msgid "A bill can't be dated in the future."
 msgstr "لا يمكن أن تكون الفاتورة بتاريخ مستقبلي."
@@ -252,7 +245,6 @@ msgstr "تم دفع %(paid)s ر.ق من هذه الفاتورة؛ لا يمكن 
 msgid "This bill has payments; its supplier can't change."
 msgstr "لهذه الفاتورة دفعات؛ لا يمكن تغيير موردها."
 
-#
 #: accounting/suppliers.py:319
 msgid "This bill has payments. Delete them first."
 msgstr "لهذه الفاتورة دفعات. احذفها أولاً."
@@ -377,7 +369,6 @@ msgstr "المدين يساوي الدائن"
 msgid "The books don't balance"
 msgstr "الدفاتر غير متوازنة"
 
-#
 #: accounting/views.py:171
 msgid "Every entry is double-sided."
 msgstr "كل قيد مزدوج الطرفين."
@@ -386,7 +377,6 @@ msgstr "كل قيد مزدوج الطرفين."
 msgid "Tell support: an entry is one-sided."
 msgstr "أبلغ الدعم: يوجد قيد بطرف واحد."
 
-#
 #: accounting/views.py:177
 msgid "The books don't match the shop's records"
 msgstr "الدفاتر لا تطابق سجلات المتجر"
@@ -641,32 +631,32 @@ msgid ""
 "instead."
 msgstr "تم استخدام هذا الرمز، لذا يبقى في سجلات الطلبات. أوقفه بدلاً من حذفه."
 
-#: administration/people.py:295
+#: administration/people.py:302
 #, python-format
 msgid "Unknown role: %(roles)s."
 msgstr "دور غير معروف: %(roles)s."
 
-#: administration/people.py:333
+#: administration/people.py:340
 msgid "Set a password for them to sign in with."
 msgstr "عيّن كلمة مرور ليسجّل بها الدخول."
 
-#: administration/people.py:339
+#: administration/people.py:346
 msgid "Someone already has an account with this email."
 msgstr "يوجد حساب بهذا البريد الإلكتروني بالفعل."
 
-#: administration/people.py:367
+#: administration/people.py:374
 msgid "You can't remove yourself. Ask another owner to do it."
 msgstr "لا يمكنك إزالة نفسك. اطلب ذلك من مالك آخر."
 
-#: administration/people.py:383
+#: administration/people.py:390
 msgid "You can't remove your own access to staff management."
 msgstr "لا يمكنك إزالة صلاحية إدارة الموظفين من حسابك."
 
-#: administration/people.py:414
+#: administration/people.py:421
 msgid "Change your own password from your account menu, with your current one."
 msgstr "غيّر كلمة مرورك من قائمة حسابك، باستخدام كلمتك الحالية."
 
-#: administration/people.py:516
+#: administration/people.py:523
 #, python-format
 msgid "version %(n)s"
 msgstr "الإصدار %(n)s"
@@ -1632,7 +1622,6 @@ msgstr "يمكنك حفظ %(n)s وصفات كحد أقصى. احذف وصفة ل
 msgid "That prescription isn't in your account."
 msgstr "هذه الوصفة ليست في حسابك."
 
-#
 #: identity/auth.py:65
 msgid "You've been signed out. Sign in again."
 msgstr "تم تسجيل خروجك. سجّل الدخول مجدداً."
@@ -1898,11 +1887,11 @@ msgstr "عنوان العودة هذا غير مسموح."
 msgid "This order doesn't need a payment."
 msgstr "هذا الطلب لا يحتاج إلى دفع."
 
-#: payments/services.py:173
+#: payments/services.py:178
 msgid "This refund has already been issued."
 msgstr "تم إصدار هذا الاسترداد من قبل."
 
-#: payments/services.py:195
+#: payments/services.py:200
 msgid "This refund has already been completed."
 msgstr "تم إنجاز هذا الاسترداد من قبل."
 
@@ -1964,11 +1953,11 @@ msgstr "هذا رمز الإحالة الخاص بك: شاركه مع أصدقا
 msgid "Spend %(amount)s or more to use this code."
 msgstr "أنفقي %(amount)s أو أكثر لاستخدام هذا الرمز."
 
-#: shopping/pricing.py:107 wallet/services.py:242
+#: shopping/pricing.py:107 wallet/services.py:247
 msgid "This code has been fully used."
 msgstr "استُخدم هذا الرمز بالكامل."
 
-#: shopping/pricing.py:110 wallet/services.py:244
+#: shopping/pricing.py:110 wallet/services.py:249
 msgid "You've already used this code."
 msgstr "سبق أن استخدمتِ هذا الرمز."
 
@@ -2037,71 +2026,91 @@ msgstr "أدخل مبلغاً أكبر من صفر."
 msgid "Your wallet balance changed. Check the amount and try again."
 msgstr "تغيّر رصيد محفظتك. تحقق من المبلغ وحاول مرة أخرى."
 
-#: wallet/services.py:142
+#: wallet/services.py:147
 #, python-format
 msgid ""
 "To pay %(amount)s from your wallet, confirm it's you with a WhatsApp code."
 msgstr "للدفع بمبلغ %(amount)s من محفظتك، أكّد هويتك برمز عبر واتساب."
 
-#: wallet/services.py:167
+#: wallet/services.py:172
 msgid "Returned to your wallet"
 msgstr "أُعيد إلى محفظتك"
 
-#: wallet/services.py:202
+#: wallet/services.py:207
 msgid "Only customers with an account can be refunded to a wallet."
 msgstr "يمكن الاسترداد إلى المحفظة للعملاء الذين لديهم حساب فقط."
 
-#: wallet/services.py:204
+#: wallet/services.py:209
 #, python-format
 msgid "Refund for order %(n)s"
 msgstr "استرداد للطلب %(n)s"
 
-#: wallet/services.py:220
+#: wallet/services.py:225
 msgid "Gift card added"
 msgstr "أُضيفت بطاقة الهدية"
 
-#: wallet/services.py:237
+#: wallet/services.py:242
 msgid "That code isn't valid. Check it and try again."
 msgstr "هذا الرمز غير صالح. تحقق منه وحاول مرة أخرى."
 
-#: wallet/services.py:263
+#: wallet/services.py:268
 msgid "Adding money to the wallet isn't available yet."
 msgstr "إضافة الأموال إلى المحفظة غير متاحة بعد."
 
-#: wallet/services.py:265
+#: wallet/services.py:270
 msgid ""
 "Verify your mobile number by WhatsApp before adding money to your wallet."
 msgstr "وثّق رقم جوالك عبر واتساب قبل إضافة أموال إلى محفظتك."
 
-#: wallet/services.py:268
+#: wallet/services.py:273
 #, python-format
 msgid "Add between QAR %(a)s and QAR %(b)s at a time."
 msgstr "أضف بين %(a)s ريال و%(b)s ريال في كل مرة."
 
-#: wallet/services.py:270
+#: wallet/services.py:275
 #, python-format
 msgid "A wallet can hold up to QAR %(n)s."
 msgstr "يمكن أن تحتوي المحفظة على %(n)s ريال كحد أقصى."
 
-#: wallet/services.py:275
+#: wallet/services.py:280
 msgid "That's over today's top-up limit. Try a smaller amount or tomorrow."
 msgstr "هذا يتجاوز حد الشحن اليومي. جرّب مبلغاً أصغر أو حاول غداً."
 
-#: wallet/services.py:277
+#: wallet/services.py:282
 msgid "That's over the 30-day top-up limit."
 msgstr "هذا يتجاوز حد الشحن لمدة 30 يوماً."
 
-#: wallet/services.py:326 wallet/services.py:327
+#: wallet/services.py:331 wallet/services.py:332
 msgid "Added by card"
 msgstr "أُضيف بالبطاقة"
 
-#: wallet/services.py:336
-msgid "Nothing is left on this top-up to pay back."
-msgstr "لم يتبقَّ شيء من هذا الشحن لإعادته."
+#: wallet/services.py:357
+msgid ""
+"Only credit from a card or cash refund, or from a top-up, can be paid back."
+msgstr ""
+"لا يمكن إعادة إلا الرصيد الناتج عن استرداد مبلغ مدفوع بالبطاقة أو نقدًا، أو "
+"عن شحن المحفظة."
 
-#: wallet/services.py:338
+#: wallet/services.py:361
+msgid "Nothing is left on this credit to pay back."
+msgstr "لم يتبقَّ شيء من هذا الرصيد لإعادته."
+
+#: wallet/services.py:364
+msgid "Paid back by bank transfer"
+msgstr "أُعيد بتحويل بنكي"
+
+#: wallet/services.py:364
 msgid "Paid back to the card"
 msgstr "أُعيد إلى البطاقة"
+
+#: wallet/services.py:393
+#, python-format
+msgid ""
+"Only %(amount)s can be removed: that's the promo and goodwill credit left. "
+"The rest is the customer's own money."
+msgstr ""
+"يمكن خصم %(amount)s فقط: هذا ما تبقّى من رصيد العروض والرصيد من PRIMZEE. "
+"الباقي مال العميل نفسه."
 
 #: wallet/views.py:72
 msgid "The wallet isn't available right now."

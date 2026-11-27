@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Count, Max, Q, Sum
+from django.db.models import Count, Max, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -23,6 +23,7 @@ from identity.account import erase, export
 from identity.models import Role, User
 from identity.permissions import PERMISSIONS
 from shopping import rewards
+from wallet.services import usable
 
 
 def _page(rows, request, view, serializer):
@@ -42,6 +43,9 @@ class CustomerRowSerializer(serializers.Serializer):
     is_active = serializers.BooleanField()
     order_count = serializers.IntegerField()
     spent = serializers.DecimalField(max_digits=14, decimal_places=3, allow_null=True)
+    wallet_balance = serializers.DecimalField(
+        max_digits=12, decimal_places=3, allow_null=True, help_text="Spendable wallet credit; null when none"
+    )
     last_order_at = serializers.DateTimeField(allow_null=True)
     created_at = serializers.DateTimeField()
 
@@ -55,6 +59,7 @@ CUSTOMER_FIELDS = [
     "is_active",
     "order_count",
     "spent",
+    "wallet_balance",
     "last_order_at",
     "created_at",
 ]
@@ -90,10 +95,12 @@ class CustomerSerializer(CustomerRowSerializer):
 
 def _customers():
     sold = Q(orders__order_status__in=SOLD)
+    wallet = usable().filter(user=OuterRef("pk")).values("user").annotate(n=Sum("balance_amount")).values("n")
     return User.objects.filter(is_staff=False).annotate(
         order_count=Count("orders", distinct=True),
         spent=Sum("orders__total_amount", filter=sold),
         last_order_at=Max("orders__placed_at"),
+        wallet_balance=Subquery(wallet[:1]),  # a subquery, so the order joins don't multiply it
     )
 
 

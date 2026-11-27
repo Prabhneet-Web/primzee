@@ -8,7 +8,7 @@ PERMISSIONS = {
     "orders.view": "Look up orders",
     "orders.update": "Process, pack, ship, deliver and cancel orders",
     "orders.refund": "Refund payments",
-    "wallet.adjust": "Add or remove customers' wallet credit",
+    "wallet.adjust": "Add wallet credit and take back promo and goodwill credit",
     "returns.view": "See return requests",
     "returns.create": "Open a return for a customer",
     "returns.update": "Approve, reject and receive returns",
@@ -78,6 +78,7 @@ ROLES: dict[str, tuple[str, set[str]]] = {
             "reports.finance",
             "accounts.manage",
             "wallet.adjust",
+            "customers.view",  # read only: to open a customer and look after their wallet
         },
     ),
     "customer_support": (

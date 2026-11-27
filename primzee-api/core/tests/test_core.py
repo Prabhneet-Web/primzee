@@ -86,3 +86,25 @@ def test_unknown_addresses_and_crashes_answer_in_the_error_envelope(api, rf):
     crash = server_error(rf.get("/api/v1/store/products"))
     assert crash.status_code == 500
     assert b"server_error" in crash.content and b"Traceback" not in crash.content
+
+
+def test_dev_shopper_makes_a_signed_in_shopper_only_in_development(settings):
+    import io
+    import json
+
+    from django.core.management import CommandError, call_command
+    from rest_framework.test import APIClient
+
+    from identity.models import User
+    from wallet import services as wallet
+
+    settings.DEBUG = False
+    with pytest.raises(CommandError):
+        call_command("dev_shopper", stdout=io.StringIO())
+    settings.DEBUG = True
+    out = io.StringIO()
+    call_command("dev_shopper", "--phone", "+97455550998", "--wallet", "50", "--expiring", "20", stdout=out)
+    made = json.loads(out.getvalue())
+    me = APIClient(HTTP_AUTHORIZATION=f"Bearer {made['access']}").get("/api/v1/store/me/wallet").json()
+    assert me["balance"] == "70.000" and me["expiring_amount"] == "20.000"
+    assert wallet.balance(User.objects.get(pk=made["user_id"])) == 70

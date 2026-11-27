@@ -107,6 +107,7 @@ test.describe("as a super admin, searching", () => {
     const problems = watchConsole(page);
     await page.goto("/");
     const box = page.getByRole("combobox", { name: "Search everything" });
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible(); // listening for "/" by now
     await page.keyboard.press("/"); // jumps to the search box
     await expect(box).toBeFocused();
 

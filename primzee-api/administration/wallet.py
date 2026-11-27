@@ -1,25 +1,44 @@
-"""PRIMZEE Admin: customers' wallets (customers.view to see; wallet.adjust to add or remove credit;
-orders.refund to pay back an unused top-up) and the wallet report (reports.finance)."""
+"""PRIMZEE Admin: customers' wallets (customers.view to see; wallet.adjust to add credit or take back promo and
+goodwill credit; orders.refund to pay refund or top-up credit back to how the customer paid) and the wallet report
+(reports.finance)."""
 
+from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import Q, Sum
+from django.db.models import Count, F, Min, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 
+from administration.people import _page
 from administration.reports import _csv, _period
-from administration.staff import StaffView, audit
+from administration.staff import StaffView, audit, permission_codes
 from identity.models import User
+from payments.models import Refund
 from wallet import services
-from wallet.models import SPEND_ORDER, WalletLot, WalletTransaction
+from wallet.models import GIVEN, SPEND_ORDER, WalletLot, WalletTransaction
 
 
 class WalletLotSerializer(serializers.ModelSerializer):
+    can_pay_back = serializers.SerializerMethodField(help_text="Refund or top-up credit left, paid by card or cash")
+
     class Meta:
         model = WalletLot
-        fields = ["id", "source", "lot_status", "initial_amount", "balance_amount", "expires_on", "note", "created_at"]
+        fields = [
+            "id",
+            "source",
+            "lot_status",
+            "initial_amount",
+            "balance_amount",
+            "expires_on",
+            "note",
+            "created_at",
+            "can_pay_back",
+        ]
+
+    def get_can_pay_back(self, lot) -> bool:
+        return lot.lot_status == "active" and lot.balance_amount > 0 and services.paid_with(lot) is not None
 
 
 class TransactionSerializer(serializers.Serializer):
@@ -35,6 +54,11 @@ class TransactionSerializer(serializers.Serializer):
 
 class CustomerWalletSerializer(serializers.Serializer):
     balance = serializers.DecimalField(max_digits=12, decimal_places=3)
+    removable = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="Promo and goodwill credit: the most staff can take back"
+    )
+    expiring_amount = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="Expires within 7 days")
+    expiring_on = serializers.DateField(allow_null=True)
     by_source = serializers.DictField(child=serializers.DecimalField(max_digits=12, decimal_places=3))
     lots = WalletLotSerializer(many=True)
     transactions = TransactionSerializer(many=True)
@@ -43,7 +67,12 @@ class CustomerWalletSerializer(serializers.Serializer):
 def _wallet(user) -> dict:
     return {
         **services.breakdown(user),
-        "lots": WalletLot.objects.filter(user=user).exclude(lot_status="pending").order_by("-created_at")[:50],
+        "removable": services.removable(user),
+        "lots": WalletLot.objects.filter(user=user)
+        .exclude(lot_status="pending")
+        .select_related("refund__payment")
+        .prefetch_related("top_up_payments")
+        .order_by("-created_at")[:50],
         "transactions": WalletTransaction.objects.filter(lot__user=user)
         .select_related("lot", "order", "created_by")
         .order_by("-created_at", "-pk")[:50],
@@ -51,7 +80,9 @@ def _wallet(user) -> dict:
 
 
 class WalletAdjustInput(serializers.Serializer):
-    amount = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="Positive adds, negative removes")
+    amount = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="Positive adds; negative takes back promo and goodwill credit"
+    )
     note = serializers.CharField(max_length=255, help_text="Why: the customer sees it.")
     expires_on = serializers.DateField(required=False, allow_null=True, help_text="Added credit only")
 
@@ -70,7 +101,7 @@ class CustomerWalletView(StaffView):
 
     @extend_schema(request=WalletAdjustInput, responses=CustomerWalletSerializer, tags=["admin"])
     def post(self, request, user_id: int):
-        """Add credit (goodwill, with an optional expiry) or remove some (taken like a purchase). Audited."""
+        """Add credit (goodwill, with an optional expiry) or take back promo and goodwill credit. Audited."""
         user = get_object_or_404(User, pk=user_id, is_staff=False)
         data = WalletAdjustInput(data=request.data)
         data.is_valid(raise_exception=True)
@@ -85,15 +116,16 @@ class CustomerWalletView(StaffView):
         return Response(CustomerWalletSerializer(_wallet(user)).data)
 
 
-class WithdrawTopUpView(StaffView):
-    """Pay back what's left of a top-up to its card: a refund finance issues like any other."""
+class PayBackView(StaffView):
+    """Pay what's left of a refund or a top-up back to how the customer paid: a refund finance sends like any
+    other (card at once, cash orders by bank transfer)."""
 
     permissions = {"POST": "orders.refund"}
 
     @extend_schema(request=None, responses=CustomerWalletSerializer, tags=["admin"])
     def post(self, request, lot_id: int):
         lot = get_object_or_404(WalletLot, pk=lot_id)
-        refund = services.withdraw_top_up(lot, request.user)
+        refund = services.pay_back(lot, request.user)
         audit(request, "wallet.withdraw", lot, {"refund": refund.pk, "amount": str(refund.refund_amount)})
         return Response(CustomerWalletSerializer(_wallet(lot.user)).data)
 
@@ -156,3 +188,195 @@ class WalletReportView(StaffView):
                 [[r["lot_source"], r["held"], r["added"], r["spent"], r["expired"], r["paid_back"]] for r in rows],
             )
         return Response(WalletReportSerializer({"start": start, "end": end, "rows": rows}).data)
+
+
+# ---------------------------------------------------------------- every wallet at once (Customers > Wallets)
+
+SOON = timedelta(days=7)
+
+
+class WalletHolderSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField(source="user")
+    first_name = serializers.CharField(source="user__first_name")
+    last_name = serializers.CharField(source="user__last_name")
+    email = serializers.CharField(source="user__email", allow_null=True)
+    phone_number = serializers.CharField(source="user__phone_number", allow_null=True)
+    balance = serializers.DecimalField(max_digits=12, decimal_places=3)
+    given = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="Promo and goodwill credit")
+    own = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="Refunds, top-ups and gift cards")
+    expiring = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="Expires within 7 days")
+    expiring_on = serializers.DateField(allow_null=True)
+    last_activity_at = serializers.DateTimeField(allow_null=True)
+
+
+class WalletsSummarySerializer(serializers.Serializer):
+    held = serializers.DecimalField(max_digits=14, decimal_places=3, help_text="Owed to customers now")
+    given = serializers.DecimalField(max_digits=14, decimal_places=3)
+    own = serializers.DecimalField(max_digits=14, decimal_places=3)
+    customers = serializers.IntegerField(help_text="Customers holding credit")
+    expiring = serializers.DecimalField(max_digits=14, decimal_places=3)
+    expiring_customers = serializers.IntegerField()
+    paybacks_waiting = serializers.DecimalField(max_digits=14, decimal_places=3)
+    paybacks_waiting_count = serializers.IntegerField()
+
+
+class WalletsPage(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.CharField(allow_null=True)
+    previous = serializers.CharField(allow_null=True)
+    results = WalletHolderSerializer(many=True)
+    summary = WalletsSummarySerializer(allow_null=True, help_text="Finance only: the shop's totals")
+
+
+def _holders():
+    """One row per customer holding spendable credit: balance, how much PRIMZEE gave, what expires soon."""
+    soon = services.today() + SOON
+    last = WalletTransaction.objects.filter(lot__user=OuterRef("user")).order_by("-created_at").values("created_at")
+    return (
+        services.usable()
+        .values("user", "user__first_name", "user__last_name", "user__email", "user__phone_number")
+        .annotate(
+            balance=Sum("balance_amount"),
+            given=Sum("balance_amount", filter=Q(source__in=GIVEN), default=Decimal(0)),
+            expiring=Sum("balance_amount", filter=Q(expires_on__lte=soon), default=Decimal(0)),
+            expiring_on=Min("expires_on", filter=Q(expires_on__lte=soon)),
+            last_activity_at=Subquery(last[:1]),
+        )
+        .annotate(own=F("balance") - F("given"))
+    )
+
+
+def _summary() -> dict:
+    soon = Q(expires_on__lte=services.today() + SOON)
+    totals = services.usable().aggregate(
+        held=Sum("balance_amount", default=Decimal(0)),
+        given=Sum("balance_amount", filter=Q(source__in=GIVEN), default=Decimal(0)),
+        customers=Count("user", distinct=True),
+        expiring=Sum("balance_amount", filter=soon, default=Decimal(0)),
+        expiring_customers=Count("user", filter=soon, distinct=True),
+    )
+    waiting = Refund.objects.filter(
+        Q(paid_back_from__isnull=False) | Q(payment__wallet_lot__isnull=False),
+        refund_status__in=["requested", "processing"],
+    ).aggregate(n=Sum("refund_amount", default=Decimal(0)), count=Count("pk"))
+    return {
+        **totals,
+        "own": totals["held"] - totals["given"],
+        "paybacks_waiting": waiting["n"],
+        "paybacks_waiting_count": waiting["count"],
+    }
+
+
+SORTS: dict[str, list] = {
+    "balance": [F("balance").desc(), "user"],
+    "expiring": [F("expiring_on").asc(nulls_last=True), F("balance").desc()],
+    "recent": [F("last_activity_at").desc(nulls_last=True), "user"],
+}
+
+
+class WalletsView(StaffView):
+    """Customers holding wallet credit, biggest first. The shop's totals (and the CSV) are for finance only."""
+
+    permissions = {"GET": "customers.view"}
+
+    @extend_schema(
+        tags=["admin"],
+        parameters=[
+            OpenApiParameter("q", str, description="Name, email or phone"),
+            OpenApiParameter("source", str, enum=SPEND_ORDER, description="Holds credit from this source"),
+            OpenApiParameter("expiring", str, enum=["1"], description="Only credit expiring within 7 days"),
+            OpenApiParameter("sort", str, enum=list(SORTS)),
+            OpenApiParameter("page", int),
+            OpenApiParameter("export", str, enum=["csv"], description="Finance only"),
+        ],
+        responses=WalletsPage,
+    )
+    def get(self, request):
+        rows = _holders()
+        p = request.query_params
+        if q := p.get("q", "").strip():
+            rows = rows.filter(
+                Q(user__first_name__icontains=q)
+                | Q(user__last_name__icontains=q)
+                | Q(user__email__icontains=q)
+                | Q(user__phone_number__contains=q)
+            )
+        if (source := p.get("source")) in SPEND_ORDER:
+            rows = rows.filter(user__in=services.usable().filter(source=source).values("user"))
+        if p.get("expiring") == "1":
+            rows = rows.filter(expiring__gt=0)
+        rows = rows.order_by(*SORTS.get(p.get("sort", ""), SORTS["balance"]))
+        finance = "reports.finance" in permission_codes(request.user)
+        if p.get("export") == "csv":
+            if not finance:
+                self.permission_denied(request)
+            return _csv(
+                f"primzee-wallets-{services.today()}",
+                ["Customer", "Phone", "Email", "Balance", "Given by PRIMZEE", "Own money", "Expiring in 7 days"],
+                [
+                    [
+                        " ".join(filter(None, [r["user__first_name"], r["user__last_name"]])),
+                        r["user__phone_number"] or "",
+                        r["user__email"] or "",
+                        r["balance"],
+                        r["given"],
+                        r["own"],
+                        r["expiring"],
+                    ]
+                    for r in rows
+                ],
+            )
+        page = _page(rows, request, self, WalletHolderSerializer)
+        page.data["summary"] = WalletsSummarySerializer(_summary()).data if finance else None
+        return page
+
+
+ACTIVITY = {
+    "added": Q(entry_type="credited"),
+    "spent": Q(entry_type="spent"),
+    "back": Q(entry_type__in=["restored", "refunded"]),
+    "expired": Q(entry_type="expired"),
+    "paid_back": Q(entry_type="withdrawn"),
+    "staff": Q(created_by__isnull=False),
+}
+
+
+class WalletActivitySerializer(TransactionSerializer):
+    user_id = serializers.IntegerField(source="lot.user_id")
+    customer = serializers.SerializerMethodField()
+
+    def get_customer(self, t) -> str:
+        u = t.lot.user
+        return " ".join(filter(None, [u.first_name, u.last_name])) or u.phone_number or u.email or f"#{u.pk}"
+
+
+class WalletActivityPage(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.CharField(allow_null=True)
+    previous = serializers.CharField(allow_null=True)
+    results = WalletActivitySerializer(many=True)
+
+
+class WalletActivityView(StaffView):
+    """Every wallet movement across customers, newest first: what staff added or took back, spends, expiries."""
+
+    permissions = {"GET": "customers.view"}
+
+    @extend_schema(
+        tags=["admin"],
+        parameters=[
+            OpenApiParameter("kind", str, enum=list(ACTIVITY)),
+            OpenApiParameter("customer", int, description="One customer's wallet"),
+            OpenApiParameter("page", int),
+        ],
+        responses=WalletActivityPage,
+    )
+    def get(self, request):
+        rows = WalletTransaction.objects.select_related("lot__user", "order", "created_by").order_by(
+            "-created_at", "-pk"
+        )
+        if kind := ACTIVITY.get(request.query_params.get("kind", "")):
+            rows = rows.filter(kind)
+        if (customer := request.query_params.get("customer", "")).isdigit():
+            rows = rows.filter(lot__user_id=int(customer))
+        return _page(rows, request, self, WalletActivitySerializer)

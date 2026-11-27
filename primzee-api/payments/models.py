@@ -128,6 +128,9 @@ class Refund(models.Model):
         related_name="refunds",
         db_column="return_id",
     )
+    paid_back_from = models.ForeignKey(
+        "wallet.WalletLot", null=True, blank=True, on_delete=models.PROTECT, related_name="paid_back"
+    )  # wallet credit moved back to the card or bank: money leaving the wallet, never a second refund of the order
     refund_amount = models.DecimalField(max_digits=12, decimal_places=3)
     refund_status = models.CharField(
         max_length=12, choices=RefundStatus.choices, default=RefundStatus.REQUESTED, db_default="requested"

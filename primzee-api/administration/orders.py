@@ -131,6 +131,7 @@ class StaffOrderSerializer(OrderSerializer):
     customer_note = serializers.CharField()
     cancellation_reason = serializers.CharField()
     is_guest = serializers.SerializerMethodField()
+    customer_id = serializers.IntegerField(source="user_id", allow_null=True, help_text="Null for a guest")
     actions = serializers.SerializerMethodField(help_text="What this staff member can do next.")
 
     def get_is_guest(self, order) -> bool:

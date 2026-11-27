@@ -49,7 +49,7 @@ def _sold(since: datetime, until: datetime):
 
 def _refunds(sold):
     """The refunds on those sales, to take off them (net sales)."""
-    return Refund.objects.filter(order__in=sold.values("pk"), refund_status__in=REFUNDED)
+    return Refund.objects.filter(order__in=sold.values("pk"), refund_status__in=REFUNDED, paid_back_from__isnull=True)
 
 
 def _by(rows, key: str, amount: str) -> dict:

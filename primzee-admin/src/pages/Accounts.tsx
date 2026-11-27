@@ -190,24 +190,6 @@ export function useLock() {
   };
 }
 
-/** Presets most people mean by "a period", plus any range. */
-export function periodPresets(): { value: string; label: string; from: Dayjs; to: Dayjs }[] {
-  const today = dayjs();
-  const q = Math.floor(today.month() / 3) * 3;
-  return [
-    { value: "month", label: t("This month"), from: today.startOf("month"), to: today },
-    {
-      value: "last_month",
-      label: t("Last month"),
-      from: today.subtract(1, "month").startOf("month"),
-      to: today.subtract(1, "month").endOf("month"),
-    },
-    { value: "quarter", label: t("This quarter"), from: today.month(q).startOf("month"), to: today },
-    { value: "year", label: t("This year"), from: today.startOf("year"), to: today },
-    { value: "12m", label: t("Last 12 months"), from: today.subtract(1, "year").add(1, "day"), to: today },
-  ];
-}
-
 /** Up or down against the previous period, in words and an arrow as well as colour (colour-not-only). */
 export function Change({
   now,

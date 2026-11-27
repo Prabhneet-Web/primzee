@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
+import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { useShop } from "@/components/providers";
 import { EmptyState, Icon, LoadFailed } from "@/components/ui";
@@ -22,6 +23,7 @@ const TOP_UP_KEY = "primzee-top-up"; // the top-up's token, kept across the paym
 export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
   const w = d.account;
   const { toast } = useShop();
+  const { reloadWallet } = useCommerce();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [kind, setKind] = useState<Kind>("");
@@ -30,7 +32,10 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
 
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0); // bumped to reload after a change
-  const reload = () => setVersion((v) => v + 1);
+  const reload = () => {
+    setVersion((v) => v + 1);
+    void reloadWallet();
+  };
 
   useEffect(() => {
     let alive = true;
@@ -71,10 +76,11 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
       }
       toast(data?.lot_status === "active" ? t(w.topUpDone, { amount: money(data.amount, lang) }) : w.topUpFailed);
       setVersion((v) => v + 1);
+      void reloadWallet();
     };
     void tick();
     return () => clearTimeout(timer);
-  }, [lang, toast, w.topUpDone, w.topUpFailed]);
+  }, [lang, toast, w.topUpDone, w.topUpFailed, reloadWallet]);
 
   if (failed)
     return (

@@ -8,7 +8,7 @@ import type { Locale } from "@/lib/api";
 import { cartToken } from "@/lib/client";
 import { money, t } from "@/lib/format";
 
-import { LineItem, useCommerce } from "./commerce";
+import { LineItem, useCommerce, WalletNote } from "./commerce";
 import { EmptyState, Icon, Rich } from "./ui";
 import { Skeleton } from "@/components/Skeleton";
 
@@ -95,6 +95,7 @@ export function BagView({
               <span>{b.estimated}</span>
               <span className="price">{money(Number(bag.subtotal) - Number(bag.discount), lang)}</span>
             </div>
+            <WalletNote lang={lang} d={b} />
             <Link className="btn btn--block" href={`/${lang}/checkout`}>
               <Icon name="lock" size={16} /> {b.checkout}
             </Link>

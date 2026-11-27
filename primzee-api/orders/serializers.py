@@ -128,7 +128,12 @@ class OrderSerializer(serializers.Serializer):
 
     @extend_schema_field(OrderRefundSerializer(many=True))
     def get_refunds(self, order) -> list:
-        rows = [r for p in order.payments.all() for r in p.refunds.all() if r.refund_status != "failed"]
+        rows = [  # wallet credit later paid back to the card shows in the wallet, not as a second refund
+            r
+            for p in order.payments.all()
+            for r in p.refunds.all()
+            if r.refund_status != "failed" and not r.paid_back_from_id
+        ]
         return list(OrderRefundSerializer(rows, many=True).data)
 
     @extend_schema_field(serializers.DecimalField(max_digits=12, decimal_places=3))

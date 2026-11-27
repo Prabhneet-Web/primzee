@@ -1,7 +1,7 @@
 import { DownloadOutlined, LockOutlined } from "@ant-design/icons";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
-  App,
+  Alert,
   Button,
   Card,
   Col,
@@ -16,10 +16,10 @@ import {
   Typography,
 } from "antd";
 import dayjs from "dayjs";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 
-import { client, unwrap } from "../api";
+import { client, unwrap, useCsv } from "../api";
 import {
   axisX,
   axisY,
@@ -36,10 +36,10 @@ import {
   values,
 } from "../charts";
 import { useCan } from "../auth";
-import { day, money, PAYMENT_METHOD, power } from "../format";
+import { day, money, PAYMENT_METHOD, periodPresets, power } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
-import { AccountsOverview, BalanceSheet, BatchCosts, Cash, periodPresets, ProfitAndLoss, useLock } from "./Accounts";
+import { AccountsOverview, BalanceSheet, BatchCosts, Cash, ProfitAndLoss, useLock } from "./Accounts";
 import { Analytics } from "./accounts/Analytics";
 import { Bank } from "./accounts/Bank";
 import { Books } from "./accounts/Books";
@@ -54,26 +54,6 @@ const GROUPS = [
   { value: "payment", label: t("By payment") },
 ] as const;
 type Group = (typeof GROUPS)[number]["value"];
-
-/** Downloads a report as CSV with the staff session (a plain link wouldn't carry the admin cookie's header). */
-function useCsv() {
-  const { message } = App.useApp();
-  return async (
-    path:
-      | "/api/v1/admin/reports/sales"
-      | "/api/v1/admin/reports/payments"
-      | "/api/v1/admin/reports/stock"
-      | "/api/v1/admin/reports/wallet",
-    query: Record<string, string>,
-    name: string,
-  ) => {
-    const { data, error } = await client.GET(path, { params: { query: { ...query, export: "csv" } }, parseAs: "blob" });
-    if (error || !data) return void message.error(t("The report couldn't be downloaded. Try again."));
-    const url = URL.createObjectURL(data as Blob);
-    Object.assign(document.createElement("a"), { href: url, download: `${name}.csv` }).click();
-    URL.revokeObjectURL(url);
-  };
-}
 
 /** The books for finance staff (Overview to Journal); sales and stock reports for everyone with reports access. */
 export function Reports() {
@@ -97,7 +77,21 @@ export function Reports() {
         {
           key: "balance",
           label: t("Balance sheet"),
-          children: <BalanceSheet period={period} wallet={<WalletReport from={from} to={to} />} />,
+          children: (
+            <BalanceSheet
+              period={period}
+              wallet={
+                <Alert
+                  type="info"
+                  showIcon
+                  title={t("Wallet balances, under What it owes, is credit customers hold.")}
+                  description={
+                    <Link to="/wallets">{t("See who holds it, what expires soon, and money in and out")}</Link>
+                  }
+                />
+              }
+            />
+          ),
         },
         {
           key: "cash",
@@ -368,55 +362,6 @@ function Payments({ from, to }: { from: string; to: string }) {
         })}
       </Typography.Paragraph>
     </Card>
-  );
-}
-
-const LOT_SOURCE: Record<string, string> = {
-  promo: t("Promotion credit"),
-  goodwill: t("Goodwill (staff)"),
-  gift_card: t("Gift cards"),
-  refund: t("Refunds"),
-  top_up: t("Card top-ups"),
-};
-
-/** What customers' wallets hold now (owed to them), and what came in and went out in the period. */
-function WalletReport({ from, to }: { from: string; to: string }) {
-  const csv = useCsv();
-  const report = useQuery({
-    queryKey: ["report-wallet", from, to],
-    queryFn: () => unwrap(client.GET("/api/v1/admin/reports/wallet", { params: { query: { from, to } } })),
-  });
-  if (report.error) return <Result status="error" title={report.error.message} />;
-  if (!report.data) return <Loading shape="report" />;
-  const held = report.data.rows.reduce((n, r) => n + Number(r.held), 0);
-  return (
-    <Flex vertical gap={16}>
-      <Flex justify="space-between" wrap gap={8} align="center">
-        <Card size="small">
-          <Statistic title={t("Held in wallets now (owed to customers)")} value={money(String(held))} className="fig" />
-        </Card>
-        <Button
-          icon={<DownloadOutlined aria-hidden />}
-          onClick={() => void csv("/api/v1/admin/reports/wallet", { from, to }, `primzee-wallet-${from}-${to}`)}
-        >
-          {t("Download CSV")}
-        </Button>
-      </Flex>
-      <Table
-        rowKey="lot_source"
-        size="small"
-        pagination={false}
-        dataSource={report.data.rows}
-        columns={[
-          { title: t("From"), render: (_, r) => LOT_SOURCE[r.lot_source] ?? r.lot_source },
-          { title: t("Held now"), dataIndex: "held", align: "right", className: "num", render: money },
-          { title: t("Added"), dataIndex: "added", align: "right", className: "num", render: money },
-          { title: t("Spent"), dataIndex: "spent", align: "right", className: "num", render: money },
-          { title: t("Expired"), dataIndex: "expired", align: "right", className: "num", render: money },
-          { title: t("Paid back"), dataIndex: "paid_back", align: "right", className: "num", render: money },
-        ]}
-      />
-    </Flex>
   );
 }
 

@@ -108,7 +108,12 @@ def refund(ret: Return, by=None) -> list[Refund]:
     ).quantize(Decimal("0.001"))
     made = []
     for payment in paid:
-        back = payment.refunds.exclude(refund_status="failed").aggregate(n=Sum("refund_amount"))["n"] or 0
+        back = (
+            payment.refunds.exclude(refund_status="failed")
+            .filter(paid_back_from__isnull=True)  # wallet credit paid back isn't a second refund
+            .aggregate(n=Sum("refund_amount"))["n"]
+            or 0
+        )
         take = min(left, payment.amount - back)
         if take > 0:
             made.append(

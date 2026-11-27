@@ -202,6 +202,26 @@ body {
   border-radius: 4px;
   background: #9b3f86;
 }
+/* Customer page: the few numbers that matter, side by side. */
+.facts {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+.facts li {
+  display: grid;
+}
+.facts span {
+  font-size: 12px;
+  color: #69666b;
+}
+.facts b {
+  font-size: 20px;
+  font-weight: 600;
+}
 .plain-list > li + li {
   padding-top: 12px;
   border-top: 1px solid #f0eeef;
@@ -490,7 +510,7 @@ main .ant-picker {
 }
 .search-kbd {
   font:
-    11px/1 Manrope,
+    12px/1 Manrope,
     system-ui,
     sans-serif;
   color: #69666b;
@@ -567,6 +587,15 @@ main .ant-picker {
 }
 .activity-list > li {
   padding-block: 12px;
+}
+/* Phones and tablets: 16px in every field, or iOS zooms the whole page in each time one is tapped. antd sets 15px
+   with a more specific selector, hence !important. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
 /* Page numbers wrap on phones instead of pushing the page sideways. */
 .ant-pagination {

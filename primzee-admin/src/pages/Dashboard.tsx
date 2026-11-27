@@ -192,7 +192,7 @@ function Help({ text }: { text: string }) {
         size="small"
         icon={<InfoCircleOutlined aria-hidden />}
         aria-label={text}
-        style={{ color: "#69666B", width: 28, height: 28 }}
+        style={{ color: "#69666B" }} // the theme's small size: 28px with a mouse, 36px on touch screens
       />
     </Tooltip>
   );
@@ -802,6 +802,7 @@ function MoneyHeld({ held }: { held: Schemas["MoneyHeld"] }) {
       label: t("Customer wallets"),
       help: t("Credit in customers' wallets that hasn't expired. They can spend it any time."),
       value: held.wallets,
+      href: "/wallets",
     },
     {
       key: "gift",

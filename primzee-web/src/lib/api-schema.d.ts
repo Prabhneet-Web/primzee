@@ -1040,7 +1040,7 @@ export interface paths {
          */
         get: operations["admin_customers_wallet_retrieve"];
         put?: never;
-        /** @description Add credit (goodwill, with an optional expiry) or remove some (taken like a purchase). Audited. */
+        /** @description Add credit (goodwill, with an optional expiry) or take back promo and goodwill credit. Audited. */
         post: operations["admin_customers_wallet_create"];
         delete?: never;
         options?: never;
@@ -2465,8 +2465,45 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Pay back what's left of a top-up to its card: a refund finance issues like any other. */
+        /**
+         * @description Pay what's left of a refund or a top-up back to how the customer paid: a refund finance sends like any
+         *     other (card at once, cash orders by bank transfer).
+         */
         post: operations["admin_wallet_lots_withdraw_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/wallets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Customers holding wallet credit, biggest first. The shop's totals (and the CSV) are for finance only. */
+        get: operations["admin_wallets_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/wallets/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every wallet movement across customers, newest first: what staff added or took back, spends, expiries. */
+        get: operations["admin_wallets_activity_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4520,6 +4557,11 @@ export interface components {
             balance: string;
             /** @description The wallet amount chosen needs a WhatsApp code first */
             step_up_needed: boolean;
+            /**
+             * Format: decimal
+             * @description Up to this much needs no code: what checkout applies by itself
+             */
+            step_up_amount: string;
         };
         CloseInputRequest: {
             /**
@@ -4581,6 +4623,11 @@ export interface components {
             order_count: number;
             /** Format: decimal */
             spent: string | null;
+            /**
+             * Format: decimal
+             * @description Spendable wallet credit; null when none
+             */
+            wallet_balance: string | null;
             /** Format: date-time */
             last_order_at: string | null;
             /** Format: date-time */
@@ -4638,6 +4685,11 @@ export interface components {
             order_count: number;
             /** Format: decimal */
             spent: string | null;
+            /**
+             * Format: decimal
+             * @description Spendable wallet credit; null when none
+             */
+            wallet_balance: string | null;
             /** Format: date-time */
             last_order_at: string | null;
             /** Format: date-time */
@@ -4646,6 +4698,18 @@ export interface components {
         CustomerWallet: {
             /** Format: decimal */
             balance: string;
+            /**
+             * Format: decimal
+             * @description Promo and goodwill credit: the most staff can take back
+             */
+            removable: string;
+            /**
+             * Format: decimal
+             * @description Expires within 7 days
+             */
+            expiring_amount: string;
+            /** Format: date */
+            expiring_on: string | null;
             by_source: {
                 [key: string]: string;
             };
@@ -6270,6 +6334,8 @@ export interface components {
             return_number?: string | null;
             /** @description original | wallet */
             refund_to: string;
+            /** @description Wallet credit (a refund or top-up) paid back */
+            readonly paid_back: boolean;
             payment_method: string;
             /** Format: decimal */
             refund_amount: string;
@@ -6938,6 +7004,8 @@ export interface components {
             customer_note: string;
             cancellation_reason: string;
             readonly is_guest: boolean;
+            /** @description Null for a guest */
+            customer_id: number | null;
             /** @description What this staff member can do next. */
             readonly actions: components["schemas"]["ActionsEnum"][];
         };
@@ -7518,10 +7586,31 @@ export interface components {
             /** Format: decimal */
             top_up_max: string;
         };
+        WalletActivity: {
+            id: number;
+            /** Format: decimal */
+            amount: string;
+            entry_type: string;
+            lot_source: string;
+            order_number?: string | null;
+            note: string;
+            /** Format: email */
+            by?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            user_id: number;
+            readonly customer: string;
+        };
+        WalletActivityPage: {
+            count: number;
+            next: string | null;
+            previous: string | null;
+            results: components["schemas"]["WalletActivity"][];
+        };
         WalletAdjustInputRequest: {
             /**
              * Format: decimal
-             * @description Positive adds, negative removes
+             * @description Positive adds; negative takes back promo and goodwill credit
              */
             amount: string;
             /** @description Why: the customer sees it. */
@@ -7534,6 +7623,34 @@ export interface components {
         };
         WalletCodeRequest: {
             code: string;
+        };
+        WalletHolder: {
+            user_id: number;
+            first_name: string;
+            last_name: string;
+            email: string | null;
+            phone_number: string | null;
+            /** Format: decimal */
+            balance: string;
+            /**
+             * Format: decimal
+             * @description Promo and goodwill credit
+             */
+            given: string;
+            /**
+             * Format: decimal
+             * @description Refunds, top-ups and gift cards
+             */
+            own: string;
+            /**
+             * Format: decimal
+             * @description Expires within 7 days
+             */
+            expiring: string;
+            /** Format: date */
+            expiring_on: string | null;
+            /** Format: date-time */
+            last_activity_at: string | null;
         };
         WalletLot: {
             readonly id: number;
@@ -7548,6 +7665,8 @@ export interface components {
             note?: string;
             /** Format: date-time */
             readonly created_at: string;
+            /** @description Refund or top-up credit left, paid by card or cash */
+            readonly can_pay_back: boolean;
         };
         /**
          * @description * `pending` - Pending
@@ -7597,6 +7716,33 @@ export interface components {
             expires_on: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        WalletsPage: {
+            count: number;
+            next: string | null;
+            previous: string | null;
+            results: components["schemas"]["WalletHolder"][];
+            /** @description Finance only: the shop's totals */
+            summary: components["schemas"]["WalletsSummary"] | null;
+        };
+        WalletsSummary: {
+            /**
+             * Format: decimal
+             * @description Owed to customers now
+             */
+            held: string;
+            /** Format: decimal */
+            given: string;
+            /** Format: decimal */
+            own: string;
+            /** @description Customers holding credit */
+            customers: number;
+            /** Format: decimal */
+            expiring: string;
+            expiring_customers: number;
+            /** Format: decimal */
+            paybacks_waiting: string;
+            paybacks_waiting_count: number;
         };
         Wishlist: {
             variant_codes: string[];
@@ -11314,6 +11460,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerWallet"];
+                };
+            };
+        };
+    };
+    admin_wallets_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Only credit expiring within 7 days */
+                expiring?: "1";
+                /** @description Finance only */
+                export?: "csv";
+                page?: number;
+                /** @description Name, email or phone */
+                q?: string;
+                sort?: "balance" | "expiring" | "recent";
+                /** @description Holds credit from this source */
+                source?: "gift_card" | "goodwill" | "promo" | "refund" | "top_up";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletsPage"];
+                };
+            };
+        };
+    };
+    admin_wallets_activity_retrieve: {
+        parameters: {
+            query?: {
+                /** @description One customer's wallet */
+                customer?: number;
+                kind?: "added" | "back" | "expired" | "paid_back" | "spent" | "staff";
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletActivityPage"];
                 };
             };
         };

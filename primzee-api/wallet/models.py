@@ -22,6 +22,7 @@ class LotSource(models.TextChoices):
 
 SPEND_ORDER = ["promo", "goodwill", "gift_card", "refund", "top_up"]  # top-ups last: they may have to be paid back
 PAID_IN = ("refund", "top_up")  # customers' own money: never expires
+GIVEN = ("promo", "goodwill")  # credit PRIMZEE gave away: the only credit staff can take back
 
 
 class LotStatus(models.TextChoices):

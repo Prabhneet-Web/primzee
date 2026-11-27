@@ -40,6 +40,7 @@ export const primzeeTheme: ThemeConfig = {
     fontSize: 15,
     borderRadius: 10,
     controlHeight: touch ? 44 : 38,
+    ...(touch && { controlHeightSM: 36 }), // small buttons (the "i" beside a title) stay a fingertip wide
     motionDurationMid: "0.2s",
     motion: !still,
   },
@@ -59,5 +60,15 @@ export const primzeeTheme: ThemeConfig = {
     Card: { headerFontSize: 16 },
     // A ticked row stays light enough for grey text to keep 4.5:1.
     Table: { headerBg: "#FAF9F9", headerColor: "#3A373C", rowSelectedBg: "#FAF6F8", rowSelectedHoverBg: "#F5EEF2" },
+    ...(touch && {
+      Switch: {
+        trackHeight: 30,
+        trackMinWidth: 52,
+        handleSize: 26,
+        trackHeightSM: 26,
+        trackMinWidthSM: 44,
+        handleSizeSM: 22,
+      },
+    }), // thumb-sized switches
   },
 };

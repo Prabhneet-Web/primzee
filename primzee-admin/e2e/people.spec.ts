@@ -1,21 +1,69 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y.ts";
+
+async function openAlex(page: Page) {
+  await page.goto("/customers");
+  await page.getByLabel("Search customers", { exact: true }).fill("alex@example.com");
+  await page.getByLabel("Search customers", { exact: true }).press("Enter");
+  await page.getByRole("link", { name: "Alex Taylor" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Alex Taylor" })).toBeVisible();
+}
+
+const walletCard = (page: Page) =>
+  page.locator(".ant-card").filter({ has: page.getByRole("heading", { level: 2, name: "Wallet" }) });
 
 test.describe("as a super admin", () => {
   test.use({ storageState: "e2e/.auth/admin.json" });
 
   test("customers: find one, see their orders and account, download their data", async ({ page }) => {
-    await page.goto("/customers");
-    await page.getByLabel("Search customers", { exact: true }).fill("alex@example.com");
-    await page.getByLabel("Search customers", { exact: true }).press("Enter");
-    await page.getByRole("link", { name: "Alex Taylor" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Alex Taylor" })).toBeVisible();
+    await openAlex(page);
     await expect(page.getByText("Signs in with")).toBeVisible();
     await expectAccessible(page);
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download their data" }).click();
     expect((await download).suggestedFilename()).toMatch(/^primzee-customer-\d+\.json$/);
+  });
+
+  test("wallet: add credit, find it on Wallets, take back only what PRIMZEE gave, with the limit said up front", async ({
+    page,
+  }) => {
+    await openAlex(page);
+    const card = walletCard(page);
+    await card.getByRole("button", { name: "Add credit" }).click();
+    const add = page.getByRole("dialog", { name: "Add credit" });
+    await add.getByLabel("Amount (QAR)").fill("50");
+    await add.getByLabel("Reason").fill("E2E goodwill");
+    await add.getByRole("button", { name: "Add credit" }).click();
+    await expect(page.getByText(/^Credit added\. Balance:/)).toBeVisible();
+
+    // Wallets: Alex is listed with credit given by PRIMZEE; the change is in Activity; opening Alex shows the wallet.
+    await page.goto("/wallets?q=alex");
+    await expect(page.getByText("Owed to customers now")).toBeVisible(); // a super admin sees the shop's totals
+    const row = page.getByRole("row", { name: /Alex Taylor/ });
+    await expect(row).toBeVisible();
+    await expectAccessible(page);
+    await page.getByRole("tab", { name: "Activity" }).click();
+    await expect(page.getByRole("row", { name: /E2E goodwill/ }).first()).toBeVisible();
+    await page.getByRole("tab", { name: "Customers with credit" }).click();
+    await expect(page).not.toHaveURL(/tab=activity/);
+    await expect(page.getByRole("columnheader", { name: "Balance" })).toBeVisible();
+    await page
+      .getByRole("row", { name: /Alex Taylor/ })
+      .getByRole("link", { name: "Alex Taylor" })
+      .click();
+    await expect(page).toHaveURL(/\/customers\/\d+#wallet$/);
+    await expect(walletCard(page)).toBeInViewport();
+
+    // Taking back: the dialog says how much can go (promo and goodwill only), then 50 goes.
+    await walletCard(page).getByRole("button", { name: "Take back" }).click();
+    const take = page.getByRole("dialog", { name: "Take back credit" });
+    await expect(take.getByText(/^Up to QAR\s?[\d,.]+: the promo and goodwill credit left/)).toBeVisible();
+    await expectAccessible(page);
+    await take.getByLabel("Amount (QAR)").fill("50");
+    await take.getByLabel("Reason").fill("E2E: undo");
+    await take.getByRole("button", { name: "Take back" }).click();
+    await expect(page.getByText(/^Credit taken back\. Balance:/)).toBeVisible();
   });
 
   test("staff: add someone with a password, they choose their own, an owner resets it, all in the log", async ({
@@ -94,6 +142,19 @@ test("forgot password: the sign-in page says to ask an owner (no email reset)", 
 
 test.describe("as customer support", () => {
   test.use({ storageState: "e2e/.auth/support.json" });
+
+  test("wallet: support sees wallets but can't change them, pay them out, or see the shop's totals", async ({
+    page,
+  }) => {
+    await openAlex(page);
+    await expect(walletCard(page)).toBeVisible();
+    await expect(walletCard(page).getByRole("button", { name: /Add credit|Take back|Pay back/ })).toHaveCount(0);
+    await page.goto("/wallets");
+    await expect(page.getByRole("heading", { level: 1, name: "Wallets" })).toBeVisible();
+    await expect(page.getByText("Owed to customers now")).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Money in and out" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(0);
+  });
 
   test("reviews: support moderates; the queue explains itself when empty", async ({ page }) => {
     await page.goto("/reviews");

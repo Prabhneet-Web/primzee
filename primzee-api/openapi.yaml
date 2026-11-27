@@ -1727,8 +1727,8 @@ paths:
           description: ''
     post:
       operationId: admin_customers_wallet_create
-      description: Add credit (goodwill, with an optional expiry) or remove some (taken
-        like a purchase). Audited.
+      description: Add credit (goodwill, with an optional expiry) or take back promo
+        and goodwill credit. Audited.
       parameters:
       - in: path
         name: user_id
@@ -4071,8 +4071,9 @@ paths:
   /api/v1/admin/wallet-lots/{lot_id}/withdraw:
     post:
       operationId: admin_wallet_lots_withdraw_create
-      description: 'Pay back what''s left of a top-up to its card: a refund finance
-        issues like any other.'
+      description: |-
+        Pay what's left of a refund or a top-up back to how the customer paid: a refund finance sends like any
+        other (card at once, cash orders by bank transfer).
       parameters:
       - in: path
         name: lot_id
@@ -4089,6 +4090,102 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CustomerWallet'
+          description: ''
+  /api/v1/admin/wallets:
+    get:
+      operationId: admin_wallets_retrieve
+      description: Customers holding wallet credit, biggest first. The shop's totals
+        (and the CSV) are for finance only.
+      parameters:
+      - in: query
+        name: expiring
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: Only credit expiring within 7 days
+      - in: query
+        name: export
+        schema:
+          type: string
+          enum:
+          - csv
+        description: Finance only
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Name, email or phone
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - balance
+          - expiring
+          - recent
+      - in: query
+        name: source
+        schema:
+          type: string
+          enum:
+          - gift_card
+          - goodwill
+          - promo
+          - refund
+          - top_up
+        description: Holds credit from this source
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletsPage'
+          description: ''
+  /api/v1/admin/wallets/activity:
+    get:
+      operationId: admin_wallets_activity_retrieve
+      description: 'Every wallet movement across customers, newest first: what staff
+        added or took back, spends, expiries.'
+      parameters:
+      - in: query
+        name: customer
+        schema:
+          type: integer
+        description: One customer's wallet
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - added
+          - back
+          - expired
+          - paid_back
+          - spent
+          - staff
+      - in: query
+        name: page
+        schema:
+          type: integer
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletActivityPage'
           description: ''
   /api/v1/auth/logout:
     post:
@@ -8134,8 +8231,14 @@ components:
         step_up_needed:
           type: boolean
           description: The wallet amount chosen needs a WhatsApp code first
+        step_up_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: 'Up to this much needs no code: what checkout applies by itself'
       required:
       - balance
+      - step_up_amount
       - step_up_needed
     CloseInputRequest:
       type: object
@@ -8283,6 +8386,12 @@ components:
           format: decimal
           pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
           nullable: true
+        wallet_balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: Spendable wallet credit; null when none
         last_order_at:
           type: string
           format: date-time
@@ -8355,6 +8464,7 @@ components:
       - reward_tier
       - sign_in_methods
       - spent
+      - wallet_balance
     CustomerEditRequest:
       type: object
       properties:
@@ -8437,6 +8547,12 @@ components:
           format: decimal
           pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
           nullable: true
+        wallet_balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: Spendable wallet credit; null when none
         last_order_at:
           type: string
           format: date-time
@@ -8455,6 +8571,7 @@ components:
       - order_count
       - phone_number
       - spent
+      - wallet_balance
     CustomerWallet:
       type: object
       properties:
@@ -8462,6 +8579,20 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        removable:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: 'Promo and goodwill credit: the most staff can take back'
+        expiring_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Expires within 7 days
+        expiring_on:
+          type: string
+          format: date
+          nullable: true
         by_source:
           type: object
           additionalProperties:
@@ -8479,7 +8610,10 @@ components:
       required:
       - balance
       - by_source
+      - expiring_amount
+      - expiring_on
       - lots
+      - removable
       - transactions
     Customers:
       type: object
@@ -12329,6 +12463,10 @@ components:
         refund_to:
           type: string
           description: original | wallet
+        paid_back:
+          type: boolean
+          readOnly: true
+          description: Wallet credit (a refund or top-up) paid back
         payment_method:
           type: string
         refund_amount:
@@ -12352,6 +12490,7 @@ components:
       - completed_at
       - created_at
       - id
+      - paid_back
       - payment_method
       - provider_refund_reference
       - refund_amount
@@ -14025,6 +14164,10 @@ components:
         is_guest:
           type: boolean
           readOnly: true
+        customer_id:
+          type: integer
+          nullable: true
+          description: Null for a guest
         actions:
           type: array
           items:
@@ -14038,6 +14181,7 @@ components:
       - cancellation_reason
       - currency_code
       - customer_email
+      - customer_id
       - customer_note
       - customer_phone
       - delivery_date
@@ -15451,6 +15595,65 @@ components:
       - top_up_max
       - top_up_min
       - top_ups_enabled
+    WalletActivity:
+      type: object
+      properties:
+        id:
+          type: integer
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        entry_type:
+          type: string
+        lot_source:
+          type: string
+        order_number:
+          type: string
+          nullable: true
+        note:
+          type: string
+        by:
+          type: string
+          format: email
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        user_id:
+          type: integer
+        customer:
+          type: string
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - customer
+      - entry_type
+      - id
+      - lot_source
+      - note
+      - user_id
+    WalletActivityPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WalletActivity'
+      required:
+      - count
+      - next
+      - previous
+      - results
     WalletAdjustInputRequest:
       type: object
       properties:
@@ -15458,7 +15661,7 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
-          description: Positive adds, negative removes
+          description: Positive adds; negative takes back promo and goodwill credit
         note:
           type: string
           minLength: 1
@@ -15481,6 +15684,60 @@ components:
           maxLength: 30
       required:
       - code
+    WalletHolder:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type: string
+          nullable: true
+        phone_number:
+          type: string
+          nullable: true
+        balance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        given:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Promo and goodwill credit
+        own:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Refunds, top-ups and gift cards
+        expiring:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Expires within 7 days
+        expiring_on:
+          type: string
+          format: date
+          nullable: true
+        last_activity_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - balance
+      - email
+      - expiring
+      - expiring_on
+      - first_name
+      - given
+      - last_activity_at
+      - last_name
+      - own
+      - phone_number
+      - user_id
     WalletLot:
       type: object
       properties:
@@ -15510,7 +15767,12 @@ components:
           type: string
           format: date-time
           readOnly: true
+        can_pay_back:
+          type: boolean
+          readOnly: true
+          description: Refund or top-up credit left, paid by card or cash
       required:
+      - can_pay_back
       - created_at
       - id
       - initial_amount
@@ -15629,6 +15891,72 @@ components:
       - lot_source
       - note
       - reference
+    WalletsPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WalletHolder'
+        summary:
+          allOf:
+          - $ref: '#/components/schemas/WalletsSummary'
+          nullable: true
+          description: 'Finance only: the shop''s totals'
+      required:
+      - count
+      - next
+      - previous
+      - results
+      - summary
+    WalletsSummary:
+      type: object
+      properties:
+        held:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          description: Owed to customers now
+        given:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+        own:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+        customers:
+          type: integer
+          description: Customers holding credit
+        expiring:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+        expiring_customers:
+          type: integer
+        paybacks_waiting:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+        paybacks_waiting_count:
+          type: integer
+      required:
+      - customers
+      - expiring
+      - expiring_customers
+      - given
+      - held
+      - own
+      - paybacks_waiting
+      - paybacks_waiting_count
     Wishlist:
       type: object
       properties:

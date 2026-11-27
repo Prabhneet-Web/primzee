@@ -179,6 +179,9 @@ class CheckoutRewardsSerializer(serializers.Serializer):
 class CheckoutWalletSerializer(serializers.Serializer):
     balance = serializers.DecimalField(max_digits=12, decimal_places=3)
     step_up_needed = serializers.BooleanField(help_text="The wallet amount chosen needs a WhatsApp code first")
+    step_up_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="Up to this much needs no code: what checkout applies by itself"
+    )
 
 
 class CheckoutQuoteSerializer(QuoteSerializer):
@@ -207,6 +210,7 @@ class CheckoutQuoteSerializer(QuoteSerializer):
         return {
             "balance": f"{wallet.balance(user):.3f}",
             "step_up_needed": wallet.needs_step_up(user, quote.wallet_amount),
+            "step_up_amount": f"{wallet.step_up_amount():.3f}",
         }
 
     @extend_schema_field(CheckoutRewardsSerializer(allow_null=True))

@@ -20,7 +20,7 @@ from administration import store_settings
 from core.errors import ApiError
 from engagement.services import message
 from payments.models import Payment, Refund
-from wallet.models import PAID_IN, SPEND_ORDER, WalletLot, WalletTransaction
+from wallet.models import GIVEN, PAID_IN, SPEND_ORDER, WalletLot, WalletTransaction
 
 DOHA = ZoneInfo("Asia/Qatar")
 ZERO = Decimal(0)
@@ -39,7 +39,7 @@ def _money(key: str) -> Decimal:
     return Decimal(str(store_settings.get(key)))
 
 
-def _usable():
+def usable():
     """Lots that can be spent today."""
     return WalletLot.objects.filter(lot_status="active", balance_amount__gt=0).filter(
         Q(expires_on__isnull=True) | Q(expires_on__gte=today())
@@ -49,12 +49,12 @@ def _usable():
 def balance(user) -> Decimal:
     if user is None:
         return ZERO
-    return _usable().filter(user=user).aggregate(n=Sum("balance_amount"))["n"] or ZERO
+    return usable().filter(user=user).aggregate(n=Sum("balance_amount"))["n"] or ZERO
 
 
 def breakdown(user) -> dict:
     """Balance by source, and what expires within a week (amount and the first date)."""
-    lots = list(_usable().filter(user=user))
+    lots = list(usable().filter(user=user))
     by_source = {s: sum((lot.balance_amount for lot in lots if lot.source == s), ZERO) for s in SPEND_ORDER}
     soon = [lot for lot in lots if lot.expires_on and lot.expires_on <= today() + timedelta(days=7)]
     return {
@@ -107,9 +107,9 @@ def _in_spend_order(lots: list[WalletLot]) -> list[WalletLot]:
     return sorted(lots, key=lambda lot: (SPEND_ORDER.index(lot.source), lot.expires_on or date.max, lot.pk))
 
 
-def take(user, amount: Decimal, entry_type: str, **links) -> list[WalletTransaction]:
-    """Draws `amount` from the user's lots in spend order, under row locks; refuses if there isn't enough."""
-    lots = _in_spend_order(list(_usable().filter(user=user).select_for_update()))
+def take(user, amount: Decimal, entry_type: str, sources=SPEND_ORDER, **links) -> list[WalletTransaction]:
+    """Draws `amount` from the user's lots (of `sources`) in spend order, under row locks; refuses if short."""
+    lots = _in_spend_order(list(usable().filter(user=user, source__in=sources).select_for_update()))
     if sum((lot.balance_amount for lot in lots), ZERO) < amount:
         raise ApiError(
             "wallet_insufficient",
@@ -127,9 +127,14 @@ def take(user, amount: Decimal, entry_type: str, **links) -> list[WalletTransact
     return made
 
 
+def step_up_amount() -> Decimal:
+    """Wallet payments above this need a WhatsApp code first; 0: never."""
+    return _money("wallet_step_up_amount")
+
+
 def needs_step_up(user, amount: Decimal) -> bool:
     """Above the threshold, a WhatsApp code from the last 10 minutes is needed (the wallet's answer to a PIN)."""
-    limit = _money("wallet_step_up_amount")
+    limit = step_up_amount()
     recent = user.phone_verified_at and user.phone_verified_at >= timezone.now() - timedelta(minutes=10)
     return limit > 0 and amount > limit and not recent
 
@@ -327,30 +332,71 @@ def activate_top_up(lot: WalletLot) -> None:
     _tell(lot.user, lot.initial_amount, _("Added by card"))
 
 
-def withdraw_top_up(lot: WalletLot, by) -> Refund:
-    """Staff pay back what's left of a top-up to the card it came from (finance completes it like any refund)."""
+REAL_MONEY = ("card", "apple_pay", "google_pay", "cash_on_delivery")
+
+
+def paid_with(lot: WalletLot) -> Payment | None:
+    """The card or cash payment a lot's money came from, if it can go back there: a top-up's own payment, or the
+    order payment a refund came from. Gift cards, promo and goodwill credit never leave the wallet as money."""
+    if lot.source == "top_up":
+        return next((p for p in lot.top_up_payments.all() if p.payment_status == "captured"), None)
+    if lot.source == "refund" and lot.refund and lot.refund.payment.payment_method in REAL_MONEY:
+        return lot.refund.payment
+    return None
+
+
+def pay_back(lot: WalletLot, by) -> Refund:
+    """Staff pay what's left of a top-up or a refund back to how the customer paid. It leaves the wallet now;
+    finance sends it from Refunds (card at once, cash orders by bank transfer)."""
     with transaction.atomic():
-        lot = WalletLot.objects.select_for_update().get(pk=lot.pk)
-        payment = lot.top_up_payments.filter(payment_status="captured").first()
-        if lot.source != "top_up" or payment is None or lot.balance_amount <= 0:
-            raise ApiError("nothing_to_pay_back", _("Nothing is left on this top-up to pay back."), 409)
+        lot = WalletLot.objects.select_related("refund__payment").select_for_update(of=("self",)).get(pk=lot.pk)
+        payment = paid_with(lot)
+        if payment is None:
+            raise ApiError(
+                "cannot_pay_back",
+                _("Only credit from a card or cash refund, or from a top-up, can be paid back."),
+                409,
+            )
+        if lot.lot_status != "active" or lot.balance_amount <= 0:
+            raise ApiError("nothing_to_pay_back", _("Nothing is left on this credit to pay back."), 409)
         amount = lot.balance_amount
-        _move(lot, -amount, "withdrawn", payment=payment, created_by=by, note=_("Paid back to the card"))
+        by_bank = payment.payment_method == "cash_on_delivery"
+        note = _("Paid back by bank transfer") if by_bank else _("Paid back to the card")
+        _move(lot, -amount, "withdrawn", payment=payment, created_by=by, note=note)
         lot.lot_status = "closed"
         lot.save(update_fields=["lot_status", "updated_at"])
         return Refund.objects.create(
             payment=payment,
-            order=None,
+            order=payment.order,
+            paid_back_from=lot,
             refund_amount=amount,
-            refund_reason="unused wallet top-up",
+            refund_reason="unused wallet top-up" if lot.source == "top_up" else "wallet credit paid back",
             requested_by_user=by,
         )
 
 
+def removable(user) -> Decimal:
+    """What staff can take back: promo and goodwill credit left today."""
+    return usable().filter(user=user, source__in=GIVEN).aggregate(n=Sum("balance_amount"))["n"] or ZERO
+
+
 def adjust(user, amount: Decimal, note: str, by) -> None:
-    """Staff remove credit (with a reason): taken in spend order, like a purchase."""
+    """Staff take back credit PRIMZEE gave (promo first, then goodwill), with a reason. The customer's own money
+    (refunds, top-ups, gift cards) is never removed: refunds and top-ups are paid back instead."""
     with transaction.atomic():
-        take(user, amount, "adjusted", created_by=by, note=note[:255])
+        lots = list(usable().filter(user=user, source__in=GIVEN).select_for_update())
+        left = sum((lot.balance_amount for lot in lots), ZERO)
+        if amount > left:
+            raise ApiError(
+                "more_than_removable",
+                _(
+                    "Only %(amount)s can be removed: that's the promo and goodwill credit left. The rest is the "
+                    "customer's own money."
+                )
+                % {"amount": f"QAR {left:,.2f}"},
+                fields={"amount": ["too_much"]},
+            )
+        take(user, amount, "adjusted", GIVEN, created_by=by, note=note[:255])
 
 
 def expire_due() -> int:

@@ -35,6 +35,50 @@ const TABS: Tab[] = [
   "privacy",
 ];
 
+/** The wallet and points at a glance, above the tabs; each opens its tab. */
+function AccountStrip({ lang, d, open }: { lang: Locale; d: Strings; open: (tab: Tab) => void }) {
+  const a = d.account;
+  const { wallet } = useCommerce();
+  const [points, setPoints] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void client
+      .GET("/api/v1/store/me/rewards")
+      .then(({ data }) => alive && setPoints(data?.enabled ? data.balance : null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!wallet && points === null) return null;
+  const locale = lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB";
+  const soon = wallet && Number(wallet.expiring_amount) > 0 && wallet.expiring_on;
+  return (
+    <div className="acct-strip" role="group" aria-label={a.atAGlance}>
+      {wallet && (
+        <button type="button" onClick={() => open("wallet")}>
+          <span className="eyebrow">{a.wallet}</span>
+          <b className="price">{money(wallet.balance, lang)}</b>
+          {soon && (
+            <small className="is-warn">
+              {t(a.walletSoon, {
+                amount: money(wallet.expiring_amount, lang),
+                date: new Date(wallet.expiring_on ?? "").toLocaleDateString(locale, { day: "numeric", month: "short" }),
+              })}
+            </small>
+          )}
+        </button>
+      )}
+      {points !== null && (
+        <button type="button" onClick={() => open("rewards")}>
+          <span className="eyebrow">{a.rewards}</span>
+          <b className="price">{points.toLocaleString(locale)}</b>
+          <small>{a.pointsWord}</small>
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
   const { me, signOut } = useCommerce();
   // ?tab=reminders (from a reminder email) opens that tab; read once, in the browser.
@@ -84,6 +128,14 @@ export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
       <p className="lede" style={{ marginBottom: 24 }}>
         {a.welcome.replace("{name}", me.first_name ? `, ${me.first_name}` : "")}
       </p>
+      <AccountStrip
+        lang={lang}
+        d={d}
+        open={(value) => {
+          setTab(value);
+          document.getElementById(`tab-${value}`)?.focus();
+        }}
+      />
       <div
         className="seg seg--tabs"
         role="tablist"

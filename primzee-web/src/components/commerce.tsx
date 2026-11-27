@@ -15,11 +15,14 @@ import { Icon, Rich } from "./ui";
 
 export type SignInOptions = { google: boolean; apple: boolean; whatsapp: boolean };
 type Line = { sku_code: string; quantity: number };
+type WalletSummary = components["schemas"]["Wallet"];
 export type Reorder = number; // subscribe & reorder: remind every N days
 
 type Commerce = {
   me: Me | null | undefined; // undefined while loading
   refreshMe: () => Promise<Me | null>;
+  wallet: WalletSummary | null; // signed in and the wallet is on; null otherwise
+  reloadWallet: () => Promise<void>;
   signOut: (everywhere?: boolean) => Promise<void>;
   bag: Cart | null;
   reloadBag: () => Promise<void>;
@@ -83,6 +86,7 @@ export function CommerceProvider({
 }) {
   const { toast, wishList, replaceWish } = useShop();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [bag, setBag] = useState<Cart | null>(null);
   const [bagOpen, setBagOpen] = useState(false);
   const synced = useRef<string[] | null>(null);
@@ -91,6 +95,21 @@ export function CommerceProvider({
     const { data } = await client.GET("/api/v1/store/cart");
     setBag(data ?? null);
   }, []);
+
+  const reloadWallet = useCallback(async () => {
+    const { data } = await client.GET("/api/v1/store/me/wallet");
+    setWallet(data?.enabled ? data : null);
+  }, []);
+
+  // Signed in: what's in the wallet, for the header, the bag and checkout. Signed out: nothing is asked.
+  useEffect(() => {
+    if (!me) return;
+    let alive = true;
+    void client.GET("/api/v1/store/me/wallet").then(({ data }) => alive && setWallet(data?.enabled ? data : null));
+    return () => {
+      alive = false;
+    };
+  }, [me]);
 
   const refreshMe = useCallback(async () => {
     const { data } = await client.GET("/api/v1/store/me");
@@ -209,6 +228,8 @@ export function CommerceProvider({
     () => ({
       me,
       refreshMe,
+      wallet: me ? wallet : null, // signed out: none, without a request
+      reloadWallet,
       signOut,
       bag,
       reloadBag,
@@ -225,6 +246,8 @@ export function CommerceProvider({
     [
       me,
       refreshMe,
+      wallet,
+      reloadWallet,
       signOut,
       bag,
       reloadBag,
@@ -252,6 +275,33 @@ export function CommerceProvider({
         remove={remove}
       />
     </CommerceContext>
+  );
+}
+
+/** Signed in with credit: checkout uses the wallet by itself, so say so before they get there. */
+export function WalletNote({ lang, d }: { lang: Locale; d: Dictionary["bag"] }) {
+  const { wallet } = useCommerce();
+  if (!wallet || !(Number(wallet.balance) > 0)) return null;
+  const soon = Number(wallet.expiring_amount) > 0 && wallet.expiring_on;
+  return (
+    <p className="walletnote">
+      <Icon name="wallet" size={18} />
+      <span>
+        {t(d.walletApplied, { amount: money(wallet.balance, lang) })}
+        {soon && (
+          <b>
+            {" "}
+            {t(d.walletExpiring, {
+              amount: money(wallet.expiring_amount, lang),
+              date: new Date(wallet.expiring_on ?? "").toLocaleDateString(lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB", {
+                day: "numeric",
+                month: "short",
+              }),
+            })}
+          </b>
+        )}
+      </span>
+    </p>
   );
 }
 
@@ -492,6 +542,7 @@ function BagDrawer({
               <span className="price">{money(bag.subtotal, lang)}</span>
             </div>
             <p className="note">{d.note}</p>
+            <WalletNote lang={lang} d={d} />
             <Link className="btn btn--block" href={`/${lang}/checkout`} onClick={onClose}>
               <Icon name="lock" size={16} /> {d.checkout}
             </Link>

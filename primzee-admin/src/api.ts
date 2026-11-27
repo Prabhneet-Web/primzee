@@ -1,3 +1,4 @@
+import { App } from "antd";
 import createClient, { type Middleware } from "openapi-fetch";
 
 import type { components, paths } from "./api-schema";
@@ -78,4 +79,25 @@ export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; respo
   if (response.ok) return data as T;
   const body = (error as Envelope | undefined)?.error;
   throw new ApiFailure(response.status, body?.message ?? t("Something went wrong. Try again."), body?.field_messages);
+}
+
+/** Downloads a table as CSV with the staff session (a plain link wouldn't carry the admin cookie's header). */
+export function useCsv() {
+  const { message } = App.useApp();
+  return async (
+    path:
+      | "/api/v1/admin/reports/sales"
+      | "/api/v1/admin/reports/payments"
+      | "/api/v1/admin/reports/stock"
+      | "/api/v1/admin/reports/wallet"
+      | "/api/v1/admin/wallets",
+    query: Record<string, string>,
+    name: string,
+  ) => {
+    const { data, error } = await client.GET(path, { params: { query: { ...query, export: "csv" } }, parseAs: "blob" });
+    if (error || !data) return void message.error(t("The report couldn't be downloaded. Try again."));
+    const url = URL.createObjectURL(data as Blob);
+    Object.assign(document.createElement("a"), { href: url, download: `${name}.csv` }).click();
+    URL.revokeObjectURL(url);
+  };
 }

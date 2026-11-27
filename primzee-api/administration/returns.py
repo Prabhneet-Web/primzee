@@ -48,6 +48,7 @@ class RefundSerializer(serializers.Serializer):
     order_number = serializers.CharField(source="order.order_number", allow_null=True, default=None)
     return_number = serializers.CharField(source="return_request.return_number", allow_null=True, default=None)
     refund_to = serializers.CharField(help_text="original | wallet")
+    paid_back = serializers.SerializerMethodField(help_text="Wallet credit (a refund or top-up) paid back")
     payment_method = serializers.CharField(source="payment.payment_method")
     refund_amount = serializers.DecimalField(max_digits=12, decimal_places=3)
     refund_status = serializers.CharField()
@@ -55,6 +56,9 @@ class RefundSerializer(serializers.Serializer):
     provider_refund_reference = serializers.CharField()
     created_at = serializers.DateTimeField()
     completed_at = serializers.DateTimeField(allow_null=True)
+
+    def get_paid_back(self, refund) -> bool:
+        return refund.paid_back_from_id is not None or refund.payment.wallet_lot_id is not None
 
 
 class ReturnSerializer(ReturnRowSerializer):

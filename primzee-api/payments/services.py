@@ -152,7 +152,12 @@ def _settle(refund: Refund) -> None:
     refund.refund_status, refund.completed_at = "succeeded", timezone.now()
     refund.save(update_fields=["refund_status", "completed_at", "provider_refund_reference"])
     payment = refund.payment
-    back = Refund.objects.filter(payment=payment, refund_status="succeeded").aggregate(n=Sum("refund_amount"))["n"] or 0
+    back = (
+        Refund.objects.filter(payment=payment, refund_status="succeeded")
+        .exclude(paid_back_from__source="refund")  # refund credit moved to the card: refunded once already
+        .aggregate(n=Sum("refund_amount"))["n"]
+        or 0
+    )
     state = "refunded" if back >= payment.amount else "partially_refunded"
     Payment.objects.filter(pk=payment.pk).update(payment_status=state, updated_at=timezone.now())
     if refund.order_id:  # an unused wallet top-up paid back has no order

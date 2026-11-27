@@ -1,4 +1,4 @@
-import { DownloadOutlined, KeyOutlined, PlusOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, DownloadOutlined, KeyOutlined, PlusOutlined } from "@ant-design/icons";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -23,12 +23,24 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import dayjs from "dayjs";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { PasswordMaker, useCan, useMe } from "../auth";
-import { DeleteButton, money, power, StatusTag, when } from "../format";
+import {
+  BigMoney,
+  customerName,
+  day,
+  DeleteButton,
+  money,
+  power,
+  StatusTag,
+  WALLET_ENTRY,
+  WALLET_SOURCE,
+  when,
+} from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 
@@ -95,7 +107,7 @@ export function Customers() {
               render: (_, c) => (
                 <Flex vertical>
                   <Link to={`/customers/${c.id}`} onClick={(e) => e.stopPropagation()}>
-                    {[c.first_name, c.last_name].filter(Boolean).join(" ") || c.phone_number || c.email || `#${c.id}`}
+                    {customerName(c)}
                   </Link>
                   <span style={{ fontSize: 12 }}>{[c.phone_number, c.email].filter(Boolean).join(" · ")}</span>
                 </Flex>
@@ -103,6 +115,13 @@ export function Customers() {
             },
             { title: t("Orders"), dataIndex: "order_count", align: "right", className: "num" },
             { title: t("Spent"), dataIndex: "spent", align: "right", className: "num", render: (v) => money(v ?? 0) },
+            {
+              title: t("Wallet"),
+              dataIndex: "wallet_balance",
+              align: "right",
+              className: "num",
+              render: (v?: string | null) => (v ? money(v) : "—"),
+            },
             { title: t("Last order"), dataIndex: "last_order_at", render: when },
             { title: t("Joined"), dataIndex: "created_at", render: when },
             { title: "", render: (_, c) => (c.is_active ? null : <Tag>{t("Disabled")}</Tag>) },
@@ -124,6 +143,12 @@ export function CustomerDetail() {
     queryFn: () =>
       unwrap(client.GET("/api/v1/admin/customers/{user_id}", { params: { path: { user_id: Number(id) } } })),
   });
+  const { hash } = useLocation();
+  const loaded = Boolean(customer.data);
+  useEffect(() => {
+    // From Wallets or the facts strip: show the wallet straight away (the router doesn't scroll to #anchors).
+    if (loaded && hash === "#wallet") document.getElementById("wallet")?.scrollIntoView({ block: "start" });
+  }, [loaded, hash]);
   const save = useMutation({
     mutationFn: (body: Schemas["CustomerEditRequest"]) =>
       unwrap(client.PUT("/api/v1/admin/customers/{user_id}", { params: { path: { user_id: Number(id) } }, body })),
@@ -174,7 +199,7 @@ export function CustomerDetail() {
       </>
     );
   const c = customer.data;
-  const name = [c.first_name, c.last_name].filter(Boolean).join(" ") || c.phone_number || c.email || `#${c.id}`;
+  const name = customerName(c);
 
   return (
     <>
@@ -182,6 +207,26 @@ export function CustomerDetail() {
       <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
         {name} {!c.is_active && <Tag>{t("Disabled")}</Tag>}
       </Typography.Title>
+      <ul className="facts" aria-label={t("At a glance")}>
+        <li>
+          <span>{t("Orders")}</span>
+          <b className="num">{c.order_count}</b>
+        </li>
+        <li>
+          <span>{t("Spent")}</span>
+          <b className="num">{money(c.spent ?? 0)}</b>
+        </li>
+        <li>
+          <span>{t("Wallet")}</span>
+          <b className="num">
+            <a href="#wallet">{money(c.wallet_balance ?? 0)}</a>
+          </b>
+        </li>
+        <li>
+          <span>{t("Points")}</span>
+          <b className="num">{c.points_balance.toLocaleString()}</b>
+        </li>
+      </ul>
       <Row gutter={16}>
         <Col xs={24} lg={16}>
           <Card
@@ -248,7 +293,6 @@ export function CustomerDetail() {
               <Typography.Text type="secondary">{t("None saved.")}</Typography.Text>
             )}
           </Card>
-          <WalletCard id={Number(id)} canAdjust={can("wallet.adjust")} canPayBack={can("orders.refund")} />
           <PointsCard customer={c} canEdit={can("customers.update")} id={Number(id)} />
           <Card
             title={
@@ -272,6 +316,7 @@ export function CustomerDetail() {
           </Card>
         </Col>
         <Col xs={24} lg={8}>
+          <WalletCard id={Number(id)} canAdjust={can("wallet.adjust")} canPayBack={can("orders.refund")} />
           <Card
             title={
               <Typography.Title level={2} style={{ fontSize: 15, margin: 0 }}>
@@ -738,7 +783,7 @@ function PointsCard({ customer: c, canEdit, id }: { customer: Schemas["Customer"
         <span className="num" style={{ fontSize: 20, fontWeight: 600 }}>
           {c.points_balance.toLocaleString()}
         </span>{" "}
-        points
+        {t("points")}
       </Typography.Paragraph>
       {c.points_history.length > 0 && (
         <ul style={{ margin: "0 0 12px", paddingInlineStart: 18 }}>
@@ -776,29 +821,13 @@ function PointsCard({ customer: c, canEdit, id }: { customer: Schemas["Customer"
   );
 }
 
-const LOT_SOURCE: Record<string, string> = {
-  promo: t("Promotion credit"),
-  goodwill: t("From PRIMZEE"),
-  gift_card: t("Gift card"),
-  refund: t("Refund"),
-  top_up: t("Card top-up"),
-};
-
-const WALLET_ENTRY: Record<string, string> = {
-  credited: t("Added"),
-  spent: t("Spent"),
-  restored: t("Given back (order cancelled)"),
-  refunded: t("Refunded"),
-  expired: t("Expired"),
-  withdrawn: t("Paid back"),
-  adjusted: t("Adjusted by staff"),
-};
-
-/** The customer's wallet: balance by source, lots and their expiry, activity, and staff changes (audited). */
+/** The customer's wallet: what they can spend, whose money it is, each piece of credit and when it expires, and the
+ * latest changes. Finance and owners add credit or take back what PRIMZEE gave (promo and goodwill); refund and top-up
+ * credit is the customer's money, so it is paid back instead. Every change is in the Activity log. */
 function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: boolean; canPayBack: boolean }) {
   const queryClient = useQueryClient();
   const { message, modal } = App.useApp();
-  const [form] = Form.useForm<{ amount: string; note: string; expires_on?: string }>();
+  const [open, setOpen] = useState<"add" | "take" | null>(null);
   const wallet = useQuery({
     queryKey: ["customer-wallet", id],
     queryFn: () =>
@@ -806,17 +835,10 @@ function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: bool
   });
   const done = (data: Schemas["CustomerWallet"], text: string) => {
     queryClient.setQueryData(["customer-wallet", id], data);
+    for (const key of [["customer", String(id)], ["wallets"], ["wallet-activity"]])
+      void queryClient.invalidateQueries({ queryKey: key });
     void message.success(text);
   };
-  const adjust = useMutation({
-    mutationFn: (body: { amount: string; note: string; expires_on?: string | null }) =>
-      unwrap(client.POST("/api/v1/admin/customers/{user_id}/wallet", { params: { path: { user_id: id } }, body })),
-    onSuccess: (data) => {
-      form.resetFields();
-      done(data, t("Wallet updated. Balance: {amount}.", { amount: money(data.balance) }));
-    },
-    onError: (e) => void message.error(e.message),
-  });
   const payBack = useMutation({
     mutationFn: (lotId: number) =>
       unwrap(client.POST("/api/v1/admin/wallet-lots/{lot_id}/withdraw", { params: { path: { lot_id: lotId } } })),
@@ -824,105 +846,247 @@ function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: bool
     onError: (e) => void message.error(e.message),
   });
   const w = wallet.data;
+  const soon = dayjs().add(7, "day");
+  const lots = (w?.lots ?? []).filter((l) => l.lot_status === "active" && Number(l.balance_amount) > 0);
   return (
     <Card
+      id="wallet"
+      style={{ marginBottom: 16, scrollMarginTop: 72 }}
       title={
         <Typography.Title level={2} style={{ fontSize: 15, margin: 0 }}>
           {t("Wallet")}
         </Typography.Title>
       }
-      extra={w ? <span className="num">{money(w.balance)}</span> : null}
     >
       {wallet.error ? (
         <Result status="error" title={wallet.error.message} />
       ) : !w ? (
         <Loading shape="rows" />
       ) : (
-        <Flex vertical gap={12}>
-          <Table
-            rowKey="id"
-            size="small"
-            pagination={false}
-            dataSource={w.lots}
-            locale={{ emptyText: t("Nothing in the wallet.") }}
-            columns={[
-              { title: t("From"), render: (_, l) => LOT_SOURCE[l.source] ?? l.source },
-              { title: t("Left"), align: "right", className: "num", render: (_, l) => money(l.balance_amount) },
-              { title: t("Of"), align: "right", className: "num", render: (_, l) => money(l.initial_amount) },
-              { title: t("Expires"), render: (_, l) => l.expires_on ?? t("Never") },
-              { title: t("Note"), dataIndex: "note" },
-              {
-                title: "",
-                render: (_, l) =>
-                  canPayBack && l.source === "top_up" && Number(l.balance_amount) > 0 ? (
-                    <Button
-                      size="small"
-                      danger
-                      onClick={() =>
-                        modal.confirm({
-                          title: t("Pay back {amount} to the customer's card?", { amount: money(l.balance_amount) }),
-                          content: t("It leaves the wallet now; finance sends the refund from Refunds."),
-                          okText: t("Pay back"),
-                          okButtonProps: { danger: true },
-                          onOk: () => payBack.mutateAsync(l.id),
-                        })
-                      }
-                    >
-                      {t("Pay back")}
-                    </Button>
-                  ) : null,
-              },
-            ]}
-          />
-          {w.transactions.length > 0 && (
-            <ul style={{ margin: 0, paddingInlineStart: 18 }}>
-              {w.transactions.slice(0, 10).map((e) => (
-                <li key={e.id}>
-                  <span className="num">{Number(e.amount) > 0 ? `+${money(e.amount)}` : money(e.amount)}</span> ·{" "}
-                  {WALLET_ENTRY[e.entry_type] ?? e.entry_type} · {LOT_SOURCE[e.lot_source] ?? e.lot_source}
-                  {e.order_number ? ` · ${e.order_number}` : ""}
-                  {e.note ? ` · ${e.note}` : ""}
-                  {e.by ? ` · ${t("by {name}", { name: e.by })}` : ""} · {when(e.created_at)}
-                </li>
-              ))}
-            </ul>
-          )}
+        <Flex vertical gap={14}>
+          <div>
+            <Typography.Text type="secondary">{t("Can spend now")}</Typography.Text>
+            <div className="num" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.2 }}>
+              <BigMoney amount={w.balance} />
+            </div>
+          </div>
+          <Flex vertical gap={4}>
+            <Flex justify="space-between" gap={8}>
+              <span>{t("Given by PRIMZEE")}</span>
+              <span className="num">{money(w.removable)}</span>
+            </Flex>
+            <Flex justify="space-between" gap={8}>
+              <span>{t("Their own money")}</span>
+              <span className="num">{money(Number(w.balance) - Number(w.removable))}</span>
+            </Flex>
+          </Flex>
           {canAdjust && (
-            <Form
-              form={form}
-              layout="inline"
-              style={{ rowGap: 8 }}
-              onFinish={(v) => adjust.mutate({ ...v, expires_on: v.expires_on || null })}
-            >
-              <Form.Item
-                name="amount"
-                rules={[{ required: true, message: t("Amount to add (50) or remove (-50).") }]}
-                style={{ width: 160 }}
-              >
-                <InputNumber
-                  placeholder={t("+50 or -50")}
-                  aria-label={t("QAR to add or remove")}
-                  stringMode
-                  suffix="QAR"
-                />
-              </Form.Item>
-              <Form.Item
-                name="note"
-                rules={[{ required: true, message: t("Say why: the customer sees it.") }]}
-                style={{ flex: 1, minWidth: 180 }}
-              >
-                <Input placeholder={t("Reason (the customer sees it)")} aria-label={t("Reason")} maxLength={255} />
-              </Form.Item>
-              <Form.Item name="expires_on" style={{ width: 170 }}>
-                <Input type="date" aria-label={t("Credit expires on (optional)")} />
-              </Form.Item>
-              <Button htmlType="submit" loading={adjust.isPending}>
-                {t("Save")}
+            <Flex gap={8} wrap>
+              <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setOpen("add")}>
+                {t("Add credit")}
               </Button>
-            </Form>
+              <Button onClick={() => setOpen("take")}>{t("Take back")}</Button>
+            </Flex>
+          )}
+          {Number(w.expiring_amount) > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              title={t("{amount} expires on {date}", { amount: money(w.expiring_amount), date: day(w.expiring_on) })}
+            />
+          )}
+          <div>
+            <Typography.Title level={3} style={{ fontSize: 13, margin: "0 0 6px" }}>
+              {t("Credit")}
+            </Typography.Title>
+            {lots.length ? (
+              <ul className="plain-list">
+                {lots.map((l) => (
+                  <li key={l.id}>
+                    <Flex justify="space-between" align="center" wrap gap={8}>
+                      <span>
+                        <Tag>{WALLET_SOURCE[l.source] ?? l.source}</Tag>
+                        <span className="num">{money(l.balance_amount)}</span>{" "}
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          {t("of {amount}", { amount: money(l.initial_amount) })}
+                        </Typography.Text>
+                      </span>
+                      {canPayBack && l.can_pay_back && (
+                        <Button
+                          size="small"
+                          danger
+                          onClick={() =>
+                            modal.confirm({
+                              title: t("Pay back {amount} to the customer?", { amount: money(l.balance_amount) }),
+                              content: t(
+                                "It leaves the wallet now. Finance sends it from Refunds: back to their card, or by bank transfer if they paid cash.",
+                              ),
+                              okText: t("Pay back"),
+                              okButtonProps: { danger: true },
+                              onOk: () => payBack.mutateAsync(l.id),
+                            })
+                          }
+                        >
+                          {t("Pay back")}
+                        </Button>
+                      )}
+                    </Flex>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {l.expires_on ? (
+                        dayjs(l.expires_on).isBefore(soon) ? (
+                          <Tag color="warning" icon={<ClockCircleOutlined aria-hidden />} style={{ marginTop: 4 }}>
+                            {t("Expires {date}", { date: day(l.expires_on) })}
+                          </Tag>
+                        ) : (
+                          t("Expires {date}", { date: day(l.expires_on) })
+                        )
+                      ) : (
+                        t("Never expires")
+                      )}
+                      {l.note ? ` · ${l.note}` : ""}
+                    </Typography.Text>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Typography.Text type="secondary">{t("Nothing to spend right now.")}</Typography.Text>
+            )}
+          </div>
+          {w.transactions.length > 0 && (
+            <div>
+              <Typography.Title level={3} style={{ fontSize: 13, margin: "0 0 6px" }}>
+                {t("Latest changes")}
+              </Typography.Title>
+              <ul className="plain-list">
+                {w.transactions.slice(0, 5).map((e) => (
+                  <li key={e.id}>
+                    <Flex justify="space-between" gap={8}>
+                      <span>{WALLET_ENTRY[e.entry_type] ?? e.entry_type}</span>
+                      <Typography.Text strong className="num">
+                        {Number(e.amount) > 0 ? `+${money(e.amount)}` : money(e.amount)}
+                      </Typography.Text>
+                    </Flex>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {[
+                        WALLET_SOURCE[e.lot_source] ?? e.lot_source,
+                        e.order_number,
+                        e.note,
+                        e.by && t("by {name}", { name: e.by }),
+                        when(e.created_at),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Typography.Text>
+                  </li>
+                ))}
+              </ul>
+              <Link to={`/wallets?tab=activity&customer=${id}`}>{t("See every change")}</Link>
+            </div>
           )}
         </Flex>
       )}
+      {w && open && (
+        <AdjustWallet
+          id={id}
+          take={open === "take"}
+          removable={w.removable}
+          onDone={done}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </Card>
+  );
+}
+
+/** Add credit (goodwill, optionally with an expiry), or take back promo and goodwill credit, always with a reason. */
+function AdjustWallet({
+  id,
+  take,
+  removable,
+  onDone,
+  onClose,
+}: {
+  id: number;
+  take: boolean;
+  removable: string;
+  onDone: (data: Schemas["CustomerWallet"], text: string) => void;
+  onClose: () => void;
+}) {
+  const [form] = Form.useForm<{ amount: number; note: string; expires_on?: string }>();
+  const max = Number(removable);
+  const save = useMutation({
+    mutationFn: (v: { amount: number; note: string; expires_on?: string }) =>
+      unwrap(
+        client.POST("/api/v1/admin/customers/{user_id}/wallet", {
+          params: { path: { user_id: id } },
+          body: {
+            amount: String(take ? -v.amount : v.amount),
+            note: v.note,
+            expires_on: take ? null : v.expires_on || null,
+          },
+        }),
+      ),
+    onSuccess: (data) => {
+      onDone(
+        data,
+        take
+          ? t("Credit taken back. Balance: {amount}.", { amount: money(data.balance) })
+          : t("Credit added. Balance: {amount}.", { amount: money(data.balance) }),
+      );
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      open
+      title={take ? t("Take back credit") : t("Add credit")}
+      okText={take ? t("Take back") : t("Add credit")}
+      okButtonProps={{ danger: take, loading: save.isPending, disabled: take && max <= 0 }}
+      onOk={() => form.submit()}
+      onCancel={onClose}
+    >
+      {take && (
+        <Typography.Paragraph type="secondary">
+          {max > 0
+            ? t(
+                "Up to {amount}: the promo and goodwill credit left. Refund, top-up and gift card credit is the customer's own money; pay refunds and top-ups back instead.",
+                { amount: money(max) },
+              )
+            : t("Nothing to take back: this wallet holds no promo or goodwill credit.")}
+        </Typography.Paragraph>
+      )}
+      {save.error && (
+        <Alert type="error" showIcon title={save.error.message} role="alert" style={{ marginBottom: 12 }} />
+      )}
+      <Form form={form} name="wallet" layout="vertical" requiredMark={false} onFinish={(v) => save.mutate(v)}>
+        <Form.Item
+          name="amount"
+          label={t("Amount (QAR)")}
+          rules={[
+            { required: true, message: t("Enter an amount.") },
+            ...(take ? [{ type: "number" as const, max, message: t("Up to {amount}.", { amount: money(max) }) }] : []),
+          ]}
+        >
+          <InputNumber min={0.01} max={take ? max : undefined} step={10} precision={2} style={{ width: "100%" }} />
+        </Form.Item>
+        <Form.Item
+          name="note"
+          label={t("Reason")}
+          extra={t("The customer sees it in their wallet.")}
+          rules={[{ required: true, message: t("Say why: the customer sees it.") }]}
+        >
+          <Input maxLength={255} />
+        </Form.Item>
+        {!take && (
+          <Form.Item
+            name="expires_on"
+            label={t("Expires on (optional)")}
+            extra={t("Leave it empty and it never expires.")}
+          >
+            <Input type="date" min={dayjs().add(1, "day").format("YYYY-MM-DD")} />
+          </Form.Item>
+        )}
+      </Form>
+    </Modal>
   );
 }

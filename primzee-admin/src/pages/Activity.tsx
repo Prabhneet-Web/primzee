@@ -121,7 +121,7 @@ const ACTIONS: Record<string, string> = {
   "customer.export": t("downloaded the personal data of {target}"),
   "customer.erase": t("erased the personal data of {target}"),
   "wallet.adjust": t("changed the wallet credit of {target}"),
-  "wallet.withdraw": t("paid back a card top-up to {target}"),
+  "wallet.withdraw": t("paid back wallet credit to {target}"),
   "review.approved": t("approved a review of {target}"),
   "review.rejected": t("declined a review of {target}"),
   "question.published": t("answered a question about {target}"),
@@ -263,7 +263,7 @@ function Entry({ row, texts }: { row: Row; texts: Record<string, string> }) {
             <strong>{who}</strong>
           </Tooltip>{" "}
           {before}
-          {to ? <Link to={to}>{words}</Link> : <strong>{words}</strong>}
+          {template.includes("{target}") && (to ? <Link to={to}>{words}</Link> : <strong>{words}</strong>)}
           {after}
         </p>
         {open && (

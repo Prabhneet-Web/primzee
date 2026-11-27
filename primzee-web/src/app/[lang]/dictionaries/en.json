@@ -47,7 +47,9 @@
     "bag": "Shopping bag, {n} items",
     "language": "العربية",
     "languageLabel": "اقرأ بالعربية",
-    "whatsapp": "Help on WhatsApp"
+    "whatsapp": "Help on WhatsApp",
+    "accountWallet": "Account, wallet {amount}",
+    "wallet": "Wallet"
   },
   "footer": {
     "blurb": "Colour contact lenses in daily and monthly wear, made to look like you, only more so.",
@@ -341,7 +343,9 @@
     "heading": "Your <em>bag</em>",
     "reorderLabel": "Reorder reminder",
     "oneTime": "One-time purchase",
-    "reorderEvery": "Remind me every {n} days"
+    "reorderEvery": "Remind me every {n} days",
+    "walletApplied": "{amount} in your wallet is used at checkout.",
+    "walletExpiring": "{amount} of it expires on {date}."
   },
   "checkout": {
     "title": "Checkout",
@@ -430,7 +434,10 @@
     "walletRow": "Wallet",
     "giftCardToWallet": "Gift card code (goes into your wallet)",
     "haveCode": "Have a promo or gift card code?",
-    "addNote": "Add a note for the courier"
+    "addNote": "Add a note for the courier",
+    "walletUses": "Uses {used} of your {balance} on this order.",
+    "walletKept": "Your {amount} stays in your wallet.",
+    "walletChange": "Use a different amount"
   },
   "order": {
     "confirmed": "Order confirmed",
@@ -693,7 +700,10 @@
     "whySaved": "Saved details",
     "whySavedText": "Addresses and prescriptions, ready at checkout.",
     "whyTrack": "No account?",
-    "whyTrackText": "Track an order with its number and your mobile."
+    "whyTrackText": "Track an order with its number and your mobile.",
+    "walletSoon": "{amount} expires {date}",
+    "pointsWord": "points",
+    "atAGlance": "Your wallet and points"
   },
   "track": {
     "title": "Track your <em>order</em>",

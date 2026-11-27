@@ -7,7 +7,7 @@ import { Suspense, useEffect, useRef, useState, type ComponentProps, type CSSPro
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
-import { t } from "@/lib/format";
+import { money, t } from "@/lib/format";
 
 import { useCommerce } from "./commerce";
 import { useShop } from "./providers";
@@ -68,8 +68,9 @@ function LanguageLink(props: ComponentProps<"a"> & { lang: Locale }) {
 export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Props) {
   const router = useRouter();
   const { wishCount } = useShop();
-  const { bag, openBag } = useCommerce();
+  const { bag, openBag, wallet } = useCommerce();
   const bagCount = bag?.item_count ?? 0;
+  const credit = wallet && Number(wallet.balance) > 0 ? money(wallet.balance, lang) : ""; // signed in with credit
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
   const [bar, setBar] = useState({ hidden: false, scrolled: false });
@@ -226,8 +227,17 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
             >
               <Icon name={search ? "close" : "search"} size={20} />
             </button>
-            <Link className="iconbtn hide-md" href={`${base}/account`} aria-label={n.account}>
+            <Link
+              className={`iconbtn hide-md${credit ? " iconbtn--wallet" : ""}`}
+              href={credit ? `${base}/account?tab=wallet` : `${base}/account`}
+              aria-label={credit ? t(n.accountWallet, { amount: credit }) : n.account}
+            >
               <Icon name="user" size={20} />
+              {credit && (
+                <span className="walletchip price" aria-hidden="true">
+                  {credit}
+                </span>
+              )}
             </Link>
             <Link
               className="iconbtn hide-md"
@@ -346,6 +356,11 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
             </div>
           </nav>
           <div className="mmenu__foot">
+            {credit && (
+              <Link href={`${base}/account?tab=wallet`}>
+                {n.wallet} <span className="price">{credit}</span> <Icon name="arrow" size={14} />
+              </Link>
+            )}
             <Link href={`${base}/account`}>
               {n.account} <Icon name="arrow" size={14} />
             </Link>

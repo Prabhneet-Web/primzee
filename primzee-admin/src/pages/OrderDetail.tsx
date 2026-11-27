@@ -374,7 +374,11 @@ export function OrderDetail() {
               {o.payments.map((p, n) => (
                 <Flex key={n} justify="space-between" wrap gap={6} style={{ marginTop: 8 }}>
                   <span>
-                    {PAYMENT_METHOD[p.payment_method] ?? p.payment_method}
+                    {p.payment_method === "wallet" && o.customer_id ? (
+                      <Link to={`/customers/${o.customer_id}#wallet`}>{t("Paid from the customer's wallet")}</Link>
+                    ) : (
+                      (PAYMENT_METHOD[p.payment_method] ?? p.payment_method)
+                    )}
                     {p.failure_message && (
                       <Typography.Text type="danger" style={{ display: "block" }}>
                         {p.failure_message}

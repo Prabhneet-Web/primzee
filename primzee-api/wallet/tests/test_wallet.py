@@ -21,7 +21,7 @@ from identity.models import User
 from orders import services as orders
 from orders.models import Order
 from orders.tests.test_orders import guest_with_bag, place, webhook
-from payments.models import GiftCard, Payment
+from payments.models import GiftCard, Payment, Refund
 from shopping.models import Coupon, Promotion
 from wallet import services as wallet
 from wallet.models import WalletLot, WalletTransaction
@@ -256,3 +256,94 @@ def test_two_spends_at_once_cannot_overdraw():
         t.join()
     assert sorted(results) == ["ok", "refused"] and wallet.balance(user) == 50
     assert WalletTransaction.objects.filter(entry_type="spent").count() == 1
+
+
+def _card_order_refunded_to_wallet(phone: str, local: str):
+    """A signed-in shopper's card order, cancelled with the refund sent to the wallet: one refund lot of 270."""
+    user, client = shopper(phone)
+    placed = place(client, guest_with_bag(client), phone_number=local).json()
+    order = Order.objects.get(order_number=placed["order_number"])
+    Payment.objects.create(
+        order=order,
+        payment_provider="fake",
+        payment_method="card",
+        amount=order.total_amount,
+        currency_code="QAR",
+        payment_status="captured",
+        idempotency_key=uuid.uuid4(),
+        captured_at=timezone.now(),
+    )
+    orders.mark_paid(order)
+    cancelled = client.post(f"/api/v1/store/orders/{order.order_number}/cancel", {"refund_to": "wallet"}, format="json")
+    assert cancelled.status_code == 200, cancelled.json()
+    return user, client, order, WalletLot.objects.get(user=user, source="refund")
+
+
+def test_staff_take_back_only_what_primzee_gave():
+    """Removing credit never touches the customer's own money (refunds, top-ups), and says how much can go."""
+    user, _client = shopper("+97455550213")
+    finance = staff("finance_manager", "take-back@example.com")
+    url = f"/api/v1/admin/customers/{user.pk}/wallet"
+    wallet.credit(user, "goodwill", Decimal(20))
+    wallet.credit(user, "promo", Decimal(10), expires_on=wallet.today() + timedelta(days=30))
+    wallet.credit(user, "refund", Decimal(100))
+    wallet.credit(user, "top_up", Decimal(50))
+    assert finance.get(url).json()["removable"] == "30.000"
+
+    refused = finance.post(url, {"amount": "-31", "note": "Too much"}, format="json")
+    error = refused.json()["error"]
+    assert refused.status_code == 400 and error["code"] == "more_than_removable" and "amount" in error["fields"]
+    assert "QAR 30.00" in error["message"]
+    taken = finance.post(url, {"amount": "-30", "note": "Given twice"}, format="json").json()
+    assert taken["balance"] == "150.000" and taken["removable"] == "0.000"
+    left = dict(WalletLot.objects.filter(user=user).values_list("source", "balance_amount"))
+    assert (left["refund"], left["top_up"], left["promo"], left["goodwill"]) == (100, 50, 0, 0)
+    books_balance()
+
+
+def test_refund_credit_is_paid_back_to_the_card_once_and_never_counts_as_a_second_refund(api):
+    user, client, order, lot = _card_order_refunded_to_wallet("+97455550214", "5555 0214")
+    finance = staff("finance_manager", "pay-back@example.com")
+    seen = finance.get(f"/api/v1/admin/customers/{user.pk}/wallet").json()
+    assert next(x for x in seen["lots"] if x["id"] == lot.pk)["can_pay_back"] is True
+    payment_status = Payment.objects.get(order=order, payment_method="card").payment_status
+
+    assert finance.post(f"{ADMIN}/wallet-lots/{lot.pk}/withdraw").status_code == 200
+    assert wallet.balance(user) == 0
+    back = Refund.objects.get(paid_back_from=lot)
+    assert (back.payment.payment_method, back.order, back.refund_amount, back.refund_status) == (
+        "card",
+        order,
+        270,
+        "requested",
+    )
+    listed = next(r for r in finance.get(f"{ADMIN}/refunds").json() if r["id"] == back.pk)
+    assert listed["paid_back"] is True and listed["order_number"] == order.order_number
+    from accounting import ledger
+
+    assert next(r for r in ledger.reconcile({"2200": Decimal(0)}) if r["account"] == "2200")["records"] == 270
+    assert finance.post(f"{ADMIN}/refunds/{back.pk}/issue").status_code == 200  # finance sends it
+    back.refresh_from_db()
+    assert back.refund_status == "succeeded"
+
+    again = finance.post(f"{ADMIN}/wallet-lots/{lot.pk}/withdraw")
+    assert again.status_code == 409 and again.json()["error"]["code"] == "nothing_to_pay_back"
+    # Not a second refund: the order shows one refund, the card payment's state is unchanged, and the books move the
+    # money once from the wallet to the card.
+    shown = client.get(f"/api/v1/store/orders/{order.order_number}").json()["refunds"]
+    assert [r["refund_to"] for r in shown] == ["wallet"]
+    assert Payment.objects.get(order=order, payment_method="card").payment_status == payment_status
+    (entry,) = [e for e in ledger.journal(None, timezone.localdate()) if e.key == f"rf:{back.pk}"]
+    assert sorted(entry.lines) == sorted([("2200", Decimal(270), Decimal(0)), ("1100", Decimal(0), Decimal(270))])
+    books_balance()
+
+
+def test_credit_primzee_gave_is_never_paid_out_as_money():
+    user, _client = shopper("+97455550215")
+    finance = staff("finance_manager", "no-cash-out@example.com")
+    for source in ("goodwill", "promo"):
+        lot = wallet.credit(user, source, Decimal(20), expires_on=wallet.today() + timedelta(days=30))
+        refused = finance.post(f"{ADMIN}/wallet-lots/{lot.pk}/withdraw")
+        assert refused.status_code == 409 and refused.json()["error"]["code"] == "cannot_pay_back"
+    lots = finance.get(f"/api/v1/admin/customers/{user.pk}/wallet").json()["lots"]
+    assert not any(x["can_pay_back"] for x in lots) and wallet.balance(user) == 40

@@ -431,7 +431,13 @@ function RefundTable({ refunds, actions }: { refunds: Refund[]; actions?: (r: Re
           {
             title: t("For"),
             render: (_, r) =>
-              r.return_number ? <Link to={`/returns/${r.return_number}`}>{r.return_number}</Link> : r.refund_reason,
+              r.return_number ? (
+                <Link to={`/returns/${r.return_number}`}>{r.return_number}</Link>
+              ) : r.paid_back ? (
+                t("Wallet credit paid back")
+              ) : (
+                r.refund_reason
+              ),
           },
           { title: t("Paid by"), render: (_, r) => PAYMENT_METHOD[r.payment_method] ?? r.payment_method },
           {

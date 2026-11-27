@@ -37,6 +37,7 @@ const AuditLog = lazy(() => import("./pages/Activity").then((m) => ({ default: m
 const Reviews = lazy(() => import("./pages/Reviews").then((m) => ({ default: m.Reviews })));
 const RewardTiers = lazy(() => import("./pages/Loyalty").then((m) => ({ default: m.RewardTiers })));
 const GiftCards = lazy(() => import("./pages/Loyalty").then((m) => ({ default: m.GiftCards })));
+const Wallets = lazy(() => import("./pages/Wallets").then((m) => ({ default: m.Wallets })));
 const Questions = lazy(() => import("./pages/Questions").then((m) => ({ default: m.Questions })));
 const Reports = lazy(() => import("./pages/Reports").then((m) => ({ default: m.Reports })));
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
@@ -323,6 +324,14 @@ const router = createBrowserRouter([
         element: (
           <Allowed permission="customers.view">
             <CustomerDetail />
+          </Allowed>
+        ),
+      },
+      {
+        path: "wallets",
+        element: (
+          <Allowed permission="customers.view">
+            <Wallets />
           </Allowed>
         ),
       },

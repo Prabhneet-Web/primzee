@@ -93,6 +93,7 @@ const PLACES: Place[] = [
   { title: t("Colours and options"), to: "/catalog/options", permission: "catalog.view", words: "families colour" },
   { title: t("Try-on"), to: "/catalog/tryon", permission: "tryon.publish", words: "virtual camera" },
   { title: t("Customers"), to: "/customers", permission: "customers.view" },
+  { title: t("Wallets"), to: "/wallets", permission: "customers.view", words: "store credit balance expiring" },
   { title: t("Reviews"), to: "/reviews", permission: "reviews.moderate" },
   { title: t("Questions"), to: "/reviews/questions", permission: "reviews.moderate" },
   { title: t("Promotions"), to: "/marketing/promotions", permission: "marketing.view", words: "discount coupon code" },

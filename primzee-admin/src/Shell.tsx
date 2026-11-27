@@ -29,6 +29,7 @@ import {
   TrophyOutlined,
   UndoOutlined,
   UserOutlined,
+  WalletOutlined,
 } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Avatar, Badge, Button, Dropdown, Flex, Grid, Layout, Menu, Modal, Result, Typography } from "antd";
@@ -114,6 +115,7 @@ const GROUPS: { title?: string; items: Section[] }[] = [
     title: t("Customers"),
     items: [
       { path: "/customers", label: t("Customers"), icon: <UserOutlined aria-hidden />, permission: "customers.view" },
+      { path: "/wallets", label: t("Wallets"), icon: <WalletOutlined aria-hidden />, permission: "customers.view" },
       {
         path: "/reviews",
         label: t("Reviews"),

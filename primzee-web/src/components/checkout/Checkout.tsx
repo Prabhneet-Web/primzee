@@ -66,7 +66,7 @@ function dayLabel(iso: string, lang: Locale, c: Strings["checkout"]): string {
 export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
   const c = d.checkout;
   const router = useRouter();
-  const { me, bag, reloadBag, setCoupon } = useCommerce();
+  const { me, bag, reloadBag, setCoupon, reloadWallet } = useCommerce();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quotedFor, setQuotedFor] = useState(""); // the method the current quote answers
   const [method, setMethod] = useState("standard");
@@ -80,6 +80,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
   const [giftInput, setGiftInput] = useState("");
   const [giftCode, setGiftCode] = useState(""); // applied: sent with every quote and the order
   const [walletAmount, setWalletAmount] = useState(""); // QAR from the wallet ("" = not used)
+  const [walletAuto, setWalletAuto] = useState(true); // the wallet is used by itself until the shopper changes it
   const [giftError, setGiftError] = useState("");
   const [pin, setPin] = useState<{ latitude: string; longitude: string } | null>(null);
   const [pickupId, setPickupId] = useState<number | null>(null);
@@ -167,6 +168,11 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
   const stored = Number(quote.gift_card_amount) + Number(quote.wallet_amount); // gift card and wallet
   const covered = stored > 0 && Number(quote.amount_due) === 0; // they pay it all
   const stepUp = Boolean(quote.wallet?.step_up_needed && Number(quote.wallet_amount) > 0);
+  // Credit pays first, by itself: all of it, or up to what needs no WhatsApp code. Adjusted during render.
+  const offer = quote.wallet && Number(quote.wallet.balance) > 0 ? quote.wallet : null;
+  const cap = Number(offer?.step_up_amount ?? 0);
+  const autoWallet = offer ? String(cap > 0 ? Math.min(Number(offer.balance), cap) : Number(offer.balance)) : "";
+  if (walletAuto && autoWallet && walletAmount !== autoWallet) setWalletAmount(autoWallet);
   const cod = payment === "cash_on_delivery" && !covered;
   const fresh = quotedFor === method; // false while the quote for a new choice is on its way
   const pickup = fresh && quote.pickup_points.length > 0; // only sent for a pickup method
@@ -253,6 +259,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
     cartToken.set(null);
     void reloadBag();
     const confirmation = `/${lang}/order/${order.order_number}`;
+    void reloadWallet(); // what the order took (or nothing): the header and bag show the new balance
     if (cod || order.payment_status === "paid") return router.push(confirmation); // nothing left to pay online
     const { data: session } = await client.POST("/api/v1/store/orders/{order_number}/payments", {
       params: { path: { order_number: order.order_number } },
@@ -645,6 +652,66 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
             <span>4</span>
             {c.payment}
           </legend>
+          {offer && (
+            <div className="walletpay">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(walletAmount)}
+                  onChange={(e) => {
+                    setWalletAuto(false);
+                    setWalletAmount(e.target.checked ? autoWallet : "");
+                  }}
+                />
+                <span>
+                  <b>
+                    <Icon name="wallet" size={18} /> {t(c.useWallet, { amount: money(offer.balance, lang) })}
+                  </b>
+                  <small className="note" aria-live="polite">
+                    {walletAmount
+                      ? t(c.walletUses, {
+                          used: money(quote.wallet_amount, lang),
+                          balance: money(offer.balance, lang),
+                        })
+                      : t(c.walletKept, { amount: money(offer.balance, lang) })}
+                  </small>
+                </span>
+              </label>
+              {walletAmount && (
+                <details className="more" open={!walletAuto || Boolean(quote.wallet_error)}>
+                  <summary>{c.walletChange}</summary>
+                  <Field
+                    id="use_wallet"
+                    label={c.walletAmount}
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={Number(offer.balance)}
+                    step="0.01"
+                    value={walletAmount}
+                    onChange={(e) => {
+                      setWalletAuto(false);
+                      setWalletAmount(e.target.value);
+                    }}
+                    help={t(c.walletUsing, { amount: money(quote.wallet_amount, lang) })}
+                    error={quote.wallet_error}
+                  />
+                </details>
+              )}
+              {stepUp && (
+                <div className="panel">
+                  <p className="note">{c.walletStepUp}</p>
+                  <PhoneCode
+                    d={d.account}
+                    mode="verify"
+                    failed={d.bag.failed}
+                    defaultPhone={me?.phone_number ?? values.phone_number}
+                    onDone={() => setErrors((x) => ({ ...x, use_wallet: "" }))}
+                  />
+                </div>
+              )}
+            </div>
+          )}
           <div className="ship">
             {payments.map(([value, name]) => {
               const off = value === "cash_on_delivery" && !quote.cod_available;
@@ -810,45 +877,6 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
         <p className="field__err" role="alert">
           {usePoints > 0 ? quote.points_error : ""}
         </p>
-        {quote.wallet && Number(quote.wallet.balance) > 0 && (
-          <div className="stack" style={{ gap: 8 }}>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={Boolean(walletAmount)}
-                onChange={(e) => setWalletAmount(e.target.checked ? (quote.wallet?.balance ?? "") : "")}
-              />
-              <span>{t(c.useWallet, { amount: money(quote.wallet.balance, lang) })}</span>
-            </label>
-            {walletAmount && (
-              <Field
-                id="use_wallet"
-                label={c.walletAmount}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                max={Number(quote.wallet.balance)}
-                step="0.01"
-                value={walletAmount}
-                onChange={(e) => setWalletAmount(e.target.value)}
-                help={t(c.walletUsing, { amount: money(quote.wallet_amount, lang) })}
-                error={quote.wallet_error}
-              />
-            )}
-            {stepUp && (
-              <div className="panel">
-                <p className="note">{c.walletStepUp}</p>
-                <PhoneCode
-                  d={d.account}
-                  mode="verify"
-                  failed={d.bag.failed}
-                  defaultPhone={me?.phone_number ?? values.phone_number}
-                  onDone={() => setErrors((x) => ({ ...x, use_wallet: "" }))}
-                />
-              </div>
-            )}
-          </div>
-        )}
         {totals}
         <label className="check">
           <input

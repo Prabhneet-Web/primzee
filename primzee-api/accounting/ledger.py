@@ -203,6 +203,10 @@ def _refunds(start, end):
             e = Entry(on, "refund", f"WL-{p.wallet_lot_id}", "Wallet top-up paid back", key)
             yield e.move("2200", "1100", r.refund_amount)
             continue
+        if r.paid_back_from_id:  # refund credit moved from the wallet to the card or bank: the order was refunded once
+            e = Entry(on, "refund", f"WL-{r.paid_back_from_id}", "Wallet credit paid back", key)
+            yield e.move("2200", REFUNDED_FROM.get(p.payment_method, "1100"), r.refund_amount)
+            continue
         order = r.order or p.order
         after_delivery = bool(
             r.return_request_id or (order and order.pk in delivered and delivered[order.pk] <= r.completed_at)
@@ -739,9 +743,12 @@ def reconcile(today_totals: dict[str, Decimal]) -> list[dict]:
         GiftCard.objects.filter(card_status="active").filter(Q(expires_on__isnull=True) | Q(expires_on__gt=today)),
         "balance_amount",
     )
-    # A top-up being paid back has left the wallet but not the bank yet: still owed until the refund completes.
+    # Wallet credit being paid back has left the wallet but not the bank yet: still owed until the refund completes.
     wallets = total(WalletLot.objects.filter(lot_status="active"), "balance_amount") + total(
-        Refund.objects.filter(payment__wallet_lot__isnull=False, refund_status__in=["requested", "processing"]),
+        Refund.objects.filter(
+            Q(payment__wallet_lot__isnull=False) | Q(paid_back_from__isnull=False),
+            refund_status__in=["requested", "processing"],
+        ),
         "refund_amount",
     )
     couriers = total(

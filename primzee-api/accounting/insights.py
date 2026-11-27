@@ -57,7 +57,7 @@ def _net_by(orders, *keys: str) -> dict:
     }
     back: dict = defaultdict(lambda: ZERO)
     for *k, s in (
-        Refund.objects.filter(order__in=orders.values("pk"), refund_status__in=REFUNDED)
+        Refund.objects.filter(order__in=orders.values("pk"), refund_status__in=REFUNDED, paid_back_from__isnull=True)
         .values_list(*(f"order__{k}" for k in keys))
         .annotate(s=Sum("refund_amount"))
     ):

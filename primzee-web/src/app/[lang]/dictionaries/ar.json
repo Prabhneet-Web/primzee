@@ -47,7 +47,9 @@
     "bag": "حقيبة التسوّق، {n} قطع",
     "language": "English",
     "languageLabel": "Read in English",
-    "whatsapp": "المساعدة عبر واتساب"
+    "whatsapp": "المساعدة عبر واتساب",
+    "accountWallet": "الحساب، المحفظة {amount}",
+    "wallet": "المحفظة"
   },
   "footer": {
     "blurb": "عدسات لاصقة ملوّنة يومية وشهرية، صُمّمت لتشبهك، ولكن بإطلالة أجمل.",
@@ -341,7 +343,9 @@
     "heading": "<em>حقيبتك</em>",
     "reorderLabel": "تذكير إعادة الطلب",
     "oneTime": "شراء لمرة واحدة",
-    "reorderEvery": "ذكّريني كل {n} يوماً"
+    "reorderEvery": "ذكّريني كل {n} يوماً",
+    "walletApplied": "سيُستخدم {amount} من محفظتك عند الدفع.",
+    "walletExpiring": "ينتهي {amount} منه في {date}."
   },
   "checkout": {
     "title": "الدفع",
@@ -430,7 +434,10 @@
     "walletRow": "المحفظة",
     "giftCardToWallet": "رمز بطاقة الهدية (يُضاف إلى محفظتكِ)",
     "haveCode": "لديكِ رمز ترويجي أو بطاقة هدايا؟",
-    "addNote": "أضيفي ملاحظة لمندوب التوصيل"
+    "addNote": "أضيفي ملاحظة لمندوب التوصيل",
+    "walletUses": "يُستخدم {used} من رصيدك البالغ {balance} في هذا الطلب.",
+    "walletKept": "يبقى رصيدك {amount} في محفظتك.",
+    "walletChange": "استخدام مبلغ مختلف"
   },
   "order": {
     "confirmed": "تم تأكيد الطلب",
@@ -693,7 +700,10 @@
     "whySaved": "بياناتك محفوظة",
     "whySavedText": "العناوين والوصفات جاهزة عند الدفع.",
     "whyTrack": "بلا حساب؟",
-    "whyTrackText": "تتبّعي طلباً برقمه ورقم جوالك."
+    "whyTrackText": "تتبّعي طلباً برقمه ورقم جوالك.",
+    "walletSoon": "ينتهي {amount} في {date}",
+    "pointsWord": "نقطة",
+    "atAGlance": "محفظتك ونقاطك"
   },
   "track": {
     "title": "تتبّعي <em>طلبك</em>",
