@@ -189,6 +189,10 @@ Minor(2)         Search      Admin search           Reviews · Weekly email     
   deliveries with shipping spread 64 into 44/66 box costs, books tie, self-check, roles) and the admin browser test.
 - **Gap:** shipping entered after the boxes have partly sold (not supported: enter it when receiving); two staff
   receiving the same order at once (the order row is locked, untested under threads).
+- **Added 2026-11-27:** suppliers billing in another currency (each delivery valued in QAR at the day's rate) and
+  the supplier's invoice checked against what arrived (`test_purchasing.py`: EUR order, rate needed to send,
+  41.000 a box at 4.10, owed QAR 205, invoice 10 over flagged, alert). Gap: exchange differences when paying
+  later at another rate land in the supplier's balance; the accountant clears them with an adjustment.
 
 **R22 and R23** (added 2026-11-27, MEDIUM, tested anyway)
 - Stock counts: a line counted at 10:00 is compared with what the system held at 10:00 (today's boxes less what moved
