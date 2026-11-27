@@ -27,6 +27,7 @@ import { useCan } from "../auth";
 import { money, PAYMENT_METHOD, RETURN_REASON, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { SavedViews } from "../views";
 
 type Return = Schemas["Return"];
 type Refund = Schemas["Refund"];
@@ -96,15 +97,18 @@ export function Returns() {
         ]}
       />
       <search>
-        <Input.Search
-          aria-label={t("Search returns")}
-          placeholder={t("Return or order number, phone")}
-          allowClear
-          key={params.get("q") ?? ""}
-          defaultValue={params.get("q") ?? ""}
-          onSearch={(q) => setParams({ status, ...(q.trim() ? { q: q.trim() } : {}) })}
-          style={{ width: 300, maxWidth: "100%", marginBottom: 12 }}
-        />
+        <Flex wrap gap={8} align="flex-start">
+          <Input.Search
+            aria-label={t("Search returns")}
+            placeholder={t("Return or order number, phone")}
+            allowClear
+            key={params.get("q") ?? ""}
+            defaultValue={params.get("q") ?? ""}
+            onSearch={(q) => setParams({ status, ...(q.trim() ? { q: q.trim() } : {}) })}
+            style={{ width: 300, maxWidth: "100%", marginBottom: 12 }}
+          />
+          <SavedViews />
+        </Flex>
       </search>
       {rows.error ? (
         <Result

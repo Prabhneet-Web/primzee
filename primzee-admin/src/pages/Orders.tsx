@@ -1,13 +1,14 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, DatePicker, Flex, Input, Result, Select, Table, Typography } from "antd";
+import { Button, Card, DatePicker, Flex, Input, Result, Select, Table, Tag, Typography } from "antd";
 import type { TableProps } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
-import { money, PAYMENT_METHOD, PAYMENT_STATUS, StatusTag, when } from "../format";
+import { day, money, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, StatusTag, when } from "../format";
 import { lang, t } from "../i18n";
+import { SavedViews } from "../views";
 import { BulkBar } from "./OrdersBulk";
 
 type Row = Schemas["StaffOrderRow"];
@@ -25,6 +26,15 @@ const TABS: { key: string; label: string; statuses: string[] }[] = [
 ];
 const PAGE_SIZE = 25;
 
+type Group = "status" | "payment" | "delivery" | "city" | "day";
+const GROUP_BY: Record<Group, string> = {
+  status: t("Status"),
+  payment: t("Payment"),
+  delivery: t("Delivery option"),
+  city: t("City"),
+  day: t("Day placed"),
+};
+
 export function Orders() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -38,6 +48,9 @@ export function Orders() {
     placed_to: params.get("to") || undefined,
     payment_method: params.get("payment") || undefined,
     delivery_date: params.get("delivery") || undefined,
+    shipping_method: Number(params.get("method")) || undefined,
+    city: params.get("city") || undefined,
+    group: (params.get("group") || undefined) as Group | undefined,
     ordering: (params.get("ordering") || (params.get("delivery") ? "delivery_date" : undefined)) as
       "placed_at" | "-placed_at" | "total" | "-total" | "delivery_date" | undefined,
     page,
@@ -134,6 +147,8 @@ export function Orders() {
     },
   ];
 
+  // Filtered by one delivery option, every row carries its name.
+  const methodName = params.get("method") ? orders.data?.results[0]?.shipping_method_name : undefined;
   const count = (tab: (typeof TABS)[number]) =>
     tab.statuses.length && counts.data ? tab.statuses.reduce((n, s) => n + (counts.data[s] ?? 0), 0) : null;
 
@@ -204,8 +219,53 @@ export function Orders() {
             options={Object.entries(PAYMENT_METHOD).map(([value, label]) => ({ value, label }))}
             style={{ width: 180 }}
           />
+          <Select
+            aria-label={t("Group by")}
+            placeholder={t("Group by")}
+            allowClear
+            value={params.get("group") || undefined}
+            onChange={(group?: string) => update({ group })}
+            options={Object.entries(GROUP_BY).map(([value, label]) => ({
+              value,
+              label: t("By {what}", { what: label }),
+            }))}
+            style={{ width: 190 }}
+          />
+          <SavedViews />
         </Flex>
       </search>
+      {(params.get("method") || params.get("city")) && (
+        <Flex wrap gap={8} style={{ marginBottom: 12 }}>
+          {params.get("method") && (
+            <Tag closable onClose={() => update({ method: undefined })}>
+              {t("Delivery option: {name}", { name: methodName ?? params.get("method") ?? "" })}
+            </Tag>
+          )}
+          {params.get("city") && (
+            <Tag closable onClose={() => update({ city: undefined })}>
+              {t("City: {name}", { name: params.get("city") ?? "" })}
+            </Tag>
+          )}
+        </Flex>
+      )}
+      {query.group && orders.data?.groups && (
+        <Groups
+          by={query.group}
+          groups={orders.data.groups}
+          onPick={(g) => {
+            setSelected([]);
+            const tabFor = TABS.find((x) => x.statuses.includes(g.key))?.key;
+            const filter: Record<Group, Record<string, string | undefined>> = {
+              status: { status: tabFor },
+              payment: { payment: g.key || undefined },
+              delivery: { method: g.key || undefined },
+              city: { city: g.key || undefined },
+              day: { from: g.key, to: g.key },
+            };
+            update({ ...filter[query.group as Group], group: undefined });
+          }}
+        />
+      )}
       {orders.error ? (
         <Result
           status="error"
@@ -264,5 +324,50 @@ export function Orders() {
         </>
       )}
     </>
+  );
+}
+
+type OrderGroup = Schemas["OrderGroup"];
+
+/** Every matching order (all pages) counted and summed by one field; a row filters the list to it. */
+function Groups({ by, groups, onPick }: { by: Group; groups: OrderGroup[]; onPick: (g: OrderGroup) => void }) {
+  const label = (g: OrderGroup) => {
+    if (by === "status") return ORDER_STATUS[g.key]?.label ?? g.key;
+    if (by === "payment") return PAYMENT_METHOD[g.key] ?? (g.key || t("Not known"));
+    if (by === "day") return day(g.name);
+    return g.name || t("Not known");
+  };
+  const most = Math.max(1, ...groups.map((g) => g.count));
+  return (
+    <Card size="small" title={t("Orders by {what}", { what: GROUP_BY[by].toLowerCase() })} style={{ marginBottom: 12 }}>
+      <Table<OrderGroup>
+        rowKey="key"
+        size="small"
+        pagination={false}
+        dataSource={groups}
+        scroll={{ x: 480, y: 320 }}
+        columns={[
+          {
+            title: GROUP_BY[by],
+            render: (_, g) => (
+              <Button type="link" style={{ padding: 0, height: "auto" }} onClick={() => onPick(g)}>
+                {label(g)}
+              </Button>
+            ),
+          },
+          {
+            title: t("Orders"),
+            align: "end",
+            render: (_, g) => (
+              <Flex align="center" gap={8} justify="end">
+                <span aria-hidden className="group-bar" style={{ inlineSize: `${(g.count / most) * 80}px` }} />
+                <span className="num">{g.count}</span>
+              </Flex>
+            ),
+          },
+          { title: t("Total"), dataIndex: "total", align: "end", className: "num", render: money },
+        ]}
+      />
+    </Card>
   );
 }

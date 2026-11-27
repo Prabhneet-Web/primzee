@@ -5,9 +5,12 @@ import {
   ClockCircleOutlined,
   CloseCircleOutlined,
   DollarOutlined,
+  EditOutlined,
   GiftOutlined,
   InboxOutlined,
+  MailOutlined,
   RollbackOutlined,
+  SendOutlined,
   StopOutlined,
 } from "@ant-design/icons";
 import { App, Button, Tag } from "antd";
@@ -22,6 +25,18 @@ const qar = new Intl.NumberFormat(locale, { style: "currency", currency: "QAR", 
 /** "129.000" -> "QAR 129.00". Amounts arrive as decimal strings (no float drift on the way in). */
 export const money = (amount: string | number | null | undefined) =>
   amount === null || amount === undefined || amount === "" ? "—" : qar.format(Number(amount));
+
+const formats = new Map<string, Intl.NumberFormat>();
+/** An amount in a supplier's currency: "EUR 10.00", "USD 3.50" (QAR as money()). */
+export const moneyIn = (amount: string | number | null | undefined, currency = "QAR") => {
+  if (amount === null || amount === undefined || amount === "") return "—";
+  if (!formats.has(currency))
+    formats.set(currency, new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 2 }));
+  return formats.get(currency)!.format(Number(amount));
+};
+
+/** Currencies a supplier can bill in (QAR first; the riyal is pegged to the dollar). */
+export const CURRENCIES = ["QAR", "USD", "EUR", "GBP", "AED", "SAR", "KWD", "CNY", "KRW", "JPY", "TRY", "INR"];
 
 /** A headline amount with the currency set small, so the figure itself has the room. */
 export function BigMoney({ amount }: { amount: string | number | null | undefined }) {
@@ -110,6 +125,22 @@ export const WALLET_SOURCE: Record<string, string> = {
   gift_card: t("Gift card"),
   refund: t("Refund"),
   top_up: t("Card top-up"),
+};
+
+/** Where a contact message is. */
+export const MESSAGE_STATUS: Record<string, Look> = {
+  new: { label: t("New"), color: "processing", icon: <MailOutlined aria-hidden /> },
+  open: { label: t("Being answered"), color: "warning", icon: <ClockCircleOutlined aria-hidden /> },
+  done: { label: t("Done"), color: "success", icon: <CheckCircleOutlined aria-hidden /> },
+};
+
+/** Where a purchase order is. */
+export const PO_STATUS: Record<string, Look> = {
+  draft: { label: t("Draft"), color: "default", icon: <EditOutlined aria-hidden /> },
+  sent: { label: t("Sent, waiting"), color: "processing", icon: <SendOutlined aria-hidden /> },
+  partly_received: { label: t("Partly received"), color: "warning", icon: <InboxOutlined aria-hidden /> },
+  received: { label: t("Received"), color: "success", icon: <CheckCircleOutlined aria-hidden /> },
+  cancelled: { label: t("Cancelled"), color: "default", icon: <StopOutlined aria-hidden /> },
 };
 
 /** What happened to wallet credit. */

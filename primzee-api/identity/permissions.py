@@ -18,6 +18,7 @@ PERMISSIONS = {
     "inventory.update": "Receive and adjust stock, manage warehouses",
     "customers.view": "See customers",
     "customers.update": "Edit customers and handle data requests",
+    "messages.handle": "Read and answer customer messages",
     "marketing.view": "See promotions, coupons and banners",
     "marketing.update": "Edit promotions, coupons and banners",
     "reviews.moderate": "Approve or reject reviews",
@@ -65,6 +66,7 @@ ROLES: dict[str, tuple[str, set[str]]] = {
             "returns.update",
             "customers.view",
             "inventory.view",
+            "messages.handle",
         },
     ),
     "finance_manager": (
@@ -83,7 +85,15 @@ ROLES: dict[str, tuple[str, set[str]]] = {
     ),
     "customer_support": (
         "Customer Support",
-        {"dashboard.view", "customers.view", "orders.view", "returns.view", "returns.create", "reviews.moderate"},
+        {
+            "dashboard.view",
+            "customers.view",
+            "orders.view",
+            "returns.view",
+            "returns.create",
+            "reviews.moderate",
+            "messages.handle",
+        },
     ),
 }
 

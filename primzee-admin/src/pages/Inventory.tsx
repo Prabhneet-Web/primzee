@@ -30,6 +30,9 @@ import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
 import { day, money, power, when } from "../format";
 import { lang, t } from "../i18n";
+import { SavedViews } from "../views";
+import { ExpiryRadar } from "./Batches";
+import { StockCounts } from "./Counts";
 
 type Row = Schemas["StockRow"];
 const MOVEMENTS: Record<string, string> = {
@@ -76,7 +79,9 @@ export function Stock() {
         items={[
           { key: "skus", label: t("All items"), children: <SkuList /> },
           ...(byProduct ? [{ key: "grid", label: t("By product"), children: <Grid /> }] : []),
+          { key: "radar", label: t("Sell before expiry"), children: <ExpiryRadar /> },
           { key: "lots", label: t("Expiring batches"), children: <Lots /> },
+          { key: "counts", label: t("Counts"), children: <StockCounts /> },
         ]}
       />
     </>
@@ -119,6 +124,7 @@ function SkuList() {
           >
             {t("Low or sold out only")}
           </Checkbox>
+          <SavedViews />
         </Flex>
       </search>
       {rows.error ? (
@@ -490,7 +496,10 @@ function Lots() {
         columns={[
           { title: t("Product"), render: (_, l) => `${l.product_name} · ${l.variant_name}` },
           { title: t("Item code"), dataIndex: "sku_code" },
-          { title: t("Batch"), dataIndex: "lot_number" },
+          {
+            title: t("Batch"),
+            render: (_, l) => <Link to={`/inventory/batches/${l.id}`}>{l.lot_number}</Link>,
+          },
           { title: t("Expires"), dataIndex: "expiry_date", render: day },
           { title: t("Boxes"), dataIndex: "quantity_on_hand", align: "right", className: "num" },
           {
@@ -593,93 +602,97 @@ export function Receive() {
       <Typography.Paragraph type="secondary" className="intro">
         {t(
           "When boxes arrive from the supplier: type the batch number and expiry date printed on them, then scan each box.",
-        )}
+        )}{" "}
+        <Link to="/purchase-orders">{t("Delivery for a purchase order? Receive it from the order instead.")}</Link>
       </Typography.Paragraph>
       <Card style={{ marginBottom: 16 }}>
-        <Flex wrap gap={12} align="flex-end">
-          <Form.Item label={t("Batch number on the boxes")} htmlFor="receive-lot" style={{ marginBottom: 0 }}>
-            <Input
-              id="receive-lot"
-              value={lot}
-              onChange={(e) => setLot(e.target.value.trim())}
-              maxLength={40}
-              style={{ width: 200 }}
-            />
-          </Form.Item>
-          <Form.Item label={t("Expiry date")} htmlFor="receive-expiry" style={{ marginBottom: 0 }}>
-            <DatePicker
-              id="receive-expiry"
-              value={expiry}
-              onChange={setExpiry}
-              format="D MMM YYYY"
-              disabledDate={(d) => d.isBefore(dayjs(), "day")}
-            />
-          </Form.Item>
-          {(suppliers.data?.length ?? 0) > 0 && (
-            <Form.Item
-              label={t("Supplier")}
-              htmlFor="receive-supplier"
-              tooltip={t("Who delivered it. Their cost is owed to them until it's paid.")}
-              style={{ marginBottom: 0 }}
-            >
-              <Select
-                id="receive-supplier"
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                value={supplier}
-                onChange={setSupplier}
-                placeholder={t("Pick a supplier")}
-                options={(suppliers.data ?? []).map((x) => ({ value: x.id, label: x.name }))}
+        {/* Labels above the fields: beside them, a long label squeezes the scan box to nothing on narrow rows. */}
+        <Form layout="vertical" component="div">
+          <Flex wrap gap={12} align="flex-end">
+            <Form.Item label={t("Batch number on the boxes")} htmlFor="receive-lot" style={{ marginBottom: 0 }}>
+              <Input
+                id="receive-lot"
+                value={lot}
+                onChange={(e) => setLot(e.target.value.trim())}
+                maxLength={40}
                 style={{ width: 200 }}
               />
             </Form.Item>
-          )}
-          <Form.Item
-            label={t("Cost per box (QAR)")}
-            htmlFor="receive-cost"
-            tooltip={t(
-              "From the supplier's invoice. It's how profit is worked out; leave it empty if you don't know yet.",
+            <Form.Item label={t("Expiry date")} htmlFor="receive-expiry" style={{ marginBottom: 0 }}>
+              <DatePicker
+                id="receive-expiry"
+                value={expiry}
+                onChange={setExpiry}
+                format="D MMM YYYY"
+                disabledDate={(d) => d.isBefore(dayjs(), "day")}
+              />
+            </Form.Item>
+            {(suppliers.data?.length ?? 0) > 0 && (
+              <Form.Item
+                label={t("Supplier")}
+                htmlFor="receive-supplier"
+                tooltip={t("Who delivered it. Their cost is owed to them until it's paid.")}
+                style={{ marginBottom: 0 }}
+              >
+                <Select
+                  id="receive-supplier"
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  value={supplier}
+                  onChange={setSupplier}
+                  placeholder={t("Pick a supplier")}
+                  options={(suppliers.data ?? []).map((x) => ({ value: x.id, label: x.name }))}
+                  style={{ width: 200 }}
+                />
+              </Form.Item>
             )}
-            style={{ marginBottom: 0 }}
-          >
-            <InputNumber
-              id="receive-cost"
-              value={cost}
-              onChange={setCost}
-              min={0}
-              step={1}
-              precision={3}
-              className="num"
-              style={{ width: 140 }}
-            />
-          </Form.Item>
-          <Form.Item
-            label={t("Scan the barcode or type the item code")}
-            htmlFor="receive-scan"
-            validateStatus={scanError ? "error" : undefined}
-            help={scanError || t("Each scan adds a box; batch, expiry and cost come from the fields above.")}
-            style={{ marginBottom: 0, flex: 1, minWidth: 260 }}
-          >
-            <Input
-              ref={(el) => {
-                scanInput.current = el?.input ?? null;
-              }}
-              id="receive-scan"
-              value={scan}
-              onChange={(e) => setScan(e.target.value)}
-              onPressEnter={() => {
-                // Clear at once, so a fast second scan isn't swallowed while the first is looked up.
-                const code = scan.trim();
-                setScan("");
-                if (code) lookup.mutate(code);
-              }}
-              prefix={<ScanOutlined aria-hidden />}
-              autoComplete="off"
-              enterKeyHint="go"
-            />
-          </Form.Item>
-        </Flex>
+            <Form.Item
+              label={t("Cost per box (QAR)")}
+              htmlFor="receive-cost"
+              tooltip={t(
+                "From the supplier's invoice. It's how profit is worked out; leave it empty if you don't know yet.",
+              )}
+              style={{ marginBottom: 0 }}
+            >
+              <InputNumber
+                id="receive-cost"
+                value={cost}
+                onChange={setCost}
+                min={0}
+                step={1}
+                precision={3}
+                className="num"
+                style={{ width: 140 }}
+              />
+            </Form.Item>
+            <Form.Item
+              label={t("Scan the barcode or type the item code")}
+              htmlFor="receive-scan"
+              validateStatus={scanError ? "error" : undefined}
+              help={scanError || t("Each scan adds a box; batch, expiry and cost come from the fields above.")}
+              style={{ marginBottom: 0, flex: 1, minWidth: 260 }}
+            >
+              <Input
+                ref={(el) => {
+                  scanInput.current = el?.input ?? null;
+                }}
+                id="receive-scan"
+                value={scan}
+                onChange={(e) => setScan(e.target.value)}
+                onPressEnter={() => {
+                  // Clear at once, so a fast second scan isn't swallowed while the first is looked up.
+                  const code = scan.trim();
+                  setScan("");
+                  if (code) lookup.mutate(code);
+                }}
+                prefix={<ScanOutlined aria-hidden />}
+                autoComplete="off"
+                enterKeyHint="go"
+              />
+            </Form.Item>
+          </Flex>
+        </Form>
       </Card>
       {receive.error && (
         <Alert type="error" showIcon title={receive.error.message} style={{ marginBottom: 12 }} role="alert" />
@@ -764,30 +777,32 @@ export function Receive() {
         ]}
       />
       {lines.length > 0 && (
-        <Flex wrap gap={12} align="flex-end" style={{ marginTop: 16 }}>
-          <Form.Item
-            label={t("Note (optional)")}
-            htmlFor="receive-note"
-            style={{ marginBottom: 0, flex: 1, minWidth: 240 }}
-          >
-            <Input
-              id="receive-note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={t("e.g. supplier invoice number")}
-              maxLength={255}
-            />
-          </Form.Item>
-          <Button
-            type="primary"
-            size="large"
-            loading={receive.isPending}
-            disabled={incomplete}
-            onClick={() => receive.mutate()}
-          >
-            {t("Receive {n} boxes", { n: lines.reduce((n, l) => n + l.quantity, 0) })}
-          </Button>
-        </Flex>
+        <Form layout="vertical" component="div">
+          <Flex wrap gap={12} align="flex-end" style={{ marginTop: 16 }}>
+            <Form.Item
+              label={t("Note (optional)")}
+              htmlFor="receive-note"
+              style={{ marginBottom: 0, flex: 1, minWidth: 240 }}
+            >
+              <Input
+                id="receive-note"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={t("e.g. supplier invoice number")}
+                maxLength={255}
+              />
+            </Form.Item>
+            <Button
+              type="primary"
+              size="large"
+              loading={receive.isPending}
+              disabled={incomplete}
+              onClick={() => receive.mutate()}
+            >
+              {t("Receive {n} boxes", { n: lines.reduce((n, l) => n + l.quantity, 0) })}
+            </Button>
+          </Flex>
+        </Form>
       )}
       {lines.length > 0 && (
         <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>

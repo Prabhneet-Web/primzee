@@ -27,6 +27,7 @@ import { useCan } from "../auth";
 import { customerName, day, money, periodPresets, when, WALLET_ENTRY, WALLET_SOURCE } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { SavedViews } from "../views";
 
 type Holder = Schemas["WalletHolder"];
 type Move = Schemas["WalletActivity"];
@@ -242,6 +243,7 @@ function Holders({
               {t("Download CSV")}
             </Button>
           )}
+          <SavedViews />
         </Flex>
       </search>
       {error ? (

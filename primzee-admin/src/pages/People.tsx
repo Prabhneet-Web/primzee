@@ -34,6 +34,7 @@ import {
   customerName,
   day,
   DeleteButton,
+  MESSAGE_STATUS,
   money,
   power,
   StatusTag,
@@ -43,6 +44,8 @@ import {
 } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { RecordNotes } from "../notes";
+import { SavedViews } from "../views";
 
 type Staff = Schemas["Staff"];
 
@@ -67,15 +70,18 @@ export function Customers() {
         )}
       </Typography.Paragraph>
       <search>
-        <Input.Search
-          aria-label={t("Search customers")}
-          placeholder={t("Name, email or phone")}
-          allowClear
-          key={params.get("q") ?? ""}
-          defaultValue={params.get("q") ?? ""}
-          onSearch={(q) => setParams(q.trim() ? { q: q.trim() } : {})}
-          style={{ width: 300, maxWidth: "100%", marginBottom: 12 }}
-        />
+        <Flex wrap gap={8} align="flex-start">
+          <Input.Search
+            aria-label={t("Search customers")}
+            placeholder={t("Name, email or phone")}
+            allowClear
+            key={params.get("q") ?? ""}
+            defaultValue={params.get("q") ?? ""}
+            onSearch={(q) => setParams(q.trim() ? { q: q.trim() } : {})}
+            style={{ width: 300, maxWidth: "100%", marginBottom: 12 }}
+          />
+          <SavedViews />
+        </Flex>
       </search>
       {rows.error ? (
         <Result
@@ -317,6 +323,31 @@ export function CustomerDetail() {
         </Col>
         <Col xs={24} lg={8}>
           <WalletCard id={Number(id)} canAdjust={can("wallet.adjust")} canPayBack={can("orders.refund")} />
+          <RecordNotes type="customer" recordKey={String(id)} />
+          {can("messages.handle") && c.messages.length > 0 && (
+            <Card
+              title={
+                <Typography.Title level={2} style={{ fontSize: 15, margin: 0 }}>
+                  {t("Messages")}
+                </Typography.Title>
+              }
+              style={{ marginBottom: 16 }}
+            >
+              <Flex vertical gap={8}>
+                {c.messages.map((m) => (
+                  <Flex key={m.id} justify="space-between" align="center" gap={8} wrap>
+                    <Link to={`/messages?status=all&open=${m.id}`}>{m.topic_label}</Link>
+                    <Flex gap={8} align="center">
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {when(m.created_at)}
+                      </Typography.Text>
+                      <StatusTag status={m.message_status} of={MESSAGE_STATUS} />
+                    </Flex>
+                  </Flex>
+                ))}
+              </Flex>
+            </Card>
+          )}
           <Card
             title={
               <Typography.Title level={2} style={{ fontSize: 15, margin: 0 }}>

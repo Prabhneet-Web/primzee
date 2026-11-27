@@ -27,6 +27,12 @@ const ProductEditor = lazy(() => import("./pages/ProductEditor").then((m) => ({ 
 const Options = lazy(() => import("./pages/Options").then((m) => ({ default: m.Options })));
 const Stock = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.Stock })));
 const Receive = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.Receive })));
+const BatchPage = lazy(() => import("./pages/Batches").then((m) => ({ default: m.BatchPage })));
+const StockCountPage = lazy(() => import("./pages/Counts").then((m) => ({ default: m.StockCountPage })));
+const Messages = lazy(() => import("./pages/Messages").then((m) => ({ default: m.Messages })));
+const FollowUps = lazy(() => import("./pages/FollowUps").then((m) => ({ default: m.FollowUps })));
+const PurchaseOrders = lazy(() => import("./pages/Purchasing").then((m) => ({ default: m.PurchaseOrders })));
+const PurchaseOrderPage = lazy(() => import("./pages/Purchasing").then((m) => ({ default: m.PurchaseOrderPage })));
 const Returns = lazy(() => import("./pages/Returns").then((m) => ({ default: m.Returns })));
 const ReturnDetail = lazy(() => import("./pages/Returns").then((m) => ({ default: m.ReturnDetail })));
 const Refunds = lazy(() => import("./pages/Returns").then((m) => ({ default: m.Refunds })));
@@ -284,6 +290,54 @@ const router = createBrowserRouter([
         element: (
           <Allowed permission="inventory.update">
             <Receive />
+          </Allowed>
+        ),
+      },
+      {
+        path: "purchase-orders",
+        element: (
+          <Allowed permission="inventory.view|reports.finance">
+            <PurchaseOrders />
+          </Allowed>
+        ),
+      },
+      {
+        path: "purchase-orders/:id",
+        element: (
+          <Allowed permission="inventory.view|reports.finance">
+            <PurchaseOrderPage />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/counts/:id",
+        element: (
+          <Allowed permission="inventory.view">
+            <StockCountPage />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/batches/:id",
+        element: (
+          <Allowed permission="inventory.view">
+            <BatchPage />
+          </Allowed>
+        ),
+      },
+      {
+        path: "follow-ups",
+        element: (
+          <Allowed permission="dashboard.view">
+            <FollowUps />
+          </Allowed>
+        ),
+      },
+      {
+        path: "messages",
+        element: (
+          <Allowed permission="messages.handle">
+            <Messages />
           </Allowed>
         ),
       },

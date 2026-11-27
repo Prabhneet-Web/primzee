@@ -5,9 +5,14 @@ import {
   ArrowUpOutlined,
   CarOutlined,
   CheckCircleFilled,
+  CheckSquareOutlined,
+  ExclamationCircleFilled,
+  WarningFilled,
   ClockCircleOutlined,
   ExperimentOutlined,
   InboxOutlined,
+  MailOutlined,
+  ShoppingCartOutlined,
   InfoCircleOutlined,
   MessageOutlined,
   RollbackOutlined,
@@ -47,6 +52,7 @@ const BEFORE = "#8A8690";
 const GRID = "#F0EEEF";
 const SUCCESS = "#2E6B3F";
 const ERROR = "#B3261E";
+const WARN = "#9A5B00";
 
 const PERIODS = [
   { label: t("Today"), value: "1" },
@@ -91,6 +97,15 @@ const JOBS: {
   icon: ReactNode;
   group: string;
 }[] = [
+  {
+    key: "follow_ups",
+    title: t("Your follow-ups due"),
+    help: t("Things you said you'd do by today, on orders, customers or purchase orders."),
+    href: "/follow-ups?state=due",
+    permission: "dashboard.view",
+    icon: <CheckSquareOutlined aria-hidden />,
+    group: t("Orders"),
+  },
   {
     key: "to_pack",
     title: t("Orders to pack"),
@@ -155,6 +170,15 @@ const JOBS: {
     group: t("Customers"),
   },
   {
+    key: "messages",
+    title: t("Messages to answer"),
+    help: t("What customers sent from the contact page that nobody has opened yet."),
+    href: "/messages",
+    permission: "messages.handle",
+    icon: <MailOutlined aria-hidden />,
+    group: t("Customers"),
+  },
+  {
     key: "questions",
     title: t("Questions to answer"),
     help: t("Questions customers asked on product pages."),
@@ -179,6 +203,15 @@ const JOBS: {
     href: "/inventory?tab=lots",
     permission: "inventory.view",
     icon: <ExperimentOutlined aria-hidden />,
+    group: t("Stock"),
+  },
+  {
+    key: "late_deliveries",
+    title: t("Deliveries late"),
+    help: t("Purchase orders sent to suppliers and past their expected date. Chase the supplier, or close them."),
+    href: "/purchase-orders?status=late",
+    permission: "inventory.view",
+    icon: <ShoppingCartOutlined aria-hidden />,
     group: t("Stock"),
   },
 ];
@@ -519,6 +552,58 @@ function Waiting({ todo, jobs, onAll }: { todo: Todo; jobs: typeof JOBS; onAll: 
   );
 }
 
+type Alert = Schemas["Alert"];
+
+/** The specific problems to act on now, most urgent first, each with the button that fixes it. Hidden when clear. */
+function ActOnThese() {
+  const alerts = useQuery({
+    queryKey: ["alerts"],
+    queryFn: () => unwrap(client.GET("/api/v1/admin/alerts")),
+    staleTime: 60_000,
+  });
+  if (!alerts.data?.length) return null;
+  const icon = (a: Alert) =>
+    a.level === "critical" ? (
+      <ExclamationCircleFilled style={{ color: ERROR, fontSize: 20 }} aria-label={t("Urgent")} />
+    ) : (
+      <WarningFilled style={{ color: WARN, fontSize: 20 }} aria-label={t("Soon")} />
+    );
+  return (
+    <Card
+      title={
+        <CardTitle
+          title={t("Act on these")}
+          help={t("Problems that cost money or customers if left: each one with the step that fixes it.")}
+        />
+      }
+    >
+      <Flex vertical>
+        {alerts.data.map((a) => (
+          <Flex key={`${a.code}-${a.href}`} className="alert-row" gap={12} align="center" wrap>
+            {icon(a)}
+            <Flex vertical style={{ flex: "1 1 260px", minWidth: 0 }}>
+              <strong>{a.title}</strong>
+              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                {a.detail}
+                {a.amount !== null && Number(a.amount) > 0 && (
+                  <>
+                    {" "}
+                    · <span className="num">{money(a.amount)}</span>
+                  </>
+                )}
+              </Typography.Text>
+            </Flex>
+            <Link to={a.href} className="alert-action">
+              {a.action}
+              <ArrowRightOutlined aria-hidden className="flip" />
+            </Link>
+          </Flex>
+        ))}
+      </Flex>
+    </Card>
+  );
+}
+
 function Overview({
   board,
   days,
@@ -606,6 +691,7 @@ function Overview({
 
   return (
     <Flex vertical gap={16}>
+      <ActOnThese />
       <Row gutter={[16, 16]}>
         {tiles.map(({ key, ...tile }) => (
           <Col key={key} xs={24} sm={12} xl={tiles.length > 4 ? 8 : 12} xxl={tiles.length > 4 ? 8 : 6}>

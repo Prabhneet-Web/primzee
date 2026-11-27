@@ -19,6 +19,9 @@ import {
   MenuOutlined,
   PictureOutlined,
   QuestionCircleOutlined,
+  MailOutlined,
+  CheckSquareOutlined,
+  ShoppingCartOutlined,
   RollbackOutlined,
   ScanOutlined,
   SettingOutlined,
@@ -57,6 +60,13 @@ const GROUPS: { title?: string; items: Section[] }[] = [
   {
     items: [
       { path: "/", label: t("Dashboard"), icon: <HomeOutlined aria-hidden />, permission: "dashboard.view" },
+      {
+        path: "/follow-ups",
+        label: t("Follow-ups"),
+        icon: <CheckSquareOutlined aria-hidden />,
+        permission: "dashboard.view",
+        badge: (d) => d.follow_ups,
+      },
       { path: "/reports", label: t("Reports"), icon: <BarChartOutlined aria-hidden />, permission: "reports.view" },
     ],
   },
@@ -103,6 +113,13 @@ const GROUPS: { title?: string; items: Section[] }[] = [
         permission: "inventory.update",
       },
       {
+        path: "/purchase-orders",
+        label: t("Purchase orders"),
+        icon: <ShoppingCartOutlined aria-hidden />,
+        permission: "inventory.view|reports.finance",
+        badge: (d) => d.late_deliveries,
+      },
+      {
         path: "/catalog/options",
         label: t("Colours and options"),
         icon: <BgColorsOutlined aria-hidden />,
@@ -115,6 +132,13 @@ const GROUPS: { title?: string; items: Section[] }[] = [
     title: t("Customers"),
     items: [
       { path: "/customers", label: t("Customers"), icon: <UserOutlined aria-hidden />, permission: "customers.view" },
+      {
+        path: "/messages",
+        label: t("Messages"),
+        icon: <MailOutlined aria-hidden />,
+        permission: "messages.handle",
+        badge: (d) => d.messages,
+      },
       { path: "/wallets", label: t("Wallets"), icon: <WalletOutlined aria-hidden />, permission: "customers.view" },
       {
         path: "/reviews",

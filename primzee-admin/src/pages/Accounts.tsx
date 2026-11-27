@@ -70,6 +70,7 @@ export const ACCOUNT: Record<string, string> = {
   "1100": t("Payment gateway (not yet paid out)"),
   "1110": t("Cash with couriers"),
   "1200": t("Stock at cost"),
+  "1250": t("Stock costs to spread"),
   "2000": t("Customer payments in advance"),
   "2100": t("Gift cards outstanding"),
   "2200": t("Wallet balances"),
@@ -142,6 +143,7 @@ export const CATEGORY: Record<string, string> = {
   utilities: t("Utilities and phone"),
   professional: t("Professional fees"),
   other: t("Other expenses"),
+  landed: t("Shipping and customs on stock"),
 };
 
 export const KIND: Record<string, string> = {

@@ -50,11 +50,60 @@ class StaffOrderRowSerializer(serializers.Serializer):
         return order.pickup_point.point_name if order.pickup_point_id else ""
 
 
+class OrderGroupSerializer(serializers.Serializer):
+    key = serializers.CharField(help_text="The value to filter by (empty: not known)")
+    name = serializers.CharField(help_text="The key in words, where it isn't already (delivery options, days)")
+    count = serializers.IntegerField()
+    total = serializers.DecimalField(max_digits=14, decimal_places=3)
+
+
 class StaffOrderPage(serializers.Serializer):
     count = serializers.IntegerField()
     next = serializers.CharField(allow_null=True)
     previous = serializers.CharField(allow_null=True)
     results = StaffOrderRowSerializer(many=True)
+    groups = OrderGroupSerializer(many=True, required=False, help_text="With ?group=: every order matching, grouped")
+
+
+GROUPS = ("status", "payment", "delivery", "city", "day")
+
+
+def _groups(orders, by: str) -> list[dict]:
+    """The filtered orders (all pages) counted and summed by one field, biggest first (by day: newest first)."""
+    from django.db.models.functions import TruncDate
+
+    from core.i18n import localized
+    from shipping.models import ShippingMethod
+
+    rows = Order.objects.filter(pk__in=Subquery(orders.values("pk")))
+    field = {
+        "status": "order_status",
+        "payment": "pay",
+        "delivery": "shipping_method_id",
+        "city": "town",
+        "day": "placed_on",
+    }[by]
+    if by == "payment":
+        rows = rows.annotate(
+            pay=Subquery(Payment.objects.filter(order=OuterRef("pk")).order_by("-pk").values("payment_method")[:1])
+        )
+    if by == "city":
+        rows = rows.annotate(
+            town=Subquery(OrderAddress.objects.filter(order=OuterRef("pk"), address_type="shipping").values("city")[:1])
+        )
+    if by == "day":
+        rows = rows.annotate(placed_on=TruncDate("placed_at"))
+    grouped = rows.values(field).annotate(n=Count("pk"), total=Sum("total_amount"))
+    grouped = grouped.order_by(f"-{field}") if by == "day" else grouped.order_by("-n", field)
+    methods = {}
+    if by == "delivery":
+        methods = {m.pk: localized(m, "method_name") for m in ShippingMethod.objects.all()}
+    out = []
+    for g in grouped[:60]:
+        key = g[field]
+        name = methods.get(key, "") if by == "delivery" else (key.isoformat() if by == "day" and key else key)
+        out.append({"key": "" if key is None else str(key), "name": name or "", "count": g["n"], "total": g["total"]})
+    return out
 
 
 class LotSerializer(serializers.Serializer):
@@ -177,6 +226,9 @@ class StaffOrdersView(StaffView):
             OpenApiParameter("payment_method", str),
             OpenApiParameter("delivery_date", date, description="Orders booked into a window on this day"),
             OpenApiParameter("ordering", str, enum=["placed_at", "-placed_at", "total", "-total", "delivery_date"]),
+            OpenApiParameter("group", str, enum=list(GROUPS), description="Also count and sum the orders by this"),
+            OpenApiParameter("shipping_method", int, description="A delivery option's id"),
+            OpenApiParameter("city", str),
             OpenApiParameter("page", int),
             OpenApiParameter("page_size", int),
         ],
@@ -208,6 +260,10 @@ class StaffOrdersView(StaffView):
             orders = orders.filter(payment_method=p["payment_method"])
         if delivery_date := query_date(request, "delivery_date"):
             orders = orders.filter(delivery_date=delivery_date)
+        if (method := p.get("shipping_method", "")).isdigit():
+            orders = orders.filter(shipping_method_id=int(method))
+        if city := p.get("city", "").strip():
+            orders = orders.filter(addresses__address_type="shipping", addresses__city__iexact=city)
         ordering = {
             "placed_at": "placed_at",
             "total": "total_amount",
@@ -217,7 +273,10 @@ class StaffOrdersView(StaffView):
         orders = orders.order_by(ordering.get(p.get("ordering", ""), "-placed_at"), "-pk")
         pager = PagePagination()
         page = pager.paginate_queryset(orders, request, view=self)
-        return pager.get_paginated_response(StaffOrderRowSerializer(page, many=True).data)
+        response = pager.get_paginated_response(StaffOrderRowSerializer(page, many=True).data)
+        if (by := p.get("group")) in GROUPS:
+            response.data["groups"] = OrderGroupSerializer(_groups(orders, by), many=True).data
+        return response
 
 
 class StaffOrderCountsView(StaffView):
