@@ -69,6 +69,10 @@ class Order(Timestamped):
     paid_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancellation_reason = models.CharField(max_length=255, blank=True, default="", db_default="")
+    # Admin > Refills: someone contacted the customer about more lenses (off the list until they order again).
+    refill_contacted_at = models.DateTimeField(null=True, blank=True)
+    # Own same-day / booked delivery: who takes it out (Admin > Deliveries). A name: drivers needn't have accounts.
+    driver_name = models.CharField(max_length=60, blank=True, default="", db_default="")
     # Where the order came from, for Analytics > Marketing. channel: from the X-Client header ("" = not known).
     # utm_*: the shopper's landing link (or the site that sent them), only sent when they allowed analytics cookies.
     channel = models.CharField(max_length=10, choices=OrderChannel.choices, blank=True, default="", db_default="")

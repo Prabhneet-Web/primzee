@@ -168,6 +168,23 @@ def alerts(perms: set[str], user=None) -> list[dict]:
                 _("Check them"),
                 count=n,
             )
+    if "wallet.adjust" in perms:
+        from wallet.models import CreditRequest
+
+        credits = CreditRequest.objects.filter(decided_at__isnull=True)
+        if user is not None:
+            credits = credits.exclude(requested_by=user)  # theirs is for someone else to approve
+        if n := credits.count():
+            add(
+                "warning",
+                "credit_waiting",
+                _("%(n)s wallet credits wait for your approval") % {"n": n},
+                _("A colleague added credit large enough to need a second person."),
+                "/wallets?tab=approvals",
+                _("Review them"),
+                count=n,
+                amount=credits.aggregate(s=Sum("amount"))["s"],
+            )
     if user is not None:
         from django.db.models import Q
 

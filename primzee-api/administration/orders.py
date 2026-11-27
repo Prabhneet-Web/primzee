@@ -182,6 +182,17 @@ class StaffOrderSerializer(OrderSerializer):
     is_guest = serializers.SerializerMethodField()
     customer_id = serializers.IntegerField(source="user_id", allow_null=True, help_text="Null for a guest")
     actions = serializers.SerializerMethodField(help_text="What this staff member can do next.")
+    cod_refusals = serializers.SerializerMethodField(
+        help_text="Cash deliveries this phone refused before (orders sent back unpaid), this one excluded"
+    )
+
+    def get_cod_refusals(self, order) -> int:
+        from shopping.pricing import cod_refusals
+
+        came_back = order.shipments.filter(shipment_status="returned_to_sender").exists()
+        return cod_refusals(order.customer_phone) - (
+            1 if came_back and order.payments.filter(payment_method="cash_on_delivery").exists() else 0
+        )
 
     def get_is_guest(self, order) -> bool:
         return order.user_id is None

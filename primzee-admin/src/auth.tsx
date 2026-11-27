@@ -1,7 +1,7 @@
-import { CopyOutlined, LockOutlined, MailOutlined, ReloadOutlined } from "@ant-design/icons";
+import { CopyOutlined, LockOutlined, MailOutlined, ReloadOutlined, SafetyOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Card, Flex, Form, Input, Space, Typography } from "antd";
-import { type ReactNode } from "react";
+import { Alert, App, Button, Card, Flex, Form, Input, QRCode, Space, Typography, type InputRef } from "antd";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { client, hasSession, unwrap } from "./api";
@@ -31,9 +31,17 @@ export function Login() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const queryClient = useQueryClient();
+  const [asked, setAsked] = useState(false); // the password was right; now the authenticator code
+  const codeField = useRef<InputRef>(null);
+  useEffect(() => {
+    if (asked) codeField.current?.focus(); // the new field, ready to type into
+  }, [asked]);
   const signIn = useMutation({
-    mutationFn: (body: { email: string; password: string }) =>
-      unwrap(client.POST("/api/v1/auth/staff/login", { body })),
+    mutationFn: (body: { email: string; password: string; code?: string }) =>
+      unwrap(client.POST("/api/v1/auth/staff/login", { body: { ...body, code: body.code ?? "" } })),
+    onError: (e) => {
+      if (e.code === "two_step_needed") setAsked(true);
+    },
     onSuccess: async () => {
       await queryClient.resetQueries({ queryKey: ["me"] });
       navigate(safeNext(params.get("next")), { replace: true });
@@ -55,10 +63,14 @@ export function Login() {
           </Typography.Title>
           <Typography.Text type="secondary">{t("For PRIMZEE staff accounts.")}</Typography.Text>
         </Flex>
-        {signIn.error && (
+        {signIn.error && signIn.error.code !== "two_step_needed" && (
           <Alert type="error" showIcon title={signIn.error.message} style={{ marginBottom: 16 }} role="alert" />
         )}
-        <Form layout="vertical" requiredMark onFinish={(v: { email: string; password: string }) => signIn.mutate(v)}>
+        <Form
+          layout="vertical"
+          requiredMark
+          onFinish={(v: { email: string; password: string; code?: string }) => signIn.mutate(v)}
+        >
           <Form.Item
             label={t("Email")}
             name="email"
@@ -76,6 +88,22 @@ export function Login() {
           >
             <Input.Password prefix={<LockOutlined aria-hidden />} autoComplete="current-password" />
           </Form.Item>
+          {asked && (
+            <Form.Item
+              label={t("Code from your authenticator app")}
+              name="code"
+              extra={t("Lost your phone? Type one of your recovery codes instead, or ask an owner.")}
+              rules={[{ required: true, message: t("Enter the 6-digit code.") }]}
+            >
+              <Input
+                prefix={<SafetyOutlined aria-hidden />}
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                maxLength={20}
+                ref={codeField}
+              />
+            </Form.Item>
+          )}
           <Button type="primary" htmlType="submit" block size="large" loading={signIn.isPending}>
             {t("Sign in")}
           </Button>
@@ -234,5 +262,178 @@ export function ChooseOwnPassword({ onSignOut }: { onSignOut: () => void }) {
         </Button>
       </Typography.Paragraph>
     </AuthCard>
+  );
+}
+
+/**
+ * Setting up two-step sign-in: scan the QR code with an authenticator app (Google Authenticator, Microsoft
+ * Authenticator, 1Password...), type its first code, then keep the recovery codes shown once.
+ */
+export function TwoStepSetup({ onDone }: { onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  const [code, setCode] = useState("");
+  const start = useMutation({ mutationFn: () => unwrap(client.POST("/api/v1/admin/me/two-step")) });
+  const confirm = useMutation({
+    mutationFn: () => unwrap(client.PUT("/api/v1/admin/me/two-step", { body: { code: code.trim() } })),
+  });
+  const codes = confirm.data?.recovery_codes;
+  if (codes)
+    return (
+      <Flex vertical gap={12}>
+        <Alert
+          type="success"
+          showIcon
+          title={t("Two-step sign-in is on.")}
+          description={t(
+            "Keep these recovery codes somewhere safe, away from your phone. Each one signs you in once if you lose it. They won't be shown again.",
+          )}
+        />
+        <pre className="recovery-codes" aria-label={t("Recovery codes")}>
+          {codes.join("\n")}
+        </pre>
+        <Flex gap={8} wrap>
+          <Button
+            icon={<CopyOutlined aria-hidden />}
+            onClick={() =>
+              void navigator.clipboard.writeText(codes.join("\n")).then(() => message.success(t("Copied.")))
+            }
+          >
+            {t("Copy codes")}
+          </Button>
+          <Button
+            type="primary"
+            onClick={() => {
+              void queryClient.invalidateQueries({ queryKey: ["me"] });
+              onDone();
+            }}
+          >
+            {t("I've kept them")}
+          </Button>
+        </Flex>
+      </Flex>
+    );
+  if (!start.data)
+    return (
+      <Flex vertical gap={12}>
+        <Typography.Paragraph style={{ margin: 0 }}>
+          {t(
+            "Each time you sign in, you'll also type a 6-digit code from an app on your phone, so a stolen password alone can't open the admin.",
+          )}
+        </Typography.Paragraph>
+        {start.error && <Alert type="error" showIcon role="alert" title={start.error.message} />}
+        <Button type="primary" loading={start.isPending} onClick={() => start.mutate()} style={{ alignSelf: "start" }}>
+          {t("Set it up")}
+        </Button>
+      </Flex>
+    );
+  return (
+    <Flex vertical gap={12}>
+      <Typography.Paragraph style={{ margin: 0 }}>
+        {t("1. Open an authenticator app on your phone and scan this code (or type the key under it).")}
+      </Typography.Paragraph>
+      <Flex vertical align="center" gap={8}>
+        <QRCode
+          value={start.data.uri}
+          size={180}
+          bordered={false}
+          aria-label={t("QR code to scan with your authenticator app")}
+        />
+        <Typography.Text copyable code style={{ wordBreak: "break-all", textAlign: "center" }}>
+          {start.data.secret}
+        </Typography.Text>
+      </Flex>
+      <Form layout="vertical" requiredMark={false} onFinish={() => confirm.mutate()}>
+        <Form.Item
+          label={t("2. Type the 6-digit code the app shows")}
+          htmlFor="two-step-code"
+          validateStatus={confirm.error ? "error" : undefined}
+          help={confirm.error?.message}
+        >
+          <Input
+            id="two-step-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            maxLength={6}
+          />
+        </Form.Item>
+        <Button type="primary" htmlType="submit" loading={confirm.isPending} disabled={code.trim().length !== 6}>
+          {t("Switch it on")}
+        </Button>
+      </Form>
+    </Flex>
+  );
+}
+
+/** The shop requires two-step sign-in and this person hasn't set it up: nothing else opens until they do. */
+export function MustSetUpTwoStep({ onSignOut }: { onSignOut: () => void }) {
+  return (
+    <AuthCard title={t("Set up two-step sign-in")}>
+      <Typography.Paragraph type="secondary">
+        {t("The shop requires it for every staff member. It takes a minute.")}
+      </Typography.Paragraph>
+      <TwoStepSetup onDone={() => undefined} />
+      <Typography.Paragraph style={{ marginTop: 16, marginBottom: 0 }}>
+        <Button type="link" style={{ padding: 0 }} onClick={onSignOut}>
+          {t("Sign out")}
+        </Button>
+      </Typography.Paragraph>
+    </AuthCard>
+  );
+}
+
+/** Your own two-step sign-in from the account menu: set it up, or switch it off with a code. */
+export function TwoStepPanel({ onDone }: { onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  const [code, setCode] = useState("");
+  const state = useQuery({ queryKey: ["two-step"], queryFn: () => unwrap(client.GET("/api/v1/admin/me/two-step")) });
+  const off = useMutation({
+    mutationFn: () => unwrap(client.POST("/api/v1/admin/me/two-step/off", { body: { code: code.trim() } })),
+    onSuccess: () => {
+      for (const key of [["two-step"], ["me"]]) void queryClient.invalidateQueries({ queryKey: key });
+      void message.success(t("Two-step sign-in is off."));
+      onDone();
+    },
+  });
+  if (!state.data) return null;
+  if (!state.data.on) return <TwoStepSetup onDone={onDone} />;
+  return (
+    <Flex vertical gap={12}>
+      <Alert
+        type="success"
+        showIcon
+        title={t("Two-step sign-in is on.")}
+        description={t("{n} recovery codes left.", { n: state.data.recovery_left })}
+      />
+      {state.data.enforced ? (
+        <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+          {t("The shop requires it, so it stays on. New phone? Ask an owner to reset it, then set it up again.")}
+        </Typography.Paragraph>
+      ) : (
+        <Form layout="vertical" requiredMark={false} onFinish={() => off.mutate()}>
+          <Form.Item
+            label={t("To switch it off, type a code from your app")}
+            htmlFor="two-step-off"
+            validateStatus={off.error ? "error" : undefined}
+            help={off.error?.message}
+          >
+            <Input
+              id="two-step-off"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              maxLength={20}
+            />
+          </Form.Item>
+          <Button danger htmlType="submit" loading={off.isPending} disabled={!code.trim()}>
+            {t("Switch it off")}
+          </Button>
+        </Form>
+      )}
+    </Flex>
   );
 }

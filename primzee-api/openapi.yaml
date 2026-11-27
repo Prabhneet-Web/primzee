@@ -1497,6 +1497,44 @@ paths:
               schema:
                 $ref: '#/components/schemas/Setup'
           description: ''
+  /api/v1/admin/catalog/sheet:
+    get:
+      operationId: admin_catalog_sheet_retrieve
+      description: Every item as CSV, in the columns the import reads back.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            text/csv:
+              schema:
+                type: string
+          description: ''
+  /api/v1/admin/catalog/sheet/import:
+    post:
+      operationId: admin_catalog_sheet_import_create
+      description: |-
+        Upload the edited sheet: every change and problem is listed; with `apply` (and no problems) they're saved
+        together, or none are.
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SheetInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SheetResult'
+          description: ''
   /api/v1/admin/categories/{category_id}:
     put:
       operationId: admin_categories_update
@@ -1580,6 +1618,32 @@ paths:
         call it (fail closed).
       parameters:
       - in: query
+        name: export
+        schema:
+          type: string
+          enum:
+          - csv
+        description: The whole list as CSV (logged)
+      - in: query
+        name: marketing
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: Only those who agreed to marketing
+      - in: query
+        name: min_spent
+        schema:
+          type: integer
+        description: Spent at least this much (QAR)
+      - in: query
+        name: ordering
+        schema:
+          type: string
+          enum:
+          - last_order
+          - spent
+      - in: query
         name: page
         schema:
           type: integer
@@ -1588,6 +1652,16 @@ paths:
         schema:
           type: string
         description: Name, email or phone
+      - in: query
+        name: segment
+        schema:
+          type: string
+          enum:
+          - has_credit
+          - lapsed
+          - loyal
+          - never_ordered
+          - new
       tags:
       - admin
       security:
@@ -1797,6 +1871,50 @@ paths:
               schema:
                 $ref: '#/components/schemas/Dashboard'
           description: ''
+  /api/v1/admin/deliveries:
+    get:
+      operationId: admin_deliveries_retrieve
+      description: One day's own-driver deliveries (today by default), by time window.
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deliveries'
+          description: ''
+  /api/v1/admin/deliveries/{order_number}/driver:
+    put:
+      operationId: admin_deliveries_driver_update
+      description: 'Who takes this order out (empty: nobody yet).'
+      parameters:
+      - in: path
+        name: order_number
+        schema:
+          type: string
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DriverInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/admin/delivery-slots:
     get:
       operationId: admin_delivery_slots_list
@@ -2428,6 +2546,83 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/me/two-step:
+    get:
+      operationId: admin_me_two_step_retrieve
+      description: |-
+        Your own two-step sign-in: see it, start setting it up (POST), or confirm it with a first code (PUT: returns
+        the recovery codes, once). Switching it off is TwoStepOffView.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoStepStatus'
+          description: ''
+    post:
+      operationId: admin_me_two_step_create
+      description: |-
+        Your own two-step sign-in: see it, start setting it up (POST), or confirm it with a first code (PUT: returns
+        the recovery codes, once). Switching it off is TwoStepOffView.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoStepSetup'
+          description: ''
+    put:
+      operationId: admin_me_two_step_update
+      description: |-
+        Your own two-step sign-in: see it, start setting it up (POST), or confirm it with a first code (PUT: returns
+        the recovery codes, once). Switching it off is TwoStepOffView.
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoStepCodeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodes'
+          description: ''
+  /api/v1/admin/me/two-step/off:
+    post:
+      operationId: admin_me_two_step_off_create
+      description: Switch your own two-step sign-in off, with a current code (not
+        while the shop requires it).
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoStepCodeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoStepStatus'
+          description: ''
   /api/v1/admin/media:
     get:
       operationId: admin_media_list
@@ -3786,6 +3981,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/QuestionRow'
           description: ''
+  /api/v1/admin/refills:
+    get:
+      operationId: admin_refills_retrieve
+      description: Customers running out about now (a week either side), soonest first.
+      parameters:
+      - in: query
+        name: days
+        schema:
+          type: integer
+        description: How far either side of today (1 to 30, default 7)
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refills'
+          description: ''
+  /api/v1/admin/refills/{order_number}/contacted:
+    post:
+      operationId: admin_refills_contacted_create
+      description: 'Mark a customer contacted about a refill: off the list until their
+        next order is delivered.'
+      parameters:
+      - in: path
+        name: order_number
+        schema:
+          type: string
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/admin/refunds:
     get:
       operationId: admin_refunds_list
@@ -4758,6 +4992,25 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/staff/{user_id}/two-step:
+    delete:
+      operationId: admin_staff_two_step_destroy
+      description: |-
+        An owner switches someone's two-step sign-in off (a lost phone): they sign in with their password and set it
+        up again (at once, if the shop requires it).
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/admin/stock-counts:
     get:
       operationId: admin_stock_counts_list
@@ -5088,6 +5341,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminVariant'
+          description: ''
+  /api/v1/admin/wallet-approvals:
+    get:
+      operationId: admin_wallet_approvals_list
+      description: Wallet credit waiting for a second person, oldest first.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CreditRequest'
+          description: ''
+  /api/v1/admin/wallet-approvals/{request_id}:
+    post:
+      operationId: admin_wallet_approvals_create
+      description: Approve (the credit is added now, as the requester's) or turn it
+        down. Never your own request.
+      parameters:
+      - in: path
+        name: request_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditRequest'
           description: ''
   /api/v1/admin/wallet-lots/{lot_id}/withdraw:
     post:
@@ -9196,6 +9494,21 @@ components:
       - category_slug
       - children
       - description
+    Change:
+      type: object
+      properties:
+        field:
+          $ref: '#/components/schemas/FieldEnum'
+        before:
+          type: string
+          nullable: true
+        after:
+          type: string
+          nullable: true
+      required:
+      - after
+      - before
+      - field
     Check:
       type: object
       properties:
@@ -9696,6 +10009,41 @@ components:
           maxLength: 30
       required:
       - coupon_code
+    CreditRequest:
+      type: object
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        customer:
+          type: string
+          readOnly: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        note:
+          type: string
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+        requested_by:
+          type: string
+          format: email
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - amount
+      - created_at
+      - customer
+      - expires_on
+      - id
+      - note
+      - user_id
     Customer:
       type: object
       properties:
@@ -9964,6 +10312,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Transaction'
+        waiting:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreditRequest'
+          readOnly: true
+          description: Credit added by staff, waiting for a second person
       required:
       - balance
       - by_source
@@ -9972,6 +10326,7 @@ components:
       - lots
       - removable
       - transactions
+      - waiting
     Customers:
       type: object
       properties:
@@ -10100,6 +10455,37 @@ components:
         * `number` - Number
         * `boolean` - Boolean
         * `option` - Option
+    DecideInputRequest:
+      type: object
+      properties:
+        approve:
+          type: boolean
+      required:
+      - approve
+    Deliveries:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryWindow'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryRow'
+        drivers:
+          type: array
+          items:
+            type: string
+          description: Names used lately, to pick from
+      required:
+      - day
+      - drivers
+      - rows
+      - slots
     DeliveryDay:
       type: object
       properties:
@@ -10113,6 +10499,69 @@ components:
       required:
       - date
       - slots
+    DeliveryRow:
+      type: object
+      properties:
+        order_number:
+          type: string
+        order_status:
+          type: string
+        slot_id:
+          type: integer
+          nullable: true
+        recipient:
+          type: string
+        phone_number:
+          type: string
+        address:
+          type: string
+          description: Zone, street, building, unit and the line they typed
+        map_url:
+          type: string
+          nullable: true
+          description: Google Maps at their pin, when they dropped one
+        collect:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: Cash to collect at the door; null if paid
+        boxes:
+          type: integer
+        driver_name:
+          type: string
+        customer_note:
+          type: string
+      required:
+      - address
+      - boxes
+      - collect
+      - customer_note
+      - driver_name
+      - map_url
+      - order_number
+      - order_status
+      - phone_number
+      - recipient
+      - slot_id
+    DeliveryWindow:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    DriverInputRequest:
+      type: object
+      properties:
+        driver_name:
+          type: string
+          maxLength: 60
+      required:
+      - driver_name
     EmptyBatch:
       type: object
       properties:
@@ -10297,6 +10746,18 @@ components:
       - sellable
       - sku_code
       - variant_name
+    FieldEnum:
+      enum:
+      - barcode
+      - price
+      - compare_at
+      - status
+      type: string
+      description: |-
+        * `barcode` - barcode
+        * `price` - price
+        * `compare_at` - compare_at
+        * `status` - status
     Filter:
       type: object
       properties:
@@ -10707,6 +11168,7 @@ components:
       - rewards
       - wallet
       - reports
+      - security
       - website
       - lists
       - apps
@@ -10719,6 +11181,7 @@ components:
         * `rewards` - rewards
         * `wallet` - wallet
         * `reports` - reports
+        * `security` - security
         * `website` - website
         * `lists` - lists
         * `apps` - apps
@@ -14755,6 +15218,16 @@ components:
         * `order` - Order
         * `customer` - Customer
         * `purchase_order` - Purchase Order
+    RecoveryCodes:
+      type: object
+      properties:
+        recovery_codes:
+          type: array
+          items:
+            type: string
+          description: 'Shown once: keep them safe'
+      required:
+      - recovery_codes
     Referral:
       type: object
       properties:
@@ -14779,6 +15252,52 @@ components:
       - offer_type
       - offer_value
       - reward_points
+    RefillRow:
+      type: object
+      properties:
+        order_number:
+          type: string
+        customer:
+          type: string
+        phone_number:
+          type: string
+        user_id:
+          type: integer
+          nullable: true
+        items:
+          type: string
+          description: What they bought last, in words
+        delivered_on:
+          type: string
+          format: date
+        runs_out_on:
+          type: string
+          format: date
+        days_left:
+          type: integer
+          description: 'Negative: already out'
+        whatsapp_url:
+          type: string
+          description: wa.me link with the refill message ready to send
+      required:
+      - customer
+      - days_left
+      - delivered_on
+      - items
+      - order_number
+      - phone_number
+      - runs_out_on
+      - user_id
+      - whatsapp_url
+    Refills:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RefillRow'
+      required:
+      - rows
     RefreshRequestRequest:
       type: object
       properties:
@@ -15387,6 +15906,25 @@ components:
       required:
       - permissions
       - roles
+    RowResult:
+      type: object
+      properties:
+        line:
+          type: integer
+        sku_code:
+          type: string
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Change'
+        problem:
+          type: string
+          nullable: true
+      required:
+      - changes
+      - line
+      - problem
+      - sku_code
     SalesReport:
       type: object
       properties:
@@ -15825,6 +16363,66 @@ components:
       - key
       - name
       - orders
+    SheetInputRequest:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/SheetRowRequest'
+          maxItems: 20000
+          minItems: 1
+        apply:
+          type: boolean
+          default: false
+          description: 'False: only show what would change'
+      required:
+      - rows
+    SheetResult:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RowResult'
+          description: Lines with a change or a problem
+        changed:
+          type: integer
+          description: Items that change
+        problems:
+          type: integer
+        applied:
+          type: boolean
+      required:
+      - applied
+      - changed
+      - problems
+      - rows
+    SheetRowRequest:
+      type: object
+      properties:
+        line:
+          type: integer
+          description: Its line in the file, for the messages
+        sku_code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        barcode:
+          type: string
+          maxLength: 40
+        price:
+          type: string
+          maxLength: 20
+        compare_at:
+          type: string
+          maxLength: 20
+        status:
+          type: string
+          maxLength: 20
+      required:
+      - line
+      - sku_code
     ShipInputRequest:
       type: object
       properties:
@@ -16373,6 +16971,10 @@ components:
           type: boolean
           readOnly: true
           description: Will choose their own at next sign-in
+        two_step_on:
+          type: boolean
+          readOnly: true
+          description: Signs in with an authenticator code too
       required:
       - email
       - has_password
@@ -16380,6 +16982,7 @@ components:
       - last_login
       - must_change_password
       - roles
+      - two_step_on
     StaffHistory:
       type: object
       properties:
@@ -16412,6 +17015,11 @@ components:
           type: string
           minLength: 1
           maxLength: 128
+        code:
+          type: string
+          default: ''
+          description: 'Two-step sign-in: authenticator code or recovery code'
+          maxLength: 20
       required:
       - email
       - password
@@ -16436,13 +17044,21 @@ components:
         must_change_password:
           type: boolean
           description: 'Signed in with a password an owner set: choose one'
+        two_step_on:
+          type: boolean
+          description: Signs in with a code from an authenticator app too
+        must_set_up_two_step:
+          type: boolean
+          description: The shop requires two-step sign-in and it isn't set up
       required:
       - email
       - first_name
       - last_name
       - must_change_password
+      - must_set_up_two_step
       - permissions
       - roles
+      - two_step_on
     StaffOrder:
       type: object
       properties:
@@ -16565,11 +17181,17 @@ components:
             $ref: '#/components/schemas/ActionsEnum'
           readOnly: true
           description: What this staff member can do next.
+        cod_refusals:
+          type: integer
+          readOnly: true
+          description: Cash deliveries this phone refused before (orders sent back
+            unpaid), this one excluded
       required:
       - actions
       - can_cancel
       - can_return
       - cancellation_reason
+      - cod_refusals
       - currency_code
       - customer_email
       - customer_id
@@ -18049,6 +18671,42 @@ components:
       - orders
       - sales
       - share
+    TwoStepCodeRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 20
+      required:
+      - code
+    TwoStepSetup:
+      type: object
+      properties:
+        secret:
+          type: string
+          description: To type into the app if the QR code can't be scanned
+        uri:
+          type: string
+          description: otpauth:// address to show as a QR code
+      required:
+      - secret
+      - uri
+    TwoStepStatus:
+      type: object
+      properties:
+        'on':
+          type: boolean
+        recovery_left:
+          type: integer
+          description: Recovery codes not yet used
+        enforced:
+          type: boolean
+          description: 'The shop requires it: it can''t be switched off'
+      required:
+      - enforced
+      - 'on'
+      - recovery_left
     Updated:
       type: object
       properties:

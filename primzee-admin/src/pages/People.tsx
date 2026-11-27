@@ -1,4 +1,4 @@
-import { ClockCircleOutlined, DownloadOutlined, KeyOutlined, PlusOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, DownloadOutlined, KeyOutlined, PlusOutlined, SafetyOutlined } from "@ant-design/icons";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -27,7 +27,7 @@ import dayjs from "dayjs";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
-import { client, unwrap, type Schemas } from "../api";
+import { client, unwrap, useCsv, type Schemas } from "../api";
 import { PasswordMaker, useCan, useMe } from "../auth";
 import {
   BigMoney,
@@ -53,7 +53,24 @@ export function Customers() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const page = Number(params.get("page") ?? 1);
-  const query = { q: params.get("q") || undefined, page };
+  const query = {
+    q: params.get("q") || undefined,
+    segment: (params.get("segment") || undefined) as never,
+    min_spent: Number(params.get("min_spent")) || undefined,
+    marketing: (params.get("marketing") || undefined) as "1" | undefined,
+    ordering: (params.get("ordering") || undefined) as "spent" | "last_order" | undefined,
+    page,
+  };
+  const csv = useCsv();
+  const set = (changes: Record<string, string | undefined>) => {
+    const next = new URLSearchParams(window.location.search); // the address as it is now
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    if (!("page" in changes)) next.delete("page");
+    setParams(next, { replace: true });
+  };
   const rows = useQuery({
     queryKey: ["customers", query],
     queryFn: () => unwrap(client.GET("/api/v1/admin/customers", { params: { query } })),
@@ -77,9 +94,66 @@ export function Customers() {
             allowClear
             key={params.get("q") ?? ""}
             defaultValue={params.get("q") ?? ""}
-            onSearch={(q) => setParams(q.trim() ? { q: q.trim() } : {})}
-            style={{ width: 300, maxWidth: "100%", marginBottom: 12 }}
+            onSearch={(q) => set({ q: q.trim() || undefined })}
+            style={{ width: 300, maxWidth: "100%" }}
           />
+          <Select
+            aria-label={t("Segment")}
+            placeholder={t("Everyone")}
+            allowClear
+            value={params.get("segment") || undefined}
+            onChange={(segment?: string) => set({ segment })}
+            options={[
+              { value: "lapsed", label: t("Lapsed: no order for 90 days") },
+              { value: "new", label: t("New: first order this month") },
+              { value: "loyal", label: t("Loyal: 3 orders or more") },
+              { value: "never_ordered", label: t("Never ordered") },
+              { value: "has_credit", label: t("Have wallet credit") },
+            ]}
+            style={{ width: 240 }}
+          />
+          <InputNumber
+            aria-label={t("Spent at least (QAR)")}
+            placeholder={t("Spent at least")}
+            min={0}
+            precision={0}
+            value={Number(params.get("min_spent")) || null}
+            onChange={(v) => set({ min_spent: v ? String(v) : undefined })}
+            style={{ width: 150 }}
+          />
+          <Checkbox
+            checked={params.get("marketing") === "1"}
+            onChange={(e) => set({ marketing: e.target.checked ? "1" : undefined })}
+          >
+            {t("Agreed to marketing")}
+          </Checkbox>
+          <Select
+            aria-label={t("Sort by")}
+            value={params.get("ordering") || "newest"}
+            onChange={(o: string) => set({ ordering: o === "newest" ? undefined : o })}
+            options={[
+              { value: "newest", label: t("Newest first") },
+              { value: "spent", label: t("Biggest spenders") },
+              { value: "last_order", label: t("Ordered most recently") },
+            ]}
+            style={{ width: 190 }}
+          />
+          <Button
+            icon={<DownloadOutlined aria-hidden />}
+            onClick={() =>
+              void csv(
+                "/api/v1/admin/customers",
+                Object.fromEntries(
+                  Object.entries({ ...query, page: undefined })
+                    .filter(([, v]) => v !== undefined)
+                    .map(([k, v]) => [k, String(v)]),
+                ),
+                "primzee-customers",
+              )
+            }
+          >
+            {t("Download list")}
+          </Button>
           <SavedViews />
         </Flex>
       </search>
@@ -95,6 +169,9 @@ export function Customers() {
           loading={rows.isFetching}
           dataSource={rows.data?.results}
           scroll={{ x: 760 }}
+          locale={{
+            emptyText: params.size ? t("No customers match these filters.") : t("No customers yet."),
+          }}
           onRow={(c) => ({ onClick: () => navigate(`/customers/${c.id}`) })}
           pagination={{
             current: page,
@@ -522,7 +599,10 @@ export function StaffList() {
                 ) : s.must_change_password ? (
                   <Tag icon={<KeyOutlined aria-hidden />}>{t("Temporary password")}</Tag>
                 ) : (
-                  <Tag color="success">{t("Active")}</Tag>
+                  <Flex gap={4} wrap>
+                    <Tag color="success">{t("Active")}</Tag>
+                    {s.two_step_on && <Tag icon={<SafetyOutlined aria-hidden />}>{t("Two-step on")}</Tag>}
+                  </Flex>
                 ),
             },
           ]}
@@ -590,7 +670,7 @@ function StaffDrawer({
 }) {
   const [form] = Form.useForm<StaffForm>();
   const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [resetting, setResetting] = useState(false);
   const save = useMutation({
     mutationFn: (v: StaffForm) => {
@@ -628,6 +708,32 @@ function StaffDrawer({
                   disabled={!member.is_active}
                 >
                   {t("Set a new password")}
+                </Button>
+              )}
+              {!isMe && member.two_step_on && (
+                <Button
+                  icon={<SafetyOutlined aria-hidden />}
+                  onClick={() =>
+                    modal.confirm({
+                      title: t("Switch off two-step sign-in for {name}?", { name: member.email }),
+                      content: t(
+                        "For a lost or new phone. They're signed out everywhere, sign in with their password, and set it up again.",
+                      ),
+                      okText: t("Switch it off"),
+                      onOk: () =>
+                        unwrap(
+                          client.DELETE("/api/v1/admin/staff/{user_id}/two-step", {
+                            params: { path: { user_id: member.id } },
+                          }),
+                        ).then(() => {
+                          void queryClient.invalidateQueries({ queryKey: ["staff"] });
+                          void message.success(t("Two-step sign-in switched off for them."));
+                          onClose();
+                        }),
+                    })
+                  }
+                >
+                  {t("Reset two-step")}
                 </Button>
               )}
               {!isMe && (
@@ -895,6 +1001,15 @@ function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: bool
         <Loading shape="rows" />
       ) : (
         <Flex vertical gap={14}>
+          {w.waiting.map((r) => (
+            <Alert
+              key={r.id}
+              type="info"
+              showIcon
+              title={t("{amount} waits for a second person's approval", { amount: money(r.amount) })}
+              description={`${r.note}${r.requested_by ? ` · ${r.requested_by}` : ""}`}
+            />
+          ))}
           <div>
             <Typography.Text type="secondary">{t("Can spend now")}</Typography.Text>
             <div className="num" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.2 }}>
@@ -1057,12 +1172,15 @@ function AdjustWallet({
           },
         }),
       ),
-    onSuccess: (data) => {
+    onSuccess: (data, v) => {
+      const waits = !take && data.waiting.some((w) => Number(w.amount) === v.amount && w.note === v.note);
       onDone(
         data,
         take
           ? t("Credit taken back. Balance: {amount}.", { amount: money(data.balance) })
-          : t("Credit added. Balance: {amount}.", { amount: money(data.balance) }),
+          : waits
+            ? t("Sent for approval: credit this large needs a second person before it's added.")
+            : t("Credit added. Balance: {amount}.", { amount: money(data.balance) }),
       );
       onClose();
     },

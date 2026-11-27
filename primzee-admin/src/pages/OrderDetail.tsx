@@ -293,6 +293,18 @@ export function OrderDetail() {
 
         <Col xs={24} xl={8}>
           <Flex vertical gap={16}>
+            {o.cod_refusals > 0 && (
+              <Alert
+                type="warning"
+                showIcon
+                title={
+                  o.cod_refusals === 1
+                    ? t("This phone refused a cash delivery before.")
+                    : t("This phone refused {n} cash deliveries before.", { n: o.cod_refusals })
+                }
+                description={t("Consider calling to confirm before sending it out.")}
+              />
+            )}
             <RecordNotes type="order" recordKey={o.order_number} />
             <Card title={t("Customer")}>
               <Descriptions

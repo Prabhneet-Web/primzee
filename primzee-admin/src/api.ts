@@ -54,11 +54,13 @@ client.use(session);
 export class ApiFailure extends Error {
   status: number;
   fields: Record<string, string>; // field -> a sentence saying what to fix
+  code: string; // the API's error code, e.g. "two_step_needed"
 
-  constructor(status: number, message: string, fields: Record<string, string> = {}) {
+  constructor(status: number, message: string, fields: Record<string, string> = {}, code = "") {
     super(message);
     this.status = status;
     this.fields = fields;
+    this.code = code;
   }
 }
 
@@ -69,7 +71,7 @@ declare module "@tanstack/react-query" {
   }
 }
 
-type Envelope = { error?: { message?: string; field_messages?: Record<string, string> } };
+type Envelope = { error?: { code?: string; message?: string; field_messages?: Record<string, string> } };
 
 /** openapi-fetch result -> data, or a thrown ApiFailure (what TanStack Query expects). */
 export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
@@ -78,7 +80,12 @@ export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; respo
   });
   if (response.ok) return data as T;
   const body = (error as Envelope | undefined)?.error;
-  throw new ApiFailure(response.status, body?.message ?? t("Something went wrong. Try again."), body?.field_messages);
+  throw new ApiFailure(
+    response.status,
+    body?.message ?? t("Something went wrong. Try again."),
+    body?.field_messages,
+    body?.code ?? "",
+  );
 }
 
 /** Downloads a table as CSV with the staff session (a plain link wouldn't carry the admin cookie's header). */
@@ -90,7 +97,9 @@ export function useCsv() {
       | "/api/v1/admin/reports/payments"
       | "/api/v1/admin/reports/stock"
       | "/api/v1/admin/reports/wallet"
-      | "/api/v1/admin/wallets",
+      | "/api/v1/admin/wallets"
+      | "/api/v1/admin/catalog/sheet"
+      | "/api/v1/admin/customers",
     query: Record<string, string>,
     name: string,
   ) => {

@@ -23,6 +23,13 @@ class OtpVerifySerializer(OtpRequestSerializer):
 class StaffLoginSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=254)
     password = serializers.CharField(max_length=128, trim_whitespace=False, style={"input_type": "password"})
+    code = serializers.CharField(
+        max_length=20,
+        required=False,
+        allow_blank=True,  # the admin sends "" until the code is asked for
+        default="",
+        help_text="Two-step sign-in: authenticator code or recovery code",
+    )
 
 
 class SocialSignInSerializer(serializers.Serializer):
@@ -148,7 +155,8 @@ class StaffLoginView(APIView):
     def post(self, request):
         data = StaffLoginSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        return _start(request, services.staff_login(data.validated_data["email"], data.validated_data["password"]))
+        v = data.validated_data
+        return _start(request, services.staff_login(v["email"], v["password"], v["code"]))
 
 
 class SocialSignInView(APIView):

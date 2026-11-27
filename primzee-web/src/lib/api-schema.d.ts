@@ -908,6 +908,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/catalog/sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every item as CSV, in the columns the import reads back. */
+        get: operations["admin_catalog_sheet_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/catalog/sheet/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Upload the edited sheet: every change and problem is listed; with `apply` (and no problems) they're saved
+         *     together, or none are.
+         */
+        post: operations["admin_catalog_sheet_import_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/categories/{category_id}": {
         parameters: {
             query?: never;
@@ -1078,6 +1115,40 @@ export interface paths {
          */
         get: operations["admin_dashboard_retrieve"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One day's own-driver deliveries (today by default), by time window. */
+        get: operations["admin_deliveries_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/deliveries/{order_number}/driver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Who takes this order out (empty: nobody yet). */
+        put: operations["admin_deliveries_driver_update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1478,6 +1549,51 @@ export interface paths {
         put?: never;
         /** @description Staff change their own password (and must, after an owner set one). Their other devices are signed out. */
         post: operations["admin_me_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/me/two-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Your own two-step sign-in: see it, start setting it up (POST), or confirm it with a first code (PUT: returns
+         *     the recovery codes, once). Switching it off is TwoStepOffView.
+         */
+        get: operations["admin_me_two_step_retrieve"];
+        /**
+         * @description Your own two-step sign-in: see it, start setting it up (POST), or confirm it with a first code (PUT: returns
+         *     the recovery codes, once). Switching it off is TwoStepOffView.
+         */
+        put: operations["admin_me_two_step_update"];
+        /**
+         * @description Your own two-step sign-in: see it, start setting it up (POST), or confirm it with a first code (PUT: returns
+         *     the recovery codes, once). Switching it off is TwoStepOffView.
+         */
+        post: operations["admin_me_two_step_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/me/two-step/off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Switch your own two-step sign-in off, with a current code (not while the shop requires it). */
+        post: operations["admin_me_two_step_off_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2182,6 +2298,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/refills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Customers running out about now (a week either side), soonest first. */
+        get: operations["admin_refills_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/refills/{order_number}/contacted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mark a customer contacted about a refill: off the list until their next order is delivered. */
+        post: operations["admin_refills_contacted_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/refunds": {
         parameters: {
             query?: never;
@@ -2789,6 +2939,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/staff/{user_id}/two-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description An owner switches someone's two-step sign-in off (a lost phone): they sign in with their password and set it
+         *     up again (at once, if the shop requires it).
+         */
+        delete: operations["admin_staff_two_step_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/stock-counts": {
         parameters: {
             query?: never;
@@ -2973,6 +3143,40 @@ export interface paths {
          */
         put: operations["admin_variants_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/wallet-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Wallet credit waiting for a second person, oldest first. */
+        get: operations["admin_wallet_approvals_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/wallet-approvals/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Approve (the credit is added now, as the requester's) or turn it down. Never your own request. */
+        post: operations["admin_wallet_approvals_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5066,6 +5270,11 @@ export interface components {
             readonly description: string;
             readonly children: components["schemas"]["CategoryTree"][];
         };
+        Change: {
+            field: components["schemas"]["FieldEnum"];
+            before: string | null;
+            after: string | null;
+        };
         Check: {
             code: string;
             level: components["schemas"]["CheckLevelEnum"];
@@ -5264,6 +5473,20 @@ export interface components {
         CouponInputRequest: {
             coupon_code: string;
         };
+        CreditRequest: {
+            id: number;
+            user_id: number;
+            readonly customer: string;
+            /** Format: decimal */
+            amount: string;
+            note: string;
+            /** Format: date */
+            expires_on: string | null;
+            /** Format: email */
+            requested_by?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
         Customer: {
             id: number;
             first_name: string;
@@ -5375,6 +5598,8 @@ export interface components {
             };
             lots: components["schemas"]["WalletLot"][];
             transactions: components["schemas"]["Transaction"][];
+            /** @description Credit added by staff, waiting for a second person */
+            readonly waiting: components["schemas"]["CreditRequest"][];
         };
         Customers: {
             /** @description Who had an order delivered in the period */
@@ -5426,10 +5651,47 @@ export interface components {
          * @enum {string}
          */
         DataTypeEnum: "text" | "number" | "boolean" | "option";
+        DecideInputRequest: {
+            approve: boolean;
+        };
+        Deliveries: {
+            /** Format: date */
+            day: string;
+            slots: components["schemas"]["DeliveryWindow"][];
+            rows: components["schemas"]["DeliveryRow"][];
+            /** @description Names used lately, to pick from */
+            drivers: string[];
+        };
         DeliveryDay: {
             /** Format: date */
             date: string;
             slots: components["schemas"]["Slot"][];
+        };
+        DeliveryRow: {
+            order_number: string;
+            order_status: string;
+            slot_id: number | null;
+            recipient: string;
+            phone_number: string;
+            /** @description Zone, street, building, unit and the line they typed */
+            address: string;
+            /** @description Google Maps at their pin, when they dropped one */
+            map_url: string | null;
+            /**
+             * Format: decimal
+             * @description Cash to collect at the door; null if paid
+             */
+            collect: string | null;
+            boxes: number;
+            driver_name: string;
+            customer_note: string;
+        };
+        DeliveryWindow: {
+            id: number;
+            name: string;
+        };
+        DriverInputRequest: {
+            driver_name: string;
         };
         EmptyBatch: {
             id: number;
@@ -5504,6 +5766,14 @@ export interface components {
             variant_name: string;
             readonly sellable: boolean;
         };
+        /**
+         * @description * `barcode` - barcode
+         *     * `price` - price
+         *     * `compare_at` - compare_at
+         *     * `status` - status
+         * @enum {string}
+         */
+        FieldEnum: "barcode" | "price" | "compare_at" | "status";
         Filter: {
             attribute_code: string;
             attribute_name: string;
@@ -5673,12 +5943,13 @@ export interface components {
          *     * `rewards` - rewards
          *     * `wallet` - wallet
          *     * `reports` - reports
+         *     * `security` - security
          *     * `website` - website
          *     * `lists` - lists
          *     * `apps` - apps
          * @enum {string}
          */
-        GroupEnum: "contact" | "payments" | "delivery" | "orders" | "rewards" | "wallet" | "reports" | "website" | "lists" | "apps";
+        GroupEnum: "contact" | "payments" | "delivery" | "orders" | "rewards" | "wallet" | "reports" | "security" | "website" | "lists" | "apps";
         Health: {
             /**
              * Format: decimal
@@ -7362,6 +7633,10 @@ export interface components {
          * @enum {string}
          */
         RecordTypeEnum: "order" | "customer" | "purchase_order";
+        RecoveryCodes: {
+            /** @description Shown once: keep them safe */
+            recovery_codes: string[];
+        };
         Referral: {
             code: string;
             /** @description What the shopper earns per friend */
@@ -7372,6 +7647,25 @@ export interface components {
             offer_value: string;
             /** @description Friends whose first order was delivered */
             friends: number;
+        };
+        RefillRow: {
+            order_number: string;
+            customer: string;
+            phone_number: string;
+            user_id: number | null;
+            /** @description What they bought last, in words */
+            items: string;
+            /** Format: date */
+            delivered_on: string;
+            /** Format: date */
+            runs_out_on: string;
+            /** @description Negative: already out */
+            days_left: number;
+            /** @description wa.me link with the refill message ready to send */
+            whatsapp_url: string;
+        };
+        Refills: {
+            rows: components["schemas"]["RefillRow"][];
         };
         RefreshRequestRequest: {
             refresh?: string;
@@ -7604,6 +7898,12 @@ export interface components {
             roles: components["schemas"]["Role"][];
             permissions: components["schemas"]["Permission"][];
         };
+        RowResult: {
+            line: number;
+            sku_code: string;
+            changes: components["schemas"]["Change"][];
+            problem: string | null;
+        };
         SalesReport: {
             group: string;
             /** Format: date */
@@ -7769,6 +8069,31 @@ export interface components {
             orders: number;
             /** Format: decimal */
             amount: string | null;
+        };
+        SheetInputRequest: {
+            rows: components["schemas"]["SheetRowRequest"][];
+            /**
+             * @description False: only show what would change
+             * @default false
+             */
+            apply: boolean;
+        };
+        SheetResult: {
+            /** @description Lines with a change or a problem */
+            rows: components["schemas"]["RowResult"][];
+            /** @description Items that change */
+            changed: number;
+            problems: number;
+            applied: boolean;
+        };
+        SheetRowRequest: {
+            /** @description Its line in the file, for the messages */
+            line: number;
+            sku_code: string;
+            barcode?: string;
+            price?: string;
+            compare_at?: string;
+            status?: string;
         };
         ShipInputRequest: {
             tracking_number?: string;
@@ -7995,6 +8320,8 @@ export interface components {
             readonly has_password: boolean;
             /** @description Will choose their own at next sign-in */
             readonly must_change_password: boolean;
+            /** @description Signs in with an authenticator code too */
+            readonly two_step_on: boolean;
         };
         StaffHistory: {
             from_status: string;
@@ -8008,6 +8335,11 @@ export interface components {
             /** Format: email */
             email: string;
             password: string;
+            /**
+             * @description Two-step sign-in: authenticator code or recovery code
+             * @default
+             */
+            code: string;
         };
         StaffMe: {
             /** Format: email */
@@ -8018,6 +8350,10 @@ export interface components {
             permissions: string[];
             /** @description Signed in with a password an owner set: choose one */
             must_change_password: boolean;
+            /** @description Signs in with a code from an authenticator app too */
+            two_step_on: boolean;
+            /** @description The shop requires two-step sign-in and it isn't set up */
+            must_set_up_two_step: boolean;
         };
         StaffOrder: {
             order_number: string;
@@ -8076,6 +8412,8 @@ export interface components {
             customer_id: number | null;
             /** @description What this staff member can do next. */
             readonly actions: components["schemas"]["ActionsEnum"][];
+            /** @description Cash deliveries this phone refused before (orders sent back unpaid), this one excluded */
+            readonly cod_refusals: number;
         };
         StaffOrderItem: {
             sku_code: string;
@@ -8679,6 +9017,22 @@ export interface components {
              * @description % of all lens sales taken
              */
             share: string | null;
+        };
+        TwoStepCodeRequest: {
+            code: string;
+        };
+        TwoStepSetup: {
+            /** @description To type into the app if the QR code can't be scanned */
+            secret: string;
+            /** @description otpauth:// address to show as a QR code */
+            uri: string;
+        };
+        TwoStepStatus: {
+            on: boolean;
+            /** @description Recovery codes not yet used */
+            recovery_left: number;
+            /** @description The shop requires it: it can't be switched off */
+            enforced: boolean;
         };
         Updated: {
             updated: number;
@@ -10228,6 +10582,48 @@ export interface operations {
             };
         };
     };
+    admin_catalog_sheet_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    admin_catalog_sheet_import_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SheetInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetResult"];
+                };
+            };
+        };
+    };
     admin_categories_update: {
         parameters: {
             query?: never;
@@ -10301,9 +10697,17 @@ export interface operations {
     admin_customers_list: {
         parameters: {
             query?: {
+                /** @description The whole list as CSV (logged) */
+                export?: "csv";
+                /** @description Only those who agreed to marketing */
+                marketing?: "1";
+                /** @description Spent at least this much (QAR) */
+                min_spent?: number;
+                ordering?: "last_order" | "spent";
                 page?: number;
                 /** @description Name, email or phone */
                 q?: string;
+                segment?: "has_credit" | "lapsed" | "loyal" | "never_ordered" | "new";
             };
             header?: never;
             path?: never;
@@ -10499,6 +10903,51 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Dashboard"];
                 };
+            };
+        };
+    };
+    admin_deliveries_retrieve: {
+        parameters: {
+            query?: {
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deliveries"];
+                };
+            };
+        };
+    };
+    admin_deliveries_driver_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriverInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -11081,6 +11530,90 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    admin_me_two_step_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoStepStatus"];
+                };
+            };
+        };
+    };
+    admin_me_two_step_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoStepCodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodes"];
+                };
+            };
+        };
+    };
+    admin_me_two_step_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoStepSetup"];
+                };
+            };
+        };
+    };
+    admin_me_two_step_off_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoStepCodeRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoStepStatus"];
+                };
             };
         };
     };
@@ -12300,6 +12833,48 @@ export interface operations {
             };
         };
     };
+    admin_refills_retrieve: {
+        parameters: {
+            query?: {
+                /** @description How far either side of today (1 to 30, default 7) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Refills"];
+                };
+            };
+        };
+    };
+    admin_refills_contacted_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     admin_refunds_list: {
         parameters: {
             query?: {
@@ -13203,6 +13778,26 @@ export interface operations {
             };
         };
     };
+    admin_staff_two_step_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     admin_stock_counts_list: {
         parameters: {
             query?: never;
@@ -13529,6 +14124,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminVariant"];
+                };
+            };
+        };
+    };
+    admin_wallet_approvals_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditRequest"][];
+                };
+            };
+        };
+    };
+    admin_wallet_approvals_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditRequest"];
                 };
             };
         };

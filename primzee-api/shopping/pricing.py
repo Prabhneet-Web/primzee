@@ -86,6 +86,28 @@ def _active(q_prefix: str = "") -> Q:
     )
 
 
+def cod_refusals(phone: str) -> int:
+    """Cash-on-delivery orders to this phone that came back unpaid (refused or returned to sender)."""
+    from orders.models import Order
+
+    if not phone:
+        return 0
+    return (
+        Order.objects.filter(
+            customer_phone=phone,
+            shipments__shipment_status="returned_to_sender",
+            payments__payment_method="cash_on_delivery",
+        )
+        .distinct()
+        .count()
+    )
+
+
+def cod_refused_too_often(phone: str) -> bool:
+    limit = int(store_settings.get("cod_max_refusals"))
+    return bool(limit) and cod_refusals(phone) >= limit
+
+
 def coupon_problem(coupon: Coupon, subtotal: Decimal, user, phone: str) -> str:
     """'' if the coupon applies, else a message that says why (shown to the shopper as-is)."""
     from orders.models import CouponRedemption, Order
@@ -212,8 +234,10 @@ def quote(
 
     pre_cod_total = subtotal - discount + shipping
     payment_methods = store_settings.get("payment_methods")
-    cod_available = "cash_on_delivery" in payment_methods and pre_cod_total <= Decimal(
-        str(store_settings.get("cod_max_order_amount"))
+    cod_available = (
+        "cash_on_delivery" in payment_methods
+        and pre_cod_total <= Decimal(str(store_settings.get("cod_max_order_amount")))
+        and not cod_refused_too_often(phone or (user.phone_number if user else ""))
     )
     if payment_method == "cash_on_delivery":
         shipping += Decimal(str(store_settings.get("cod_fee_amount")))  # a COD fee is part of delivery

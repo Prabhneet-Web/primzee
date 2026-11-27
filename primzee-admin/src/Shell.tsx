@@ -15,11 +15,13 @@ import {
   GlobalOutlined,
   HomeOutlined,
   LockOutlined,
+  SafetyOutlined,
   LogoutOutlined,
   MenuOutlined,
   PictureOutlined,
   QuestionCircleOutlined,
   MailOutlined,
+  ReloadOutlined,
   CheckSquareOutlined,
   ShoppingCartOutlined,
   RollbackOutlined,
@@ -40,7 +42,7 @@ import { Suspense, useState, type ReactNode } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 
 import { ApiFailure, client, hasSession, unwrap, type Schemas } from "./api";
-import { ChangePasswordForm, ChooseOwnPassword, useCan, useMe } from "./auth";
+import { ChangePasswordForm, ChooseOwnPassword, MustSetUpTwoStep, TwoStepPanel, useCan, useMe } from "./auth";
 import { useLeaveGuard } from "./format";
 import { Search } from "./Search";
 import { lang, setLang, t } from "./i18n";
@@ -80,6 +82,7 @@ const GROUPS: { title?: string; items: Section[] }[] = [
         permission: "orders.view",
         badge: (d) => d.to_pack + d.to_ship,
       },
+      { path: "/deliveries", label: t("Deliveries"), icon: <CarOutlined aria-hidden />, permission: "orders.view" },
       {
         path: "/returns",
         label: t("Returns"),
@@ -132,6 +135,12 @@ const GROUPS: { title?: string; items: Section[] }[] = [
     title: t("Customers"),
     items: [
       { path: "/customers", label: t("Customers"), icon: <UserOutlined aria-hidden />, permission: "customers.view" },
+      {
+        path: "/refills",
+        label: t("Refills due"),
+        icon: <ReloadOutlined aria-hidden />,
+        permission: "customers.view",
+      },
       {
         path: "/messages",
         label: t("Messages"),
@@ -251,7 +260,8 @@ export function Shell() {
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false); // the "Change password" dialog
   const { message } = App.useApp();
-  const badges = useBadges(can("dashboard.view") && !me.data?.must_change_password);
+  const badges = useBadges(can("dashboard.view") && !me.data?.must_change_password && !me.data?.must_set_up_two_step);
+  const [twoStep, setTwoStep] = useState(false); // the "Two-step sign-in" dialog
   const next = encodeURIComponent(location.pathname + location.search);
 
   if (!hasSession() || (me.error instanceof ApiFailure && me.error.status === 401))
@@ -271,6 +281,7 @@ export function Shell() {
     navigate("/login", { replace: true });
   };
   if (me.data.must_change_password) return <ChooseOwnPassword onSignOut={() => void signOut()} />;
+  if (me.data.must_set_up_two_step) return <MustSetUpTwoStep onSignOut={() => void signOut()} />;
 
   // Staff who see the money get the full books; the rest only sales and stock reports.
   const named = (s: Section) => (s.path === "/reports" && can("reports.finance") ? { ...s, label: t("Accounts") } : s);
@@ -405,6 +416,12 @@ export function Shell() {
                       label: t("Change password"),
                       onClick: () => setChanging(true),
                     },
+                    {
+                      key: "two-step",
+                      icon: <SafetyOutlined aria-hidden />,
+                      label: me.data.two_step_on ? t("Two-step sign-in (on)") : t("Set up two-step sign-in"),
+                      onClick: () => setTwoStep(true),
+                    },
                     { key: "out", icon: <LogoutOutlined aria-hidden />, label: t("Sign out"), onClick: signOut },
                   ],
                 }}
@@ -442,6 +459,15 @@ export function Shell() {
           </main>
         </Layout.Content>
       </Layout>
+      <Modal
+        open={twoStep}
+        title={t("Two-step sign-in")}
+        onCancel={() => setTwoStep(false)}
+        footer={null}
+        destroyOnHidden
+      >
+        <TwoStepPanel onDone={() => setTwoStep(false)} />
+      </Modal>
       <Modal
         open={changing}
         title={t("Change password")}

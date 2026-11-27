@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 15:37+0300\n"
+"POT-Creation-Date: 2026-11-27 22:41+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -412,12 +412,12 @@ msgid ""
 "Enter the amount when you receive that delivery against its purchase order."
 msgstr "أدخل المبلغ عند استلام ذلك التوريد على أمر الشراء الخاص به."
 
-#: accounting/views.py:203 administration/alerts.py:228
+#: accounting/views.py:203 administration/alerts.py:245
 #, python-format
 msgid "%(n)s delivered orders were paid more or less than their total"
 msgstr "%(n)s طلبات مسلَّمة دُفع لها أكثر أو أقل من إجماليها"
 
-#: accounting/views.py:212 administration/alerts.py:219
+#: accounting/views.py:212 administration/alerts.py:236
 msgid "Closed months have changed since they were closed"
 msgstr "تغيّرت أشهر مقفلة بعد إقفالها"
 
@@ -623,50 +623,63 @@ msgstr "تحقّق منها قبل الدفع: قد يكون المورّد فو
 msgid "Check them"
 msgstr "تحقّق منها"
 
-#: administration/alerts.py:183
+#: administration/alerts.py:181
+#, python-format
+msgid "%(n)s wallet credits wait for your approval"
+msgstr "%(n)s أرصدة محفظة بانتظار موافقتك"
+
+#: administration/alerts.py:182
+msgid "A colleague added credit large enough to need a second person."
+msgstr "أضاف زميل رصيدًا كبيرًا بما يكفي ليحتاج شخصًا ثانيًا."
+
+#: administration/alerts.py:184
+msgid "Review them"
+msgstr "راجعها"
+
+#: administration/alerts.py:200
 #, python-format
 msgid "%(n)s of your follow-ups are overdue"
 msgstr "%(n)s من متابعاتك متأخرة"
 
-#: administration/alerts.py:184
+#: administration/alerts.py:201
 msgid "Things you or a colleague said would be done by now."
 msgstr "أمور قلتَ أنت أو زميل إنها ستُنجز بحلول الآن."
 
-#: administration/alerts.py:186
+#: administration/alerts.py:203
 msgid "Do them"
 msgstr "أنجزها"
 
-#: administration/alerts.py:195
+#: administration/alerts.py:212
 #, python-format
 msgid "%(n)s customer messages are over a day old"
 msgstr "%(n)s رسالة من العملاء مضى عليها أكثر من يوم"
 
-#: administration/alerts.py:196
+#: administration/alerts.py:213
 msgid "They haven't been marked done."
 msgstr "لم تُحدَّد كمنجزة."
 
-#: administration/alerts.py:198
+#: administration/alerts.py:215
 msgid "Answer them"
 msgstr "الرد عليها"
 
-#: administration/alerts.py:207
+#: administration/alerts.py:224
 #, python-format
 msgid "%(n)s returns have waited over 3 days for a decision"
 msgstr "%(n)s مرتجعات تنتظر قرارًا منذ أكثر من 3 أيام"
 
-#: administration/alerts.py:208
+#: administration/alerts.py:225
 msgid "Approve or reject them so the customers know what to do."
 msgstr "وافق عليها أو ارفضها ليعرف العملاء ما يفعلون."
 
-#: administration/alerts.py:210
+#: administration/alerts.py:227
 msgid "Decide"
 msgstr "اتخذ القرار"
 
-#: administration/alerts.py:220
+#: administration/alerts.py:237
 msgid "The accountant's figures no longer match. Month end shows what changed."
 msgstr "أرقام المحاسب لم تعد مطابقة. تعرض نهاية الشهر ما تغيّر."
 
-#: administration/alerts.py:222 administration/alerts.py:231
+#: administration/alerts.py:239 administration/alerts.py:248
 msgid "Check"
 msgstr "تحقق"
 
@@ -732,6 +745,31 @@ msgstr "يجب أن يكون سعر «قبل الخصم» أعلى من السع
 #: administration/catalog.py:656
 msgid "Choose a price, a 'was' price or on/off to change."
 msgstr "اختر سعراً أو سعر «قبل الخصم» أو التشغيل/الإيقاف لتغييره."
+
+#: administration/catalog_sheet.py:113
+msgid "No item has this code. Add the power in the product editor first."
+msgstr "لا يوجد منتج بهذا الرمز. أضف القوة في محرر المنتج أولًا."
+
+#: administration/catalog_sheet.py:116
+msgid "This item is on two lines. Keep one."
+msgstr "هذا المنتج في سطرين. أبقِ واحدًا."
+
+#: administration/catalog_sheet.py:126
+msgid "A price isn't a number of riyals (like 129 or 129.50)."
+msgstr "أحد الأسعار ليس رقمًا بالريال (مثل 129 أو 129.50)."
+
+#: administration/catalog_sheet.py:131
+msgid "The was-price must be higher than the price, or empty."
+msgstr "يجب أن يكون السعر السابق أعلى من السعر، أو فارغًا."
+
+#: administration/catalog_sheet.py:137
+#, python-format
+msgid "Barcode %(barcode)s is already on %(other)s."
+msgstr "الباركود %(barcode)s مستخدم بالفعل على %(other)s."
+
+#: administration/catalog_sheet.py:143
+msgid "Status is active or inactive."
+msgstr "الحالة active أو inactive."
 
 #: administration/inventory.py:186
 msgid "This item has no stock record yet. Receive it first."
@@ -828,32 +866,32 @@ msgstr "هذا السجل لم يعد موجودًا. أعد تحميل الصف
 msgid "Only follow-ups (notes with a date) can be ticked off."
 msgstr "المتابعات فقط (الملاحظات ذات الموعد) يمكن تحديدها كمنجزة."
 
-#: administration/people.py:315
+#: administration/people.py:366
 #, python-format
 msgid "Unknown role: %(roles)s."
 msgstr "دور غير معروف: %(roles)s."
 
-#: administration/people.py:353
+#: administration/people.py:405
 msgid "Set a password for them to sign in with."
 msgstr "عيّن كلمة مرور ليسجّل بها الدخول."
 
-#: administration/people.py:359
+#: administration/people.py:411
 msgid "Someone already has an account with this email."
 msgstr "يوجد حساب بهذا البريد الإلكتروني بالفعل."
 
-#: administration/people.py:387
+#: administration/people.py:439
 msgid "You can't remove yourself. Ask another owner to do it."
 msgstr "لا يمكنك إزالة نفسك. اطلب ذلك من مالك آخر."
 
-#: administration/people.py:403
+#: administration/people.py:455
 msgid "You can't remove your own access to staff management."
 msgstr "لا يمكنك إزالة صلاحية إدارة الموظفين من حسابك."
 
-#: administration/people.py:434
+#: administration/people.py:486
 msgid "Change your own password from your account menu, with your current one."
 msgstr "غيّر كلمة مرورك من قائمة حسابك، باستخدام كلمتك الحالية."
 
-#: administration/people.py:537
+#: administration/people.py:605
 #, python-format
 msgid "version %(n)s"
 msgstr "الإصدار %(n)s"
@@ -900,6 +938,12 @@ msgstr "اكتب رداً قبل النشر."
 msgid "Pick a period of up to a year, start before end."
 msgstr "اختر فترة لا تتجاوز سنة، وتبدأ قبل أن تنتهي."
 
+#: administration/returns.py:230
+msgid ""
+"You asked for this refund, and it's large enough to need a second person. "
+"Ask a colleague."
+msgstr "أنت من طلب هذا الاسترداد، وهو كبير بما يكفي ليحتاج شخصًا ثانيًا. اطلب من زميل."
+
 #: administration/saved.py:73
 msgid ""
 "You already have a view with this name here. Pick another name, or delete "
@@ -927,20 +971,47 @@ msgstr "فترة توصيل"
 msgid "Reward level"
 msgstr "مستوى مكافآت"
 
-#: administration/staff.py:40
+#: administration/staff.py:47
 msgid ""
 "Choose your own password first: you signed in with one an owner set for you."
 msgstr "اختر كلمة مرورك أولاً: سجّلت الدخول بكلمة عيّنها لك أحد المالكين."
 
-#: administration/staff.py:120
+#: administration/staff.py:53
+msgid ""
+"Set up two-step sign-in first: the shop requires it for every staff member."
+msgstr "أعدّ تسجيل الدخول بخطوتين أولًا: يشترطه المتجر لكل موظف."
+
+#: administration/staff.py:137
 msgid "That isn't your current password. Type the one you signed in with."
 msgstr "هذه ليست كلمة مرورك الحالية. اكتب الكلمة التي سجّلت بها الدخول."
 
-#: administration/staff.py:126
+#: administration/staff.py:143
 msgid "Choose a password different from the current one."
 msgstr "اختر كلمة مرور مختلفة عن الحالية."
 
-#: administration/store.py:258
+#: administration/staff.py:207
+msgid "Two-step sign-in is already on. Switch it off first to start again."
+msgstr "تسجيل الدخول بخطوتين مفعّل بالفعل. أوقفه أولًا للبدء من جديد."
+
+#: administration/staff.py:220
+msgid "Start setting it up first: scan the new QR code."
+msgstr "ابدأ الإعداد أولًا: امسح رمز QR الجديد."
+
+#: administration/staff.py:225
+msgid ""
+"That code isn't right. Check the phone's clock is set automatically, and use "
+"the newest code."
+msgstr "هذا الرمز غير صحيح. تأكد من ضبط ساعة الهاتف تلقائيًا، واستخدم أحدث رمز."
+
+#: administration/staff.py:251
+msgid "The shop requires two-step sign-in, so it stays on."
+msgstr "يشترط المتجر تسجيل الدخول بخطوتين، لذا يبقى مفعّلًا."
+
+#: administration/staff.py:253
+msgid "That code isn't right."
+msgstr "هذا الرمز غير صحيح."
+
+#: administration/store.py:270
 #, python-format
 msgid ""
 "%(n)s order used this, so it stays for that order's record. Switch it off "
@@ -960,35 +1031,35 @@ msgstr[4] ""
 msgstr[5] ""
 "عدد الطلبات التي استخدمت هذا: %(n)s، لذا يبقى في سجلاتها. أوقفه بدلاً من حذفه."
 
-#: administration/store_settings.py:110
+#: administration/store_settings.py:117
 msgid "Support email"
 msgstr "بريد خدمة العملاء"
 
-#: administration/store_settings.py:111
+#: administration/store_settings.py:118
 msgid "Customers reply to this; contact-form messages go here."
 msgstr "يرد العملاء على هذا البريد؛ وتصل إليه رسائل نموذج التواصل."
 
-#: administration/store_settings.py:116
+#: administration/store_settings.py:123
 msgid "Support WhatsApp number"
 msgstr "رقم واتساب لخدمة العملاء"
 
-#: administration/store_settings.py:117
+#: administration/store_settings.py:124
 msgid "With country code, e.g. +974 5555 1234. Empty hides the button."
 msgstr "مع رمز الدولة، مثل ‎+974 5555 1234. إذا تُرك فارغاً يُخفى الزر."
 
-#: administration/store_settings.py:121
+#: administration/store_settings.py:128
 msgid "E-commerce licence number"
 msgstr "رقم رخصة التجارة الإلكترونية"
 
-#: administration/store_settings.py:121
+#: administration/store_settings.py:128
 msgid "Shown in the footer (MoCI)."
 msgstr "يظهر في التذييل (وزارة التجارة والصناعة)."
 
-#: administration/store_settings.py:125
+#: administration/store_settings.py:132
 msgid "Weekly summary email"
 msgstr "بريد الملخص الأسبوعي"
 
-#: administration/store_settings.py:127
+#: administration/store_settings.py:134
 msgid ""
 "Every Sunday at 8 am, last week's sales, profit, orders, deliveries, returns "
 "and what needs attention go to everyone who can see the money, in their own "
@@ -997,165 +1068,215 @@ msgstr ""
 "كل يوم أحد الساعة 8 صباحاً، تُرسل مبيعات الأسبوع الماضي وأرباحه وطلباته "
 "وعمليات التسليم والمرتجعات وما يحتاج إلى انتباه إلى كل من يرى الأموال، بلغته."
 
-#: administration/store_settings.py:134
+#: administration/store_settings.py:141
 msgid "Payment methods at checkout"
 msgstr "طرق الدفع عند إتمام الطلب"
 
-#: administration/store_settings.py:135
+#: administration/store_settings.py:142
 msgid "Turn a method off to hide it everywhere."
 msgstr "أوقف أي طريقة لإخفائها في كل مكان."
 
-#: administration/store_settings.py:140
+#: administration/store_settings.py:147
 msgid "Cash on delivery: order limit (QAR)"
 msgstr "الدفع عند الاستلام: الحد الأقصى للطلب (ريال)"
 
-#: administration/store_settings.py:141
+#: administration/store_settings.py:148
 msgid "Larger orders must pay online."
 msgstr "الطلبات الأكبر يجب دفعها عبر الإنترنت."
 
-#: administration/store_settings.py:148
+#: administration/store_settings.py:155
+msgid "Refill message (English)"
+msgstr "رسالة إعادة الطلب (بالإنجليزية)"
+
+#: administration/store_settings.py:156
+#, python-brace-format
+msgid ""
+"Opens in WhatsApp from Refills due. {name}: their first name; {items}: the "
+"lenses they bought."
+msgstr "تُفتح في واتساب من إعادة الطلب المستحقة. {name}: الاسم الأول؛ {items}: العدسات التي اشتراها."
+
+#: administration/store_settings.py:161
+msgid "Refill message (Arabic)"
+msgstr "رسالة إعادة الطلب (بالعربية)"
+
+#: administration/store_settings.py:162
+msgid "The same message for customers who use the shop in Arabic."
+msgstr "الرسالة نفسها للعملاء الذين يستخدمون المتجر بالعربية."
+
+#: administration/store_settings.py:167
+msgid "Cash on delivery: refusals allowed"
+msgstr "الدفع عند الاستلام: عدد الرفض المسموح"
+
+#: administration/store_settings.py:169
+msgid ""
+"A phone number that refused this many cash deliveries (sent back unpaid) "
+"pays online from then on. 0: never stop offering it."
+msgstr "رقم الهاتف الذي رفض هذا العدد من توصيلات الدفع عند الاستلام (أُعيدت دون دفع) يدفع إلكترونيًا بعدها. 0: لا يتوقف العرض أبدًا."
+
+#: administration/store_settings.py:178
 msgid "Cash on delivery: fee (QAR)"
 msgstr "الدفع عند الاستلام: الرسوم (ريال)"
 
-#: administration/store_settings.py:149
+#: administration/store_settings.py:179
 msgid "Added to delivery. 0 for none."
 msgstr "تُضاف إلى التوصيل. 0 بدون رسوم."
 
-#: administration/store_settings.py:156
+#: administration/store_settings.py:186
 msgid "Same-day delivery cutoff"
 msgstr "آخر موعد للتوصيل في نفس اليوم"
 
-#: administration/store_settings.py:157
+#: administration/store_settings.py:187
 msgid "Doha time, 24-hour clock, e.g. 11:00."
 msgstr "بتوقيت الدوحة، بنظام 24 ساعة، مثل 11:00."
 
-#: administration/store_settings.py:162
+#: administration/store_settings.py:192
 msgid "Delivery windows: days offered"
 msgstr "فترات التوصيل: الأيام المتاحة"
 
-#: administration/store_settings.py:163
+#: administration/store_settings.py:193
 msgid "How many days ahead customers can book a window."
 msgstr "كم يوماً مسبقاً يمكن للعملاء حجز فترة."
 
-#: administration/store_settings.py:170
+#: administration/store_settings.py:200
 msgid "Delivery windows: booking closes (minutes before)"
 msgstr "فترات التوصيل: إغلاق الحجز (دقائق قبل البدء)"
 
-#: administration/store_settings.py:171
+#: administration/store_settings.py:201
 msgid "A window today can be booked until this long before it starts."
 msgstr "يمكن حجز فترة اليوم حتى هذه المدة قبل بدايتها."
 
-#: administration/store_settings.py:178
+#: administration/store_settings.py:208
 msgid "Delivery windows: closed days"
 msgstr "فترات التوصيل: أيام الإغلاق"
 
-#: administration/store_settings.py:179
+#: administration/store_settings.py:209
 msgid "Days PRIMZEE's drivers don't deliver."
 msgstr "الأيام التي لا يوصل فيها سائقو PRIMZEE."
 
-#: administration/store_settings.py:184
+#: administration/store_settings.py:214
 msgid "Return window (days)"
 msgstr "مدة الإرجاع (أيام)"
 
-#: administration/store_settings.py:185
+#: administration/store_settings.py:215
 msgid "Days after delivery a customer can return unopened boxes."
 msgstr "عدد الأيام بعد التسليم التي يمكن فيها للعميل إرجاع العلب غير المفتوحة."
 
-#: administration/store_settings.py:192
+#: administration/store_settings.py:222
 msgid "Payment hold (minutes)"
 msgstr "مدة حجز الدفع (دقائق)"
 
-#: administration/store_settings.py:193
+#: administration/store_settings.py:223
 msgid "How long an unpaid card order keeps its stock."
 msgstr "المدة التي يبقى فيها مخزون طلب البطاقة غير المدفوع محجوزاً."
 
-#: administration/store_settings.py:200
+#: administration/store_settings.py:230
 msgid "Minimum shelf life (days)"
 msgstr "أقل مدة صلاحية (أيام)"
 
-#: administration/store_settings.py:201
+#: administration/store_settings.py:231
 msgid "Batches expiring sooner are never packed."
 msgstr "الدفعات التي تنتهي قبل ذلك لا تُغلّف أبداً."
 
-#: administration/store_settings.py:208
+#: administration/store_settings.py:238
 msgid "Rewards points"
 msgstr "نقاط المكافآت"
 
-#: administration/store_settings.py:209
+#: administration/store_settings.py:239
 msgid "Earn on delivered orders and spend at checkout."
 msgstr "تُكسب على الطلبات المسلّمة وتُستخدم عند الدفع."
 
-#: administration/store_settings.py:214
+#: administration/store_settings.py:244
 msgid "Points per QAR spent"
 msgstr "النقاط لكل ريال يُنفق"
 
-#: administration/store_settings.py:215
+#: administration/store_settings.py:245
 msgid "Before the tier multiplier; delivery doesn't earn."
 msgstr "قبل مضاعِف المستوى؛ التوصيل لا يكسب نقاطاً."
 
-#: administration/store_settings.py:222
+#: administration/store_settings.py:252
 msgid "Value of one point (QAR)"
 msgstr "قيمة النقطة الواحدة (ريال)"
 
-#: administration/store_settings.py:223
+#: administration/store_settings.py:253
 msgid "E.g. 0.02: 500 points = QAR 10."
 msgstr "مثلاً 0.02: ‏500 نقطة = 10 ريال."
 
-#: administration/store_settings.py:230
+#: administration/store_settings.py:260
 msgid "Fewest points usable at once"
 msgstr "أقل عدد نقاط يمكن استخدامه في كل مرة"
 
-#: administration/store_settings.py:231
+#: administration/store_settings.py:261
 msgid "Customers need at least this many to spend them."
 msgstr "يحتاج العملاء إلى هذا العدد على الأقل لاستخدامها."
 
-#: administration/store_settings.py:238
+#: administration/store_settings.py:268
 msgid "Most of an order payable with points (%)"
 msgstr "أقصى نسبة من الطلب تُدفع بالنقاط (%)"
 
-#: administration/store_settings.py:239
+#: administration/store_settings.py:269
 msgid "After other discounts."
 msgstr "بعد الخصومات الأخرى."
 
-#: administration/store_settings.py:246
+#: administration/store_settings.py:276
 msgid "Referral reward (points)"
 msgstr "مكافأة الإحالة (نقاط)"
 
-#: administration/store_settings.py:247
+#: administration/store_settings.py:277
 msgid ""
 "For the customer whose code a new customer used, once that first order is "
 "delivered."
 msgstr "للعميل الذي استخدم عميل جديد رمزه، بعد تسليم الطلب الأول."
 
-#: administration/store_settings.py:254
+#: administration/store_settings.py:284
 msgid "Gift card values (QAR)"
 msgstr "قيم بطاقات الهدايا (ريال)"
 
-#: administration/store_settings.py:255
+#: administration/store_settings.py:285
 msgid "The amounts customers can buy, e.g. 100, 200, 300, 500."
 msgstr "المبالغ التي يمكن للعملاء شراؤها، مثل 100، 200، 300، 500."
 
-#: administration/store_settings.py:262
+#: administration/store_settings.py:292
 msgid "Gift cards stay valid for (months)"
 msgstr "مدة صلاحية بطاقات الهدايا (أشهر)"
 
-#: administration/store_settings.py:263
+#: administration/store_settings.py:293
 msgid "Counted from the day the card is paid for."
 msgstr "تُحسب من يوم دفع ثمن البطاقة."
 
-#: administration/store_settings.py:269
+#: administration/store_settings.py:300
+msgid "Second person needed from (QAR)"
+msgstr "يلزم شخص ثانٍ ابتداءً من (ر.ق)"
+
+#: administration/store_settings.py:302
+msgid ""
+"Wallet credit staff add, and refunds, of this amount or more need someone "
+"else to approve or send them. 0: never."
+msgstr "رصيد المحفظة الذي يضيفه الموظفون، والمبالغ المستردة، بهذا المبلغ أو أكثر تحتاج شخصًا آخر للموافقة أو الإرسال. 0: أبدًا."
+
+#: administration/store_settings.py:311
+msgid "Two-step sign-in for all staff"
+msgstr "تسجيل الدخول بخطوتين لكل الموظفين"
+
+#: administration/store_settings.py:313
+msgid ""
+"Everyone signs in with their password and a code from an authenticator app "
+"on their phone. Staff without it set up are asked to set it up at their next "
+"sign-in."
+msgstr "يدخل الجميع بكلمة المرور ورمز من تطبيق مصادقة على الهاتف. يُطلب ممن لم يُعدّه إعداده عند تسجيل دخوله التالي."
+
+#: administration/store_settings.py:319
 msgid "Wallet"
 msgstr "المحفظة"
 
-#: administration/store_settings.py:269
+#: administration/store_settings.py:319
 msgid "Customers see their wallet and can pay with it."
 msgstr "يرى العملاء محافظهم ويمكنهم الدفع منها."
 
-#: administration/store_settings.py:273
+#: administration/store_settings.py:323
 msgid "Card top-ups"
 msgstr "الشحن بالبطاقة"
 
-#: administration/store_settings.py:274
+#: administration/store_settings.py:324
 msgid ""
 "Customers add money by card. Stored value: switch on only after legal / QCB "
 "approval."
@@ -1163,83 +1284,83 @@ msgstr ""
 "يضيف العملاء أموالاً بالبطاقة. قيمة مخزنة: فعّلها فقط بعد الموافقة القانونية / "
 "موافقة مصرف قطر المركزي."
 
-#: administration/store_settings.py:279
+#: administration/store_settings.py:329
 msgid "Top-up amounts offered (QAR)"
 msgstr "مبالغ الشحن المتاحة (ريال)"
 
-#: administration/store_settings.py:280
+#: administration/store_settings.py:330
 msgid "Quick choices, e.g. 100, 200, 500."
 msgstr "خيارات سريعة، مثل 100، 200، 500."
 
-#: administration/store_settings.py:285
+#: administration/store_settings.py:335
 msgid "Smallest top-up (QAR)"
 msgstr "أصغر مبلغ شحن (ريال)"
 
-#: administration/store_settings.py:286
+#: administration/store_settings.py:336
 msgid "Largest top-up (QAR)"
 msgstr "أكبر مبلغ شحن (ريال)"
 
-#: administration/store_settings.py:289
+#: administration/store_settings.py:339
 msgid "Most a wallet can hold (QAR)"
 msgstr "أقصى رصيد للمحفظة (ريال)"
 
-#: administration/store_settings.py:290
+#: administration/store_settings.py:340
 msgid "Top-ups above this are refused."
 msgstr "يُرفض الشحن الذي يتجاوز ذلك."
 
-#: administration/store_settings.py:296
+#: administration/store_settings.py:346
 msgid "Top-ups per day (QAR)"
 msgstr "الشحن في اليوم (ريال)"
 
-#: administration/store_settings.py:296 administration/store_settings.py:299
+#: administration/store_settings.py:346 administration/store_settings.py:349
 msgid "Per customer."
 msgstr "لكل عميل."
 
-#: administration/store_settings.py:299
+#: administration/store_settings.py:349
 msgid "Top-ups per 30 days (QAR)"
 msgstr "الشحن لكل 30 يوماً (ريال)"
 
-#: administration/store_settings.py:303
+#: administration/store_settings.py:353
 msgid "Promo credit lasts (days)"
 msgstr "مدة رصيد العروض (أيام)"
 
-#: administration/store_settings.py:304
+#: administration/store_settings.py:354
 msgid "Unless the promotion sets its own."
 msgstr "ما لم يحدد العرض مدته الخاصة."
 
-#: administration/store_settings.py:311
+#: administration/store_settings.py:361
 msgid "Ask for a WhatsApp code above (QAR)"
 msgstr "طلب رمز واتساب فوق (ريال)"
 
-#: administration/store_settings.py:312
+#: administration/store_settings.py:362
 msgid ""
 "Wallet payments over this need a code from the last 10 minutes. 0 never asks."
 msgstr ""
 "مدفوعات المحفظة الأعلى من ذلك تحتاج رمزاً من آخر 10 دقائق. 0 لا يطلب أبداً."
 
-#: administration/store_settings.py:319
+#: administration/store_settings.py:369
 msgid "Minimum app versions"
 msgstr "أقل إصدارات للتطبيق"
 
-#: administration/store_settings.py:320
+#: administration/store_settings.py:370
 msgid "Older apps are asked to update, e.g. 1.2.0."
 msgstr "يُطلب من التطبيقات الأقدم التحديث، مثل 1.2.0."
 
-#: administration/store_settings.py:325
+#: administration/store_settings.py:375
 msgid "Home page sections"
 msgstr "أقسام الصفحة الرئيسية"
 
-#: administration/store_settings.py:326
+#: administration/store_settings.py:376
 msgid ""
 "Switch sections off or move them up and down. Their words and pictures are "
 "in Website text."
 msgstr "أوقف الأقسام أو حرّكها للأعلى والأسفل. كلماتها وصورها في نصوص الموقع."
 
-#: administration/store_settings.py:331
+#: administration/store_settings.py:381
 msgid "Home page offer code"
 msgstr "رمز عرض الصفحة الرئيسية"
 
-#: administration/store_settings.py:333
+#: administration/store_settings.py:383
 msgid ""
 "A coupon code customers can use, e.g. PRIMZEE10. The home page shows it with "
 "its discount. Leave empty to hide the offer."
@@ -1247,11 +1368,11 @@ msgstr ""
 "رمز قسيمة يستطيع العملاء استخدامه، مثل PRIMZEE10. تعرضه الصفحة الرئيسية مع "
 "خصمه. اتركه فارغاً لإخفاء العرض."
 
-#: administration/store_settings.py:340
+#: administration/store_settings.py:390
 msgid "Top menu links"
 msgstr "روابط القائمة العلوية"
 
-#: administration/store_settings.py:341
+#: administration/store_settings.py:391
 msgid ""
 "In order; Try on sits in the middle. A path like /shop/bestsellers, /gift-"
 "cards or /about."
@@ -1259,80 +1380,80 @@ msgstr ""
 "بالترتيب؛ يظهر زر التجربة في المنتصف. مسار مثل ‎/shop/bestsellers أو ‎/gift-"
 "cards أو ‎/about."
 
-#: administration/store_settings.py:345
+#: administration/store_settings.py:395
 msgid "More top menu links"
 msgstr "روابط إضافية في القائمة العلوية"
 
-#: administration/store_settings.py:345
+#: administration/store_settings.py:395
 msgid "Added after the links above."
 msgstr "تُضاف بعد الروابط أعلاه."
 
-#: administration/store_settings.py:348
+#: administration/store_settings.py:398
 msgid "Footer “PRIMZEE” links"
 msgstr "روابط «PRIMZEE» في التذييل"
 
-#: administration/store_settings.py:348
+#: administration/store_settings.py:398
 msgid "The column next to Help."
 msgstr "العمود المجاور للمساعدة."
 
-#: administration/store_settings.py:352
+#: administration/store_settings.py:402
 msgid "Contact form topics"
 msgstr "مواضيع نموذج التواصل"
 
-#: administration/store_settings.py:353
+#: administration/store_settings.py:403
 msgid "What customers can pick when they write to you."
 msgstr "ما يمكن للعملاء اختياره عند مراسلتك."
 
-#: administration/store_settings.py:358
+#: administration/store_settings.py:408
 msgid "Reasons for changing stock"
 msgstr "أسباب تعديل المخزون"
 
-#: administration/store_settings.py:359
+#: administration/store_settings.py:409
 msgid "Staff pick one when they add or remove boxes by hand."
 msgstr "يختار الموظف أحدها عند إضافة علب أو إزالتها يدوياً."
 
-#: administration/store_settings.py:364
+#: administration/store_settings.py:414
 msgid "Subscribe & reorder choices (days)"
 msgstr "خيارات الاشتراك وإعادة الطلب (أيام)"
 
-#: administration/store_settings.py:365
+#: administration/store_settings.py:415
 msgid "How often customers can ask for a reorder reminder, e.g. 30, 60, 90."
 msgstr "كل كم يوماً يمكن للعملاء طلب تذكير بإعادة الطلب، مثل 30، 60، 90."
 
-#: administration/store_settings.py:372
+#: administration/store_settings.py:422
 msgid "Lens reminder choices (days)"
 msgstr "خيارات تذكير العدسات (أيام)"
 
-#: administration/store_settings.py:373
+#: administration/store_settings.py:423
 msgid "“Time for fresh lenses” reminders, e.g. 1, 14, 30, 90."
 msgstr "تذكيرات «حان وقت عدسات جديدة»، مثل 1، 14، 30، 90."
 
-#: administration/store_settings.py:380
+#: administration/store_settings.py:430
 msgid "Try-on client code"
 msgstr "رمز عميل التجربة الافتراضية"
 
-#: administration/store_settings.py:381
+#: administration/store_settings.py:431
 msgid "The VTO account the website loads (its allowed websites are set there)."
 msgstr ""
 "حساب التجربة الافتراضية الذي يحمّله الموقع (المواقع المسموح بها تُضبط هناك)."
 
-#: administration/store_settings.py:407
+#: administration/store_settings.py:457
 msgid "Give each line an English name (Arabic optional), up to 60 characters."
 msgstr "أعطِ كل سطر اسماً بالإنجليزية (العربية اختيارية)، حتى 60 حرفاً."
 
-#: administration/store_settings.py:413
+#: administration/store_settings.py:463
 msgid "Keep 1 to 20 choices."
 msgstr "أبقِ من 1 إلى 20 خياراً."
 
-#: administration/store_settings.py:418
+#: administration/store_settings.py:468
 msgid "Each choice needs its own short code: lowercase letters, numbers or _."
 msgstr "كل خيار يحتاج رمزاً قصيراً خاصاً به: أحرف إنجليزية صغيرة أو أرقام أو _."
 
-#: administration/store_settings.py:427
+#: administration/store_settings.py:477
 msgid "Keep up to 12 links."
 msgstr "أبقِ 12 رابطاً كحد أقصى."
 
-#: administration/store_settings.py:433
+#: administration/store_settings.py:483
 msgid ""
 "Each link needs a path on the site, like /shop/green, or a full https:// "
 "address."
@@ -1340,59 +1461,67 @@ msgstr ""
 "كل رابط يحتاج مساراً في الموقع مثل ‎/shop/green أو رابطاً كاملاً يبدأ بـ "
 "‎https://."
 
-#: administration/store_settings.py:445
+#: administration/store_settings.py:495
 msgid "Enter a number."
 msgstr "أدخل رقماً."
 
-#: administration/store_settings.py:447
+#: administration/store_settings.py:497
 #, python-format
 msgid "Enter a whole number from %(a)s to %(b)s."
 msgstr "أدخل رقماً صحيحاً من %(a)s إلى %(b)s."
 
-#: administration/store_settings.py:451
+#: administration/store_settings.py:501
 msgid "Use the 24-hour clock, e.g. 11:00."
 msgstr "استخدم نظام 24 ساعة، مثل 11:00."
 
-#: administration/store_settings.py:455
+#: administration/store_settings.py:505
 msgid "Keep at least one payment method on."
 msgstr "أبقِ طريقة دفع واحدة على الأقل مفعّلة."
 
-#: administration/store_settings.py:464
+#: administration/store_settings.py:514
 #, python-format
 msgid "Give 1 to 8 whole numbers from %(a)s to %(b)s."
 msgstr "أدخل من 1 إلى 8 أرقام صحيحة من %(a)s إلى %(b)s."
 
-#: administration/store_settings.py:477
+#: administration/store_settings.py:527
 msgid "List every home page section once, each on or off."
 msgstr "اذكر كل قسم من أقسام الصفحة الرئيسية مرة واحدة، مفعّلاً أو متوقفاً."
 
-#: administration/store_settings.py:481
+#: administration/store_settings.py:531
 msgid "Choose on or off."
 msgstr "اختر تشغيل أو إيقاف."
 
-#: administration/store_settings.py:485
+#: administration/store_settings.py:535
 msgid "Pick the closed days; keep at least one day open."
 msgstr "اختر أيام الإغلاق؛ وأبقِ يوماً واحداً على الأقل مفتوحاً."
 
-#: administration/store_settings.py:493
+#: administration/store_settings.py:543
 msgid "Give iOS and Android versions like 1.2.0."
 msgstr "أدخل إصداري iOS وAndroid مثل 1.2.0."
 
-#: administration/store_settings.py:498
+#: administration/store_settings.py:548
 msgid "Enter up to 200 characters."
 msgstr "أدخل 200 حرف كحد أقصى."
 
-#: administration/store_settings.py:504
+#: administration/store_settings.py:554
 msgid "Enter a valid email, e.g. care@primzee.com."
 msgstr "أدخل بريداً إلكترونياً صحيحاً، مثل care@primzee.com."
 
-#: administration/store_settings.py:506
+#: administration/store_settings.py:556
 msgid "Enter the number with country code, e.g. +974 5555 1234."
 msgstr "أدخل الرقم مع رمز الدولة، مثل ‎+974 5555 1234."
 
-#: administration/store_settings.py:515
+#: administration/store_settings.py:565
 msgid "There's no active coupon with that code. Add it under Promotions first."
 msgstr "لا توجد قسيمة فعّالة بهذا الرمز. أضيفيها أولاً من العروض."
+
+#: administration/wallet.py:458
+msgid "Someone has already decided this one."
+msgstr "اتخذ أحدهم القرار في هذا بالفعل."
+
+#: administration/wallet.py:462
+msgid "You asked for this credit, so someone else must approve it."
+msgstr "أنت من طلب هذا الرصيد، لذا يجب أن يوافق عليه شخص آخر."
 
 #: catalog/editing.py:48
 #, python-format
@@ -1527,7 +1656,7 @@ msgstr "هذه الصورة ما زالت مستخدمة في: %(places)s. اس�
 msgid "Please sign in to continue."
 msgstr "سجّلي الدخول للمتابعة."
 
-#: core/errors.py:28 identity/services.py:308
+#: core/errors.py:28 identity/services.py:344
 msgid "Your session has expired. Please sign in again."
 msgstr "انتهت جلستك. سجّلي الدخول مرة أخرى."
 
@@ -1900,31 +2029,40 @@ msgid ""
 "number instead."
 msgstr "هذا الرقم مرتبط بحساب PRIMZEE آخر. سجّلي الدخول برقم جوالكِ بدلًا من ذلك."
 
-#: identity/services.py:178
+#: identity/services.py:180
 msgid "Too many failed sign-ins. Try again in 15 minutes."
 msgstr "محاولات دخول فاشلة كثيرة. حاولي مرة أخرى بعد 15 دقيقة."
 
-#: identity/services.py:184
+#: identity/services.py:186
 msgid "Email or password is incorrect."
 msgstr "البريد الإلكتروني أو كلمة المرور غير صحيحة."
 
-#: identity/services.py:193
+#: identity/services.py:189
+msgid "Enter the 6-digit code from your authenticator app."
+msgstr "أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة."
+
+#: identity/services.py:198
+msgid ""
+"That code isn't right. Use the newest code in your app, or a recovery code."
+msgstr "هذا الرمز غير صحيح. استخدم أحدث رمز في تطبيقك، أو رمز استرداد."
+
+#: identity/services.py:229
 msgid "This account is disabled. Contact PRIMZEE support."
 msgstr "هذا الحساب معطّل. تواصلي مع دعم PRIMZEE."
 
-#: identity/services.py:225
+#: identity/services.py:261
 msgid "This sign-in option isn't available yet. Use your phone number."
 msgstr "خيار الدخول هذا غير متاح بعد. استخدمي رقم جوالكِ."
 
-#: identity/services.py:227
+#: identity/services.py:263
 msgid "We couldn't confirm that sign-in. Please try again."
 msgstr "تعذّر تأكيد تسجيل الدخول. حاولي مرة أخرى."
 
-#: identity/services.py:240
+#: identity/services.py:276
 msgid "Sign-in is busy right now. Please try again in a moment."
 msgstr "تسجيل الدخول مشغول الآن. حاولي مرة أخرى بعد لحظات."
 
-#: identity/services.py:265
+#: identity/services.py:301
 msgid ""
 "Allow PRIMZEE to see your email when you sign in, or sign in with your phone "
 "number."
@@ -1932,7 +2070,7 @@ msgstr ""
 "اسمحي لـ PRIMZEE برؤية بريدكِ الإلكتروني عند تسجيل الدخول، أو سجّلي الدخول "
 "برقم جوالكِ."
 
-#: identity/services.py:272
+#: identity/services.py:308
 msgid "This email belongs to a PRIMZEE staff account. Use a personal account."
 msgstr "هذا البريد مرتبط بحساب موظف في PRIMZEE. استخدمي حسابًا شخصيًا."
 
@@ -2261,51 +2399,51 @@ msgstr ""
 msgid "Pick exactly the ordered number of boxes for every line: %(skus)s."
 msgstr "اختر العدد المطلوب من العلب تماماً لكل صنف: %(skus)s."
 
-#: shopping/pricing.py:96
+#: shopping/pricing.py:118
 #, python-format
 msgid "This code works from %(date)s."
 msgstr "يبدأ العمل بهذا الرمز في %(date)s."
 
-#: shopping/pricing.py:97
+#: shopping/pricing.py:119
 msgid "This code has expired."
 msgstr "انتهت صلاحية هذا الرمز."
 
-#: shopping/pricing.py:101
+#: shopping/pricing.py:123
 msgid "That's your own referral code: share it with friends instead."
 msgstr "هذا رمز الإحالة الخاص بك: شاركه مع أصدقائك بدلاً من ذلك."
 
-#: shopping/pricing.py:104
+#: shopping/pricing.py:126
 #, python-format
 msgid "Spend %(amount)s or more to use this code."
 msgstr "أنفقي %(amount)s أو أكثر لاستخدام هذا الرمز."
 
-#: shopping/pricing.py:107 wallet/services.py:247
+#: shopping/pricing.py:129 wallet/services.py:247
 msgid "This code has been fully used."
 msgstr "استُخدم هذا الرمز بالكامل."
 
-#: shopping/pricing.py:110 wallet/services.py:249
+#: shopping/pricing.py:132 wallet/services.py:249
 msgid "You've already used this code."
 msgstr "سبق أن استخدمتِ هذا الرمز."
 
-#: shopping/pricing.py:115
+#: shopping/pricing.py:137
 msgid "This code is for your first order only."
 msgstr "هذا الرمز لطلبكِ الأول فقط."
 
-#: shopping/pricing.py:169 shopping/services.py:158
+#: shopping/pricing.py:191 shopping/services.py:158
 msgid "That code isn't valid. Check the spelling and try again."
 msgstr "هذا الرمز غير صالح. تحقّقي من كتابته وحاولي مرة أخرى."
 
-#: shopping/pricing.py:171
+#: shopping/pricing.py:193
 msgid ""
 "This code adds credit to your wallet: add it in your account, under Wallet."
 msgstr "هذا الرمز يضيف رصيداً إلى محفظتك: أضفه من حسابك ضمن المحفظة."
 
-#: shopping/pricing.py:204
+#: shopping/pricing.py:226
 #, python-format
 msgid "Same-day delivery is closed for today. Order before %(time)s."
 msgstr "انتهى التوصيل في نفس اليوم لهذا اليوم. اطلبي قبل %(time)s."
 
-#: shopping/pricing.py:239
+#: shopping/pricing.py:263
 msgid "Sign in to pay with your wallet."
 msgstr "سجّل الدخول للدفع من محفظتك."
 

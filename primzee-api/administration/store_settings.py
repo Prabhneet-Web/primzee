@@ -30,6 +30,11 @@ DEFAULTS: dict[str, Any] = {
     "delivery_closed_days": [],  # weekdays without own deliveries, e.g. ["fri"]
     "payment_methods": PAYMENT_METHODS,  # offered at checkout (web and app)
     "cod_max_order_amount": 1000,
+    "refill_message_en": "Hi {name}, it's PRIMZEE. Your {items} should be running low about now. Reply here and we'll "
+    "send you a new box.",
+    "refill_message_ar": "مرحبًا {name}، معك PRIMZEE. يُفترض أن عدساتك {items} قاربت على النفاد الآن. ردّ هنا "
+    "ونرسل لك علبة جديدة.",
+    "cod_max_refusals": 2,  # cash deliveries a phone refused before COD stops being offered to it (0: never)
     "cod_fee_amount": 0,
     "support_whatsapp": "",
     "support_email": "care@primzee.com",
@@ -43,6 +48,8 @@ DEFAULTS: dict[str, Any] = {
     "referral_points": 500,  # for the shopper whose code a new customer used, once that order is delivered
     "gift_card_amounts": [100, 200, 300, 500],  # QAR values offered on the gift card page
     "gift_card_expiry_months": 12,
+    "staff_two_step_required": False,  # every staff member signs in with a code from an authenticator app
+    "second_approval_from": 500,  # QAR: staff wallet credit and refunds this big need a second person (0: never)
     "wallet_enabled": True,
     "wallet_top_ups_enabled": False,  # stored value: off until legal / Qatar Central Bank confirm
     "wallet_top_up_amounts": [100, 200, 500],
@@ -142,6 +149,29 @@ FIELDS: dict[str, Field] = {
         "money",
         0,
         100_000,
+    ),
+    "refill_message_en": Field(
+        "orders",
+        gettext_lazy("Refill message (English)"),
+        gettext_lazy("Opens in WhatsApp from Refills due. {name}: their first name; {items}: the lenses they bought."),
+        "text",
+    ),
+    "refill_message_ar": Field(
+        "orders",
+        gettext_lazy("Refill message (Arabic)"),
+        gettext_lazy("The same message for customers who use the shop in Arabic."),
+        "text",
+    ),
+    "cod_max_refusals": Field(
+        "payments",
+        gettext_lazy("Cash on delivery: refusals allowed"),
+        gettext_lazy(
+            "A phone number that refused this many cash deliveries (sent back unpaid) pays online from then on. "
+            "0: never stop offering it."
+        ),
+        "integer",
+        0,
+        20,
     ),
     "cod_fee_amount": Field(
         "payments",
@@ -264,6 +294,26 @@ FIELDS: dict[str, Field] = {
         "integer",
         1,
         60,
+    ),
+    "second_approval_from": Field(
+        "security",
+        gettext_lazy("Second person needed from (QAR)"),
+        gettext_lazy(
+            "Wallet credit staff add, and refunds, of this amount or more need someone else to approve or send them. "
+            "0: never."
+        ),
+        "money",
+        0,
+        100_000,
+    ),
+    "staff_two_step_required": Field(
+        "security",
+        gettext_lazy("Two-step sign-in for all staff"),
+        gettext_lazy(
+            "Everyone signs in with their password and a code from an authenticator app on their phone. Staff without "
+            "it set up are asked to set it up at their next sign-in."
+        ),
+        "boolean",
     ),
     "wallet_enabled": Field(
         "wallet", gettext_lazy("Wallet"), gettext_lazy("Customers see their wallet and can pay with it."), "boolean"

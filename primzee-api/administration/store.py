@@ -35,7 +35,19 @@ class MenuLinkSerializer(serializers.Serializer):
 class SettingSerializer(serializers.Serializer):
     key = serializers.CharField()
     group = serializers.ChoiceField(
-        ["contact", "payments", "delivery", "orders", "rewards", "wallet", "reports", "website", "lists", "apps"]
+        [
+            "contact",
+            "payments",
+            "delivery",
+            "orders",
+            "rewards",
+            "wallet",
+            "reports",
+            "security",
+            "website",
+            "lists",
+            "apps",
+        ]
     )
     title = serializers.CharField()  # not "label": that name belongs to DRF's Field
     hint = serializers.CharField()

@@ -31,6 +31,8 @@ const BatchPage = lazy(() => import("./pages/Batches").then((m) => ({ default: m
 const StockCountPage = lazy(() => import("./pages/Counts").then((m) => ({ default: m.StockCountPage })));
 const Messages = lazy(() => import("./pages/Messages").then((m) => ({ default: m.Messages })));
 const FollowUps = lazy(() => import("./pages/FollowUps").then((m) => ({ default: m.FollowUps })));
+const Refills = lazy(() => import("./pages/Refills").then((m) => ({ default: m.Refills })));
+const Deliveries = lazy(() => import("./pages/Deliveries").then((m) => ({ default: m.Deliveries })));
 const PurchaseOrders = lazy(() => import("./pages/Purchasing").then((m) => ({ default: m.PurchaseOrders })));
 const PurchaseOrderPage = lazy(() => import("./pages/Purchasing").then((m) => ({ default: m.PurchaseOrderPage })));
 const Returns = lazy(() => import("./pages/Returns").then((m) => ({ default: m.Returns })));
@@ -322,6 +324,22 @@ const router = createBrowserRouter([
         element: (
           <Allowed permission="inventory.view">
             <BatchPage />
+          </Allowed>
+        ),
+      },
+      {
+        path: "deliveries",
+        element: (
+          <Allowed permission="orders.view">
+            <Deliveries />
+          </Allowed>
+        ),
+      },
+      {
+        path: "refills",
+        element: (
+          <Allowed permission="customers.view">
+            <Refills />
           </Allowed>
         ),
       },

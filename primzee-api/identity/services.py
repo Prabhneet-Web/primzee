@@ -170,8 +170,10 @@ def verify_phone_for(user: User, phone: str, code: str) -> User:
     return user
 
 
-def staff_login(email: str, password: str) -> User:
-    """PRIMZEE Admin. authenticate() hashes even for unknown emails, so timing reveals nothing."""
+def staff_login(email: str, password: str, code: str = "") -> User:
+    """PRIMZEE Admin. authenticate() hashes even for unknown emails, so timing reveals nothing. With two-step sign-in
+    on, the password alone opens nothing: `code` (from the authenticator app, or a recovery code) must match too, and
+    a wrong code counts towards the lockout like a wrong password."""
     email = email.strip().lower()
     failures_key = f"staff-login-failures:{email}"
     if cache.get(failures_key, 0) >= settings.STAFF_LOGIN_MAX_FAILURES:
@@ -182,10 +184,44 @@ def staff_login(email: str, password: str) -> User:
             failures_key, cache.get(failures_key, 0) + 1, timeout=int(settings.STAFF_LOGIN_LOCKOUT.total_seconds())
         )
         raise ApiError("invalid_credentials", _("Email or password is incorrect."), 401)
+    if user.totp_enabled_at:
+        if not code.strip():
+            raise ApiError("two_step_needed", _("Enter the 6-digit code from your authenticator app."), 401)
+        if not use_two_step_code(user, code):
+            cache.set(
+                failures_key,
+                cache.get(failures_key, 0) + 1,
+                timeout=int(settings.STAFF_LOGIN_LOCKOUT.total_seconds()),
+            )
+            raise ApiError(
+                "invalid_code",
+                _("That code isn't right. Use the newest code in your app, or a recovery code."),
+                401,
+                fields={"code": ["invalid"]},
+            )
     cache.delete(failures_key)
     user.last_login = timezone.now()
     user.save(update_fields=["last_login", "updated_at"])
     return user
+
+
+def use_two_step_code(user: User, code: str) -> bool:
+    """An authenticator code not used before, or one of the recovery codes (then it's spent)."""
+    from identity import twostep
+
+    code = code.strip().replace(" ", "")
+    if code.isdigit():
+        step = twostep.matching_step(user.totp_secret, code, user.totp_last_step)
+        if step is None:
+            return False
+        User.objects.filter(pk=user.pk).update(totp_last_step=step)
+        return True
+    spent = twostep.hashed(code)
+    if spent not in user.totp_recovery:
+        return False
+    user.totp_recovery = [c for c in user.totp_recovery if c != spent]
+    user.save(update_fields=["totp_recovery"])
+    return True
 
 
 def _check_active(user: User) -> None:

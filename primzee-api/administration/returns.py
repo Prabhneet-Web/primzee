@@ -2,11 +2,13 @@
 
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 
 from administration.staff import StaffView, audit
+from core.errors import ApiError
 from core.pagination import PagePagination
 from payments import services as payments
 from payments.models import Refund
@@ -220,6 +222,14 @@ class RefundActionView(StaffView):
 
     def post(self, request, refund_id: int):
         refund = get_object_or_404(Refund.objects.select_related("payment", "order", "return_request"), pk=refund_id)
+        from administration.wallet import needs_second_person
+
+        if needs_second_person(refund.refund_amount) and refund.requested_by_user_id == request.user.pk:
+            raise ApiError(
+                "needs_second_person",
+                _("You asked for this refund, and it's large enough to need a second person. Ask a colleague."),
+                409,
+            )
         if self.action == "issue":
             payments.issue_refund(refund)
         else:

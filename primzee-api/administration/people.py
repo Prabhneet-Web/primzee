@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Count, Max, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -13,6 +13,7 @@ from rest_framework.response import Response
 
 from administration.dashboard import SOLD
 from administration.models import AuditLog
+from administration.reports import _csv
 from administration.staff import StaffView, audit
 from core.errors import ApiError
 from core.i18n import localized
@@ -148,23 +149,72 @@ def _customer(user_id: int) -> dict:
     }
 
 
+def _lapsed() -> Q:
+    return Q(order_count__gt=0, last_order_at__lt=timezone.now() - timedelta(days=90))
+
+
+SEGMENTS = {  # saved under a name with Saved views, these are the shop's customer segments
+    "lapsed": _lapsed,  # bought before, nothing for 90 days
+    "new": lambda: Q(order_count=1, last_order_at__gte=timezone.now() - timedelta(days=30)),
+    "loyal": lambda: Q(order_count__gte=3),
+    "never_ordered": lambda: Q(order_count=0),
+    "has_credit": lambda: Q(wallet_balance__gt=0),
+}
+ORDERING = {"spent": F("spent").desc(nulls_last=True), "last_order": F("last_order_at").desc(nulls_last=True)}
+
+
 class CustomersView(StaffView):
     permissions = {"GET": "customers.view"}
 
     @extend_schema(
         tags=["admin"],
         operation_id="admin_customers_list",
-        parameters=[OpenApiParameter("q", str, description="Name, email or phone"), OpenApiParameter("page", int)],
+        parameters=[
+            OpenApiParameter("q", str, description="Name, email or phone"),
+            OpenApiParameter("segment", str, enum=list(SEGMENTS)),
+            OpenApiParameter("min_spent", int, description="Spent at least this much (QAR)"),
+            OpenApiParameter("marketing", str, enum=["1"], description="Only those who agreed to marketing"),
+            OpenApiParameter("ordering", str, enum=list(ORDERING)),
+            OpenApiParameter("export", str, enum=["csv"], description="The whole list as CSV (logged)"),
+            OpenApiParameter("page", int),
+        ],
         responses=CustomerPage,
     )
     def get(self, request):
-        rows = _customers().order_by("-created_at")
-        if q := request.query_params.get("q", "").strip():
+        p = request.query_params
+        rows = _customers().order_by(ORDERING.get(p.get("ordering", ""), "-created_at"), "-pk")
+        if q := p.get("q", "").strip():
             rows = rows.filter(
                 Q(first_name__icontains=q)
                 | Q(last_name__icontains=q)
                 | Q(email__icontains=q)
                 | Q(phone_number__contains=q)
+            )
+        if segment := SEGMENTS.get(p.get("segment", "")):
+            rows = rows.filter(segment())
+        if (spent := p.get("min_spent", "")).isdigit():
+            rows = rows.filter(spent__gte=int(spent))
+        if p.get("marketing") == "1":
+            rows = rows.filter(marketing_opt_in_at__isnull=False)
+        if p.get("export") == "csv":
+            audit(request, "customer.list_export", request.user, {"query": p.urlencode()})
+            return _csv(
+                "primzee-customers",
+                ["Name", "Email", "Phone", "Orders", "Spent", "Last order", "Wallet", "Marketing", "Language"],
+                [
+                    [
+                        " ".join(filter(None, [u.first_name, u.last_name])),
+                        u.email or "",
+                        u.phone_number or "",
+                        u.order_count,
+                        u.spent or 0,
+                        u.last_order_at.date() if u.last_order_at else "",
+                        u.wallet_balance or 0,
+                        "yes" if u.marketing_opt_in_at else "no",
+                        u.preferred_language,
+                    ]
+                    for u in rows[:50000]
+                ],
             )
         return _page(rows, request, self, CustomerRowSerializer)
 
@@ -303,6 +353,7 @@ class StaffSerializer(serializers.Serializer):
     last_login = serializers.DateTimeField(read_only=True, allow_null=True)
     has_password = serializers.BooleanField(read_only=True, help_text="False: added before passwords were set here")
     must_change_password = serializers.BooleanField(read_only=True, help_text="Will choose their own at next sign-in")
+    two_step_on = serializers.BooleanField(read_only=True, help_text="Signs in with an authenticator code too")
     password = serializers.CharField(
         write_only=True, required=False, max_length=128, trim_whitespace=False, help_text="Adding someone: theirs"
     )
@@ -327,6 +378,7 @@ def _staff_row(user: User) -> dict:
         "last_login": user.last_login,
         "has_password": user.has_usable_password(),
         "must_change_password": user.must_change_password,
+        "two_step_on": bool(user.totp_enabled_at),
     }
 
 
@@ -439,6 +491,22 @@ class StaffPasswordView(StaffView):
             user, data.validated_data["password"], must_change=data.validated_data["choose_own"]
         )
         audit(request, "staff.password_set", user, {"choose_own": data.validated_data["choose_own"]})
+        return Response(status=204)
+
+
+class StaffTwoStepView(StaffView):
+    """An owner switches someone's two-step sign-in off (a lost phone): they sign in with their password and set it
+    up again (at once, if the shop requires it)."""
+
+    permissions = {"DELETE": "staff.manage"}
+
+    @extend_schema(responses={204: None}, tags=["admin"])
+    def delete(self, request, user_id: int):
+        user = get_object_or_404(User, pk=user_id, is_staff=True, roles__isnull=False)
+        user.totp_secret, user.totp_enabled_at, user.totp_last_step, user.totp_recovery = "", None, None, []
+        user.save(update_fields=["totp_secret", "totp_enabled_at", "totp_last_step", "totp_recovery"])
+        identity.revoke_sessions(user, None)  # whoever has the phone is signed out too
+        audit(request, "staff.two_step_reset", user)
         return Response(status=204)
 
 
