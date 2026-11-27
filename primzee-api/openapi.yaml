@@ -1186,6 +1186,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/TrialBalance'
           description: ''
+  /api/v1/admin/alerts:
+    get:
+      operationId: admin_alerts_list
+      description: Problems to act on now, for what this person can see.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Alert'
+          description: ''
   /api/v1/admin/attribute-options/{option_id}:
     put:
       operationId: admin_attribute_options_update
@@ -1868,6 +1885,42 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/follow-ups:
+    get:
+      operationId: admin_follow_ups_list
+      description: 'Follow-ups, soonest first: mine or everyone''s I can see; open
+        (default), due (today or overdue), or done.'
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: state
+        schema:
+          type: string
+          enum:
+          - done
+          - due
+          - open
+      - in: query
+        name: who
+        schema:
+          type: string
+          enum:
+          - all
+          - mine
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowUpsPage'
+          description: ''
   /api/v1/admin/gift-cards:
     get:
       operationId: admin_gift_cards_list
@@ -2081,6 +2134,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/SkuStock'
           description: ''
+  /api/v1/admin/inventory/expiry-radar:
+    get:
+      operationId: admin_inventory_expiry_radar_retrieve
+      description: |-
+        Batches reaching their sell-by date soon, and how many boxes will be left at today's pace, biggest loss
+        first.
+      parameters:
+      - in: query
+        name: days
+        schema:
+          type: integer
+        description: Sell-by dates in the next N days (default 90)
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Radar'
+          description: ''
   /api/v1/admin/inventory/lots:
     get:
       operationId: admin_inventory_lots_list
@@ -2104,6 +2180,36 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ExpiringLot'
+          description: ''
+  /api/v1/admin/inventory/lots/{lot_id}:
+    get:
+      operationId: admin_inventory_lots_retrieve
+      description: |-
+        One batch: where every box went (orders, customers), what's on the shelf, and whether it's recalled. The CSV
+        (customers' contact details) is the list to call, or to hand to the Ministry of Public Health in a recall.
+      parameters:
+      - in: query
+        name: export
+        schema:
+          type: string
+          enum:
+          - csv
+        description: Needs customers.view
+      - in: path
+        name: lot_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Batch'
           description: ''
   /api/v1/admin/inventory/lots/{lot_id}/cost:
     put:
@@ -2135,6 +2241,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/LotCostInput'
           description: ''
+  /api/v1/admin/inventory/lots/{lot_id}/recall:
+    post:
+      operationId: admin_inventory_lots_recall_create
+      description: 'Recall a batch: off sale at once. Lifting it (DELETE) puts the
+        boxes taken off back on sale.'
+      parameters:
+      - in: path
+        name: lot_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecallInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Batch'
+          description: ''
+    delete:
+      operationId: admin_inventory_lots_recall_destroy
+      description: 'Recall a batch: off sale at once. Lifting it (DELETE) puts the
+        boxes taken off back on sale.'
+      parameters:
+      - in: path
+        name: lot_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Batch'
+          description: ''
   /api/v1/admin/inventory/lots/cost:
     post:
       operationId: admin_inventory_lots_cost_create
@@ -2157,6 +2312,66 @@ paths:
               schema:
                 $ref: '#/components/schemas/LotsCostInput'
           description: ''
+  /api/v1/admin/inventory/markdowns:
+    get:
+      operationId: admin_inventory_markdowns_list
+      description: |-
+        Live markdowns (GET), or mark items down (POST): their price drops by the percentage until the end date,
+        with the regular price shown as the was-price on the website.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Markdown'
+          description: ''
+    post:
+      operationId: admin_inventory_markdowns_create
+      description: |-
+        Live markdowns (GET), or mark items down (POST): their price drops by the percentage until the end date,
+        with the regular price shown as the was-price on the website.
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkdownInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Markdown'
+          description: ''
+  /api/v1/admin/inventory/markdowns/{markdown_id}:
+    delete:
+      operationId: admin_inventory_markdowns_destroy
+      description: 'End a markdown now: the regular price comes back.'
+      parameters:
+      - in: path
+        name: markdown_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/admin/inventory/receipts:
     post:
       operationId: admin_inventory_receipts_create
@@ -2277,6 +2492,216 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/messages:
+    get:
+      operationId: admin_messages_list
+      description: Newest first; New waiting the longest shows at the top of its tab.
+      parameters:
+      - in: query
+        name: mine
+        schema:
+          type: string
+          enum:
+          - '1'
+        description: Only messages assigned to me
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Name, email, phone, order number or words in the message
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - done
+          - new
+          - open
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagesPage'
+          description: ''
+  /api/v1/admin/messages/{message_id}:
+    get:
+      operationId: admin_messages_retrieve
+      description: |-
+        Read a message (opening a new one marks it open and takes it, so two people don't answer it), or change its
+        status or who has it.
+      parameters:
+      - in: path
+        name: message_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+    patch:
+      operationId: admin_messages_partial_update
+      description: |-
+        Read a message (opening a new one marks it open and takes it, so two people don't answer it), or change its
+        status or who has it.
+      parameters:
+      - in: path
+        name: message_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMessageUpdateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/v1/admin/messages/{message_id}/notes:
+    post:
+      operationId: admin_messages_notes_create
+      description: 'An internal note on the message: what was done, who called whom.
+        The customer never sees it.'
+      parameters:
+      - in: path
+        name: message_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/v1/admin/notes:
+    get:
+      operationId: admin_notes_retrieve
+      description: A record's notes, newest first, and adding one.
+      parameters:
+      - in: query
+        name: record_key
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: record_type
+        schema:
+          type: string
+          enum:
+          - customer
+          - order
+          - purchase_order
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordNotes'
+          description: ''
+    post:
+      operationId: admin_notes_create
+      description: A record's notes, newest first, and adding one.
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordNoteInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordNote'
+          description: ''
+  /api/v1/admin/notes/{note_id}:
+    patch:
+      operationId: admin_notes_partial_update
+      description: Tick a follow-up off (or back on); delete a note you wrote.
+      parameters:
+      - in: path
+        name: note_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRecordNoteUpdateRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordNote'
+          description: ''
+    delete:
+      operationId: admin_notes_destroy
+      description: Tick a follow-up off (or back on); delete a note you wrote.
+      parameters:
+      - in: path
+        name: note_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/admin/orders:
     get:
       operationId: admin_orders_list
@@ -2285,11 +2710,26 @@ paths:
         call it (fail closed).
       parameters:
       - in: query
+        name: city
+        schema:
+          type: string
+      - in: query
         name: delivery_date
         schema:
           type: string
           format: date
         description: Orders booked into a window on this day
+      - in: query
+        name: group
+        schema:
+          type: string
+          enum:
+          - city
+          - day
+          - delivery
+          - payment
+          - status
+        description: Also count and sum the orders by this
       - in: query
         name: ordering
         schema:
@@ -2327,6 +2767,11 @@ paths:
         schema:
           type: string
         description: Order number, phone or email
+      - in: query
+        name: shipping_method
+        schema:
+          type: integer
+        description: A delivery option's id
       - in: query
         name: status
         schema:
@@ -3013,6 +3458,247 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdminCoupon'
           description: ''
+  /api/v1/admin/purchase-orders:
+    get:
+      operationId: admin_purchase_orders_list
+      description: Purchase orders, newest first; late ones (sent, past their expected
+        date) can be listed alone.
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Order number (PO-00012) or supplier
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - cancelled
+          - draft
+          - late
+          - open
+          - partly_received
+          - received
+          - sent
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrdersPage'
+          description: ''
+    post:
+      operationId: admin_purchase_orders_create
+      description: Purchase orders, newest first; late ones (sent, past their expected
+        date) can be listed alone.
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+  /api/v1/admin/purchase-orders/{po_id}:
+    get:
+      operationId: admin_purchase_orders_retrieve
+      description: One order. A draft can be changed (its lines replaced) or deleted;
+        after sending it's only received or closed.
+      parameters:
+      - in: path
+        name: po_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+    put:
+      operationId: admin_purchase_orders_update
+      description: One order. A draft can be changed (its lines replaced) or deleted;
+        after sending it's only received or closed.
+      parameters:
+      - in: path
+        name: po_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseOrderEditRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+    delete:
+      operationId: admin_purchase_orders_destroy
+      description: One order. A draft can be changed (its lines replaced) or deleted;
+        after sending it's only received or closed.
+      parameters:
+      - in: path
+        name: po_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/admin/purchase-orders/{po_id}/close:
+    post:
+      operationId: admin_purchase_orders_close_create
+      description: 'Nothing more is coming: cancelled if nothing arrived, else received
+        as it stands.'
+      parameters:
+      - in: path
+        name: po_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+  /api/v1/admin/purchase-orders/{po_id}/receipts:
+    post:
+      operationId: admin_purchase_orders_receipts_create
+      description: 'A delivery against the order: every line lands, or none does.'
+      parameters:
+      - in: path
+        name: po_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseDeliveryInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+  /api/v1/admin/purchase-orders/{po_id}/send:
+    post:
+      operationId: admin_purchase_orders_send_create
+      description: 'A draft is final: it goes to the supplier (print it, or copy it
+        into WhatsApp) and waits for the boxes.'
+      parameters:
+      - in: path
+        name: po_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrder'
+          description: ''
+  /api/v1/admin/purchase-orders/from-plan:
+    post:
+      operationId: admin_purchase_orders_from_plan_create
+      description: 'Draft orders from the plan''s ticked items: one per supplier,
+        at their prices.'
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanPicksRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PurchaseOrderRow'
+          description: ''
+  /api/v1/admin/purchase-orders/plan:
+    get:
+      operationId: admin_purchase_orders_plan_retrieve
+      description: 'What to order: see inventory.purchasing.reorder.'
+      parameters:
+      - in: query
+        name: cover
+        schema:
+          type: integer
+        description: Days the stock should last after it arrives
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reorder'
+          description: ''
   /api/v1/admin/questions:
     get:
       operationId: admin_questions_list
@@ -3608,6 +4294,72 @@ paths:
               schema:
                 $ref: '#/components/schemas/Roles'
           description: ''
+  /api/v1/admin/saved-views:
+    get:
+      operationId: admin_saved_views_list
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: query
+        name: screen
+        schema:
+          type: string
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SavedView'
+          description: ''
+    post:
+      operationId: admin_saved_views_create
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavedViewInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedView'
+          description: ''
+  /api/v1/admin/saved-views/{view_id}:
+    delete:
+      operationId: admin_saved_views_destroy
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: view_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/admin/search:
     get:
       operationId: admin_search_list
@@ -3972,6 +4724,218 @@ paths:
             schema:
               $ref: '#/components/schemas/StaffPasswordInputRequest'
         required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/admin/stock-counts:
+    get:
+      operationId: admin_stock_counts_list
+      description: Counts, newest first; starting one lists every batch of the chosen
+        products with boxes on the shelf.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CountsPage'
+          description: ''
+    post:
+      operationId: admin_stock_counts_create
+      description: Counts, newest first; starting one lists every batch of the chosen
+        products with boxes on the shelf.
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Count'
+          description: ''
+  /api/v1/admin/stock-counts/{count_id}:
+    get:
+      operationId: admin_stock_counts_retrieve
+      description: 'One count: save what was counted (as often as you like), or cancel
+        it.'
+      parameters:
+      - in: path
+        name: count_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Count'
+          description: ''
+    patch:
+      operationId: admin_stock_counts_partial_update
+      description: 'One count: save what was counted (as often as you like), or cancel
+        it.'
+      parameters:
+      - in: path
+        name: count_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRecordInputRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Count'
+          description: ''
+    delete:
+      operationId: admin_stock_counts_destroy
+      description: 'One count: save what was counted (as often as you like), or cancel
+        it.'
+      parameters:
+      - in: path
+        name: count_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Count'
+          description: ''
+  /api/v1/admin/stock-counts/{count_id}/apply:
+    post:
+      operationId: admin_stock_counts_apply_create
+      description: 'Book the differences: stock becomes what was counted (allowing
+        for what moved since).'
+      parameters:
+      - in: path
+        name: count_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Count'
+          description: ''
+  /api/v1/admin/supplier-prices:
+    get:
+      operationId: admin_supplier_prices_retrieve
+      description: What each supplier charges a box, per product (every shade and
+        power), how long they take, the fewest boxes.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPrices'
+          description: ''
+    post:
+      operationId: admin_supplier_prices_create
+      description: What each supplier charges a box, per product (every shade and
+        power), how long they take, the fewest boxes.
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierPriceInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPrice'
+          description: ''
+  /api/v1/admin/supplier-prices/{price_id}:
+    put:
+      operationId: admin_supplier_prices_update
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: price_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierPriceInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPrice'
+          description: ''
+    delete:
+      operationId: admin_supplier_prices_destroy
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: price_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
       security:
       - jwtAuth: []
       responses:
@@ -4529,8 +5493,9 @@ paths:
   /api/v1/store/contact:
     post:
       operationId: store_contact_create
-      description: 'Contact and complaints (MoCI e-commerce licence): emailed to support
-        with the shopper as reply-to.'
+      description: |-
+        Contact and complaints (MoCI e-commerce licence): kept in the admin's Messages inbox, and emailed to support
+        with the shopper as reply-to.
       tags:
       - store
       requestBody:
@@ -5814,6 +6779,7 @@ components:
       - '1100'
       - '1110'
       - '1200'
+      - '1250'
       - '2000'
       - '2100'
       - '2200'
@@ -5847,6 +6813,7 @@ components:
         * `1100` - 1100
         * `1110` - 1110
         * `1200` - 1200
+        * `1250` - 1250
         * `2000` - 2000
         * `2100` - 2100
         * `2200` - 2200
@@ -6914,6 +7881,48 @@ components:
           maxItems: 80
       required:
       - variant_name
+    Alert:
+      type: object
+      properties:
+        code:
+          type: string
+        level:
+          $ref: '#/components/schemas/AlertLevelEnum'
+        title:
+          type: string
+        detail:
+          type: string
+        href:
+          type: string
+          description: The admin screen that fixes it
+        action:
+          type: string
+          description: The button's words
+        count:
+          type: integer
+          nullable: true
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          nullable: true
+      required:
+      - action
+      - amount
+      - code
+      - count
+      - detail
+      - href
+      - level
+      - title
+    AlertLevelEnum:
+      enum:
+      - critical
+      - warning
+      type: string
+      description: |-
+        * `critical` - critical
+        * `warning` - warning
     AmountLine:
       type: object
       properties:
@@ -7068,6 +8077,16 @@ components:
       required:
       - product_slug
       - question_text
+    Assignee:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     AttributeScopeEnum:
       enum:
       - product
@@ -7428,6 +8447,81 @@ components:
       - link_url
       - mobile_image_url
       - placement_code
+    Batch:
+      type: object
+      properties:
+        id:
+          type: integer
+        lot_number:
+          type: string
+        expiry_date:
+          type: string
+          format: date
+        sell_by:
+          type: string
+          format: date
+          description: The last day its boxes are sold (minimum shelf life)
+        quantity_on_hand:
+          type: integer
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        sku_code:
+          type: string
+        product_id:
+          type: integer
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        received:
+          type: integer
+          description: Boxes received into this batch, in all
+        received_first:
+          type: string
+          format: date-time
+          nullable: true
+        supplier:
+          type: string
+          nullable: true
+        recalled_at:
+          type: string
+          format: date-time
+          nullable: true
+        recall_note:
+          type: string
+        recalled_quantity:
+          type: integer
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/TraceRow'
+        totals:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Boxes by stage, and customers
+      required:
+      - expiry_date
+      - id
+      - lot_number
+      - orders
+      - product_id
+      - product_name
+      - quantity_on_hand
+      - recall_note
+      - recalled_at
+      - recalled_quantity
+      - received
+      - received_first
+      - sell_by
+      - sku_code
+      - supplier
+      - totals
+      - unit_cost
+      - variant_name
     Bill:
       type: object
       properties:
@@ -7992,6 +9086,7 @@ components:
       - utilities
       - professional
       - other
+      - landed
       type: string
       description: |-
         * `rent` - Rent
@@ -8004,6 +9099,7 @@ components:
         * `utilities` - Utilities
         * `professional` - Professional
         * `other` - Other
+        * `landed` - Landed
     CategoryRef:
       type: object
       properties:
@@ -8042,7 +9138,7 @@ components:
         code:
           type: string
         level:
-          $ref: '#/components/schemas/LevelEnum'
+          $ref: '#/components/schemas/CheckLevelEnum'
         title:
           type: string
         detail:
@@ -8062,6 +9158,18 @@ components:
       - detail
       - level
       - title
+    CheckLevelEnum:
+      enum:
+      - ok
+      - info
+      - warn
+      - error
+      type: string
+      description: |-
+        * `ok` - ok
+        * `info` - info
+        * `warn` - warn
+        * `error` - error
     CheckoutQuote:
       type: object
       description: 'The quote plus what the chosen method needs: delivery windows,
@@ -8353,6 +9461,160 @@ components:
       - message
       - name
       - topic
+    Count:
+      type: object
+      properties:
+        id:
+          type: integer
+        number:
+          type: string
+        count_status:
+          type: string
+        note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: email
+          nullable: true
+        applied_at:
+          type: string
+          format: date-time
+          nullable: true
+        lines_total:
+          type: integer
+        lines_counted:
+          type: integer
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CountLine'
+          readOnly: true
+      required:
+      - applied_at
+      - count_status
+      - created_at
+      - id
+      - lines
+      - lines_counted
+      - lines_total
+      - note
+      - number
+    CountLine:
+      type: object
+      properties:
+        id:
+          type: integer
+        sku_code:
+          type: string
+        product_name:
+          type: string
+          readOnly: true
+        variant_name:
+          type: string
+          readOnly: true
+        lens_power:
+          type: string
+          readOnly: true
+        lot_id:
+          type: integer
+        lot_number:
+          type: string
+        expiry_date:
+          type: string
+          format: date
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        expected:
+          type: integer
+          description: Boxes in the system when the count started
+        counted:
+          type: integer
+          nullable: true
+        counted_at:
+          type: string
+          format: date-time
+          nullable: true
+        difference:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Counted less what the system held when it was counted (booked
+            once applied); null if not counted
+      required:
+      - counted
+      - counted_at
+      - difference
+      - expected
+      - expiry_date
+      - id
+      - lens_power
+      - lot_id
+      - lot_number
+      - product_name
+      - sku_code
+      - unit_cost
+      - variant_name
+    CountRow:
+      type: object
+      properties:
+        id:
+          type: integer
+        number:
+          type: string
+        count_status:
+          type: string
+        note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          format: email
+          nullable: true
+        applied_at:
+          type: string
+          format: date-time
+          nullable: true
+        lines_total:
+          type: integer
+        lines_counted:
+          type: integer
+      required:
+      - applied_at
+      - count_status
+      - created_at
+      - id
+      - lines_counted
+      - lines_total
+      - note
+      - number
+    CountsPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CountRow'
+      required:
+      - count
+      - next
+      - previous
+      - results
     CouponInputRequest:
       type: object
       properties:
@@ -8442,6 +9704,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CustomerOrder'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerMessage'
+          description: Their latest contact messages
       required:
       - addresses
       - created_at
@@ -8452,6 +9719,7 @@ components:
       - last_name
       - last_order_at
       - marketing_opt_in_at
+      - messages
       - order_count
       - orders
       - phone_number
@@ -8484,6 +9752,23 @@ components:
       - is_active
       - last_name
       - preferred_language
+    CustomerMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+        topic_label:
+          type: string
+        message_status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - id
+      - message_status
+      - topic_label
     CustomerOrder:
       type: object
       properties:
@@ -8988,6 +10273,26 @@ components:
       - attributes
       - price_max
       - price_min
+    FollowUpsPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecordNote'
+      required:
+      - count
+      - next
+      - previous
+      - results
     FooterGroupEnum:
       enum:
       - help
@@ -9750,18 +11055,38 @@ components:
       - last_active
       - user_id
       - value
-    LevelEnum:
-      enum:
-      - ok
-      - info
-      - warn
-      - error
-      type: string
-      description: |-
-        * `ok` - ok
-        * `info` - info
-        * `warn` - warn
-        * `error` - error
+    LineCountRequest:
+      type: object
+      properties:
+        line_id:
+          type: integer
+        counted:
+          type: integer
+          maximum: 100000
+          minimum: 0
+          nullable: true
+      required:
+      - counted
+      - line_id
+    LinkedOrder:
+      type: object
+      properties:
+        order_number:
+          type: string
+        order_status:
+          type: string
+        total_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        placed_at:
+          type: string
+          format: date-time
+      required:
+      - order_number
+      - order_status
+      - placed_at
+      - total_amount
     ListChoice:
       type: object
       description: One line of a staff-edited list (store setting of kind "options").
@@ -9898,6 +11223,54 @@ components:
       required:
       - lot_ids
       - unit_cost
+    Markdown:
+      type: object
+      properties:
+        id:
+          type: integer
+        sku_id:
+          type: integer
+        sku_code:
+          type: string
+        regular_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        sale_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        percent_off:
+          type: integer
+        ends_on:
+          type: string
+          format: date
+      required:
+      - ends_on
+      - id
+      - percent_off
+      - regular_price
+      - sale_price
+      - sku_code
+      - sku_id
+    MarkdownInputRequest:
+      type: object
+      properties:
+        sku_ids:
+          type: array
+          items:
+            type: integer
+          maxItems: 200
+          minItems: 1
+        percent_off:
+          type: integer
+        ends_on:
+          type: string
+          format: date
+      required:
+      - ends_on
+      - percent_off
+      - sku_ids
     Marketing:
       type: object
       properties:
@@ -10156,6 +11529,173 @@ components:
       - ar
       - en
       - href
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        phone_number:
+          type: string
+        topic_label:
+          type: string
+        order_number:
+          type: string
+        excerpt:
+          type: string
+          readOnly: true
+        message_status:
+          type: string
+        assigned_to:
+          type: string
+          nullable: true
+          readOnly: true
+        notes_count:
+          type: integer
+        user_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        message:
+          type: string
+        customer_name:
+          type: string
+          nullable: true
+          readOnly: true
+        order:
+          allOf:
+          - $ref: '#/components/schemas/LinkedOrder'
+          nullable: true
+        customer_orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkedOrder'
+          readOnly: true
+          description: Their latest orders, when they have an account
+        assigned_to_id:
+          type: integer
+          nullable: true
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Note'
+        assignees:
+          type: array
+          items:
+            $ref: '#/components/schemas/Assignee'
+          readOnly: true
+          description: Staff who can take it
+        done_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - assigned_to
+      - assigned_to_id
+      - assignees
+      - created_at
+      - customer_name
+      - customer_orders
+      - done_at
+      - email
+      - excerpt
+      - id
+      - message
+      - message_status
+      - name
+      - notes
+      - notes_count
+      - order
+      - order_number
+      - phone_number
+      - topic_label
+      - user_id
+    MessageRow:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        phone_number:
+          type: string
+        topic_label:
+          type: string
+        order_number:
+          type: string
+        excerpt:
+          type: string
+          readOnly: true
+        message_status:
+          type: string
+        assigned_to:
+          type: string
+          nullable: true
+          readOnly: true
+        notes_count:
+          type: integer
+        user_id:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - assigned_to
+      - created_at
+      - email
+      - excerpt
+      - id
+      - message_status
+      - name
+      - notes_count
+      - order_number
+      - phone_number
+      - topic_label
+      - user_id
+    MessageStatusEnum:
+      enum:
+      - new
+      - open
+      - done
+      type: string
+      description: |-
+        * `new` - New
+        * `open` - Open
+        * `done` - Done
+    MessagesPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessageRow'
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+          description: new, open, done
+      required:
+      - count
+      - counts
+      - next
+      - previous
+      - results
     ModerateInputRequest:
       type: object
       properties:
@@ -10334,6 +11874,34 @@ components:
       required:
       - consent
       - email
+    Note:
+      type: object
+      properties:
+        id:
+          type: integer
+        body:
+          type: string
+        author:
+          type: string
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - author
+      - body
+      - created_at
+      - id
+    NoteInputRequest:
+      type: object
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+      required:
+      - body
     Operations:
       type: object
       properties:
@@ -10560,6 +12128,27 @@ components:
       - street_number
       - unit_number
       - zone_number
+    OrderGroup:
+      type: object
+      properties:
+        key:
+          type: string
+          description: 'The value to filter by (empty: not known)'
+        name:
+          type: string
+          description: The key in words, where it isn't already (delivery options,
+            days)
+        count:
+          type: integer
+        total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+      required:
+      - count
+      - key
+      - name
+      - total
     OrderItem:
       type: object
       properties:
@@ -10962,6 +12551,14 @@ components:
           maxLength: 5
         marketing_opt_in:
           type: boolean
+    PatchedMessageUpdateRequest:
+      type: object
+      properties:
+        message_status:
+          $ref: '#/components/schemas/MessageStatusEnum'
+        assigned_to_id:
+          type: integer
+          nullable: true
     PatchedPrescriptionRequest:
       type: object
       description: 'A saved power profile ("Mine", "Sara''s") that fills the power
@@ -10992,6 +12589,20 @@ components:
           type: string
           format: date
           nullable: true
+    PatchedRecordInputRequest:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/LineCountRequest'
+          maxItems: 2000
+          minItems: 1
+    PatchedRecordNoteUpdateRequest:
+      type: object
+      properties:
+        done:
+          type: boolean
     PatchedReminderRequest:
       type: object
       properties:
@@ -11544,6 +13155,29 @@ components:
         * `home_hero` - Home Hero
         * `home_strip` - Home Strip
         * `category_top` - Category Top
+    PlanPickRequest:
+      type: object
+      properties:
+        sku_id:
+          type: integer
+        quantity:
+          type: integer
+          maximum: 100000
+          minimum: 1
+      required:
+      - quantity
+      - sku_id
+    PlanPicksRequest:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanPickRequest'
+          maxItems: 500
+          minItems: 1
+      required:
+      - lines
     PlanStatusEnum:
       enum:
       - active
@@ -11768,6 +13402,16 @@ components:
           nullable: true
       required:
       - profile_name
+    PricedProduct:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     ProductCard:
       type: object
       properties:
@@ -12124,6 +13768,327 @@ components:
       - item_count
       - publication_status
       - published_at
+    PurchaseDelivery:
+      type: object
+      properties:
+        created_at:
+          type: string
+          format: date-time
+        sku_code:
+          type: string
+        lot_id:
+          type: integer
+        lot_number:
+          type: string
+        quantity:
+          type: integer
+        landed_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          nullable: true
+          description: Shipping and customs, per box
+        by:
+          type: string
+          format: email
+          nullable: true
+      required:
+      - created_at
+      - landed_cost
+      - lot_id
+      - lot_number
+      - quantity
+      - sku_code
+    PurchaseDeliveryInputRequest:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseDeliveryLineRequest'
+          maxItems: 500
+          minItems: 1
+        extra_costs:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          default: '0.000'
+          description: Shipping and customs for this delivery, spread over its boxes
+            by value. Record the bill for it under Accounts with the category Shipping
+            and customs on stock.
+      required:
+      - lines
+    PurchaseDeliveryLineRequest:
+      type: object
+      properties:
+        line_id:
+          type: integer
+        quantity:
+          type: integer
+          maximum: 100000
+          minimum: 1
+        lot_number:
+          type: string
+          minLength: 1
+          description: As printed on the box
+          pattern: ^[A-Za-z0-9._/-]{1,40}$
+        expiry_date:
+          type: string
+          format: date
+      required:
+      - expiry_date
+      - line_id
+      - lot_number
+      - quantity
+    PurchaseLine:
+      type: object
+      properties:
+        id:
+          type: integer
+        sku_code:
+          type: string
+        product_name:
+          type: string
+          readOnly: true
+        variant_name:
+          type: string
+          readOnly: true
+        lens_power:
+          type: string
+          readOnly: true
+        quantity:
+          type: integer
+        received_quantity:
+          type: integer
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+      required:
+      - id
+      - lens_power
+      - product_name
+      - quantity
+      - received_quantity
+      - sku_code
+      - unit_cost
+      - variant_name
+    PurchaseLineInputRequest:
+      type: object
+      properties:
+        sku_code:
+          type: string
+          minLength: 1
+          maxLength: 60
+        quantity:
+          type: integer
+          maximum: 100000
+          minimum: 1
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          description: Leave out to use the supplier's price
+      required:
+      - quantity
+      - sku_code
+    PurchaseOrder:
+      type: object
+      properties:
+        id:
+          type: integer
+        number:
+          type: string
+        supplier_id:
+          type: integer
+        supplier:
+          type: string
+        po_status:
+          type: string
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        sent_at:
+          type: string
+          format: date-time
+          nullable: true
+        boxes:
+          type: integer
+          description: Boxes ordered
+        received:
+          type: integer
+          description: Boxes delivered so far
+        value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          description: What the boxes cost at the order's prices
+        late:
+          type: boolean
+          readOnly: true
+          description: Sent, past its expected date, and not all delivered
+        note:
+          type: string
+        supplier_contact:
+          type: string
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_by:
+          type: string
+          format: email
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseLine'
+          readOnly: true
+        deliveries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseDelivery'
+          readOnly: true
+          description: Boxes received against it, newest first
+      required:
+      - boxes
+      - closed_at
+      - created_at
+      - deliveries
+      - expected_on
+      - id
+      - late
+      - lines
+      - note
+      - number
+      - po_status
+      - received
+      - sent_at
+      - supplier
+      - supplier_contact
+      - supplier_id
+      - value
+    PurchaseOrderEditRequest:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseLineInputRequest'
+          maxItems: 500
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        note:
+          type: string
+          maxLength: 255
+      required:
+      - expected_on
+      - lines
+      - note
+    PurchaseOrderInputRequest:
+      type: object
+      properties:
+        supplier_id:
+          type: integer
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseLineInputRequest'
+          maxItems: 500
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        note:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - supplier_id
+    PurchaseOrderRow:
+      type: object
+      properties:
+        id:
+          type: integer
+        number:
+          type: string
+        supplier_id:
+          type: integer
+        supplier:
+          type: string
+        po_status:
+          type: string
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        sent_at:
+          type: string
+          format: date-time
+          nullable: true
+        boxes:
+          type: integer
+          description: Boxes ordered
+        received:
+          type: integer
+          description: Boxes delivered so far
+        value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          description: What the boxes cost at the order's prices
+        late:
+          type: boolean
+          readOnly: true
+          description: Sent, past its expected date, and not all delivered
+      required:
+      - boxes
+      - created_at
+      - expected_on
+      - id
+      - late
+      - number
+      - po_status
+      - received
+      - sent_at
+      - supplier
+      - supplier_id
+      - value
+    PurchaseOrdersPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseOrderRow'
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Orders per status
+      required:
+      - count
+      - counts
+      - next
+      - previous
+      - results
     Question:
       type: object
       properties:
@@ -12243,6 +14208,97 @@ components:
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
           default: '0.000'
           description: QAR from the wallet
+    Radar:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RadarRow'
+        at_risk:
+          type: integer
+        at_risk_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+        within_days:
+          type: integer
+      required:
+      - at_risk
+      - at_risk_cost
+      - rows
+      - within_days
+    RadarRow:
+      type: object
+      properties:
+        lot_id:
+          type: integer
+        lot_number:
+          type: string
+        expiry_date:
+          type: string
+          format: date
+        boxes:
+          type: integer
+        sku_id:
+          type: integer
+        sku_code:
+          type: string
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        power:
+          type: string
+          nullable: true
+          readOnly: true
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        sell_by:
+          type: string
+          format: date
+        days_left:
+          type: integer
+        per_day:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          description: Boxes a day, last 60 days
+        will_sell:
+          type: integer
+          description: Boxes expected to sell before the sell-by date
+        at_risk:
+          type: integer
+          description: Boxes expected to be left
+        at_risk_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+          nullable: true
+        markdown:
+          allOf:
+          - $ref: '#/components/schemas/Markdown'
+          nullable: true
+      required:
+      - at_risk
+      - at_risk_cost
+      - boxes
+      - days_left
+      - expiry_date
+      - lot_id
+      - lot_number
+      - markdown
+      - per_day
+      - power
+      - price
+      - product_name
+      - sell_by
+      - sku_code
+      - sku_id
+      - variant_name
+      - will_sell
     Rating:
       type: object
       properties:
@@ -12287,6 +14343,16 @@ components:
         * `wrong_item` - Wrong Item
         * `changed_mind` - Changed Mind
         * `other` - Other
+    RecallInputRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          minLength: 1
+          description: 'Why: the supplier''s notice, the ministry''s reference'
+          maxLength: 255
+      required:
+      - note
     ReceiptInputRequest:
       type: object
       properties:
@@ -12419,6 +14485,114 @@ components:
           default: '0.000'
       required:
       - record_as
+    RecordNote:
+      type: object
+      properties:
+        id:
+          type: integer
+        record_type:
+          type: string
+        record_key:
+          type: string
+        body:
+          type: string
+        author:
+          type: string
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+        due_on:
+          type: string
+          format: date
+          nullable: true
+        assigned_to_id:
+          type: integer
+          nullable: true
+        assigned_to:
+          type: string
+          nullable: true
+          readOnly: true
+        done_at:
+          type: string
+          format: date-time
+          nullable: true
+        done_by:
+          type: string
+          nullable: true
+          readOnly: true
+        mine:
+          type: boolean
+          readOnly: true
+          description: 'Written by me: I may delete it'
+        record_label:
+          type: string
+          readOnly: true
+          description: 'The record in words: order number, customer, PO'
+      required:
+      - assigned_to
+      - assigned_to_id
+      - author
+      - body
+      - created_at
+      - done_at
+      - done_by
+      - due_on
+      - id
+      - mine
+      - record_key
+      - record_label
+      - record_type
+    RecordNoteInputRequest:
+      type: object
+      properties:
+        record_type:
+          $ref: '#/components/schemas/RecordTypeEnum'
+        record_key:
+          type: string
+          minLength: 1
+          maxLength: 40
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        due_on:
+          type: string
+          format: date
+          nullable: true
+        assigned_to_id:
+          type: integer
+          nullable: true
+      required:
+      - body
+      - record_key
+      - record_type
+    RecordNotes:
+      type: object
+      properties:
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecordNote'
+        assignees:
+          type: array
+          items:
+            $ref: '#/components/schemas/Assignee'
+          description: Staff who can see this kind of record
+      required:
+      - assignees
+      - notes
+    RecordTypeEnum:
+      enum:
+      - order
+      - customer
+      - purchase_order
+      type: string
+      description: |-
+        * `order` - Order
+        * `customer` - Customer
+        * `purchase_order` - Purchase Order
     Referral:
       type: object
       properties:
@@ -13195,6 +15369,61 @@ components:
       - city
       - phone_number
       - recipient_name
+    SavedView:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        screen:
+          type: string
+          description: The admin path the view belongs to, e.g. /orders
+          maxLength: 60
+        view_name:
+          type: string
+          maxLength: 60
+        query:
+          type: string
+          description: The query string, without the leading ?
+          maxLength: 1000
+        shared:
+          type: boolean
+        mine:
+          type: boolean
+          readOnly: true
+        owner_name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - mine
+      - owner_name
+      - query
+      - screen
+      - view_name
+    SavedViewInputRequest:
+      type: object
+      properties:
+        screen:
+          type: string
+          minLength: 1
+          description: The admin path, e.g. /orders
+          pattern: ^/[a-z0-9/-]{0,58}$
+        view_name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        query:
+          type: string
+          description: The query string, without ?
+          maxLength: 1000
+        shared:
+          type: boolean
+          default: false
+      required:
+      - query
+      - screen
+      - view_name
     SearchHit:
       type: object
       properties:
@@ -14277,6 +16506,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffOrderRow'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderGroup'
+          description: 'With ?group=: every order matching, grouped'
       required:
       - count
       - next
@@ -14488,6 +16722,19 @@ components:
       - shipped_at
       - status
       - tracking_number
+    StartInputRequest:
+      type: object
+      properties:
+        product_ids:
+          type: array
+          items:
+            type: integer
+        note:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - product_ids
     StartPaymentRequest:
       type: object
       properties:
@@ -14702,6 +16949,8 @@ components:
     Suggestion:
       type: object
       properties:
+        sku_id:
+          type: integer
         sku_code:
           type: string
         product_name:
@@ -14715,23 +16964,52 @@ components:
           description: Boxes ordered in the last 90 days
         available:
           type: integer
-          description: Boxes free to sell now (not near expiry, not reserved)
+          description: Boxes that will sell before their sell-by date at this pace,
+            less those held for orders
+        wont_sell:
+          type: integer
+          description: Boxes in stock that will pass their sell-by date first
+        on_order:
+          type: integer
+          description: Boxes on purchase orders not delivered yet (drafts too)
         days_left:
           type: integer
           nullable: true
           description: At the last 90 days' pace
+        lead_time_days:
+          type: integer
+          description: The supplier's delivery time (0 with no supplier price)
         order:
           type: integer
-          description: Boxes to order to last the chosen number of days
+          description: Boxes to order to last the delivery time plus the chosen days
+        supplier_id:
+          type: integer
+          nullable: true
+        supplier:
+          type: string
+          nullable: true
+          description: 'Who to buy it from: the cheapest, then quickest'
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
       required:
       - available
       - days_left
+      - lead_time_days
       - lens_power
+      - on_order
       - order
       - product_name
       - sku_code
+      - sku_id
       - sold
+      - supplier
+      - supplier_id
+      - unit_cost
       - variant_name
+      - wont_sell
     Supplier:
       type: object
       properties:
@@ -14837,6 +17115,95 @@ components:
       - amount
       - paid_on
       - supplier_id
+    SupplierPrice:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        supplier_id:
+          type: integer
+          readOnly: true
+        supplier:
+          type: string
+          readOnly: true
+        product_id:
+          type: integer
+          readOnly: true
+        product_name:
+          type: string
+          readOnly: true
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        lead_time_days:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        min_boxes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        supplier_code:
+          type: string
+          maxLength: 60
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - product_id
+      - product_name
+      - supplier
+      - supplier_id
+      - unit_cost
+      - updated_at
+    SupplierPriceInputRequest:
+      type: object
+      properties:
+        supplier_id:
+          type: integer
+        product_id:
+          type: integer
+        unit_cost:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
+        lead_time_days:
+          type: integer
+          maximum: 365
+          minimum: 0
+        min_boxes:
+          type: integer
+          maximum: 10000
+          minimum: 1
+        supplier_code:
+          type: string
+          default: ''
+          maxLength: 60
+      required:
+      - lead_time_days
+      - min_boxes
+      - product_id
+      - supplier_id
+      - unit_cost
+    SupplierPrices:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierPrice'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/PricedProduct'
+          description: Products to price (every one not archived)
+      required:
+      - products
+      - rows
     SupplierRequest:
       type: object
       properties:
@@ -14969,13 +17336,25 @@ components:
           type: integer
         questions:
           type: integer
+        messages:
+          type: integer
+          description: Customer messages nobody has opened
         low_stock:
           type: integer
         expiring_lots:
           type: integer
+        late_deliveries:
+          type: integer
+          description: Purchase orders sent and past their expected date
+        follow_ups:
+          type: integer
+          description: My follow-ups due today or overdue
       required:
       - expiring_lots
+      - follow_ups
+      - late_deliveries
       - low_stock
+      - messages
       - out_for_delivery
       - pending_payment
       - questions
@@ -15110,6 +17489,49 @@ components:
       - orders
       - refunded
       - revenue
+    TraceRow:
+      type: object
+      properties:
+        order_number:
+          type: string
+        order_status:
+          type: string
+        boxes:
+          type: integer
+        stage:
+          type: string
+          description: packed (still here) | on_the_way | delivered | returned
+        packed_at:
+          type: string
+          format: date-time
+        delivered_at:
+          type: string
+          format: date-time
+          nullable: true
+        customer:
+          type: string
+          nullable: true
+          description: Only for staff who can see customers
+        phone_number:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+        user_id:
+          type: integer
+          nullable: true
+      required:
+      - boxes
+      - customer
+      - delivered_at
+      - email
+      - order_number
+      - order_status
+      - packed_at
+      - phone_number
+      - stage
+      - user_id
     Transaction:
       type: object
       properties:

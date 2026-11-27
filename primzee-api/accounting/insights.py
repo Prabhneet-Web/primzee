@@ -8,7 +8,7 @@ Marketing counts orders when they're taken (as the Dashboard does: demand); oper
 
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
-from decimal import ROUND_CEILING, Decimal
+from decimal import Decimal
 from statistics import median, quantiles
 
 from django.db.models import Count, F, Max, Min, Q, Sum
@@ -32,8 +32,6 @@ from catalog.models import Product, SkuAttributeValue
 from core.errors import ApiError
 from core.i18n import localized
 from engagement.models import DailyCount
-from inventory.models import InventoryItem, InventoryLot
-from inventory.services import sellable_from
 from orders.models import Order, OrderAddress, OrderItem
 from payments.models import Refund
 from shipping.models import ReturnItem
@@ -528,14 +526,23 @@ def operations(start: date, end: date) -> dict:
 
 
 class Suggestion(serializers.Serializer):
+    sku_id = serializers.IntegerField()
     sku_code = serializers.CharField()
     product_name = serializers.CharField()
     variant_name = serializers.CharField()
     lens_power = serializers.CharField()
     sold = serializers.IntegerField(help_text="Boxes ordered in the last 90 days")
-    available = serializers.IntegerField(help_text="Boxes free to sell now (not near expiry, not reserved)")
+    available = serializers.IntegerField(
+        help_text="Boxes that will sell before their sell-by date at this pace, less those held for orders"
+    )
+    wont_sell = serializers.IntegerField(help_text="Boxes in stock that will pass their sell-by date first")
+    on_order = serializers.IntegerField(help_text="Boxes on purchase orders not delivered yet (drafts too)")
     days_left = serializers.IntegerField(allow_null=True, help_text="At the last 90 days' pace")
-    order = serializers.IntegerField(help_text="Boxes to order to last the chosen number of days")
+    lead_time_days = serializers.IntegerField(help_text="The supplier's delivery time (0 with no supplier price)")
+    order = serializers.IntegerField(help_text="Boxes to order to last the delivery time plus the chosen days")
+    supplier_id = serializers.IntegerField(allow_null=True)
+    supplier = serializers.CharField(allow_null=True, help_text="Who to buy it from: the cheapest, then quickest")
+    unit_cost = serializers.DecimalField(max_digits=12, decimal_places=3, allow_null=True)
 
 
 class Reorder(serializers.Serializer):
@@ -544,36 +551,10 @@ class Reorder(serializers.Serializer):
 
 
 def reorder(cover: int) -> dict:
-    """What to order, per box size and power: the last 90 days' pace against the stock that can still be sold."""
-    today = timezone.localdate()
-    sold = dict(
-        OrderItem.objects.filter(
-            order__order_status__in=SOLD, order__placed_at__gte=books._local(today - timedelta(days=89))
-        )
-        .values_list("sku")
-        .annotate(n=Sum("quantity"))
-    )
-    good = dict(
-        InventoryLot.objects.filter(inventory_item__sku__in=list(sold), expiry_date__gte=sellable_from())
-        .values_list("inventory_item__sku")
-        .annotate(n=Sum("quantity_on_hand"))
-    )
-    held = dict(
-        InventoryItem.objects.filter(sku__in=list(sold)).values_list("sku").annotate(n=Sum("quantity_reserved"))
-    )
-    rows = []
-    for sku, n in sold.items():
-        free = max(0, good.get(sku, 0) - held.get(sku, 0))
-        pace = Decimal(n) / 90
-        need = int((pace * cover - free).to_integral_value(ROUND_CEILING))
-        if need > 0:
-            rows.append({"sku": sku, "sold": n, "available": free, "days_left": int(free / pace), "order": need})
-    rows.sort(key=lambda r: (r["days_left"], -r["sold"]))
-    rows = rows[:50]
-    skus = {
-        i.sku_id: i.sku
-        for i in InventoryItem.objects.filter(sku__in=[r["sku"] for r in rows]).select_related("sku__variant__product")
-    }
+    """What to order, per item (shade x power): see inventory.purchasing.reorder."""
+    from inventory.purchasing import reorder as plan
+
+    rows = plan(cover)
     powers = dict(
         SkuAttributeValue.objects.filter(
             sku__in=[r["sku"] for r in rows], attribute__attribute_code="lens_power"
@@ -583,14 +564,17 @@ def reorder(cover: int) -> dict:
         "cover_days": cover,
         "rows": [
             {
-                **r,
-                "sku_code": skus[r["sku"]].sku_code,
-                "product_name": localized(skus[r["sku"]].variant.product, "product_name"),
-                "variant_name": localized(skus[r["sku"]].variant, "variant_name"),
-                "lens_power": str(powers.get(r["sku"], "")),
+                **{k: v for k, v in r.items() if k not in ("sku", "price")},
+                "sku_id": r["sku"].pk,
+                "sku_code": r["sku"].sku_code,
+                "product_name": localized(r["sku"].variant.product, "product_name"),
+                "variant_name": localized(r["sku"].variant, "variant_name"),
+                "lens_power": str(powers.get(r["sku"].pk, "")),
+                "supplier_id": r["price"].supplier_id if r["price"] else None,
+                "supplier": r["price"].supplier.name if r["price"] else None,
+                "unit_cost": r["price"].unit_cost if r["price"] else None,
             }
             for r in rows
-            if r["sku"] in skus
         ],
     }
 

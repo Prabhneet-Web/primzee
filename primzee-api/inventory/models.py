@@ -59,6 +59,11 @@ class InventoryLot(models.Model):
     quantity_on_hand = models.IntegerField(default=0, db_default=0)
     # What one box from this delivery cost (QAR); null until known. Stock value and cost of sales use it.
     unit_cost = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    # A recall: the batch is off sale. Boxes not held for orders were taken off stock (recalled_quantity of them),
+    # and none can be packed, received into it or put back on the shelf until it's lifted.
+    recalled_at = models.DateTimeField(null=True, blank=True)
+    recall_note = models.CharField(max_length=255, blank=True, default="", db_default="")
+    recalled_quantity = models.IntegerField(default=0, db_default=0)
     created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
 
     class Meta:
@@ -101,6 +106,9 @@ class InventoryMovement(models.Model):
     # When a cost reached the books for a movement in a month already closed: its entry is dated here instead,
     # so the closed month never changes.
     cost_booked_on = models.DateField(null=True, blank=True)
+    # Receipts: one box's share of the delivery's shipping and customs (landed cost). The batch's cost includes it;
+    # the supplier is owed `unit_cost` only, and the share comes out of "Stock costs to spread" (1250).
+    landed_cost = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     # Receipts: who delivered the stock (its cost is owed to them until paid).
     supplier = models.ForeignKey(
         "accounting.Supplier", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -163,3 +171,169 @@ class InventoryReservation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.quantity} for order {self.order_id} ({self.reservation_status})"
+
+
+class PriceMarkdown(models.Model):
+    """A temporary lower price on one item (shade x power x pack), usually to sell boxes before they pass their
+    sell-by date. The regular prices are kept here and put back when it ends (on `ends_on`, or by staff)."""
+
+    sku = models.ForeignKey("catalog.Sku", on_delete=models.CASCADE, related_name="markdowns")
+    regular_price = models.DecimalField(max_digits=12, decimal_places=3)
+    regular_compare_at = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    sale_price = models.DecimalField(max_digits=12, decimal_places=3)
+    percent_off = models.PositiveSmallIntegerField()
+    ends_on = models.DateField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "price_markdowns"
+        constraints = [
+            # One live markdown per item: a second one would lose the regular price.
+            models.UniqueConstraint(
+                fields=["sku"], condition=Q(ended_at__isnull=True), name="price_markdowns_one_live"
+            ),
+            models.CheckConstraint(condition=Q(sale_price__lt=F("regular_price")), name="price_markdowns_lower"),
+            models.CheckConstraint(
+                condition=Q(percent_off__gte=1) & Q(percent_off__lte=90), name="price_markdowns_percent_range"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.sku_id}: {self.percent_off}% off until {self.ends_on}"
+
+
+class SupplierPrice(models.Model):
+    """What a supplier charges for one box of a product (every shade and power of it), how many days they take to
+    deliver, and the fewest boxes of one item (shade x power) they take on an order."""
+
+    supplier = models.ForeignKey("accounting.Supplier", on_delete=models.CASCADE, related_name="prices")
+    product = models.ForeignKey("catalog.Product", on_delete=models.CASCADE, related_name="supplier_prices")
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=3)
+    lead_time_days = models.PositiveSmallIntegerField(default=14, db_default=14)
+    min_boxes = models.PositiveIntegerField(default=1, db_default=1)
+    supplier_code = models.CharField(max_length=60, blank=True, default="", db_default="")
+    updated_at = models.DateTimeField(auto_now=True, db_default=Now())
+
+    class Meta:
+        db_table = "supplier_prices"
+        constraints = [
+            models.UniqueConstraint(fields=["supplier", "product"], name="supplier_prices_one_per_product"),
+            models.CheckConstraint(condition=Q(unit_cost__gte=0), name="supplier_prices_cost_not_negative"),
+            models.CheckConstraint(condition=Q(min_boxes__gte=1), name="supplier_prices_min_boxes_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.supplier_id}/{self.product_id}: {self.unit_cost}"
+
+
+class PurchaseOrderStatus(models.TextChoices):
+    DRAFT = "draft"
+    SENT = "sent"
+    PARTLY_RECEIVED = "partly_received"
+    RECEIVED = "received"
+    CANCELLED = "cancelled"
+
+
+OPEN_ORDER = ("draft", "sent", "partly_received")  # boxes still coming (drafts too: no second draft for them)
+
+
+class PurchaseOrder(models.Model):
+    """Boxes ordered from a supplier: a draft until sent, then received in one or more deliveries."""
+
+    supplier = models.ForeignKey("accounting.Supplier", on_delete=models.PROTECT, related_name="purchase_orders")
+    po_status = models.CharField(
+        max_length=16, choices=PurchaseOrderStatus.choices, default="draft", db_default="draft"
+    )
+    expected_on = models.DateField(null=True, blank=True)
+    note = models.CharField(max_length=255, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+    sent_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "purchase_orders"
+        indexes = [models.Index(fields=["po_status", "-created_at"], name="purchase_orders_status_idx")]
+        constraints = [in_choices("purchase_orders_status_check", "po_status", PurchaseOrderStatus)]
+
+    def __str__(self) -> str:
+        return self.number
+
+    @property
+    def number(self) -> str:
+        return f"PO-{self.pk:05d}"
+
+
+class PurchaseOrderLine(models.Model):
+    purchase_order = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name="lines")
+    sku = models.ForeignKey("catalog.Sku", on_delete=models.PROTECT, related_name="+")
+    quantity = models.PositiveIntegerField()
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=3)
+    received_quantity = models.PositiveIntegerField(default=0, db_default=0)
+
+    class Meta:
+        db_table = "purchase_order_lines"
+        constraints = [
+            models.UniqueConstraint(fields=["purchase_order", "sku"], name="purchase_order_lines_one_per_item"),
+            models.CheckConstraint(condition=Q(quantity__gte=1), name="purchase_order_lines_quantity_positive"),
+            models.CheckConstraint(condition=Q(unit_cost__gte=0), name="purchase_order_lines_cost_not_negative"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.purchase_order_id}: {self.quantity} x {self.sku_id}"
+
+
+class StockCountStatus(models.TextChoices):
+    COUNTING = "counting"
+    APPLIED = "applied"
+    CANCELLED = "cancelled"
+
+
+class StockCount(models.Model):
+    """Boxes counted on the shelf, batch by batch, for some products. Applying it books each difference as a count
+    correction, allowing for whatever was packed or received after each line was counted."""
+
+    count_status = models.CharField(
+        max_length=10, choices=StockCountStatus.choices, default="counting", db_default="counting"
+    )
+    note = models.CharField(max_length=255, blank=True, default="", db_default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+    applied_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "stock_counts"
+        constraints = [in_choices("stock_counts_status_check", "count_status", StockCountStatus)]
+
+    def __str__(self) -> str:
+        return self.number
+
+    @property
+    def number(self) -> str:
+        return f"COUNT-{self.pk:05d}"
+
+
+class StockCountLine(models.Model):
+    stock_count = models.ForeignKey(StockCount, on_delete=models.CASCADE, related_name="lines")
+    inventory_lot = models.ForeignKey(InventoryLot, on_delete=models.CASCADE, related_name="+")
+    expected = models.IntegerField(help_text="Boxes in the system when the count started")
+    counted = models.PositiveIntegerField(null=True, blank=True)
+    counted_at = models.DateTimeField(null=True, blank=True)
+    difference = models.IntegerField(null=True, blank=True, help_text="Booked when the count was applied")
+
+    class Meta:
+        db_table = "stock_count_lines"
+        constraints = [
+            models.UniqueConstraint(fields=["stock_count", "inventory_lot"], name="stock_count_lines_one_per_lot")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.stock_count_id}: {self.inventory_lot_id}"

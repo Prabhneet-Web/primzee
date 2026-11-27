@@ -183,6 +183,19 @@ def integrity_checks(today: dict, unsettled: list, drift: list) -> list[dict]:
         if off
         else _("Stock at cost, gift cards, wallets and courier cash all agree."),
     )
+    spread = t.get("1250", books.ZERO)  # shipping and customs: bills in, spread over received boxes out
+    if spread.copy_abs() >= 1:
+        add(
+            "landed_unbilled" if spread < 0 else "landed_unspread",
+            "warn",
+            _("Shipping and customs spread over stock without a bill")
+            if spread < 0
+            else _("Shipping and customs bills not yet spread over stock"),
+            _("Add the bill in Bills, with the category Shipping and customs on stock.")
+            if spread < 0
+            else _("Enter the amount when you receive that delivery against its purchase order."),
+            amount=spread.copy_abs(),
+        )
     if unsettled:
         add(
             "orders_unsettled",

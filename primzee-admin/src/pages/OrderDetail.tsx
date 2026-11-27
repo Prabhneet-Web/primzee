@@ -49,6 +49,7 @@ import {
 } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { RecordNotes } from "../notes";
 
 /** A payment's own progress (an order's payment status is the summary in the header). */
 const PAYMENT_STEP: Record<string, string> = {
@@ -292,6 +293,7 @@ export function OrderDetail() {
 
         <Col xs={24} xl={8}>
           <Flex vertical gap={16}>
+            <RecordNotes type="order" recordKey={o.order_number} />
             <Card title={t("Customer")}>
               <Descriptions
                 size="small"

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 08:23+0300\n"
+"POT-Creation-Date: 2026-11-27 14:58+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -99,7 +99,7 @@ msgstr "اختر المورد الذي تم الدفع له."
 msgid "This line is matched. Unmatch it first."
 msgstr "هذا السطر مطابق. ألغِ المطابقة أولاً."
 
-#: accounting/closing.py:142 accounting/views.py:423
+#: accounting/closing.py:142 accounting/views.py:436
 #, python-format
 msgid "There's no account %(code)s."
 msgstr "لا يوجد حساب برقم %(code)s."
@@ -197,7 +197,7 @@ msgstr "أصلح هذا أولاً: %(what)s"
 msgid "Pick a month end before the one closed now."
 msgstr "اختر نهاية شهر قبل الشهر المقفل حالياً."
 
-#: accounting/insights.py:613
+#: accounting/insights.py:597
 #, python-format
 msgid "Download one of: %(list)s."
 msgstr "نزّل أحد هذه: %(list)s."
@@ -395,107 +395,266 @@ msgid "Stock at cost, gift cards, wallets and courier cash all agree."
 msgstr ""
 "المخزون بالتكلفة وبطاقات الهدايا والمحافظ ونقد شركات التوصيل كلها متطابقة."
 
-#: accounting/views.py:190
+#: accounting/views.py:191
+msgid "Shipping and customs spread over stock without a bill"
+msgstr "شحن وجمارك وُزّعت على المخزون دون فاتورة"
+
+#: accounting/views.py:193
+msgid "Shipping and customs bills not yet spread over stock"
+msgstr "فواتير شحن وجمارك لم تُوزَّع على المخزون بعد"
+
+#: accounting/views.py:194
+msgid "Add the bill in Bills, with the category Shipping and customs on stock."
+msgstr "أضف الفاتورة في الفواتير بفئة «شحن وجمارك على المخزون»."
+
+#: accounting/views.py:196
+msgid ""
+"Enter the amount when you receive that delivery against its purchase order."
+msgstr "أدخل المبلغ عند استلام ذلك التوريد على أمر الشراء الخاص به."
+
+#: accounting/views.py:203 administration/alerts.py:215
 #, python-format
 msgid "%(n)s delivered orders were paid more or less than their total"
 msgstr "%(n)s طلبات مسلَّمة دُفع لها أكثر أو أقل من إجماليها"
 
-#: accounting/views.py:199
+#: accounting/views.py:212 administration/alerts.py:206
 msgid "Closed months have changed since they were closed"
 msgstr "تغيّرت أشهر مقفلة بعد إقفالها"
 
-#: accounting/views.py:223
+#: accounting/views.py:236
 #, python-format
 msgid "%(month)s has ended and isn't closed"
 msgstr "انتهى شهر %(month)s ولم يُقفل"
 
-#: accounting/views.py:224
+#: accounting/views.py:237
 msgid "Check it and close it in Month end, so nothing in it can change."
 msgstr "راجعه وأقفله في نهاية الشهر، حتى لا يتغير فيه شيء."
 
-#: accounting/views.py:231
+#: accounting/views.py:244
 #, python-format
 msgid "%(n)s bank statement lines aren't in the books yet"
 msgstr "%(n)s سطراً من كشف البنك ليست في الدفاتر بعد"
 
-#: accounting/views.py:232
+#: accounting/views.py:245
 msgid "Match or record them in Bank."
 msgstr "طابقها أو سجّلها في صفحة البنك."
 
-#: accounting/views.py:242
+#: accounting/views.py:255
 #, python-format
 msgid "%(boxes)s boxes in stock have no cost"
 msgstr "%(boxes)s علبة في المخزون بلا تكلفة"
 
-#: accounting/views.py:243
+#: accounting/views.py:256
 msgid ""
 "Profit and stock value leave them out. Enter each batch's cost in Stock."
 msgstr "لا يدخلها الربح ولا قيمة المخزون. أدخل تكلفة كل دفعة في المخزون."
 
-#: accounting/views.py:253
+#: accounting/views.py:266
 #, python-format
 msgid "%(boxes)s boxes sold this period have no cost"
 msgstr "%(boxes)s علبة بيعت في هذه الفترة بلا تكلفة"
 
-#: accounting/views.py:254
+#: accounting/views.py:267
 msgid "Gross profit is overstated until their batches have a cost."
 msgstr "إجمالي الربح أعلى من حقيقته حتى تُدخل تكلفة دفعاتها."
 
-#: accounting/views.py:264
+#: accounting/views.py:277
 #, python-format
 msgid "Couriers hold cash from %(n)s deliveries"
 msgstr "لدى شركات التوصيل نقد من %(n)s عملية توصيل"
 
-#: accounting/views.py:265
+#: accounting/views.py:278
 #, python-format
 msgid ""
 "Oldest collected %(days)s days ago. Record the payout when it reaches the "
 "bank."
 msgstr "أقدمها حُصّل قبل %(days)s يوماً. سجّل التحويل عند وصوله إلى البنك."
 
-#: accounting/views.py:276
+#: accounting/views.py:289
 #, python-format
 msgid "%(n)s refunds are waiting to be paid"
 msgstr "%(n)s مبالغ مستردة بانتظار الدفع"
 
-#: accounting/views.py:277
+#: accounting/views.py:290
 msgid "Customers are owed this money. Issue them in Refunds."
 msgstr "هذا المبلغ مستحق للعملاء. أصدِره من صفحة المبالغ المستردة."
 
-#: accounting/views.py:293
+#: accounting/views.py:306
 #, python-format
 msgid "%(n)s cancelled orders still hold the customer's money"
 msgstr "%(n)s طلبات ملغاة ما زالت تحتفظ بأموال العملاء"
 
-#: accounting/views.py:294
+#: accounting/views.py:307
 msgid "No refund was started. Open each order and refund it."
 msgstr "لم يبدأ أي استرداد. افتح كل طلب ورُدّ المبلغ."
 
-#: accounting/views.py:303
+#: accounting/views.py:316
 msgid "Card money is shown at the gateway"
 msgstr "أموال البطاقات تظهر لدى بوابة الدفع"
 
-#: accounting/views.py:304
+#: accounting/views.py:317
 msgid ""
 "When the gateway pays into your bank, record the payout here so Bank shows "
 "it."
 msgstr "عندما تحوّل البوابة المبلغ إلى بنكك، سجّل التحويل هنا ليظهر في البنك."
 
-#: accounting/views.py:486
+#: accounting/views.py:499
 msgid "An expense can't be in the future."
 msgstr "لا يمكن أن يكون المصروف بتاريخ مستقبلي."
 
-#: accounting/views.py:638 accounting/views.py:668
+#: accounting/views.py:651 accounting/views.py:681
 msgid "Pick cash-on-delivery collections that haven't been paid over yet."
 msgstr "اختر مبالغ الدفع عند الاستلام التي لم تُحوَّل بعد."
 
-#: accounting/views.py:645
+#: accounting/views.py:658
 #, python-format
 msgid ""
 "The courier paid more than these deliveries collected (QAR %(n)s). Check the "
 "amount."
 msgstr ""
 "حوّلت شركة التوصيل أكثر مما حُصّل من هذه الطلبات (%(n)s ر.ق). تحقق من المبلغ."
+
+#: administration/alerts.py:71
+#, python-format
+msgid "%(n)s orders placed over a day ago aren't packed"
+msgstr "%(n)s طلبات مضى على تقديمها أكثر من يوم ولم تُغلَّف"
+
+#: administration/alerts.py:72
+#, python-format
+msgid ""
+"The oldest, %(order)s, was placed %(days)s days ago. Customers expect them "
+"by now."
+msgstr "أقدمها %(order)s، قُدّم قبل %(days)s يوم. العملاء يتوقعون وصولها الآن."
+
+#: administration/alerts.py:75
+msgid "Pack them"
+msgstr "غلّفها"
+
+#: administration/alerts.py:84
+#, python-format
+msgid "%(n)s refunds have waited over 2 days"
+msgstr "%(n)s مبالغ مستردة تنتظر منذ أكثر من يومين"
+
+#: administration/alerts.py:85
+msgid "Customers are waiting for this money back."
+msgstr "العملاء ينتظرون استرداد هذا المال."
+
+#: administration/alerts.py:87
+msgid "Pay them"
+msgstr "ادفعها"
+
+#: administration/alerts.py:102
+#, python-format
+msgid "Batch %(lot)s is recalled and reached %(n)s orders"
+msgstr "الدفعة %(lot)s مسحوبة ووصلت إلى %(n)s طلب"
+
+#: administration/alerts.py:103
+msgid ""
+"Tell those customers to stop wearing the lenses; the batch page has their "
+"numbers and a message."
+msgstr ""
+"أبلغ هؤلاء العملاء بالتوقف عن ارتداء العدسات؛ صفحة الدفعة فيها أرقامهم "
+"ورسالة جاهزة."
+
+#: administration/alerts.py:105
+msgid "Contact them"
+msgstr "التواصل معهم"
+
+#: administration/alerts.py:114
+#, python-format
+msgid "%(n)s items run out before a new delivery could arrive"
+msgstr "%(n)s منتجات ستنفد قبل أن يصل توريد جديد"
+
+#: administration/alerts.py:116
+#, python-format
+msgid "%(n)s are sold out already, including %(item)s."
+msgstr "نفد %(n)s منها بالفعل، منها %(item)s."
+
+#: administration/alerts.py:119
+#, python-format
+msgid "The first is %(item)s, in %(days)s days."
+msgstr "أولها %(item)s، خلال %(days)s يوم."
+
+#: administration/alerts.py:123
+msgid "Order them"
+msgstr "اطلبها"
+
+#: administration/alerts.py:134
+#, python-format
+msgid "%(n)s deliveries are late"
+msgstr "%(n)s توريدات متأخرة"
+
+#: administration/alerts.py:135
+#, python-format
+msgid "%(po)s from %(supplier)s was due %(days)s days ago."
+msgstr "كان موعد %(po)s من %(supplier)s قبل %(days)s يوم."
+
+#: administration/alerts.py:142
+msgid "Chase them"
+msgstr "متابعتها"
+
+#: administration/alerts.py:151
+#, python-format
+msgid "%(n)s boxes won't sell before their sell-by date"
+msgstr "%(n)s علبة لن تُباع قبل تاريخ آخر بيع لها"
+
+#: administration/alerts.py:152
+msgid ""
+"At today's pace, within 30 days. A markdown moves them; after that date they "
+"can't be sold."
+msgstr ""
+"بوتيرة اليوم، خلال 30 يومًا. التخفيض يحرّكها؛ وبعد ذلك التاريخ لا يمكن بيعها."
+
+#: administration/alerts.py:154
+msgid "Mark them down"
+msgstr "خفّض أسعارها"
+
+#: administration/alerts.py:170
+#, python-format
+msgid "%(n)s of your follow-ups are overdue"
+msgstr "%(n)s من متابعاتك متأخرة"
+
+#: administration/alerts.py:171
+msgid "Things you or a colleague said would be done by now."
+msgstr "أمور قلتَ أنت أو زميل إنها ستُنجز بحلول الآن."
+
+#: administration/alerts.py:173
+msgid "Do them"
+msgstr "أنجزها"
+
+#: administration/alerts.py:182
+#, python-format
+msgid "%(n)s customer messages are over a day old"
+msgstr "%(n)s رسالة من العملاء مضى عليها أكثر من يوم"
+
+#: administration/alerts.py:183
+msgid "They haven't been marked done."
+msgstr "لم تُحدَّد كمنجزة."
+
+#: administration/alerts.py:185
+msgid "Answer them"
+msgstr "الرد عليها"
+
+#: administration/alerts.py:194
+#, python-format
+msgid "%(n)s returns have waited over 3 days for a decision"
+msgstr "%(n)s مرتجعات تنتظر قرارًا منذ أكثر من 3 أيام"
+
+#: administration/alerts.py:195
+msgid "Approve or reject them so the customers know what to do."
+msgstr "وافق عليها أو ارفضها ليعرف العملاء ما يفعلون."
+
+#: administration/alerts.py:197
+msgid "Decide"
+msgstr "اتخذ القرار"
+
+#: administration/alerts.py:207
+msgid "The accountant's figures no longer match. Month end shows what changed."
+msgstr "أرقام المحاسب لم تعد مطابقة. تعرض نهاية الشهر ما تغيّر."
+
+#: administration/alerts.py:209 administration/alerts.py:218
+msgid "Check"
+msgstr "تحقق"
 
 #: administration/catalog.py:39
 msgid "Use an uploaded image's address."
@@ -560,11 +719,11 @@ msgstr "يجب أن يكون سعر «قبل الخصم» أعلى من السع
 msgid "Choose a price, a 'was' price or on/off to change."
 msgstr "اختر سعراً أو سعر «قبل الخصم» أو التشغيل/الإيقاف لتغييره."
 
-#: administration/inventory.py:184
+#: administration/inventory.py:186
 msgid "This item has no stock record yet. Receive it first."
 msgstr "لا يوجد سجل مخزون لهذا الصنف بعد. استلمه أولاً."
 
-#: administration/inventory.py:240
+#: administration/inventory.py:242
 #, python-format
 msgid ""
 "No item has the code or barcode %(codes)s. Add that power to the product "
@@ -572,15 +731,15 @@ msgid ""
 msgstr ""
 "لا يوجد صنف بالرمز أو الباركود %(codes)s. أضف هذه القوة إلى المنتج أولاً."
 
-#: administration/inventory.py:273
+#: administration/inventory.py:275
 msgid "Pick a reason from the list."
 msgstr "اختر سبباً من القائمة."
 
-#: administration/inventory.py:278
+#: administration/inventory.py:280
 msgid "Enter how many boxes to add (+) or remove (-)."
 msgstr "أدخل عدد العلب المراد إضافتها (+) أو إزالتها (-)."
 
-#: administration/inventory.py:372
+#: administration/inventory.py:374
 msgid "Some of those batches don't exist any more. Reload and try again."
 msgstr "بعض هذه الدفعات لم تعد موجودة. أعد تحميل الصفحة وحاول مرة أخرى."
 
@@ -631,35 +790,83 @@ msgid ""
 "instead."
 msgstr "تم استخدام هذا الرمز، لذا يبقى في سجلات الطلبات. أوقفه بدلاً من حذفه."
 
-#: administration/people.py:302
+#: administration/messages.py:160 administration/notes.py:143
+msgid "Pick someone from the list."
+msgstr "اختر شخصًا من القائمة."
+
+#: administration/notes.py:26
+msgid "Say which kind of record: order, customer or purchase_order."
+msgstr "حدّد نوع السجل: order أو customer أو purchase_order."
+
+#: administration/notes.py:30
+msgid "Your role can't see these records, so it can't see their notes."
+msgstr "دورك لا يتيح رؤية هذه السجلات، ولا ملاحظاتها."
+
+#: administration/notes.py:105
+msgid "Pick today or a later day."
+msgstr "اختر اليوم أو يومًا لاحقًا."
+
+#: administration/notes.py:140
+msgid "That record doesn't exist any more. Reload the page."
+msgstr "هذا السجل لم يعد موجودًا. أعد تحميل الصفحة."
+
+#: administration/notes.py:171
+msgid "Only follow-ups (notes with a date) can be ticked off."
+msgstr "المتابعات فقط (الملاحظات ذات الموعد) يمكن تحديدها كمنجزة."
+
+#: administration/people.py:315
 #, python-format
 msgid "Unknown role: %(roles)s."
 msgstr "دور غير معروف: %(roles)s."
 
-#: administration/people.py:340
+#: administration/people.py:353
 msgid "Set a password for them to sign in with."
 msgstr "عيّن كلمة مرور ليسجّل بها الدخول."
 
-#: administration/people.py:346
+#: administration/people.py:359
 msgid "Someone already has an account with this email."
 msgstr "يوجد حساب بهذا البريد الإلكتروني بالفعل."
 
-#: administration/people.py:374
+#: administration/people.py:387
 msgid "You can't remove yourself. Ask another owner to do it."
 msgstr "لا يمكنك إزالة نفسك. اطلب ذلك من مالك آخر."
 
-#: administration/people.py:390
+#: administration/people.py:403
 msgid "You can't remove your own access to staff management."
 msgstr "لا يمكنك إزالة صلاحية إدارة الموظفين من حسابك."
 
-#: administration/people.py:421
+#: administration/people.py:434
 msgid "Change your own password from your account menu, with your current one."
 msgstr "غيّر كلمة مرورك من قائمة حسابك، باستخدام كلمتك الحالية."
 
-#: administration/people.py:523
+#: administration/people.py:537
 #, python-format
 msgid "version %(n)s"
 msgstr "الإصدار %(n)s"
+
+#: administration/purchasing.py:142
+#, python-format
+msgid "No item has the code %(codes)s."
+msgstr "لا يوجد منتج بالرمز %(codes)s."
+
+#: administration/purchasing.py:162
+msgid "Each item once: add the boxes up on one line."
+msgstr "كل منتج مرة واحدة: اجمع العلب في سطر واحد."
+
+#: administration/purchasing.py:244
+#, python-format
+msgid ""
+"%(po)s has been sent, so it can't be changed. Close it and make a new one."
+msgstr "أُرسل %(po)s، لذا لا يمكن تعديله. أغلقه وأنشئ أمرًا جديدًا."
+
+#: administration/purchasing.py:300
+msgid "Add the boxes to order before sending it."
+msgstr "أضف العلب المطلوبة قبل إرساله."
+
+#: administration/purchasing.py:494
+msgid ""
+"This supplier already has a price for that product. Change that one instead."
+msgstr "لهذا المورّد سعر لهذا المنتج بالفعل. عدّل ذلك السعر بدلًا من ذلك."
 
 #: administration/questions.py:83
 msgid "Write an answer before publishing."
@@ -668,6 +875,12 @@ msgstr "اكتب رداً قبل النشر."
 #: administration/reports.py:41
 msgid "Pick a period of up to a year, start before end."
 msgstr "اختر فترة لا تتجاوز سنة، وتبدأ قبل أن تنتهي."
+
+#: administration/saved.py:73
+msgid ""
+"You already have a view with this name here. Pick another name, or delete "
+"that one first."
+msgstr "لديك عرض بهذا الاسم هنا. اختر اسمًا آخر، أو احذف ذلك العرض أولًا."
 
 #: administration/search.py:97
 #, python-format
@@ -1550,27 +1763,27 @@ msgstr ""
 "\n"
 "شاهدها في صفحة المنتج: {url}"
 
-#: engagement/views.py:154
+#: engagement/views.py:162
 msgid "That product isn't available any more."
 msgstr "هذا المنتج لم يعد متوفراً."
 
-#: engagement/views.py:171
+#: engagement/views.py:179
 msgid "Tick the box to agree to receive emails."
 msgstr "ضعي علامة في المربع للموافقة على تلقي الرسائل."
 
-#: engagement/views.py:208
+#: engagement/views.py:216
 msgid "Pick a topic from the list."
 msgstr "اختر موضوعاً من القائمة."
 
-#: engagement/views.py:253
+#: engagement/views.py:290
 msgid "Choose today or a later date."
 msgstr "اختر اليوم أو تاريخاً لاحقاً."
 
-#: engagement/views.py:280
+#: engagement/views.py:317
 msgid "You can keep up to 10 reminders. Delete one first."
 msgstr "يمكنك الاحتفاظ بـ 10 تذكيرات كحد أقصى. احذف واحداً أولاً."
 
-#: engagement/views.py:290
+#: engagement/views.py:327
 msgid "That reminder isn't in your account."
 msgstr "هذا التذكير ليس في حسابك."
 
@@ -1582,7 +1795,7 @@ msgstr "هذا البريد الإلكتروني مستخدم في حساب آخ
 msgid "Choose English or Arabic."
 msgstr "اختاري الإنجليزية أو العربية."
 
-#: identity/account.py:138
+#: identity/account.py:141
 msgid ""
 "This account still has refunds or top-ups in its wallet. Spend them, or ask "
 "us to pay them back, first."
@@ -1590,35 +1803,35 @@ msgstr ""
 "ما زالت في محفظة هذا الحساب مبالغ مستردة أو مشحونة. استخدمها أو اطلب منا "
 "إعادتها أولاً."
 
-#: identity/account.py:189
+#: identity/account.py:195
 msgid "Enter the 6-digit code."
 msgstr "أدخلي الرمز المكوّن من 6 أرقام."
 
-#: identity/account.py:245
+#: identity/account.py:251
 msgid "That address isn't in your account."
 msgstr "هذا العنوان غير موجود في حسابكِ."
 
-#: identity/account.py:280
+#: identity/account.py:286
 msgid ""
 "Enter a power from -20.00 to +20.00 in steps of 0.25, as on your "
 "prescription."
 msgstr "أدخل قوة من ‎-20.00 إلى ‎+20.00 بزيادة 0.25، كما في وصفتك."
 
-#: identity/account.py:292
+#: identity/account.py:298
 msgid "Enter the power for at least one eye."
 msgstr "أدخل القوة لعين واحدة على الأقل."
 
-#: identity/account.py:298
+#: identity/account.py:304
 msgid "The expiry date must be after the date it was issued."
 msgstr "يجب أن يكون تاريخ الانتهاء بعد تاريخ الإصدار."
 
-#: identity/account.py:315
+#: identity/account.py:321
 #, python-format
 msgid ""
 "You can save up to %(n)s prescriptions. Delete one you no longer use first."
 msgstr "يمكنك حفظ %(n)s وصفات كحد أقصى. احذف وصفة لم تعد تستخدمها أولاً."
 
-#: identity/account.py:331
+#: identity/account.py:337
 msgid "That prescription isn't in your account."
 msgstr "هذه الوصفة ليست في حسابك."
 
@@ -1699,6 +1912,67 @@ msgstr ""
 msgid "This email belongs to a PRIMZEE staff account. Use a personal account."
 msgstr "هذا البريد مرتبط بحساب موظف في PRIMZEE. استخدمي حسابًا شخصيًا."
 
+#: inventory/counts.py:23
+msgid "These products have no boxes on the shelf to count."
+msgstr "لا توجد علب على الرف لهذه المنتجات لجردها."
+
+#: inventory/counts.py:36
+#, python-format
+msgid "%(count)s is finished, so it can't change. Start a new count."
+msgstr "انتهى %(count)s، لذا لا يمكن تغييره. ابدأ جردًا جديدًا."
+
+#: inventory/counts.py:47
+msgid "Some lines aren't on this count any more. Reload and try again."
+msgstr "بعض الأسطر لم تعد في هذا الجرد. أعد تحميل الصفحة وحاول مرة أخرى."
+
+#: inventory/counts.py:69
+msgid "Count at least one batch before applying the count."
+msgstr "عُدّ دفعة واحدة على الأقل قبل اعتماد الجرد."
+
+#: inventory/expiry.py:106
+msgid "Take between 1% and 90% off."
+msgstr "اختر خصمًا بين 1٪ و90٪."
+
+#: inventory/expiry.py:111
+msgid "End it after today and within a year."
+msgstr "اختر تاريخ انتهاء بعد اليوم وخلال سنة."
+
+#: inventory/expiry.py:139
+msgid "Some of those items don't exist any more. Reload and try again."
+msgstr "بعض هذه المنتجات لم تعد موجودة. أعد تحميل الصفحة وحاول مرة أخرى."
+
+#: inventory/purchasing.py:108
+#, python-format
+msgid ""
+"%(product)s has no price from this supplier. Add it on the Supplier prices "
+"tab of Purchase orders first."
+msgstr ""
+"لا يوجد سعر لـ %(product)s من هذا المورّد. أضفه أولًا في تبويب أسعار الموردين "
+"ضمن أوامر الشراء."
+
+#: inventory/purchasing.py:150
+#, python-format
+msgid ""
+"No supplier has a price for %(items)s. Add one under Supplier prices, or "
+"leave them out."
+msgstr ""
+"لا يوجد سعر من أي مورّد لـ %(items)s. أضف سعرًا في أسعار الموردين، أو استبعدها."
+
+#: inventory/purchasing.py:182
+#, python-format
+msgid ""
+"%(po)s isn't waiting for a delivery. Send it first, or open the right order."
+msgstr "%(po)s ليس بانتظار توريد. أرسله أولًا، أو افتح الأمر الصحيح."
+
+#: inventory/purchasing.py:188
+msgid "Some lines aren't on this order any more. Reload and try again."
+msgstr "بعض الأسطر لم تعد في هذا الأمر. أعد تحميل الصفحة وحاول مرة أخرى."
+
+#: inventory/purchasing.py:217
+#, python-format
+msgid "%(po)s is already closed."
+msgstr "%(po)s مغلق بالفعل."
+
 #: inventory/services.py:34
 msgid "This power is sold out."
 msgstr "نفدت هذه القوة."
@@ -1708,7 +1982,7 @@ msgstr "نفدت هذه القوة."
 msgid "Only %(n)d left in this power."
 msgstr "تبقّى %(n)d فقط بهذه القوة."
 
-#: inventory/services.py:110
+#: inventory/services.py:113
 #, python-format
 msgid ""
 "Batch %(lot)s can't be used for this item. Pick a batch of the same power "
@@ -1717,13 +1991,13 @@ msgstr ""
 "لا يمكن استخدام الدفعة %(lot)s لهذا الصنف. اختر دفعة بالقوة نفسها غير قريبة "
 "من انتهاء الصلاحية."
 
-#: inventory/services.py:121
+#: inventory/services.py:124
 #, python-format
 msgid ""
 "Batch %(lot)s has fewer boxes than that. Split the item across another batch."
 msgstr "الدفعة %(lot)s فيها علب أقل من ذلك. قسّم الصنف على دفعة أخرى."
 
-#: inventory/services.py:180
+#: inventory/services.py:190
 #, python-format
 msgid ""
 "Batch %(lot)s expires on %(date)s, too soon to sell (minimum shelf life "
@@ -1732,11 +2006,18 @@ msgstr ""
 "الدفعة %(lot)s تنتهي في %(date)s، وهذا قريب جداً للبيع (أقل صلاحية %(days)s "
 "يوماً). لا تستلمها."
 
-#: inventory/services.py:188
+#: inventory/services.py:198
 msgid "Add a warehouse before receiving stock."
 msgstr "أضف مستودعاً قبل استلام المخزون."
 
-#: inventory/services.py:196
+#: inventory/services.py:206
+#, python-format
+msgid ""
+"Batch %(lot)s is recalled. Don't receive it; lift the recall first if it was "
+"a mistake."
+msgstr "الدفعة %(lot)s مسحوبة. لا تستلمها؛ ألغِ السحب أولًا إذا كان خطأً."
+
+#: inventory/services.py:214
 #, python-format
 msgid ""
 "Batch %(lot)s is already in stock with expiry %(date)s. Check the box: same "
@@ -1745,14 +2026,24 @@ msgstr ""
 "الدفعة %(lot)s موجودة في المخزون بتاريخ انتهاء %(date)s. تحقق من العلبة: نفس "
 "الدفعة ونفس تاريخ الانتهاء."
 
-#: inventory/services.py:247
+#: inventory/services.py:269
 #, python-format
 msgid ""
 "That would take batch %(lot)s below zero, or below boxes already held for "
 "orders."
 msgstr "هذا سيجعل الدفعة %(lot)s أقل من صفر أو أقل من العلب المحجوزة للطلبات."
 
-#: inventory/services.py:299
+#: inventory/services.py:283
+#, python-format
+msgid "Batch %(lot)s is already recalled."
+msgstr "الدفعة %(lot)s مسحوبة بالفعل."
+
+#: inventory/services.py:298
+#, python-format
+msgid "Batch %(lot)s isn't recalled."
+msgstr "الدفعة %(lot)s ليست مسحوبة."
+
+#: inventory/services.py:352
 #, python-format
 msgid ""
 "Batch %(lot)s already has boxes costed in months closed through %(date)s. "

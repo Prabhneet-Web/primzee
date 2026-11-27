@@ -72,6 +72,13 @@ class CustomerPage(serializers.Serializer):
     results = CustomerRowSerializer(many=True)
 
 
+class CustomerMessageSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    topic_label = serializers.CharField()
+    message_status = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
 class CustomerOrderSerializer(serializers.Serializer):
     order_number = serializers.CharField()
     order_status = serializers.CharField()
@@ -91,6 +98,7 @@ class CustomerSerializer(CustomerRowSerializer):
     reward_tier = serializers.CharField(allow_null=True)
     points_history = serializers.ListField(child=serializers.DictField())
     orders = CustomerOrderSerializer(many=True)
+    messages = CustomerMessageSerializer(many=True, help_text="Their latest contact messages")
 
 
 def _customers():
@@ -132,6 +140,11 @@ def _customer(user_id: int) -> dict:
             user.points_entries.order_by("-created_at", "-pk").values("points", "entry_type", "note", "created_at")[:20]
         ),
         "orders": list(user.orders.order_by("-placed_at")[:20]),
+        "messages": list(
+            user.contact_messages.order_by("-created_at").values("id", "topic_label", "message_status", "created_at")[
+                :10
+            ]
+        ),
     }
 
 
@@ -472,7 +485,8 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
     from administration import store_settings
     from catalog.models import AttributeOption, Brand, Product, ProductVariant, Sku
     from content.models import Page
-    from engagement.models import Banner, ProductQuestion, ProductReview
+    from engagement.models import Banner, ContactMessage, ProductQuestion, ProductReview
+    from inventory.models import InventoryLot, PurchaseOrder, StockCount, SupplierPrice
     from orders.models import Order
     from payments.models import GiftCard, Refund
     from shipping.models import DeliverySlot, PickupPoint, Return, ShippingMethod
@@ -531,6 +545,17 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
         "product_questions": (
             load(ProductQuestion, "product"),
             lambda q: (localized(q.product, "product_name"), "question", q.pk),
+        ),
+        "inventory_lots": (load(InventoryLot), lambda lot: (lot.lot_number, "batch", lot.pk)),
+        "contact_messages": (load(ContactMessage), lambda m: (m.name or m.topic_label, "message", m.pk)),
+        "purchase_orders": (
+            load(PurchaseOrder, "supplier"),
+            lambda po: (f"{po.number} · {po.supplier.name}", "purchase_order", po.pk),
+        ),
+        "stock_counts": (load(StockCount), lambda c: (c.number, "stock_count", c.pk)),
+        "supplier_prices": (
+            load(SupplierPrice, "supplier", "product"),
+            lambda p: (f"{p.supplier.name} · {localized(p.product, 'product_name')}", "supplier_price", p.pk),
         ),
     }
     out: dict[int, tuple[str, str, str]] = {}

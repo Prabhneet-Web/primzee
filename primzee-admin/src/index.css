@@ -837,3 +837,46 @@ main .ant-picker {
     animation-duration: 1ms;
   }
 }
+
+/* Orders grouped: a bar sized by each group's share, beside its count (the number carries the meaning). */
+.group-bar {
+  display: inline-block;
+  block-size: 6px;
+  border-radius: 3px;
+  background: #d9c7d4;
+}
+
+/* Dashboard › Act on these: one row per problem; the fix is a real link styled as a button (44px on touch). */
+.alert-row {
+  padding-block: 10px;
+  border-bottom: 1px solid #f0eeef;
+}
+.alert-row:last-child {
+  border-bottom: 0;
+}
+.alert-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 38px;
+  padding-inline: 14px;
+  border: 1px solid #e3e1e2;
+  border-radius: 10px;
+  color: inherit;
+  white-space: nowrap;
+}
+.alert-action:hover {
+  color: #5a2d4e;
+  border-color: #5a2d4e;
+}
+@media (pointer: coarse) {
+  .alert-action {
+    min-block-size: 44px;
+  }
+}
+
+/* Notes and follow-ups on a record: one per row, newest first. */
+.note-row {
+  padding-block: 10px;
+  border-top: 1px solid #f0eeef;
+}

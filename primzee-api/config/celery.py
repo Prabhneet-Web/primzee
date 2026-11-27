@@ -15,6 +15,8 @@ app.conf.beat_schedule = {
         "task": "inventory.tasks.write_off_unsellable_lots",
         "schedule": crontab(hour=23, minute=0),
     },
+    # Markdowns past their end date: regular prices back (Doha 00:10 = 21:10 UTC).
+    "end-markdowns": {"task": "inventory.tasks.end_markdowns", "schedule": crontab(hour=21, minute=10)},
     # Lens replacement and reorder reminders, each morning (Doha 08:00 = 05:00 UTC).
     "send-lens-reminders": {"task": "engagement.tasks.send_due_reminders", "schedule": crontab(hour=5, minute=0)},
     "expire-wallet-credit": {"task": "wallet.tasks.expire_wallet_credit", "schedule": crontab(hour=21, minute=5)},

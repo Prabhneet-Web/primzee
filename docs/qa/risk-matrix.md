@@ -68,6 +68,12 @@ Minor(2)         Search      Admin search           Reviews · Weekly email     
 | R15 | Reviews & questions moderation | API+Admin+Shop | 2 | 3 | 6 | MEDIUM |
 | R16 | Weekly summary email (no email service) | API | 2 | 3 | 6 | MEDIUM |
 | R17 | Admin search | Admin | 2 | 2 | 4 | LOW |
+| R18 | Batch recall & trace: recalled boxes never sold, packed or put back; who got each box | API+Admin | 5 | 2 | 10 | HIGH |
+| R19 | Expiry markdowns: sale price, the regular price kept and restored, staff repricing meanwhile | API+Admin | 4 | 3 | 12 | HIGH |
+| R20 | Customer messages: matched to the right customer and order, role access, erase | API+Admin | 3 | 2 | 6 | MEDIUM |
+| R21 | Purchase orders: reorder plan, receiving against an order, shipping and customs spread into box costs | API+Admin+Books | 4 | 3 | 12 | HIGH |
+| R22 | Stock counts: differences booked right while orders are packed during the count | API+Admin | 4 | 2 | 8 | MEDIUM |
+| R23 | Dashboard alerts, saved views, order grouping, notes and follow-ups: right people, right numbers | API+Admin | 3 | 2 | 6 | MEDIUM |
 
 ## Failure modes (score ≥ 10)
 
@@ -154,6 +160,43 @@ Minor(2)         Search      Admin search           Reviews · Weekly email     
 - **Detection:** build, browser checks.
 - **Mitigation:** checks done today.
 - **Gap:** layout shift (CLS) not measured; error states after slow loads.
+
+**R18 Batch recall & trace** (added 2026-11-27)
+- **Trigger:** a recalled batch picked at packing, received into again, or restocked from a return; a recall taking boxes
+  already reserved for orders.
+- **Blast radius:** a recalled lens worn by a customer.
+- **Detection:** guards in `pickable_lots`, `pick`, `receive` and `restock`, plus the batch page listing who got each box.
+- **Mitigation:** `test_batches.py` (trace, PII hidden from stock staff, recall, double recall, receive refused, lift) and
+  the admin browser test.
+- **Gap:** a recall while an order from that batch is mid-pack, from two staff at once.
+
+**R19 Expiry markdowns** (added 2026-11-27)
+- **Trigger:** a second markdown losing the regular price; the nightly end overwriting a price staff changed; rounding
+  a cheap item to its own price.
+- **Blast radius:** wrong shelf prices; lost margin.
+- **Detection:** one live markdown per item (database constraint); sale below regular (constraint).
+- **Mitigation:** `test_batches.py` (radar maths, 20% then 30%, end restores, nightly keeps staff's price) and the
+  admin browser test.
+- **Gap:** a markdown on an item that's also in a percentage promotion (both apply, by design; not yet tested).
+
+**R21 Purchase orders and landed costs** (added 2026-11-27)
+- **Trigger:** a delivery received against a draft or closed order; shipping spread twice or never billed; the plan
+  ordering again what's already on order; a second price for the same supplier and product.
+- **Blast radius:** wrong box costs (profit), money owed to the wrong supplier, over-ordering.
+- **Detection:** 1250 "Stock costs to spread" self-check (warns both ways); stock at cost = batches x cost; one price
+  per supplier and product (constraint); open orders (drafts too) count as on order.
+- **Mitigation:** `test_purchasing.py` (plan with delivery time and minimum boxes, draft from plan, send, two
+  deliveries with shipping spread 64 into 44/66 box costs, books tie, self-check, roles) and the admin browser test.
+- **Gap:** shipping entered after the boxes have partly sold (not supported: enter it when receiving); two staff
+  receiving the same order at once (the order row is locked, untested under threads).
+
+**R22 and R23** (added 2026-11-27, MEDIUM, tested anyway)
+- Stock counts: a line counted at 10:00 is compared with what the system held at 10:00 (today's boxes less what moved
+  in or out since), so packing mid-count isn't booked as a loss (`test_operations.py`). Gap: two people counting
+  the same product in two counts at once (both apply; the second corrects again).
+- Alerts only for whoever can act on them; saved views keep filters, never a page or open drawer; order groups sum
+  every matching order, not one page; notes follow the record's permission (`test_operations.py`,
+  `test_notes.py`, role matrix, admin browser tests).
 
 ## Coverage plan
 

@@ -122,6 +122,9 @@ def export(user: User) -> dict:
             user.orders.values("order_number", "placed_at", "order_status", "total_amount", "currency_code")
         ),
         "sessions": list(user.sessions.values("client_platform", "device_name", "created_at", "revoked_at")),
+        "messages": list(
+            user.contact_messages.values("topic_label", "order_number", "message", "message_status", "created_at")
+        ),
         "consents": {"marketing_opt_in_at": user.marketing_opt_in_at},
     }
 
@@ -150,6 +153,9 @@ def erase(user: User) -> None:
         user.devices.all().delete()
         user.carts.all().delete()
         user.orders.update(customer_email="")
+        user.contact_messages.update(  # kept as a record that a message came, without who or what
+            name="", email=f"deleted-{user.pk}@primzee.invalid", phone_number="", message="", user=None
+        )
         user.first_name = user.last_name = ""
         user.email, user.phone_number = f"deleted-{user.pk}@primzee.invalid", None
         user.email_verified_at = user.phone_verified_at = user.marketing_opt_in_at = None

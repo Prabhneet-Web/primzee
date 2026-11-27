@@ -19,6 +19,7 @@ import {
 } from "recharts";
 
 import { client, unwrap, type Schemas } from "../../api";
+import { useCan } from "../../auth";
 import {
   axisX,
   axisY,
@@ -1790,6 +1791,7 @@ function Operations({ period }: { period: Period }) {
 // ------------------------------------------------------------------ reorder
 
 function Reorder() {
+  const can = useCan();
   const [cover, setCover] = useState(60);
   const q = useQuery({
     queryKey: ["analytics-reorder", cover],
@@ -1816,6 +1818,7 @@ function Reorder() {
             table="csv"
             what={t("what to reorder")}
           />
+          {can("inventory.view") && <Link to="/purchase-orders?tab=plan">{t("Make purchase orders")}</Link>}
         </Flex>
       }
     >
@@ -1846,7 +1849,8 @@ function Reorder() {
               ),
             },
             { title: t("Sold in 90 days"), dataIndex: "sold", align: "end", className: "num" },
-            { title: t("Free to sell"), dataIndex: "available", align: "end", className: "num" },
+            { title: t("Sells in time"), dataIndex: "available", align: "end", className: "num" },
+            { title: t("On order"), dataIndex: "on_order", align: "end", className: "num" },
             {
               title: t("Lasts"),
               align: "end",

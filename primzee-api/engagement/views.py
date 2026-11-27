@@ -16,7 +16,15 @@ from administration import store_settings
 from catalog.views import public_cache
 from core.errors import ApiError
 from core.i18n import localized
-from engagement.models import Banner, LensReminder, NewsletterSubscriber, Placement, ProductQuestion, ProductReview
+from engagement.models import (
+    Banner,
+    ContactMessage,
+    LensReminder,
+    NewsletterSubscriber,
+    Placement,
+    ProductQuestion,
+    ProductReview,
+)
 
 
 class BannerSerializer(serializers.Serializer):
@@ -206,11 +214,39 @@ class ContactInput(serializers.Serializer):
         label = next((o["en"] for o in store_settings.get("contact_topics") if o["value"] == value), None)
         if label is None:
             raise serializers.ValidationError(_("Pick a topic from the list."))
-        return label
+        return value
+
+
+def keep_message(v: dict) -> ContactMessage:
+    """Stores a contact message for the admin's inbox, matched to the customer (same email, else same phone) and to
+    the order whose number they gave."""
+    from identity.models import User
+    from identity.services import normalize_phone
+    from orders.models import Order
+
+    shoppers = User.objects.filter(is_staff=False)
+    phone = normalize_phone(v.get("phone_number") or "") if v.get("phone_number") else ""
+    user = shoppers.filter(email__iexact=v["email"]).first() or (
+        shoppers.filter(phone_number=phone).first() if phone else None
+    )
+    number = (v.get("order_number") or "").strip().upper()
+    label = next((o["en"] for o in store_settings.get("contact_topics") if o["value"] == v["topic"]), v["topic"])
+    return ContactMessage.objects.create(
+        name=" ".join(v["name"].split()),
+        email=v["email"],
+        phone_number=phone or (v.get("phone_number") or "")[:20],
+        topic=v["topic"],
+        topic_label=label,
+        order_number=number,
+        message=v["message"],
+        user=user,
+        order=Order.objects.filter(order_number=number).first() if number else None,
+    )
 
 
 class ContactView(APIView):
-    """Contact and complaints (MoCI e-commerce licence): emailed to support with the shopper as reply-to."""
+    """Contact and complaints (MoCI e-commerce licence): kept in the admin's Messages inbox, and emailed to support
+    with the shopper as reply-to."""
 
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -222,9 +258,10 @@ class ContactView(APIView):
         data = ContactInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        body = "\n".join(f"{k}: {v.get(k, '')}" for k in ("name", "email", "phone_number", "topic", "order_number"))
+        kept = keep_message(v)
+        body = "\n".join(f"{k}: {v.get(k, '')}" for k in ("name", "email", "phone_number", "order_number"))
         EmailMessage(
-            subject=f"[PRIMZEE {v['topic']}] {' '.join(v['name'].split())}",  # no line breaks in a header
+            subject=f"[PRIMZEE {kept.topic_label}] {kept.name}",  # no line breaks in a header
             body=f"{body}\n\n{v['message']}",
             to=[store_settings.get("support_email")],
             reply_to=[v["email"]],

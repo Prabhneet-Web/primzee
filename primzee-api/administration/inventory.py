@@ -13,16 +13,18 @@ from rest_framework.response import Response
 
 from accounting.models import Supplier
 from administration import store_settings
-from administration.staff import StaffView, audit
+from administration.reports import _csv
+from administration.staff import StaffView, audit, permission_codes
 from administration.store import ListChoiceSerializer
 from catalog.models import Sku
 from catalog.serializers import LocalizedCharField, attribute_value
 from content.services import published
 from core.errors import ApiError
+from core.i18n import localized
 from core.pagination import PagePagination
 from core.parsers import query_int
 from inventory import services as stock
-from inventory.models import InventoryItem, InventoryLot, InventoryMovement
+from inventory.models import InventoryItem, InventoryLot, InventoryMovement, PriceMarkdown
 
 READ, WRITE = "inventory.view", "inventory.update"
 
@@ -378,3 +380,309 @@ class LotsCostView(StaffView):
             {"lots": [number for _pk, number in lots], "unit_cost": str(cost), "filled": filled},
         )
         return Response({"lot_ids": ids, "unit_cost": cost})
+
+
+# ---------------------------------------------------------------- a batch: where it went, and recalling it
+
+
+class TraceRowSerializer(serializers.Serializer):
+    order_number = serializers.CharField()
+    order_status = serializers.CharField()
+    boxes = serializers.IntegerField()
+    stage = serializers.CharField(help_text="packed (still here) | on_the_way | delivered | returned")
+    packed_at = serializers.DateTimeField()
+    delivered_at = serializers.DateTimeField(allow_null=True)
+    customer = serializers.CharField(allow_null=True, help_text="Only for staff who can see customers")
+    phone_number = serializers.CharField(allow_null=True)
+    email = serializers.CharField(allow_null=True)
+    user_id = serializers.IntegerField(allow_null=True)
+
+
+class BatchSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    lot_number = serializers.CharField()
+    expiry_date = serializers.DateField()
+    sell_by = serializers.DateField(help_text="The last day its boxes are sold (minimum shelf life)")
+    quantity_on_hand = serializers.IntegerField()
+    unit_cost = serializers.DecimalField(max_digits=12, decimal_places=3, allow_null=True)
+    sku_code = serializers.CharField()
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    variant_name = serializers.CharField()
+    received = serializers.IntegerField(help_text="Boxes received into this batch, in all")
+    received_first = serializers.DateTimeField(allow_null=True)
+    supplier = serializers.CharField(allow_null=True)
+    recalled_at = serializers.DateTimeField(allow_null=True)
+    recall_note = serializers.CharField()
+    recalled_quantity = serializers.IntegerField()
+    orders = TraceRowSerializer(many=True)
+    totals = serializers.DictField(child=serializers.IntegerField(), help_text="Boxes by stage, and customers")
+
+
+STAGES = {"packed": "packed", "shipped": "on_the_way", "delivered": "delivered"}
+
+
+def _batch(lot: InventoryLot, people: bool) -> dict:
+    from inventory.expiry import sell_by
+    from shipping.models import ShipmentItem
+
+    sku = lot.inventory_item.sku
+    receipts = InventoryMovement.objects.filter(inventory_lot=lot, movement_type="receipt")
+    first = receipts.select_related("supplier").order_by("created_at").first()
+    items = (
+        ShipmentItem.objects.filter(inventory_lot=lot)
+        .select_related("shipment__order__user")
+        .prefetch_related("shipment__order__addresses")
+        .order_by("-shipment__created_at")
+    )
+    per_order: dict[str, dict] = {}
+    for item in items:
+        order = item.shipment.order
+        row = per_order.get(order.order_number)
+        if row is None:
+            stage = (
+                "returned"
+                if order.order_status in ("returned", "partially_returned", "cancelled")
+                else STAGES.get(order.order_status, "on_the_way")
+            )
+            user = order.user
+            name = " ".join(filter(None, [user.first_name, user.last_name])) if user else ""
+            row = per_order[order.order_number] = {
+                "order_number": order.order_number,
+                "order_status": order.order_status,
+                "boxes": 0,
+                "stage": stage,
+                "packed_at": item.shipment.created_at,
+                "delivered_at": item.shipment.delivered_at,
+                "customer": (name or next((a.recipient_name for a in order.addresses.all()), "") or None)
+                if people
+                else None,
+                "phone_number": order.customer_phone if people else None,
+                "email": (order.customer_email or None) if people else None,
+                "user_id": order.user_id if people else None,
+            }
+        row["boxes"] += item.quantity
+    rows = list(per_order.values())
+    totals = {
+        stage: sum(r["boxes"] for r in rows if r["stage"] == stage)
+        for stage in ("packed", "on_the_way", "delivered", "returned")
+    }
+    totals["customers"] = len(
+        {r["phone_number"] or r["order_number"] for r in rows if r["stage"] in ("on_the_way", "delivered")}
+    )
+    return {
+        "id": lot.pk,
+        "lot_number": lot.lot_number,
+        "expiry_date": lot.expiry_date,
+        "sell_by": sell_by(lot),
+        "quantity_on_hand": lot.quantity_on_hand,
+        "unit_cost": lot.unit_cost,
+        "sku_code": sku.sku_code,
+        "product_id": sku.variant.product_id,
+        "product_name": localized(sku.variant.product, "product_name"),
+        "variant_name": localized(sku.variant, "variant_name"),
+        "received": receipts.aggregate(n=Sum("quantity_delta"))["n"] or 0,
+        "received_first": first.created_at if first else None,
+        "supplier": first.supplier.name if first and first.supplier else None,
+        "recalled_at": lot.recalled_at,
+        "recall_note": lot.recall_note,
+        "recalled_quantity": lot.recalled_quantity,
+        "orders": rows,
+        "totals": totals,
+    }
+
+
+def _lot(lot_id: int) -> InventoryLot:
+    return get_object_or_404(InventoryLot.objects.select_related("inventory_item__sku__variant__product"), pk=lot_id)
+
+
+class BatchView(StaffView):
+    """One batch: where every box went (orders, customers), what's on the shelf, and whether it's recalled. The CSV
+    (customers' contact details) is the list to call, or to hand to the Ministry of Public Health in a recall."""
+
+    permissions = {"GET": READ}
+
+    @extend_schema(
+        tags=["admin"],
+        parameters=[OpenApiParameter("export", str, enum=["csv"], description="Needs customers.view")],
+        responses=BatchSerializer,
+    )
+    def get(self, request, lot_id: int):
+        people = "customers.view" in permission_codes(request.user)
+        data = _batch(_lot(lot_id), people)
+        if request.query_params.get("export") == "csv":
+            if not people:
+                self.permission_denied(request)
+            return _csv(
+                f"primzee-batch-{data['lot_number']}",
+                ["Order", "Status", "Boxes", "Stage", "Packed", "Delivered", "Customer", "Phone", "Email"],
+                [
+                    [
+                        r["order_number"],
+                        r["order_status"],
+                        r["boxes"],
+                        r["stage"],
+                        r["packed_at"].date(),
+                        r["delivered_at"].date() if r["delivered_at"] else "",
+                        r["customer"] or "",
+                        r["phone_number"] or "",
+                        r["email"] or "",
+                    ]
+                    for r in data["orders"]
+                ],
+            )
+        return Response(BatchSerializer(data).data)
+
+
+class RecallInput(serializers.Serializer):
+    note = serializers.CharField(max_length=255, help_text="Why: the supplier's notice, the ministry's reference")
+
+
+class BatchRecallView(StaffView):
+    """Recall a batch: off sale at once. Lifting it (DELETE) puts the boxes taken off back on sale."""
+
+    permissions = {"POST": WRITE, "DELETE": WRITE}
+
+    @extend_schema(tags=["admin"], request=RecallInput, responses=BatchSerializer)
+    def post(self, request, lot_id: int):
+        lot = _lot(lot_id)
+        data = RecallInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        taken = stock.recall(lot, data.validated_data["note"], request.user)
+        audit(request, "inventory.recall", lot, {"note": data.validated_data["note"], "boxes": taken})
+        published("catalog")  # the shade may now be sold out on the site
+        people = "customers.view" in permission_codes(request.user)
+        return Response(BatchSerializer(_batch(_lot(lot_id), people)).data)
+
+    @extend_schema(tags=["admin"], request=None, responses={200: BatchSerializer})
+    def delete(self, request, lot_id: int):
+        lot = _lot(lot_id)
+        back = stock.lift_recall(lot, request.user)
+        audit(request, "inventory.recall_lifted", lot, {"boxes": back})
+        published("catalog")
+        people = "customers.view" in permission_codes(request.user)
+        return Response(BatchSerializer(_batch(_lot(lot_id), people)).data)
+
+
+# ---------------------------------------------------------------- selling before the sell-by date
+
+
+class MarkdownSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    sku_id = serializers.IntegerField()
+    sku_code = serializers.CharField(source="sku.sku_code")
+    regular_price = serializers.DecimalField(max_digits=12, decimal_places=3)
+    sale_price = serializers.DecimalField(max_digits=12, decimal_places=3)
+    percent_off = serializers.IntegerField()
+    ends_on = serializers.DateField()
+
+
+class RadarRowSerializer(serializers.Serializer):
+    lot_id = serializers.IntegerField(source="lot.pk")
+    lot_number = serializers.CharField(source="lot.lot_number")
+    expiry_date = serializers.DateField(source="lot.expiry_date")
+    boxes = serializers.IntegerField(source="lot.quantity_on_hand")
+    sku_id = serializers.IntegerField(source="sku.pk")
+    sku_code = serializers.CharField(source="sku.sku_code")
+    product_name = LocalizedCharField(source="sku.variant.product.product_name")
+    variant_name = LocalizedCharField(source="sku.variant.variant_name")
+    power = serializers.SerializerMethodField()
+    price = serializers.DecimalField(source="sku.price_amount", max_digits=12, decimal_places=3)
+    sell_by = serializers.DateField()
+    days_left = serializers.IntegerField()
+    per_day = serializers.DecimalField(max_digits=8, decimal_places=2, help_text="Boxes a day, last 60 days")
+    will_sell = serializers.IntegerField(help_text="Boxes expected to sell before the sell-by date")
+    at_risk = serializers.IntegerField(help_text="Boxes expected to be left")
+    at_risk_cost = serializers.DecimalField(max_digits=14, decimal_places=3, allow_null=True)
+    markdown = MarkdownSerializer(allow_null=True)
+
+    def get_power(self, row) -> str | None:
+        rows = row["sku"].attribute_values.all()
+        return next((attribute_value(r)[0] for r in rows if r.attribute.attribute_code == "lens_power"), None)
+
+
+class RadarSerializer(serializers.Serializer):
+    rows = RadarRowSerializer(many=True)
+    at_risk = serializers.IntegerField()
+    at_risk_cost = serializers.DecimalField(max_digits=14, decimal_places=3)
+    within_days = serializers.IntegerField()
+
+
+class ExpiryRadarView(StaffView):
+    """Batches reaching their sell-by date soon, and how many boxes will be left at today's pace, biggest loss
+    first."""
+
+    permissions = {"GET": READ}
+
+    @extend_schema(
+        tags=["admin"],
+        parameters=[OpenApiParameter("days", int, description="Sell-by dates in the next N days (default 90)")],
+        responses=RadarSerializer,
+    )
+    def get(self, request):
+        from inventory.expiry import radar
+
+        days = query_int(request, "days", 90, 365)
+        rows = radar(days)
+        return Response(
+            RadarSerializer(
+                {
+                    "rows": rows,
+                    "at_risk": sum(r["at_risk"] for r in rows),
+                    "at_risk_cost": sum((r["at_risk_cost"] or Decimal(0) for r in rows), Decimal(0)),
+                    "within_days": days,
+                }
+            ).data
+        )
+
+
+class MarkdownInput(serializers.Serializer):
+    sku_ids = serializers.ListField(child=serializers.IntegerField(), min_length=1, max_length=200)
+    percent_off = serializers.IntegerField()
+    ends_on = serializers.DateField()
+
+
+class MarkdownsView(StaffView):
+    """Live markdowns (GET), or mark items down (POST): their price drops by the percentage until the end date,
+    with the regular price shown as the was-price on the website."""
+
+    permissions = {"GET": READ, "POST": "catalog.update"}
+
+    @extend_schema(tags=["admin"], responses=MarkdownSerializer(many=True))
+    def get(self, request):
+        live = PriceMarkdown.objects.filter(ended_at__isnull=True).select_related("sku").order_by("ends_on", "pk")
+        return Response(MarkdownSerializer(live, many=True).data)
+
+    @extend_schema(tags=["admin"], request=MarkdownInput, responses=MarkdownSerializer(many=True))
+    def post(self, request):
+        from inventory.expiry import mark_down
+
+        data = MarkdownInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        made = mark_down(v["sku_ids"], v["percent_off"], v["ends_on"], request.user)
+        for markdown in made:
+            audit(
+                request,
+                "catalog.markdown",
+                markdown.sku,
+                {"percent_off": v["percent_off"], "ends_on": str(v["ends_on"])},
+            )
+        published("catalog")
+        return Response(MarkdownSerializer(made, many=True).data, status=201)
+
+
+class MarkdownView(StaffView):
+    """End a markdown now: the regular price comes back."""
+
+    permissions = {"DELETE": "catalog.update"}
+
+    @extend_schema(tags=["admin"], request=None, responses={204: None})
+    def delete(self, request, markdown_id: int):
+        from inventory.expiry import end_markdown
+
+        markdown = get_object_or_404(PriceMarkdown.objects.select_related("sku"), pk=markdown_id)
+        end_markdown(markdown)
+        audit(request, "catalog.markdown_ended", markdown.sku)
+        published("catalog")
+        return Response(status=204)

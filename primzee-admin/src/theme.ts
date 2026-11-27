@@ -36,6 +36,12 @@ export const primzeeTheme: ThemeConfig = {
     colorErrorText: "#B3261E",
     colorErrorBg: "#FBEDEC",
     colorInfoText: "#2D5A8E",
+    colorInfoBg: "#EAF0F7", // antd derives a grey #C2CACF from colorInfo: 4.26:1, under AA
+    colorInfoBorder: "#C9D6E6",
+    // Links take colorInfo; antd lightens them on hover to #6C8CA8 (3.5:1). Darker on hover keeps them readable.
+    colorLink: "#2D5A8E",
+    colorLinkHover: "#1E3F66",
+    colorLinkActive: "#1E3F66",
     fontFamily: lang === "ar" ? "Almarai, Manrope, system-ui, sans-serif" : "Manrope, system-ui, sans-serif",
     fontSize: 15,
     borderRadius: 10,

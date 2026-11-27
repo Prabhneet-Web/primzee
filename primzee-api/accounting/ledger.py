@@ -35,6 +35,7 @@ ACCOUNTS: dict[str, tuple[str, str]] = {
     "1100": ("Payment gateway (not yet paid out)", "asset"),
     "1110": ("Cash with couriers", "asset"),
     "1200": ("Stock at cost", "asset"),
+    "1250": ("Stock costs to spread", "asset"),
     "2000": ("Customer payments in advance", "liability"),
     "2100": ("Gift cards outstanding", "liability"),
     "2200": ("Wallet balances", "liability"),
@@ -73,6 +74,7 @@ EXPENSE_ACCOUNT = {
     "utilities": "6070",
     "professional": "6080",
     "other": "6090",
+    "landed": "1250",  # spread over the boxes when their delivery is received (stock receipts' landed_cost)
 }
 CARD_METHODS = ("card", "apple_pay", "google_pay")
 # Where a payment's money sits once captured, and where a refund of it comes from.
@@ -290,9 +292,10 @@ def _stock(start, end):
             "inventory_item__sku__sku_code",
             "inventory_lot__lot_number",
             "supplier__name",
+            "landed_cost",
         )
     )
-    for pk, happened, booked, qty, cost, kind, opening, note, sku, lot, supplier in rows:
+    for pk, happened, booked, qty, cost, kind, opening, note, sku, lot, supplier, landed in rows:
         on, value, key = booked or happened, abs(qty) * (cost or ZERO), f"mv:{pk}"
         ref = f"{sku} · {lot or ''}"
         late = f" (on {happened.isoformat()}, cost added later)" if booked else ""
@@ -302,6 +305,9 @@ def _stock(start, end):
             else:
                 memo = "Stock received" + (f" from {supplier}" if supplier else "") + late
                 yield Entry(on, "stock_in", ref, memo, key).move("1200", "2500", value)
+                if landed:
+                    memo = "Shipping and customs spread over the boxes"
+                    yield Entry(on, "stock_in", ref, memo, f"ml:{pk}").move("1200", "1250", abs(qty) * landed)
         elif kind == "shipment":
             yield Entry(on, "cost_of_sale", ref, "Boxes shipped: cost of sale" + late, key).move("5000", "1200", value)
         elif kind == "return":

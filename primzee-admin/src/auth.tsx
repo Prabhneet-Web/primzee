@@ -18,9 +18,10 @@ export function useMe() {
 }
 
 /** `can("orders.update")`: hide what a role can't do (the API enforces it regardless). */
+/** `can("orders.view")`; `can("inventory.view|reports.finance")` is either. */
 export function useCan() {
   const { data } = useMe();
-  return (permission: string) => Boolean(data?.permissions.includes(permission));
+  return (permission: string) => permission.split("|").some((p) => Boolean(data?.permissions.includes(p)));
 }
 
 /** Only same-site paths after sign-in: `?next=https://evil.example` must not become a redirect. */

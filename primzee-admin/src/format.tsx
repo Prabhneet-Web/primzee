@@ -5,9 +5,12 @@ import {
   ClockCircleOutlined,
   CloseCircleOutlined,
   DollarOutlined,
+  EditOutlined,
   GiftOutlined,
   InboxOutlined,
+  MailOutlined,
   RollbackOutlined,
+  SendOutlined,
   StopOutlined,
 } from "@ant-design/icons";
 import { App, Button, Tag } from "antd";
@@ -110,6 +113,22 @@ export const WALLET_SOURCE: Record<string, string> = {
   gift_card: t("Gift card"),
   refund: t("Refund"),
   top_up: t("Card top-up"),
+};
+
+/** Where a contact message is. */
+export const MESSAGE_STATUS: Record<string, Look> = {
+  new: { label: t("New"), color: "processing", icon: <MailOutlined aria-hidden /> },
+  open: { label: t("Being answered"), color: "warning", icon: <ClockCircleOutlined aria-hidden /> },
+  done: { label: t("Done"), color: "success", icon: <CheckCircleOutlined aria-hidden /> },
+};
+
+/** Where a purchase order is. */
+export const PO_STATUS: Record<string, Look> = {
+  draft: { label: t("Draft"), color: "default", icon: <EditOutlined aria-hidden /> },
+  sent: { label: t("Sent, waiting"), color: "processing", icon: <SendOutlined aria-hidden /> },
+  partly_received: { label: t("Partly received"), color: "warning", icon: <InboxOutlined aria-hidden /> },
+  received: { label: t("Received"), color: "success", icon: <CheckCircleOutlined aria-hidden /> },
+  cancelled: { label: t("Cancelled"), color: "default", icon: <StopOutlined aria-hidden /> },
 };
 
 /** What happened to wallet credit. */

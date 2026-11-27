@@ -1,4 +1,4 @@
-"""Engagement domain: reviews, banners, notifications, devices, newsletter consent."""
+"""Engagement domain: reviews, banners, notifications, devices, newsletter consent, customer messages."""
 
 from django.conf import settings
 from django.db import models
@@ -273,3 +273,61 @@ class DailyCount(models.Model):
 
     def __str__(self) -> str:
         return f"{self.day} {self.event} {self.count}"
+
+
+class MessageStatus(models.TextChoices):
+    NEW = "new"  # nobody has looked at it yet
+    OPEN = "open"  # someone is on it
+    DONE = "done"  # answered or nothing more to do
+
+
+class ContactMessage(Timestamped):
+    """A message from the contact form (later WhatsApp too), kept so staff can answer it from the admin. Matched to
+    the customer (same email or phone) and the order (its number) when there is one."""
+
+    name = models.CharField(max_length=120)
+    email = models.EmailField(max_length=254)
+    phone_number = models.CharField(max_length=20, blank=True, default="", db_default="")
+    topic = models.CharField(max_length=30)  # the value from Settings > Lists > Contact topics
+    topic_label = models.CharField(max_length=120, blank=True, default="", db_default="")  # its English words then
+    order_number = models.CharField(max_length=20, blank=True, default="", db_default="")
+    message = models.TextField(max_length=4000)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="contact_messages"
+    )
+    order = models.ForeignKey(
+        "orders.Order", null=True, blank=True, on_delete=models.SET_NULL, related_name="contact_messages"
+    )
+    message_status = models.CharField(
+        max_length=10, choices=MessageStatus.choices, default=MessageStatus.NEW, db_default=MessageStatus.NEW
+    )
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    done_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "contact_messages"
+        indexes = [models.Index(fields=["message_status", "-created_at"], name="contact_messages_status_idx")]
+        constraints = [in_choices("contact_messages_status_check", "message_status", MessageStatus)]
+
+    def __str__(self) -> str:
+        return f"{self.name}: {self.topic_label or self.topic}"
+
+
+class ContactNote(models.Model):
+    """Staff's internal notes on a message: what was done, who called whom. Customers never see them."""
+
+    contact_message = models.ForeignKey(ContactMessage, on_delete=models.CASCADE, related_name="notes")
+    body = models.TextField(max_length=2000)
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+
+    class Meta:
+        db_table = "contact_notes"
+        ordering = ["created_at", "pk"]
+
+    def __str__(self) -> str:
+        return self.body[:60]

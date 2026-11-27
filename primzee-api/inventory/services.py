@@ -84,9 +84,12 @@ def sellable_from() -> date:
 
 
 def pickable_lots(sku_id: int):
-    """Lots a packer may take for this SKU, first-expiring first (FEFO)."""
+    """Lots a packer may take for this SKU, first-expiring first (FEFO). Never a recalled one."""
     return InventoryLot.objects.filter(
-        inventory_item__sku_id=sku_id, quantity_on_hand__gt=0, expiry_date__gte=sellable_from()
+        inventory_item__sku_id=sku_id,
+        quantity_on_hand__gt=0,
+        expiry_date__gte=sellable_from(),
+        recalled_at__isnull=True,
     ).order_by("expiry_date", "pk")
 
 
@@ -104,7 +107,7 @@ def pick(order, picks: list[tuple[int, InventoryLot, int]], by=None) -> None:
         reservation.reservation_status = "released"  # schema has no "picked": the shipment movement records it
         reservation.save(update_fields=["reservation_status"])
     for sku_id, lot, quantity in picks:
-        if lot.inventory_item.sku_id != sku_id or lot.expiry_date < sellable_from():
+        if lot.inventory_item.sku_id != sku_id or lot.expiry_date < sellable_from() or lot.recalled_at:
             raise ApiError(
                 "lot_not_pickable",
                 _("Batch %(lot)s can't be used for this item. Pick a batch of the same power that isn't near expiry.")
@@ -139,8 +142,12 @@ def pick(order, picks: list[tuple[int, InventoryLot, int]], by=None) -> None:
 
 
 def restock(order, lots: list[tuple[InventoryLot, int]], by=None, note: str = "") -> None:
-    """Unopened boxes back on the shelf, into the lots they were picked from."""
+    """Unopened boxes back on the shelf, into the lots they were picked from. A recalled batch's boxes stay off
+    the shelf: they are set aside with the rest of the recall."""
     for lot, quantity in lots:
+        if InventoryLot.objects.filter(pk=lot.pk, recalled_at__isnull=False).exists():
+            InventoryLot.objects.filter(pk=lot.pk).update(recalled_quantity=F("recalled_quantity") + quantity)
+            continue
         InventoryLot.objects.filter(pk=lot.pk).update(quantity_on_hand=F("quantity_on_hand") + quantity)
         InventoryItem.objects.filter(pk=lot.inventory_item_id).update(
             quantity_on_hand=F("quantity_on_hand") + quantity, updated_at=timezone.now()
@@ -167,12 +174,15 @@ def receive(
     note: str = "",
     unit_cost: Decimal | None = None,
     supplier=None,
+    landed: Decimal | None = None,
+    purchase_order=None,
 ) -> InventoryLot:
     """A delivery into the main warehouse. Refuses lots that could never be sold (too close to expiry).
 
     `unit_cost`: what one box cost. More boxes into a batch that already has a cost average by quantity; without
     one, boxes into a costed batch take its cost (same batch, same price). `supplier`: who delivered it (it's
-    owed to them until paid)."""
+    owed to them until paid). `landed`: one box's share of the delivery's shipping and customs, added to the batch's
+    cost but not owed to the supplier. `purchase_order`: the order it was delivered against."""
     if expiry < sellable_from():
         raise ApiError(
             "lot_expires_too_soon",
@@ -190,6 +200,14 @@ def receive(
     lot, created = InventoryLot.objects.get_or_create(
         inventory_item=item, lot_number=lot_number, defaults={"expiry_date": expiry}
     )
+    if lot.recalled_at:
+        raise ApiError(
+            "lot_recalled",
+            _("Batch %(lot)s is recalled. Don't receive it; lift the recall first if it was a mistake.")
+            % {"lot": lot_number},
+            409,
+            fields={sku.sku_code: ["recalled"]},
+        )
     if not created and lot.expiry_date != expiry:
         raise ApiError(
             "lot_expiry_mismatch",
@@ -200,10 +218,11 @@ def receive(
     if unit_cost is not None:
         lot = InventoryLot.objects.select_for_update().get(pk=lot.pk)
         held = lot.quantity_on_hand
+        box = unit_cost + (landed or 0)
         lot.unit_cost = (
-            unit_cost
+            box
             if lot.unit_cost is None or held <= 0
-            else ((lot.unit_cost * held + unit_cost * quantity) / (held + quantity)).quantize(Decimal("0.001"))
+            else ((lot.unit_cost * held + box * quantity) / (held + quantity)).quantize(Decimal("0.001"))
         )
         lot.save(update_fields=["unit_cost"])
     InventoryLot.objects.filter(pk=lot.pk).update(quantity_on_hand=F("quantity_on_hand") + quantity)
@@ -216,7 +235,10 @@ def receive(
         movement_type="receipt",
         quantity_delta=quantity,
         unit_cost=unit_cost if unit_cost is not None else lot.unit_cost,
+        landed_cost=landed if unit_cost is not None and landed else None,
         supplier=supplier,
+        reference_type="purchase_order" if purchase_order else "",
+        reference_id=purchase_order.pk if purchase_order else None,
         note=note[:255],
         created_by_user=by,
     )
@@ -249,6 +271,37 @@ def adjust(lot: InventoryLot, delta: int, reason: str, by=None) -> None:
             409,
             fields={"quantity_delta": ["too_large"]},
         ) from None
+
+
+def recall(lot: InventoryLot, note: str, by=None) -> int:
+    """Takes a batch off sale at once: the boxes not already held for orders leave stock (booked as written off,
+    like damage), and none can be packed, received into it or put back on the shelf until the recall is lifted.
+    Returns how many boxes were taken off. Boxes held for orders show on the batch's page to be repacked."""
+    with transaction.atomic():
+        lot = InventoryLot.objects.select_for_update().select_related("inventory_item").get(pk=lot.pk)
+        if lot.recalled_at:
+            raise ApiError("already_recalled", _("Batch %(lot)s is already recalled.") % {"lot": lot.lot_number}, 409)
+        item = lot.inventory_item
+        free = max(0, min(lot.quantity_on_hand, item.quantity_on_hand - item.quantity_reserved))
+        if free:
+            adjust(lot, -free, f"recall: {note}"[:255], by)
+        lot.recalled_at, lot.recall_note, lot.recalled_quantity = timezone.now(), note[:255], free
+        lot.save(update_fields=["recalled_at", "recall_note", "recalled_quantity"])
+        return free
+
+
+def lift_recall(lot: InventoryLot, by=None) -> int:
+    """A recall that turned out not to be needed: the boxes taken off (and any returned since) go back on sale."""
+    with transaction.atomic():
+        lot = InventoryLot.objects.select_for_update().get(pk=lot.pk)
+        if not lot.recalled_at:
+            raise ApiError("not_recalled", _("Batch %(lot)s isn't recalled.") % {"lot": lot.lot_number}, 409)
+        back = lot.recalled_quantity
+        if back:
+            adjust(lot, back, "recall lifted", by)
+        lot.recalled_at, lot.recall_note, lot.recalled_quantity = None, "", 0
+        lot.save(update_fields=["recalled_at", "recall_note", "recalled_quantity"])
+        return back
 
 
 def write_off_unsellable() -> int:

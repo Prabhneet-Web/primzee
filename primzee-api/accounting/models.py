@@ -24,6 +24,8 @@ class ExpenseCategory(models.TextChoices):
     UTILITIES = "utilities"
     PROFESSIONAL = "professional"
     OTHER = "other"
+    # Shipping and customs on stock deliveries: an asset (1250) until spread over the boxes they brought in.
+    LANDED = "landed"
 
 
 class PaidFrom(models.TextChoices):

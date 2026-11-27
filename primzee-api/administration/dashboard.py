@@ -18,8 +18,8 @@ from administration import store_settings
 from administration.staff import StaffView, permission_codes
 from catalog.models import SkuAttributeValue, VariantAttributeValue
 from core.i18n import localized
-from engagement.models import ProductQuestion, ProductReview
-from inventory.models import InventoryItem, InventoryLot
+from engagement.models import ContactMessage, ProductQuestion, ProductReview
+from inventory.models import InventoryItem, InventoryLot, PurchaseOrder
 from inventory.services import sellable_from
 from orders.models import Order, OrderAddress, OrderItem
 from payments.models import GiftCard, Payment, Refund
@@ -228,8 +228,11 @@ class TodoSerializer(serializers.Serializer):
     refunds = serializers.IntegerField()
     reviews = serializers.IntegerField()
     questions = serializers.IntegerField()
+    messages = serializers.IntegerField(help_text="Customer messages nobody has opened")
     low_stock = serializers.IntegerField()
     expiring_lots = serializers.IntegerField()
+    late_deliveries = serializers.IntegerField(help_text="Purchase orders sent and past their expected date")
+    follow_ups = serializers.IntegerField(help_text="My follow-ups due today or overdue")
 
 
 class DashboardSerializer(serializers.Serializer):
@@ -247,7 +250,9 @@ class DashboardSerializer(serializers.Serializer):
     todo = TodoSerializer()
 
 
-def _todo() -> dict:
+def _todo(user) -> dict:
+    from administration.notes import mine_due
+
     statuses = dict(
         Order.objects.filter(order_status__in=["processing", "packed", "shipped", "pending_payment"])
         .values_list("order_status")
@@ -263,6 +268,11 @@ def _todo() -> dict:
         "refunds": Refund.objects.filter(refund_status__in=["requested", "processing"]).count(),
         "reviews": ProductReview.objects.filter(review_status="pending").count(),
         "questions": ProductQuestion.objects.filter(question_status="pending").count(),
+        "messages": ContactMessage.objects.filter(message_status="new").count(),
+        "follow_ups": mine_due(user),
+        "late_deliveries": PurchaseOrder.objects.filter(
+            po_status__in=("sent", "partly_received"), expected_on__lt=timezone.localdate()
+        ).count(),
         "low_stock": InventoryItem.objects.filter(
             quantity_on_hand__lte=F("quantity_reserved") + F("reorder_level")
         ).count(),
@@ -437,7 +447,7 @@ class DashboardView(StaffView):
                 for i in low
             ],
             "money_held": _money_held() if finance else None,
-            "todo": _todo(),
+            "todo": _todo(request.user),
         }
         return Response(DashboardSerializer(data).data)
 
@@ -449,4 +459,4 @@ class BadgesView(StaffView):
 
     @extend_schema(tags=["admin"], responses=TodoSerializer)
     def get(self, request):
-        return Response(TodoSerializer(_todo()).data)
+        return Response(TodoSerializer(_todo(request.user)).data)
