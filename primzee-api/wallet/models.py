@@ -111,3 +111,30 @@ class WalletTransaction(models.Model):
 
     def __str__(self) -> str:
         return f"{self.amount:+} {self.entry_type}"
+
+
+class CreditRequest(models.Model):
+    """Staff credit at or above the second-approval amount (Settings > Staff sign-in): nothing reaches the wallet
+    until someone else with wallet access approves it."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="credit_requests")
+    amount = models.DecimalField(max_digits=12, decimal_places=3)
+    note = models.CharField(max_length=255)
+    expires_on = models.DateField(null=True, blank=True)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    approved = models.BooleanField(null=True, blank=True)  # null: waiting
+
+    class Meta:
+        db_table = "wallet_credit_requests"
+        indexes = [
+            models.Index(fields=["created_at"], condition=Q(decided_at__isnull=True), name="credit_requests_open")
+        ]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="credit_requests_amount_positive")]
+
+    def __str__(self) -> str:
+        return f"{self.amount} for {self.user_id}"

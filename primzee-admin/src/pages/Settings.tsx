@@ -64,6 +64,11 @@ const GROUPS: { key: Setting["group"]; title: string; intro: string; more?: Reac
   { key: "wallet", title: t("Wallet"), intro: t("Credit customers keep in their account and spend at checkout.") },
   { key: "reports", title: t("Reports"), intro: t("What the shop sends staff about how it's doing.") },
   {
+    key: "security",
+    title: t("Staff sign-in"),
+    intro: t("How staff prove it's them when they sign in to the admin."),
+  },
+  {
     key: "website",
     title: t("Home page and menus"),
     intro: t("Which home page sections show, in what order, and the links in the website's menus."),

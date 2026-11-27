@@ -63,6 +63,12 @@ class User(AbstractBaseUser, Timestamped):
     is_staff = models.BooleanField(default=False, db_default=False)
     # Staff: an owner set the password (adding them, or a reset), so they choose their own at their next sign-in.
     must_change_password = models.BooleanField(default=False, db_default=False)
+    # Staff two-step sign-in (identity/twostep.py): the authenticator secret, set up when confirmed with a code;
+    # the last 30-second step used (no code twice); single-use recovery codes, hashed.
+    totp_secret = models.CharField(max_length=64, blank=True, default="", db_default="")
+    totp_enabled_at = models.DateTimeField(null=True, blank=True)
+    totp_last_step = models.BigIntegerField(null=True, blank=True)
+    totp_recovery = models.JSONField(default=list, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
     phone_verified_at = models.DateTimeField(null=True, blank=True)
     marketing_opt_in_at = models.DateTimeField(null=True, blank=True)  # PDPPL: explicit opt-in, timestamped

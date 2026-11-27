@@ -7,6 +7,7 @@ import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
 import { money } from "../format";
 import { t } from "../i18n";
+import { DownloadSheet, UploadSheet } from "./CatalogSheet";
 
 type Row = Schemas["ProductRow"];
 
@@ -51,11 +52,19 @@ export function Products() {
         <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
           {t("Products")}
         </Typography.Title>
-        {can("catalog.update") && (
-          <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => navigate("/catalog/products/new")}>
-            {t("New product")}
-          </Button>
-        )}
+        <Flex gap={8} wrap>
+          <DownloadSheet />
+          {can("catalog.update") && <UploadSheet />}
+          {can("catalog.update") && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined aria-hidden />}
+              onClick={() => navigate("/catalog/products/new")}
+            >
+              {t("New product")}
+            </Button>
+          )}
+        </Flex>
       </Flex>
       <Typography.Paragraph type="secondary" className="intro">
         {t("Everything you sell. Open a product to change its photos, shades, powers and prices.")}

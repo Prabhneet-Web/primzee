@@ -102,7 +102,7 @@ test("notes: a follow-up on an order shows on Follow-ups until it's ticked off",
   await expect(card.locator("li").filter({ hasText: what }).getByText("Due today")).toBeVisible();
   await expectAccessible(page);
 
-  await page.goto("/follow-ups?state=due");
+  await page.goto("/follow-ups"); // To do (not "Due now": near midnight the browser's day can be ahead of Doha's)
   const row = page.getByRole("row").filter({ hasText: what });
   await expect(row).toBeVisible();
   await expectAccessible(page);

@@ -108,6 +108,8 @@ const PLACES: Place[] = [
     words: "reorder buy plan",
   },
   { title: t("Follow-ups"), to: "/follow-ups", permission: "dashboard.view", words: "tasks to do reminders notes" },
+  { title: t("Deliveries"), to: "/deliveries", permission: "orders.view", words: "drivers run sheet same day route" },
+  { title: t("Refills due"), to: "/refills", permission: "customers.view", words: "run out reorder lenses remind" },
   { title: t("Stock counts"), to: "/inventory?tab=counts", permission: "inventory.view", words: "stocktake count" },
   {
     title: t("Supplier prices"),

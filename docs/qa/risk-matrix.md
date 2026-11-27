@@ -74,6 +74,9 @@ Minor(2)         Search      Admin search           Reviews · Weekly email     
 | R21 | Purchase orders: reorder plan, receiving against an order, shipping and customs spread into box costs | API+Admin+Books | 4 | 3 | 12 | HIGH |
 | R22 | Stock counts: differences booked right while orders are packed during the count | API+Admin | 4 | 2 | 8 | MEDIUM |
 | R23 | Dashboard alerts, saved views, order grouping, notes and follow-ups: right people, right numbers | API+Admin | 3 | 2 | 6 | MEDIUM |
+| R24 | Staff two-step sign-in: codes, recovery codes, the shop requiring it, owner reset | API+Admin | 5 | 2 | 10 | HIGH |
+| R25 | Second person for big money moves: large staff wallet credit, large refunds | API+Admin+Books | 5 | 2 | 10 | HIGH |
+| R26 | COD refusals, catalogue spreadsheet, refills, deliveries board, segments | API+Admin | 3 | 2 | 6 | MEDIUM |
 
 ## Failure modes (score ≥ 10)
 
@@ -201,6 +204,20 @@ Minor(2)         Search      Admin search           Reviews · Weekly email     
 - Alerts only for whoever can act on them; saved views keep filters, never a page or open drawer; order groups sum
   every matching order, not one page; notes follow the record's permission (`test_operations.py`,
   `test_notes.py`, role matrix, admin browser tests).
+
+**R24 Staff two-step sign-in** (added 2026-11-28)
+- **Trigger:** a stolen password; a code used twice; a lost phone; the requirement locking everyone out.
+- **Mitigation:** RFC 6238 test vector; a code is spent once (last step kept); 10 hashed single-use recovery codes;
+  a wrong code counts towards the sign-in lockout; owners reset it (signing the person out everywhere); the
+  requirement sends people to set it up, never locks them out (`identity/tests/test_two_step.py`, browser test).
+- **Found by the browser test:** the sign-in form sent an empty code that the API refused: every staff sign-in
+  would have failed. Fixed (blank allowed) before it left the branch.
+
+**R25 Second person for big money moves** (added 2026-11-28)
+- **Trigger:** one person adding large credit to an account they control, or sending a large refund they asked for.
+- **Mitigation:** credit at or above the limit becomes a request another wallet-adjust user approves (the credit is
+  added only then); a refund at or above it can't be issued or confirmed by its requester
+  (`administration/tests/test_second_person.py`). Gap: two colluding staff; the Activity log shows both names.
 
 ## Coverage plan
 

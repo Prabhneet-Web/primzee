@@ -1,6 +1,7 @@
 import { ClockCircleOutlined, DownloadOutlined } from "@ant-design/icons";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  App,
   Button,
   Card,
   Checkbox,
@@ -23,7 +24,7 @@ import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { client, unwrap, useCsv, type Schemas } from "../api";
-import { useCan } from "../auth";
+import { useCan, useMe } from "../auth";
 import { customerName, day, money, periodPresets, when, WALLET_ENTRY, WALLET_SOURCE } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
@@ -51,7 +52,9 @@ const KINDS = [
 
 /** Customers › Wallets: who holds credit, what expires soon, and every change. The shop's totals are finance's. */
 export function Wallets() {
-  const finance = useCan()("reports.finance");
+  const can = useCan();
+  const finance = can("reports.finance");
+  const canAdjust = can("wallet.adjust");
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "customers";
   // From the address as it is now: `params` can be a render behind (a quick second change would undo the first).
@@ -113,6 +116,7 @@ export function Wallets() {
             ),
           },
           { key: "activity", label: t("Activity"), children: <Activity params={params} set={set} /> },
+          ...(canAdjust ? [{ key: "approvals", label: t("Waiting for approval"), children: <Approvals /> }] : []),
           ...(finance
             ? [{ key: "money", label: t("Money in and out"), children: <MoneyInOut params={params} set={set} /> }]
             : []),
@@ -473,5 +477,83 @@ function MoneyInOut({ params, set }: { params: URLSearchParams; set: Set }) {
         )}
       </Typography.Paragraph>
     </Flex>
+  );
+}
+
+/** Credit colleagues added that's large enough to need a second person: approve it (it's added now) or turn it down. */
+function Approvals() {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  const me = useMe();
+  const list = useQuery({
+    queryKey: ["wallet-approvals"],
+    queryFn: () => unwrap(client.GET("/api/v1/admin/wallet-approvals")),
+  });
+  const decide = useMutation({
+    mutationFn: ({ id, approve }: { id: number; approve: boolean }) =>
+      unwrap(
+        client.POST("/api/v1/admin/wallet-approvals/{request_id}", {
+          params: { path: { request_id: id } },
+          body: { approve },
+        }),
+      ),
+    onSuccess: (r) => {
+      for (const key of [["wallet-approvals"], ["wallets"], ["alerts"], ["customer-wallet", r.user_id]])
+        void queryClient.invalidateQueries({ queryKey: key });
+      void message.success(t("Done."));
+    },
+    onError: (e) => void message.error(e.message),
+  });
+  if (list.error) return <Result status="error" title={list.error.message} />;
+  return (
+    <Table<Schemas["CreditRequest"]>
+      rowKey="id"
+      loading={list.isPending}
+      dataSource={list.data}
+      pagination={false}
+      scroll={{ x: 720 }}
+      locale={{ emptyText: t("Nothing waits for approval.") }}
+      columns={[
+        {
+          title: t("Customer"),
+          render: (_, r) => <Link to={`/customers/${r.user_id}#wallet`}>{r.customer}</Link>,
+        },
+        { title: t("Credit"), dataIndex: "amount", align: "end", className: "num", render: money },
+        { title: t("Why"), dataIndex: "note" },
+        {
+          title: t("Asked by"),
+          render: (_, r) => (
+            <Flex vertical>
+              <span>{r.requested_by ?? "—"}</span>
+              <span style={{ fontSize: 12 }}>{when(r.created_at)}</span>
+            </Flex>
+          ),
+        },
+        {
+          title: "",
+          render: (_, r) =>
+            r.requested_by === me.data?.email ? (
+              <Typography.Text type="secondary">{t("Yours: a colleague approves it")}</Typography.Text>
+            ) : (
+              <Flex gap={8} wrap justify="end">
+                <Button
+                  type="primary"
+                  loading={decide.isPending && decide.variables?.id === r.id && decide.variables.approve}
+                  onClick={() => decide.mutate({ id: r.id, approve: true })}
+                >
+                  {t("Approve")}
+                </Button>
+                <Button
+                  danger
+                  loading={decide.isPending && decide.variables?.id === r.id && !decide.variables.approve}
+                  onClick={() => decide.mutate({ id: r.id, approve: false })}
+                >
+                  {t("Turn down")}
+                </Button>
+              </Flex>
+            ),
+        },
+      ]}
+    />
   );
 }

@@ -880,3 +880,28 @@ main .ant-picker {
   padding-block: 10px;
   border-top: 1px solid #f0eeef;
 }
+
+/* Two-step sign-in: the recovery codes, readable and easy to copy by hand. */
+.recovery-codes {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #f4f3f3;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 16px;
+  line-height: 1.8;
+  columns: 2;
+}
+
+/* Run sheets: the driver as text on paper, the picker on screen. */
+.print-only {
+  display: none;
+}
+@media print {
+  .print-only {
+    display: inline;
+  }
+  .screen-only {
+    display: none !important;
+  }
+}

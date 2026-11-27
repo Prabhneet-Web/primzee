@@ -7,17 +7,19 @@ from decimal import Decimal
 
 from django.db.models import Count, F, Min, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from django.utils.translation import gettext as _
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.response import Response
 
 from administration.people import _page
 from administration.reports import _csv, _period
 from administration.staff import StaffView, audit, permission_codes
+from core.errors import ApiError
 from identity.models import User
 from payments.models import Refund
 from wallet import services
-from wallet.models import GIVEN, SPEND_ORDER, WalletLot, WalletTransaction
+from wallet.models import GIVEN, SPEND_ORDER, CreditRequest, WalletLot, WalletTransaction
 
 
 class WalletLotSerializer(serializers.ModelSerializer):
@@ -52,6 +54,21 @@ class TransactionSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
+class CreditRequestSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    user_id = serializers.IntegerField()
+    customer = serializers.SerializerMethodField()
+    amount = serializers.DecimalField(max_digits=12, decimal_places=3)
+    note = serializers.CharField()
+    expires_on = serializers.DateField(allow_null=True)
+    requested_by = serializers.EmailField(source="requested_by.email", allow_null=True, default=None)
+    created_at = serializers.DateTimeField()
+
+    def get_customer(self, r) -> str:
+        u = r.user
+        return " ".join(filter(None, [u.first_name, u.last_name])) or u.email or u.phone_number or ""
+
+
 class CustomerWalletSerializer(serializers.Serializer):
     balance = serializers.DecimalField(max_digits=12, decimal_places=3)
     removable = serializers.DecimalField(
@@ -62,6 +79,22 @@ class CustomerWalletSerializer(serializers.Serializer):
     by_source = serializers.DictField(child=serializers.DecimalField(max_digits=12, decimal_places=3))
     lots = WalletLotSerializer(many=True)
     transactions = TransactionSerializer(many=True)
+    waiting = serializers.SerializerMethodField(help_text="Credit added by staff, waiting for a second person")
+
+    @extend_schema_field(CreditRequestSerializer(many=True))
+    def get_waiting(self, w) -> list[dict]:
+        return list(CreditRequestSerializer(w["waiting"], many=True).data)
+
+
+def second_approval_from() -> Decimal:
+    from administration import store_settings
+
+    return Decimal(str(store_settings.get("second_approval_from")))
+
+
+def needs_second_person(amount: Decimal) -> bool:
+    limit = second_approval_from()
+    return bool(limit) and amount >= limit
 
 
 def _wallet(user) -> dict:
@@ -76,6 +109,7 @@ def _wallet(user) -> dict:
         "transactions": WalletTransaction.objects.filter(lot__user=user)
         .select_related("lot", "order", "created_by")
         .order_by("-created_at", "-pk")[:50],
+        "waiting": CreditRequest.objects.filter(user=user, decided_at__isnull=True).select_related("requested_by"),
     }
 
 
@@ -106,6 +140,12 @@ class CustomerWalletView(StaffView):
         data = WalletAdjustInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
+        if v["amount"] > 0 and needs_second_person(v["amount"]):
+            asked = CreditRequest.objects.create(
+                user=user, amount=v["amount"], note=v["note"], expires_on=v.get("expires_on"), requested_by=request.user
+            )
+            audit(request, "wallet.credit_requested", user, {"amount": str(v["amount"]), "request": asked.pk})
+            return Response(CustomerWalletSerializer(_wallet(user)).data, status=202)
         if v["amount"] > 0:
             services.credit(
                 user, "goodwill", v["amount"], expires_on=v.get("expires_on"), note=v["note"], by=request.user
@@ -380,3 +420,67 @@ class WalletActivityView(StaffView):
         if (customer := request.query_params.get("customer", "")).isdigit():
             rows = rows.filter(lot__user_id=int(customer))
         return _page(rows, request, self, WalletActivitySerializer)
+
+
+class ApprovalsView(StaffView):
+    """Wallet credit waiting for a second person, oldest first."""
+
+    permissions = {"GET": "wallet.adjust"}
+
+    @extend_schema(tags=["admin"], responses=CreditRequestSerializer(many=True))
+    def get(self, request):
+        rows = CreditRequest.objects.filter(decided_at__isnull=True).select_related("user", "requested_by")
+        return Response(CreditRequestSerializer(rows.order_by("created_at"), many=True).data)
+
+
+class DecideInput(serializers.Serializer):
+    approve = serializers.BooleanField()
+
+
+class DecideView(StaffView):
+    """Approve (the credit is added now, as the requester's) or turn it down. Never your own request."""
+
+    permissions = {"POST": "wallet.adjust"}
+
+    @extend_schema(tags=["admin"], request=DecideInput, responses=CreditRequestSerializer)
+    def post(self, request, request_id: int):
+        from django.db import transaction
+        from django.utils import timezone
+
+        data = DecideInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        with transaction.atomic():
+            asked = get_object_or_404(
+                CreditRequest.objects.select_for_update(of=("self",)).select_related("user", "requested_by"),
+                pk=request_id,
+            )
+            if asked.decided_at:
+                raise ApiError("already_decided", _("Someone has already decided this one."), 409)
+            if asked.requested_by_id == request.user.pk:
+                raise ApiError(
+                    "needs_second_person",
+                    _("You asked for this credit, so someone else must approve it."),
+                    409,
+                )
+            asked.approved, asked.decided_by, asked.decided_at = (
+                data.validated_data["approve"],
+                request.user,
+                timezone.now(),
+            )
+            asked.save(update_fields=["approved", "decided_by", "decided_at"])
+            if asked.approved:
+                services.credit(
+                    asked.user,
+                    "goodwill",
+                    asked.amount,
+                    expires_on=asked.expires_on,
+                    note=asked.note,
+                    by=asked.requested_by,
+                )
+        audit(
+            request,
+            "wallet.credit_approved" if asked.approved else "wallet.credit_rejected",
+            asked.user,
+            {"amount": str(asked.amount), "request": asked.pk},
+        )
+        return Response(CreditRequestSerializer(asked).data)
