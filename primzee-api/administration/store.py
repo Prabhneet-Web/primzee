@@ -216,6 +216,7 @@ class ShippingMethodsView(StaffView):
         data.is_valid(raise_exception=True)
         method = data.save()
         audit(request, "shipping.create", method, {k: str(v) for k, v in data.validated_data.items()})
+        published("settings")  # the shop shows delivery options from app-config
         return Response(ShippingMethodSerializer(method).data, status=201)
 
 
@@ -227,6 +228,7 @@ class ShippingMethodView(StaffView):
         method = get_object_or_404(ShippingMethod, method_code=method_code)
         _in_use(Order.objects.filter(shipping_method=method).count())
         audit(request, "shipping.delete", method, {"name": method.method_name})
+        published("settings")  # the shop shows delivery options from app-config
         method.delete()
         return Response(status=204)
 
@@ -237,6 +239,7 @@ class ShippingMethodView(StaffView):
         data.is_valid(raise_exception=True)
         method = data.save()
         audit(request, "shipping.update", method, {k: str(v) for k, v in data.validated_data.items()})
+        published("settings")  # the shop shows delivery options from app-config
         return Response(ShippingMethodSerializer(method).data)
 
 

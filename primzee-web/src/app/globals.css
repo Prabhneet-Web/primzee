@@ -349,6 +349,7 @@ body.hdr-hidden .pdp__info,body.hdr-hidden .summary{top:24px}
 .acc summary::after{content:"";width:12px;height:12px;background:linear-gradient(currentColor,currentColor) center/100% 1px no-repeat,linear-gradient(currentColor,currentColor) center/1px 100% no-repeat;transition:transform .4s var(--ease-out)}
 .acc details[open] summary::after{transform:rotate(45deg)}
 .acc__body{padding:0 0 26px;color:var(--fg-2);font-size:15px;line-height:1.8;display:grid;gap:12px;font-weight:300}
+.acc__body ul{margin:0;padding-inline-start:18px}
 .specs{display:grid;grid-template-columns:auto 1fr;gap:10px 24px;margin:0}
 .specs dt{font:500 12px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);padding-top:4px}
 .specs dd{margin:0}

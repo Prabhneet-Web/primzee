@@ -15,6 +15,7 @@ export function Footer({
   links,
   pages,
   licence,
+  year,
 }: {
   lang: Locale;
   d: Dictionary;
@@ -23,6 +24,7 @@ export function Footer({
   links: { label: string; href: string }[]; // staff-edited "PRIMZEE" column
   pages: { slug: string; title: string; footer_group: string }[];
   licence: string;
+  year: number;
 }) {
   const base = `/${lang}`,
     f = d.footer;
@@ -72,7 +74,7 @@ export function Footer({
         </div>
         <div className="footer__bottom">
           <span>
-            {f.rights}
+            {t(f.rights, { year })}
             {licence ? ` · ${t(f.licence, { n: licence })}` : ""}
           </span>
           <span>{f.medical}</span>

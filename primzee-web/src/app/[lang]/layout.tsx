@@ -11,7 +11,7 @@ import { ShopProvider } from "@/components/providers";
 import { Visit } from "@/components/Track";
 import { TryOn } from "@/components/TryOn";
 import { tryOnTarget } from "@/lib/attributes";
-import { getAppConfig, getBanners, getFilters, getPages, getProducts } from "@/lib/catalog";
+import { getAppConfig, getBanners, getFilters, getPages, getProducts, getYear } from "@/lib/catalog";
 import { siteLinks } from "@/lib/links";
 
 import "../globals.css";
@@ -66,12 +66,13 @@ try{if(sessionStorage.getItem('primzee-intro')||matchMedia('(prefers-reduced-mot
 export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
   const lang = await getLocale();
   const d = await getDictionary();
-  const [strip, filters, featured, config, pages] = await Promise.all([
+  const [strip, filters, featured, config, pages, year] = await Promise.all([
     getBanners(lang, "home_strip"),
     getFilters(lang),
     getProducts(lang, { sort: "bestselling", page_size: 4 }),
     getAppConfig(lang),
     getPages(lang),
+    getYear(),
   ]);
   const options = (code: string) => filters.attributes.find((a) => a.attribute_code === code)?.options ?? [];
   const families = options("color_family").map((o) => ({
@@ -126,6 +127,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
                 links={siteLinks(lang, config.footer_links)}
                 pages={pages}
                 licence={config.licence_number}
+                year={year}
               />
             </div>
             <CookieBanner d={d.cookies} privacyHref={`/${lang}/privacy#cookies`} />

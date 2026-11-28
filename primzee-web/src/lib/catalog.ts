@@ -143,3 +143,10 @@ export async function getAppConfig(lang: Locale) {
   const { data, error } = await api.GET("/api/v1/store/app-config", { headers: clientHeaders(lang) });
   return data ?? fail("app-config", error);
 }
+
+/** This year, for the footer's copyright line (kept a day, so pages stay prerendered). */
+export async function getYear() {
+  "use cache";
+  cacheLife("days");
+  return new Date().getFullYear();
+}

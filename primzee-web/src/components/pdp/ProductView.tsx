@@ -28,7 +28,7 @@ type Props = {
   lang: Locale;
   d: Strings;
   product: ProductDetail;
-  sameDayCutoff: string;
+  assure: { icon: "truck" | "shield"; text: string }[]; // from the delivery options and payments staff set
   details: ReactNode; // server-rendered accordions
 };
 
@@ -59,7 +59,7 @@ export function ProductView({
   lang,
   d,
   product,
-  sameDayCutoff,
+  assure,
   details,
   initialShade = null,
   initialView = null,
@@ -452,15 +452,11 @@ export function ProductView({
           </button>
         </div>
         <ul className="assure">
-          <li>
-            <Icon name="truck" /> {t(d.pdp.sameDay, { time: sameDayCutoff })}
-          </li>
-          <li>
-            <Icon name="truck" /> {d.pdp.freeDelivery}
-          </li>
-          <li>
-            <Icon name="shield" /> {d.pdp.secure}
-          </li>
+          {assure.map((line) => (
+            <li key={line.text}>
+              <Icon name={line.icon} /> {line.text}
+            </li>
+          ))}
         </ul>
         {details}
       </div>
