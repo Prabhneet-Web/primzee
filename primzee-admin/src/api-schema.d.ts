@@ -9609,7 +9609,7 @@ export interface components {
         };
         Warehouse: {
             readonly id: number;
-            /** @description Short, e.g. DOH-01 */
+            /** @description Short, e.g. DOH-01 (stored in capitals) */
             warehouse_code: string;
             warehouse_name: string;
             /** @default  */
@@ -9627,7 +9627,7 @@ export interface components {
         };
         WarehouseDetail: {
             readonly id: number;
-            /** @description Short, e.g. DOH-01 */
+            /** @description Short, e.g. DOH-01 (stored in capitals) */
             warehouse_code: string;
             warehouse_name: string;
             /** @default  */
@@ -9647,7 +9647,7 @@ export interface components {
             lots: components["schemas"]["LotPlace"][];
         };
         WarehouseRequest: {
-            /** @description Short, e.g. DOH-01 */
+            /** @description Short, e.g. DOH-01 (stored in capitals) */
             warehouse_code: string;
             warehouse_name: string;
             /** @default  */
