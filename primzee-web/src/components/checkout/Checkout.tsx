@@ -320,7 +320,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
               {l.variant_name} · {powerOf(l.attributes.lens_power)}
             </small>
           </div>
-          <span className="price">{money(l.line_total, lang)}</span>
+          <span className="price">{money(Number(l.unit_price) * l.quantity, lang)}</span>
         </div>
       ))}
     </>

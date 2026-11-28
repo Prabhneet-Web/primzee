@@ -1,6 +1,15 @@
 /** Shop filters live in the URL: /shop/{family|daily|monthly|bestsellers|offers}?wear=&effect=&dark=1&power=&max=&q=&sort= */
 export const VIEWS = ["bestsellers", "offers"] as const; // menu destinations: most sold first; only what's on sale
 export type View = (typeof VIEWS)[number];
+
+type Filters = { attributes: { attribute_code: string; options: { value: string }[] }[] };
+/** Every /shop/{facet} landing page: the menu views, each colour family and daily/monthly. */
+export const facetPages = (filters: Filters) => [
+  ...VIEWS,
+  ...filters.attributes
+    .filter((a) => a.attribute_code === "color_family" || a.attribute_code === "replacement_schedule")
+    .flatMap((a) => a.options.map((o) => o.value)),
+];
 const DEFAULT_SORT: Record<View, string> = { bestsellers: "bestselling", offers: "featured" };
 
 export type ShopState = {

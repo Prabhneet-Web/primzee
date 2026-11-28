@@ -239,7 +239,11 @@ function Orders({ lang, d }: { lang: Locale; d: Strings }) {
           <div>
             <p className="eyebrow">{o.order_number}</p>
             <h2>
-              {new Date(o.placed_at).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" })}
+              {new Date(o.placed_at).toLocaleDateString(lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
             </h2>
           </div>
           <p className="muted">

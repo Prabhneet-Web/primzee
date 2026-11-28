@@ -21,8 +21,11 @@ def test_only_delivered_buyers_review_and_only_approved_reviews_show(api):
     assert early.status_code == 409 and early.json()["error"]["code"] == "not_reviewable"
 
     delivered(order)
+    reviewed = lambda: shopper.get(f"/api/v1/store/orders/{order.order_number}").json()["items"][0]["reviewed"]  # noqa: E731
+    assert reviewed() is False
     assert api.post(url, review, format="json").status_code == 401  # needs the account, not just the order
     assert shopper.post(url, review, format="json").json() == {"review_status": "pending"}
+    assert reviewed() is True  # the order page shows "Reviewed" instead of a form that would be refused
     again = shopper.post(url, review, format="json")
     assert again.status_code == 409 and again.json()["error"]["code"] == "already_reviewed"
 

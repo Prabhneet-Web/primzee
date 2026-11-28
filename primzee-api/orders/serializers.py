@@ -22,6 +22,10 @@ class OrderItemSerializer(serializers.Serializer):
     product_slug = serializers.CharField(source="sku.variant.product.product_slug")
     color_hex = serializers.SerializerMethodField()
     attributes = serializers.SerializerMethodField()
+    reviewed = serializers.SerializerMethodField(help_text="The signed-in shopper has reviewed this product already")
+
+    def get_reviewed(self, item) -> bool:
+        return item.sku.variant.product_id in self.context.get("reviewed", ())
 
     def get_color_hex(self, item) -> str:
         return next(

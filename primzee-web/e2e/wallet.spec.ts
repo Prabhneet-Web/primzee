@@ -1,11 +1,8 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
 import { live } from "./live";
+import { SHOP, shopper, signIn } from "./shopper";
 
 /**
  * The wallet where a signed-in shopper looks: by the account icon, in the bag, first in Payment (used by itself) and
@@ -13,51 +10,7 @@ import { live } from "./live";
  */
 test.use({ reducedMotion: "reduce" });
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const HOST = new URL(API).hostname;
-const SHOP = `http://${HOST}:3100`;
 const PRODUCT = "/p/puralenses-diamond-silver-mist";
-
-/** A new shopper with wallet credit, signed in: `manage.py dev_shopper` (refuses unless the API runs with DEBUG). */
-function shopper(wallet: string, expiring = "0"): { access: string; refresh: string } {
-  const api = resolve("../primzee-api");
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  if (existsSync(resolve(api, ".env")))
-    for (const line of readFileSync(resolve(api, ".env"), "utf8").split("\n")) {
-      const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/.exec(line.trim());
-      if (m && env[m[1]] === undefined) env[m[1]] = m[2];
-    }
-  const phone = `+9745${String(Date.now()).slice(-7)}`;
-  const args = [
-    "run",
-    "python",
-    "manage.py",
-    "dev_shopper",
-    "--phone",
-    phone,
-    "--wallet",
-    wallet,
-    "--expiring",
-    expiring,
-  ];
-  const out = execFileSync("uv", args, { cwd: api, env, encoding: "utf8" });
-  return JSON.parse(out.trim().split("\n").at(-1) ?? "{}");
-}
-
-async function signIn(page: Page, session: { access: string; refresh: string }) {
-  await page.context().addCookies([
-    { name: "primzee_access", value: session.access, domain: HOST, path: "/", httpOnly: true, sameSite: "Lax" },
-    {
-      name: "primzee_refresh",
-      value: session.refresh,
-      domain: HOST,
-      path: "/api/v1/auth/",
-      httpOnly: true,
-      sameSite: "Lax",
-    },
-    { name: "primzee_session", value: "1", domain: HOST, path: "/", sameSite: "Lax" },
-  ]);
-}
 
 test("wallet: by the account icon, in the bag, used by itself at checkout, and at the top of the account", async ({
   page,

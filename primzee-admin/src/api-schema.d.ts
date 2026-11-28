@@ -6844,6 +6844,8 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            /** @description The signed-in shopper has reviewed this product already */
+            readonly reviewed: boolean;
         };
         OrderLookupRequest: {
             order_number: string;
@@ -8729,6 +8731,8 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            /** @description The signed-in shopper has reviewed this product already */
+            readonly reviewed: boolean;
             id: number;
             /** @description Every warehouse's, first-expiring first, then in shelf order; only while the order is to pack. */
             readonly pickable_lots: components["schemas"]["Lot"][];

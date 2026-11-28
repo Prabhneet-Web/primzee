@@ -52,7 +52,6 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://primzee.com"),
     title: { default: d.meta.title, template: "%s | PRIMZEE" },
     description: d.meta.description,
-    alternates: { languages: { en: "/en", ar: "/ar", "x-default": "/en" } },
     openGraph: { siteName: "PRIMZEE", locale: lang === "ar" ? "ar_QA" : "en_QA", type: "website" },
   };
 }

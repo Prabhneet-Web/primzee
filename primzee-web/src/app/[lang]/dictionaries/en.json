@@ -471,6 +471,10 @@
     "codPay": "Pay {total} on delivery",
     "tracking": "Tracking",
     "trackWith": "{carrier} tracking {number}",
+    "carriers": {
+      "aramex": "Aramex",
+      "primzee": "PRIMZEE"
+    },
     "buyAgain": "Buy again",
     "print": "Print receipt",
     "cancel": "Cancel order",
@@ -492,8 +496,10 @@
     "returnDetails": "Tell us more (optional)",
     "returnUnopened": "The boxes are unopened and sealed.",
     "returnSend": "Send return request",
+    "returnNone": "Choose how many boxes to return.",
     "returnSent": "Return request {n} received. We'll be in touch.",
     "all": "All orders",
+    "signInToSee": "Sign in to see this order",
     "none": "No orders yet",
     "noneText": "Your orders will appear here.",
     "deliveryTo": "Delivering to",

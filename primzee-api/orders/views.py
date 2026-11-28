@@ -167,7 +167,16 @@ class OrderDetailView(APIView):
         parameters=[OpenApiParameter(ORDER_TOKEN, str, OpenApiParameter.HEADER, required=False)],
     )
     def get(self, request, order_number: str):
-        return Response(OrderSerializer(_owned_order(request, order_number)).data)
+        from engagement.models import ProductReview
+
+        order = _owned_order(request, order_number)
+        # Lenses are bought again and again: a shade reviewed from an earlier order shows "Reviewed", not a form.
+        reviewed = (
+            set(ProductReview.objects.filter(user=request.user).values_list("product_id", flat=True))
+            if request.user.is_authenticated and order.user_id == request.user.pk
+            else set()
+        )
+        return Response(OrderSerializer(order, context={"reviewed": reviewed}).data)
 
 
 class StartPaymentView(APIView):

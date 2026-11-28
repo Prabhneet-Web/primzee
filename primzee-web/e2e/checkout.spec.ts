@@ -68,6 +68,18 @@ test("checkout: inline validation, then guest card payment through the test gate
   await expect(page.locator("#bag-btn .count")).toHaveCount(0); // the bag empties after placing the order
 });
 
+test("with a promo code, lines show their price before it, so they add up to the subtotal", async ({ page }) => {
+  await addToBag(page);
+  await page.goto("/en/checkout");
+  await page.getByText("Have a promo or gift card code?").click();
+  await page.getByLabel("Promotional code").fill("PRIMZEE10");
+  await page.getByRole("button", { name: "Apply" }).first().click();
+  const summary = page.locator(".summary:visible").first();
+  await expect(summary.locator(".sumrow", { hasText: "Discount" })).toBeVisible();
+  const subtotal = await summary.locator(".sumrow", { hasText: "Subtotal" }).locator("span").last().innerText();
+  await expect(summary.locator(".mini .price").first()).toHaveText(subtotal); // the discount is taken once, below
+});
+
 test("checkout with an empty bag points back to the shop", async ({ page }) => {
   await page.goto("/en/checkout");
   await expect(page.getByRole("link", { name: /Explore the collection/ })).toBeVisible();

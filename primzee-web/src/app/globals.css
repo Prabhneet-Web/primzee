@@ -1291,7 +1291,7 @@ body:has(.cookie) .buybar{display:none!important} /* the cookie choice comes fir
 /* ============ v12 (2026-11-22): no "form in a grey box" anywhere ============ */
 /* Panels are soft cards (no hard border, rounded); headings in them are plain, not a display serif. */
 .panel{border:0;border-radius:20px;background:var(--bg-2);padding:clamp(20px,3vw,32px)}
-.panel h2{font:600 22px/1.25 var(--sans);letter-spacing:-.01em;margin-bottom:14px}
+.panel h1,.panel h2{font:600 22px/1.25 var(--sans);letter-spacing:-.01em;margin-bottom:14px}
 /* Numbered sections (checkout, gift cards): one look for every long form */
 :is(.co,.sform) .fs{padding:0 0 28px;margin:0 0 28px}
 :is(.co,.sform) .fs legend{display:flex;align-items:center;gap:12px;margin-bottom:18px;font:600 20px/1.2 var(--sans);letter-spacing:-.01em}

@@ -8,13 +8,14 @@ import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { LensSvg } from "@/components/illustrations";
 import { useShop } from "@/components/providers";
+import { SignIn } from "@/components/SignIn";
 import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import { client, messageOf, type Order } from "@/lib/client";
 import { money, power, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
-export type OrderStrings = Pick<Dictionary, "order" | "bag" | "common" | "notFound" | "checkout" | "error">;
+export type OrderStrings = Pick<Dictionary, "order" | "bag" | "common" | "notFound" | "checkout" | "error" | "account">;
 
 /** Guests reach their order with the signed token from checkout or tracking (kept for the browser session). */
 export const orderTokens = {
@@ -53,7 +54,10 @@ export function OrderView({
   const [order, setOrder] = useState<Order | null | undefined | "failed">(undefined);
   const [returning, setReturning] = useState(false);
   const [refundTo, setRefundTo] = useState<"original" | "wallet">("original");
+  const [returnError, setReturnError] = useState("");
   const o = d.order;
+  const locale = lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB"; // day first, Latin digits: as Qatar reads dates
+  const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
   const load = useCallback(async () => {
     const token = new URLSearchParams(location.search).get("token") || orderTokens.get(number);
@@ -96,6 +100,21 @@ export function OrderView({
         />
       </div>
     );
+  if (order === null && me === undefined) return <Skeleton shape="order" lang={lang} />;
+  if (order === null && me === null)
+    // Signed out (a link from a message, a session that ran out): the order is likely theirs, so ask them to sign in.
+    // Signing in changes `me`, which loads the order again.
+    return (
+      <div className="wrap acct section-sm">
+        <section className="panel">
+          <h1>{o.signInToSee}</h1>
+          <p className="note" style={{ marginBottom: 20 }}>
+            {d.account.signInLede}
+          </p>
+          <SignIn lang={lang} d={d.account} failed={d.bag.failed} onDone={() => undefined} />
+        </section>
+      </div>
+    );
   if (order === null)
     return (
       <div className="wrap section-sm">
@@ -135,6 +154,12 @@ export function OrderView({
     const items = order.items
       .filter((i) => Number(f.get(i.sku_code)) > 0)
       .map((i) => ({ sku_code: i.sku_code, quantity: Number(f.get(i.sku_code)) }));
+    if (!items.length) {
+      setReturnError(o.returnNone);
+      form.querySelector<HTMLInputElement>("input[type=number]")?.focus();
+      return;
+    }
+    setReturnError("");
     const { data, error } = await client.POST("/api/v1/store/orders/{order_number}/returns", {
       params: { path: { order_number: number } },
       headers,
@@ -171,7 +196,7 @@ export function OrderView({
           <div className="ref">
             <span>{o.reference}</span>
             <b>{order.order_number}</b>
-            <span>{new Date(order.placed_at).toLocaleDateString(lang)}</span>
+            <span>{new Date(order.placed_at).toLocaleDateString(locale)}</span>
           </div>
         </section>
       )}
@@ -185,7 +210,7 @@ export function OrderView({
               </h1>
             </div>
             <p className="muted">
-              {o.placed} {new Date(order.placed_at).toLocaleString(lang)}
+              {o.placed} {when(order.placed_at)}
             </p>
           </div>
         </section>
@@ -208,10 +233,14 @@ export function OrderView({
                   {item.attributes.lens_power === "0" ? d.bag.noPower : power(item.attributes.lens_power ?? "0")}
                 </small>
               </div>
-              <span className="price">{money(item.line_total, lang)}</span>
-              {me && ["delivered", "partially_returned"].includes(order.order_status) && (
-                <ReviewForm number={number} item={item} d={d} />
-              )}
+              <span className="price">{money(Number(item.unit_price) * item.quantity, lang)}</span>
+              {me &&
+                ["delivered", "partially_returned"].includes(order.order_status) &&
+                (item.reviewed ? (
+                  <p className="note">{o.reviewDone}</p>
+                ) : (
+                  <ReviewForm number={number} item={item} d={d} />
+                ))}
             </div>
           ))}
           <h3 className="panel__sub">{o.next}</h3>
@@ -227,7 +256,7 @@ export function OrderView({
                 </b>
                 <small>
                   {order.history.find((h) => h.status === step)
-                    ? new Date(order.history.find((h) => h.status === step)!.at).toLocaleString(lang)
+                    ? when(order.history.find((h) => h.status === step)!.at)
                     : ""}
                 </small>
               </li>
@@ -235,7 +264,10 @@ export function OrderView({
           </ol>
           {tracking && (
             <p className="note">
-              {t(o.trackWith, { carrier: tracking.carrier_code, number: tracking.tracking_number ?? "" })}
+              {t(o.trackWith, {
+                carrier: o.carriers[tracking.carrier_code as keyof typeof o.carriers] ?? tracking.carrier_code,
+                number: tracking.tracking_number ?? "",
+              })}
             </p>
           )}
         </div>
@@ -387,6 +419,9 @@ export function OrderView({
                   />
                 </label>
               ))}
+              <p className="field__err" role="alert">
+                {returnError}
+              </p>
               <div className="field">
                 <label htmlFor="reason_code">
                   {o.returnReason}{" "}

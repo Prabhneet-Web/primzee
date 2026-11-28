@@ -4,9 +4,11 @@ import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
 import { ContactForm } from "@/components/ContactForm";
 import { Crumbs, Perks, plain, Rich } from "@/components/ui";
 import { getAppConfig, getPages } from "@/lib/catalog";
+import { alternates } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: plain((await getDictionary()).info.contactTitle) };
+  const [d, lang] = await Promise.all([getDictionary(), getLocale()]);
+  return { title: plain(d.info.contactTitle), alternates: alternates(lang, "/contact") };
 }
 
 export default async function Contact() {
