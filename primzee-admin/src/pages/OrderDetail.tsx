@@ -34,6 +34,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { client, unwrap, type ApiFailure, type Schemas } from "../api";
+import { useCan } from "../auth";
 import {
   day,
   money,
@@ -50,6 +51,7 @@ import { t } from "../i18n";
 import { Loading } from "../loading";
 import { RecordNotes } from "../notes";
 import { ErrorState } from "../states";
+import { WarehouseSelect, shelfName, useHomeWarehouse, useWarehouses } from "../warehouse";
 
 /** A payment's own progress (an order's payment status is the summary in the header). */
 const PAYMENT_STEP: Record<string, string> = {
@@ -72,11 +74,12 @@ type Order = Schemas["StaffOrder"];
 type Item = Order["items"][number];
 type Pick = { lot_id: number; quantity: number };
 
-/** First-expiring lots first, spilling into the next lot when one runs short (the default a packer confirms). */
-export function fefo(item: Item): Pick[] {
+/** In one warehouse: first-expiring lots first, spilling into the next lot when one runs short (the default a
+ * packer confirms). */
+export function fefo(item: Item, warehouseId?: number): Pick[] {
   const picks: Pick[] = [];
   let left = item.quantity;
-  for (const lot of item.pickable_lots) {
+  for (const lot of item.pickable_lots.filter((l) => warehouseId === undefined || l.warehouse_id === warehouseId)) {
     if (left <= 0) break;
     const take = Math.min(left, lot.quantity_on_hand);
     picks.push({ lot_id: lot.id, quantity: take });
@@ -132,6 +135,7 @@ export function OrderDetail() {
       <>
         {crumbs}
         <ErrorState
+          page
           error={order.error}
           retry={() => order.refetch()}
           title={t("There's no order {number}.", { number })}
@@ -264,6 +268,10 @@ export function OrderDetail() {
                   dataSource={s.items}
                   columns={[
                     { title: t("Item code"), dataIndex: "sku_code", className: "num" },
+                    {
+                      title: t("Packed from"),
+                      render: (_, r) => (r.warehouse_name ? `${r.warehouse_name} · ${shelfName(r.shelf_code)}` : "—"),
+                    },
                     { title: t("Batch"), dataIndex: "lot_number", className: "num" },
                     { title: t("Expires"), dataIndex: "expiry_date", render: day },
                     { title: t("Boxes"), dataIndex: "quantity", align: "right", className: "num" },
@@ -429,11 +437,28 @@ export function OrderDetail() {
 
 type Act = ReturnType<typeof useAction>;
 
+/** Boxes of an item on this warehouse's shelves that can be packed. */
+const boxesIn = (item: Item, warehouseId?: number) =>
+  item.pickable_lots.filter((l) => l.warehouse_id === warehouseId).reduce((n, l) => n + l.quantity_on_hand, 0);
+
 function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: () => void }) {
-  const [picks, setPicks] = useState<Record<number, Pick[]>>(() =>
-    Object.fromEntries(order.items.map((i) => [i.id, fefo(i)])),
-  );
-  const set = (itemId: number, rows: Pick[]) => setPicks((p) => ({ ...p, [itemId]: rows }));
+  const can = useCan();
+  const [home, setHome] = useHomeWarehouse();
+  const warehouses = useWarehouses();
+  const active = (warehouses.data ?? []).filter((w) => w.is_active);
+  // Where every box is: this browser's warehouse if it can, else the first that can, else this browser's. Worked
+  // out on every render, so it's right once the warehouses have loaded.
+  const whole = (id?: number) => order.items.every((i) => boxesIn(i, id) >= i.quantity);
+  const [chosen, setChosen] = useState<number>();
+  const warehouse = chosen ?? (whole(home) ? home : (active.find((w) => whole(w.id))?.id ?? home));
+  const [edited, setEdited] = useState<Record<number, Pick[]> | null>(null);
+  const picks = edited ?? Object.fromEntries(order.items.map((i) => [i.id, fefo(i, warehouse)]));
+  const packIn = (id?: number) => {
+    setChosen(id);
+    if (id) setHome(id);
+    setEdited(null);
+  };
+  const set = (itemId: number, rows: Pick[]) => setEdited({ ...picks, [itemId]: rows });
   const complete = order.items.every((i) => (picks[i.id] ?? []).reduce((n, p) => n + p.quantity, 0) === i.quantity);
 
   return (
@@ -470,15 +495,29 @@ function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: 
     >
       <Typography.Paragraph type="secondary">
         {t(
-          "Take each box from the batch shown (the one that expires first comes first) and check the batch number on the box. Batches too close to expiry are never offered.",
+          "Take each box from the shelf and batch shown (the one that expires first comes first) and check the batch number on the box. Batches too close to expiry are never offered.",
         )}
       </Typography.Paragraph>
+      {active.length > 1 && (
+        <Form layout="vertical" component="div">
+          <Form.Item
+            label={t("Pack in")}
+            htmlFor="pack-in"
+            extra={t("All of an order's boxes are packed in one warehouse.")}
+          >
+            <WarehouseSelect id="pack-in" value={warehouse} onChange={packIn} />
+          </Form.Item>
+        </Form>
+      )}
       {act.error && <Alert type="error" showIcon title={act.error.message} style={{ marginBottom: 12 }} role="alert" />}
       <Flex vertical gap={12}>
         {order.items.map((item) => {
           const rows = picks[item.id] ?? [];
           const picked = rows.reduce((n, p) => n + p.quantity, 0);
-          const lots = item.pickable_lots;
+          const lots = item.pickable_lots.filter((l) => l.warehouse_id === warehouse);
+          const here = boxesIn(item, warehouse);
+          const name = active.find((w) => w.id === warehouse)?.warehouse_name ?? "";
+          const elsewhere = item.pickable_lots.length > lots.length;
           return (
             <Card
               key={item.id}
@@ -486,17 +525,46 @@ function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: 
               title={`${item.product_name} · ${item.variant_name} · ${power(item.attributes.lens_power)}`}
               extra={
                 <Tag color={picked === item.quantity ? "success" : "warning"} className="num">
-                  {picked} of {item.quantity} boxes
+                  {t("{picked} of {quantity} boxes", { picked, quantity: item.quantity })}
                 </Tag>
               }
             >
-              {lots.length === 0 ? (
+              {here < item.quantity && elsewhere && (
                 <Alert
-                  type="error"
+                  type="warning"
                   showIcon
-                  title={t("No batch of this power can be packed")}
-                  description={t("Nothing in stock has enough shelf life. Receive new stock, or cancel the order.")}
+                  style={{ marginBottom: 8 }}
+                  title={
+                    item.quantity === 1
+                      ? t("{warehouse} doesn't have this box.", { warehouse: name })
+                      : t("{warehouse} has {n} of the {quantity} boxes.", {
+                          warehouse: name,
+                          n: here,
+                          quantity: item.quantity,
+                        })
+                  }
+                  description={
+                    !can("inventory.update") ? (
+                      t("Ask the stock team to move the rest here with a transfer.")
+                    ) : (
+                      <Link
+                        to={`/inventory/transfers/new?from=${item.pickable_lots.find((l) => l.warehouse_id !== warehouse)?.warehouse_id ?? ""}&to=${warehouse}&sku=${encodeURIComponent(item.sku_code)}`}
+                      >
+                        {t("Move the rest here with a transfer")}
+                      </Link>
+                    )
+                  }
                 />
+              )}
+              {lots.length === 0 ? (
+                !elsewhere && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    title={t("No batch of this power can be packed")}
+                    description={t("Nothing in stock has enough shelf life. Receive new stock, or cancel the order.")}
+                  />
+                )
               ) : (
                 <Flex vertical gap={8}>
                   {rows.map((row, n) => (
@@ -513,7 +581,8 @@ function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: 
                         }
                         options={lots.map((l) => ({
                           value: l.id,
-                          label: t("{lot_number} · expires {date} · {quantity_on_hand} on shelf", {
+                          label: t("{shelf} · batch {lot_number} · expires {date} · {quantity_on_hand} there", {
+                            shelf: shelfName(l.shelf_code),
                             lot_number: l.lot_number,
                             date: day(l.expiry_date),
                             quantity_on_hand: l.quantity_on_hand,

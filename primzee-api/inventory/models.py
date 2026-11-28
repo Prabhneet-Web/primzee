@@ -1,6 +1,8 @@
 """Inventory domain. Stock per SKU per warehouse; available = on_hand - reserved, and the DB forbids overselling.
 
 Lots (B2 addition): every receipt records lot number and expiry so a recall can be traced to the boxes shipped.
+A lot row is one batch on one shelf of one warehouse: the same batch on two shelves is two rows (a "batch" is every
+row with the same SKU and lot number; expiry, cost and recall are kept the same on all of them).
 Invariant kept by inventory.services: sum(lots.quantity_on_hand) == inventory_items.quantity_on_hand.
 """
 
@@ -15,12 +17,13 @@ from core.models import in_choices
 
 
 class Warehouse(models.Model):
-    """Stock locations. One (Doha) at launch; the model already supports more."""
+    """A place stock is kept. Staff choose which one packs each order; the shop sells from all of them."""
 
     warehouse_code = models.CharField(max_length=20, unique=True)
     warehouse_name = models.CharField(max_length=80)
     country_code = models.CharField(max_length=2, default="QA", db_default="QA")
     city = models.CharField(max_length=80, blank=True, default="", db_default="")
+    address = models.CharField(max_length=255, blank=True, default="", db_default="")
     is_active = models.BooleanField(default=True, db_default=True)
 
     class Meta:
@@ -28,6 +31,35 @@ class Warehouse(models.Model):
 
     def __str__(self) -> str:
         return self.warehouse_code
+
+
+class Shelf(models.Model):
+    """A position in a warehouse: aisle A, rack 3, shelf 2 reads A-03-2. Sorted aisle, rack, level: walking order."""
+
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="shelves")
+    aisle = models.CharField(max_length=2)
+    rack = models.PositiveSmallIntegerField()
+    level = models.PositiveSmallIntegerField()
+    is_active = models.BooleanField(default=True, db_default=True)
+
+    class Meta:
+        db_table = "shelves"
+        constraints = [
+            models.UniqueConstraint(fields=["warehouse", "aisle", "rack", "level"], name="shelves_position_unique"),
+            models.CheckConstraint(condition=Q(aisle__regex=r"^[A-Z]{1,2}$"), name="shelves_aisle_letters"),
+            models.CheckConstraint(condition=Q(rack__gte=1, rack__lte=99), name="shelves_rack_range"),
+            models.CheckConstraint(condition=Q(level__gte=1, level__lte=20), name="shelves_level_range"),
+        ]
+
+    def __str__(self) -> str:
+        return self.code
+
+    @property
+    def code(self) -> str:
+        return f"{self.aisle}-{self.rack:02d}-{self.level}"
+
+
+WALK = ("shelf__aisle", "shelf__rack", "shelf__level")  # order_by(*WALK) on lots: shelf order, no shelf last
 
 
 class InventoryItem(models.Model):
@@ -57,6 +89,8 @@ class InventoryItem(models.Model):
 class InventoryLot(models.Model):
     inventory_item = models.ForeignKey(InventoryItem, on_delete=models.PROTECT, related_name="lots")
     lot_number = models.CharField(max_length=40)
+    # Where these boxes sit in the item's warehouse; empty until they're put away.
+    shelf = models.ForeignKey(Shelf, null=True, blank=True, on_delete=models.PROTECT, related_name="lots")
     expiry_date = models.DateField()
     quantity_on_hand = models.IntegerField(default=0, db_default=0)
     # What one box from this delivery cost (QAR); null until known. Stock value and cost of sales use it.
@@ -71,7 +105,11 @@ class InventoryLot(models.Model):
     class Meta:
         db_table = "inventory_lots"
         constraints = [
-            models.UniqueConstraint(fields=["inventory_item", "lot_number"], name="inventory_lots_item_lot_unique"),
+            models.UniqueConstraint(
+                fields=["inventory_item", "lot_number", "shelf"],
+                name="inventory_lots_item_lot_shelf_unique",
+                nulls_distinct=False,  # one "no shelf yet" row per batch
+            ),
             models.CheckConstraint(condition=Q(quantity_on_hand__gte=0), name="inventory_lots_on_hand_non_negative"),
             models.CheckConstraint(
                 condition=Q(unit_cost__isnull=True) | Q(unit_cost__gte=0), name="inventory_lots_unit_cost_non_negative"
@@ -90,6 +128,7 @@ class MovementType(models.TextChoices):
     RELEASE = "release"
     SHIPMENT = "shipment"
     RETURN = "return"
+    TRANSFER = "transfer"  # between shelves or warehouses: not valued, the boxes are still ours
 
 
 class InventoryMovement(models.Model):
@@ -315,12 +354,15 @@ class StockCountStatus(models.TextChoices):
 
 
 class StockCount(models.Model):
-    """Boxes counted on the shelf, batch by batch, for some products. Applying it books each difference as a count
-    correction, allowing for whatever was packed or received after each line was counted."""
+    """Boxes counted on the shelf, batch by batch, for some products or one warehouse. Applying it books each
+    difference as a count correction, allowing for whatever was packed or received after each line was counted."""
 
     count_status = models.CharField(
         max_length=10, choices=StockCountStatus.choices, default="counting", db_default="counting"
     )
+    # Counting one warehouse (and maybe one aisle of it) shelf by shelf; empty: the products' batches everywhere.
+    warehouse = models.ForeignKey(Warehouse, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    aisle = models.CharField(max_length=2, blank=True, default="", db_default="")
     note = models.CharField(max_length=255, blank=True, default="", db_default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -356,3 +398,68 @@ class StockCountLine(models.Model):
 
     def __str__(self) -> str:
         return f"{self.stock_count_id}: {self.inventory_lot_id}"
+
+
+class TransferStatus(models.TextChoices):
+    ON_THE_WAY = "on_the_way"
+    RECEIVED = "received"
+    CANCELLED = "cancelled"
+
+
+class StockTransfer(models.Model):
+    """Boxes sent from one warehouse to another: off the sending shelves when sent, onto the receiving shelves when
+    they arrive. Boxes on the way still count as stock (at their batch's cost)."""
+
+    from_warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="+")
+    to_warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name="+")
+    transfer_status = models.CharField(
+        max_length=12, choices=TransferStatus.choices, default="on_the_way", db_default="on_the_way"
+    )
+    note = models.CharField(max_length=255, blank=True, default="", db_default="")
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    sent_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "stock_transfers"
+        indexes = [models.Index(fields=["transfer_status", "-sent_at"], name="stock_transfers_status_idx")]
+        constraints = [
+            in_choices("stock_transfers_status_check", "transfer_status", TransferStatus),
+            models.CheckConstraint(
+                condition=~Q(from_warehouse=F("to_warehouse")), name="stock_transfers_two_warehouses"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.number
+
+    @property
+    def number(self) -> str:
+        return f"TR-{self.pk:05d}"
+
+
+class StockTransferLine(models.Model):
+    transfer = models.ForeignKey(StockTransfer, on_delete=models.CASCADE, related_name="lines")
+    from_lot = models.ForeignKey(InventoryLot, on_delete=models.PROTECT, related_name="+")
+    quantity = models.PositiveIntegerField()
+    to_lot = models.ForeignKey(InventoryLot, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    received_quantity = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        db_table = "stock_transfer_lines"
+        constraints = [
+            models.UniqueConstraint(fields=["transfer", "from_lot"], name="stock_transfer_lines_one_per_lot"),
+            models.CheckConstraint(condition=Q(quantity__gte=1), name="stock_transfer_lines_quantity_positive"),
+            models.CheckConstraint(
+                condition=Q(received_quantity__isnull=True) | Q(received_quantity__lte=F("quantity")),
+                name="stock_transfer_lines_received_within_sent",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.transfer_id}: {self.quantity} from lot {self.from_lot_id}"

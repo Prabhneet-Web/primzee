@@ -30,7 +30,7 @@ from catalog.models import (
 )
 from engagement.models import Banner
 from identity.models import Role, User
-from inventory.models import InventoryItem, InventoryLot, InventoryMovement, Warehouse
+from inventory.models import InventoryItem, InventoryLot, InventoryMovement, Shelf, Warehouse
 from shipping.models import ShippingMethod
 from shopping.models import Coupon, Promotion
 from tryon.models import VtoAsset
@@ -410,7 +410,26 @@ class Command(BaseCommand):
                     sort_order=i * 10 + j,
                 )
 
-        warehouse = Warehouse.objects.create(warehouse_code="DOH-01", warehouse_name="Doha main warehouse", city="Doha")
+        warehouse = Warehouse.objects.create(
+            warehouse_code="DOH-01",
+            warehouse_name="Doha main warehouse",
+            city="Doha",
+            address="Street 24, Industrial Area",
+        )
+        # Aisles A-C, racks 1-6, shelves 1-4; each product has a rack, each shade a shelf on it.
+        Shelf.objects.bulk_create(
+            Shelf(warehouse=warehouse, aisle=a, rack=r, level=lv)
+            for a in "ABC"
+            for r in range(1, 7)
+            for lv in range(1, 5)
+        )
+        shelves = {(s.aisle, s.rack, s.level): s for s in warehouse.shelves.all()}
+        wakrah = Warehouse.objects.create(
+            warehouse_code="WAK-01", warehouse_name="Al Wakrah warehouse", city="Al Wakrah"
+        )
+        Shelf.objects.bulk_create(
+            Shelf(warehouse=wakrah, aisle="A", rack=r, level=lv) for r in range(1, 5) for lv in range(1, 4)
+        )
         sku_values, items, barcode = [], [], 0
         for p_order, (
             code,
@@ -546,10 +565,17 @@ class Command(BaseCommand):
         inventory = InventoryItem.objects.bulk_create(
             InventoryItem(sku=sku, warehouse=warehouse, quantity_on_hand=qty, reorder_level=5) for sku, qty in items
         )
+        racks = {pid: i for i, pid in enumerate(dict.fromkeys(item.sku.variant.product_id for item in inventory))}
+
+        def place(item) -> Shelf:
+            i = racks[item.sku.variant.product_id]
+            return shelves["ABC"[i // 6], i % 6 + 1, item.sku.variant.sort_order % 4 + 1]
+
         lots = InventoryLot.objects.bulk_create(
             InventoryLot(
                 inventory_item=item,
                 lot_number=f"L2611{item.pk:05d}",
+                shelf=place(item),
                 expiry_date=date(2028, 6, 30),
                 quantity_on_hand=item.quantity_on_hand,
             )

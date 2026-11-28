@@ -10,6 +10,7 @@ import { planBatches, type PackLine } from "../batches";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { State } from "../states";
+import { WarehouseSelect, shelfName, useHomeWarehouse, useWarehouses } from "../warehouse";
 
 type Order = Schemas["StaffOrder"];
 type Action = "pack" | "ship" | "deliver";
@@ -114,7 +115,9 @@ function BulkModal({
   const loaded = orders.every((q) => q.data && !q.isFetching); // plan on fresh stock, not a cached page
   const list = orders.flatMap((q) => (q.data ? [q.data] : []));
 
-  const plans = planBatches(list);
+  const [warehouse, setWarehouse] = useHomeWarehouse();
+  const many = (useWarehouses().data?.filter((w) => w.is_active).length ?? 0) > 1;
+  const plans = planBatches(list, warehouse);
   const packPlan = (o: Order) => plans.get(o.order_number) ?? { lines: [], ready: false };
   const ready = (o: Order) => (action === "pack" ? packPlan(o).ready : o.actions.includes(action));
   const cash = list
@@ -216,6 +219,12 @@ function BulkModal({
                   )
                 : t("Only confirm orders the customer has received.")}
           </Typography.Paragraph>
+          {action === "pack" && many && (
+            <Flex gap={8} align="center" wrap style={{ marginBottom: 12 }}>
+              <label htmlFor="bulk-pack-in">{t("Pack in")}</label>
+              <WarehouseSelect id="bulk-pack-in" value={warehouse} onChange={(v) => v && setWarehouse(v)} />
+            </Flex>
+          )}
           {action === "deliver" && cash > 0 && (
             <Alert
               type="info"
@@ -250,11 +259,11 @@ function BulkModal({
                                   list: l.picks
                                     .map((p) => {
                                       const lot = l.item.pickable_lots.find((x) => x.id === p.lot_id);
-                                      return `${lot?.lot_number} × ${p.quantity}`;
+                                      return `${shelfName(lot?.shelf_code)} · ${lot?.lot_number} × ${p.quantity}`;
                                     })
                                     .join(", "),
                                 })
-                              : t("Not enough stock with enough shelf life")}
+                              : t("Not enough boxes with enough shelf life in this warehouse")}
                           </Typography.Text>
                         </span>
                       ))}
@@ -298,7 +307,12 @@ export function PackingSlips() {
   const [params] = useSearchParams();
   const numbers = (params.get("numbers") ?? "").split(",").filter(Boolean).slice(0, 50);
   const orders = useOrders(numbers);
-  const plans = planBatches(orders.flatMap((q) => (q.data ? [q.data] : [])));
+  const [warehouse] = useHomeWarehouse();
+  const warehouseName = useWarehouses().data?.find((w) => w.id === warehouse)?.warehouse_name;
+  const plans = planBatches(
+    orders.flatMap((q) => (q.data ? [q.data] : [])),
+    warehouse,
+  );
   const loaded = orders.length > 0 && orders.every((q) => !q.isPending);
   useEffect(() => {
     // The tab title is what browsers print at the top of a page if their header is on: keep it to the brand.
@@ -339,7 +353,12 @@ export function PackingSlips() {
       </Flex>
       {orders.map((q, i) =>
         q.data ? (
-          <Slip key={numbers[i]} order={q.data} plan={plans.get(q.data.order_number)?.lines ?? []} />
+          <Slip
+            key={numbers[i]}
+            order={q.data}
+            plan={plans.get(q.data.order_number)?.lines ?? []}
+            warehouse={warehouseName}
+          />
         ) : (
           <Alert key={numbers[i]} type="error" title={`${numbers[i]}: ${q.error?.message}`} />
         ),
@@ -348,9 +367,24 @@ export function PackingSlips() {
   );
 }
 
-function Slip({ order: o, plan }: { order: Order; plan: PackLine[] }) {
+function Slip({ order: o, plan, warehouse }: { order: Order; plan: PackLine[]; warehouse?: string }) {
   const a = o.shipping_address;
   const packed = o.shipments.flatMap((s) => s.items);
+  // Each line's shelves and batches; lines in shelf order, so the packer walks the aisles once.
+  const where = new Map(
+    o.items.map((i) => {
+      const lots = new Map(i.pickable_lots.map((l) => [l.id, l]));
+      const rows = packed.length
+        ? packed.filter((p) => p.sku_code === i.sku_code).map((p) => [p.shelf_code, p.lot_number, p.quantity] as const)
+        : (plan.find((l) => l.item.id === i.id)?.picks ?? []).map(
+            (p) => [lots.get(p.lot_id)?.shelf_code, lots.get(p.lot_id)?.lot_number, p.quantity] as const,
+          );
+      return [i.id, rows];
+    }),
+  );
+  const first = (id: number) => where.get(id)?.[0]?.[0] ?? "~"; // no shelf last
+  const items = [...o.items].sort((x, y) => first(x.id).localeCompare(first(y.id)));
+  const from = packed[0]?.warehouse_name ?? warehouse;
   const cod = o.payment_method === "cash_on_delivery" && o.payment_status !== "paid";
   return (
     <section className="slip" aria-label={t("Packing slip {number}", { number: o.order_number })}>
@@ -361,6 +395,13 @@ function Slip({ order: o, plan }: { order: Order; plan: PackLine[] }) {
           </span>
           <h2 style={{ margin: "8px 0 0", fontSize: 20 }}>{o.order_number}</h2>
           <span>{when(o.placed_at)}</span>
+          {from && (
+            <div>
+              {packed.length
+                ? t("Packed in {warehouse}", { warehouse: from })
+                : t("Pack in {warehouse}", { warehouse: from })}
+            </div>
+          )}
         </div>
         <div style={{ textAlign: "end" }}>
           <strong>{o.pickup_point ? t("Customer collects") : o.shipping_method_name}</strong>
@@ -408,15 +449,14 @@ function Slip({ order: o, plan }: { order: Order; plan: PackLine[] }) {
             <th scope="col">{t("Product")}</th>
             <th scope="col">{t("Power")}</th>
             <th scope="col">{t("Boxes")}</th>
-            <th scope="col">{packed.length ? t("Batch packed") : t("Take from batch")}</th>
+            <th scope="col">{packed.length ? t("Packed from shelf · batch") : t("Take from shelf · batch")}</th>
           </tr>
         </thead>
         <tbody>
-          {o.items.map((i) => {
-            const lots = Object.fromEntries(i.pickable_lots.map((l) => [l.id, l.lot_number]));
-            const batches = packed.length
-              ? packed.filter((p) => p.sku_code === i.sku_code).map((p) => `${p.lot_number} × ${p.quantity}`)
-              : (plan.find((l) => l.item.id === i.id)?.picks ?? []).map((p) => `${lots[p.lot_id]} × ${p.quantity}`);
+          {items.map((i) => {
+            const batches = (where.get(i.id) ?? []).map(
+              ([shelf, lot, n]) => `${shelfName(shelf)} · ${lot ?? "—"} × ${n}`,
+            );
             return (
               <tr key={i.id}>
                 <td>
@@ -425,7 +465,7 @@ function Slip({ order: o, plan }: { order: Order; plan: PackLine[] }) {
                 </td>
                 <td className="num">{power(i.attributes.lens_power)}</td>
                 <td className="num">{i.quantity}</td>
-                <td className="num">{batches.join(", ") || "—"}</td>
+                <td className="num">{batches.length ? batches.map((b) => <div key={b}>{b}</div>) : "—"}</td>
               </tr>
             );
           })}

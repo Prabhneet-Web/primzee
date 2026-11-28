@@ -11,6 +11,7 @@ import { lang, t } from "../i18n";
 import { SavedViews } from "../views";
 import { BulkBar } from "./OrdersBulk";
 import { ErrorState } from "../states";
+import { useWarehouses } from "../warehouse";
 
 type Row = Schemas["StaffOrderRow"];
 
@@ -42,6 +43,8 @@ export function Orders() {
   const [selected, setSelected] = useState<string[]>([]);
   const tab = TABS.find((tab) => tab.key === params.get("status")) ?? TABS[0];
   const page = Number(params.get("page") ?? 1);
+  const warehouses = useWarehouses();
+  const many = (warehouses.data?.filter((w) => w.is_active).length ?? 0) > 1;
   const query = {
     status: tab.statuses.join(",") || undefined,
     q: params.get("q") || undefined,
@@ -51,6 +54,7 @@ export function Orders() {
     delivery_date: params.get("delivery") || undefined,
     shipping_method: Number(params.get("method")) || undefined,
     city: params.get("city") || undefined,
+    pack_in: (tab.key === "processing" && Number(params.get("pack_in"))) || undefined,
     group: (params.get("group") || undefined) as Group | undefined,
     ordering: (params.get("ordering") || (params.get("delivery") ? "delivery_date" : undefined)) as
       "placed_at" | "-placed_at" | "total" | "-total" | "delivery_date" | undefined,
@@ -232,6 +236,19 @@ export function Orders() {
             }))}
             style={{ width: 190 }}
           />
+          {tab.key === "processing" && many && (
+            <Select
+              aria-label={t("Orders whose boxes are all in")}
+              placeholder={t("Boxes in any warehouse")}
+              allowClear
+              value={Number(params.get("pack_in")) || undefined}
+              onChange={(id?: number) => update({ pack_in: id ? String(id) : undefined })}
+              options={(warehouses.data ?? [])
+                .filter((w) => w.is_active)
+                .map((w) => ({ value: w.id, label: t("All boxes in {name}", { name: w.warehouse_name }) }))}
+              style={{ width: 240 }}
+            />
+          )}
           <SavedViews />
         </Flex>
       </search>

@@ -11,10 +11,11 @@ from rest_framework.response import Response
 
 from administration.staff import StaffView, audit, permission_codes
 from core.pagination import PagePagination
-from core.parsers import query_date
-from inventory.services import pickable_lots
+from core.parsers import query_date, query_int
+from inventory.models import InventoryLot
+from inventory.services import pickable_lots, sellable_from
 from orders import services
-from orders.models import Order, OrderAddress, OrderStatus
+from orders.models import Order, OrderAddress, OrderItem, OrderStatus
 from orders.serializers import OrderItemSerializer, OrderSerializer, ShipmentSerializer, orders_with_details
 from payments.models import Payment
 from shipping import services as fulfilment
@@ -111,12 +112,15 @@ class LotSerializer(serializers.Serializer):
     lot_number = serializers.CharField()
     expiry_date = serializers.DateField()
     quantity_on_hand = serializers.IntegerField()
+    warehouse_id = serializers.IntegerField(source="inventory_item.warehouse_id")
+    warehouse_name = serializers.CharField(source="inventory_item.warehouse.warehouse_name")
+    shelf_code = serializers.CharField(source="shelf.code", allow_null=True, default=None)
 
 
 class StaffOrderItemSerializer(OrderItemSerializer):
     id = serializers.IntegerField()
     pickable_lots = serializers.SerializerMethodField(
-        help_text="First-expiring first; only while the order is to pack."
+        help_text="Every warehouse's, first-expiring first, then in shelf order; only while the order is to pack."
     )
 
     def to_representation(self, item):
@@ -130,13 +134,17 @@ class StaffOrderItemSerializer(OrderItemSerializer):
     def get_pickable_lots(self, item) -> list[dict]:
         if not self.context.get("to_pack"):
             return []
-        return list(LotSerializer(pickable_lots(item.sku_id)[:10], many=True).data)  # ponytail: a query per line
+        return list(LotSerializer(pickable_lots(item.sku_id)[:50], many=True).data)  # ponytail: a query per line
 
 
 class PickedSerializer(serializers.Serializer):
     sku_code = serializers.CharField(source="order_item.sku_code")
     lot_number = serializers.CharField(source="inventory_lot.lot_number", allow_null=True)
     expiry_date = serializers.DateField(source="inventory_lot.expiry_date", allow_null=True)
+    warehouse_name = serializers.CharField(
+        source="inventory_lot.inventory_item.warehouse.warehouse_name", allow_null=True, default=None
+    )
+    shelf_code = serializers.CharField(source="inventory_lot.shelf.code", allow_null=True, default=None)
     quantity = serializers.IntegerField()
 
 
@@ -207,11 +215,38 @@ def staff_orders():
     return orders_with_details().prefetch_related(
         Prefetch(
             "shipments__items",
-            queryset=ShipmentItem.objects.select_related("order_item", "inventory_lot").order_by("pk"),
+            queryset=ShipmentItem.objects.select_related(
+                "order_item", "inventory_lot__shelf", "inventory_lot__inventory_item__warehouse"
+            ).order_by("pk"),
         ),
         "status_history__changed_by_user",
         "refunds",
     )
+
+
+def packable_in(warehouse_id: int) -> list[int]:
+    """Orders to pack whose every box can be picked in this warehouse (its pickable batches cover each line).
+    ponytail: worked out in Python over the open orders; fine until there are hundreds of them."""
+    need: dict[int, dict[int, int]] = {}
+    for order_id, sku_id, quantity in OrderItem.objects.filter(order__order_status="processing").values_list(
+        "order_id", "sku_id", "quantity"
+    ):
+        line = need.setdefault(order_id, {})
+        line[sku_id] = line.get(sku_id, 0) + quantity
+    skus = {sku for lines in need.values() for sku in lines}
+    have = dict(
+        InventoryLot.objects.filter(
+            inventory_item__warehouse_id=warehouse_id,
+            inventory_item__sku_id__in=skus,
+            quantity_on_hand__gt=0,
+            expiry_date__gte=sellable_from(),
+            recalled_at__isnull=True,
+        )
+        .values("inventory_item__sku_id")
+        .annotate(n=Sum("quantity_on_hand"))
+        .values_list("inventory_item__sku_id", "n")
+    )
+    return [order for order, lines in need.items() if all(have.get(s, 0) >= q for s, q in lines.items())]
 
 
 def staff_order(request, order_number: str) -> Order:
@@ -240,6 +275,7 @@ class StaffOrdersView(StaffView):
             OpenApiParameter("group", str, enum=list(GROUPS), description="Also count and sum the orders by this"),
             OpenApiParameter("shipping_method", int, description="A delivery option's id"),
             OpenApiParameter("city", str),
+            OpenApiParameter("pack_in", int, description="Orders to pack whose boxes are all in this warehouse"),
             OpenApiParameter("page", int),
             OpenApiParameter("page_size", int),
         ],
@@ -275,6 +311,8 @@ class StaffOrdersView(StaffView):
             orders = orders.filter(shipping_method_id=int(method))
         if city := p.get("city", "").strip():
             orders = orders.filter(addresses__address_type="shipping", addresses__city__iexact=city)
+        if warehouse := query_int(request, "pack_in", 0, 10**9):
+            orders = orders.filter(pk__in=packable_in(warehouse))
         ordering = {
             "placed_at": "placed_at",
             "total": "total_amount",

@@ -30,7 +30,11 @@ const AREAS: { value: string; label: string; icon: ReactNode }[] = [
   { value: "order.", label: t("Orders"), icon: <ShoppingOutlined /> },
   { value: "return.,refund.", label: t("Returns and refunds"), icon: <RollbackOutlined /> },
   { value: "catalog.", label: t("Products"), icon: <AppstoreOutlined /> },
-  { value: "inventory.,purchase_order.,supplier_price.", label: t("Stock"), icon: <DatabaseOutlined /> },
+  {
+    value: "inventory.,purchase_order.,supplier_price.,warehouse.,shelf.,transfer.",
+    label: t("Stock"),
+    icon: <DatabaseOutlined />,
+  },
   { value: "promotion.,coupon.,banner.,gift_card.", label: t("Marketing"), icon: <TagsOutlined /> },
   { value: "content.", label: t("Website"), icon: <FontSizeOutlined /> },
   { value: "customer.,wallet.,review.,question.,message.", label: t("Customers"), icon: <UserOutlined /> },
@@ -95,6 +99,15 @@ const ACTIONS: Record<string, string> = {
   "inventory.count_start": t("started stock count {target}"),
   "inventory.count_apply": t("applied stock count {target}"),
   "inventory.count_cancel": t("cancelled stock count {target}"),
+  "inventory.move": t("moved boxes of {target} to another shelf"),
+  "warehouse.create": t("added warehouse {target}"),
+  "warehouse.update": t("changed warehouse {target}"),
+  "warehouse.shelves": t("added shelves to {target}"),
+  "shelf.off": t("switched off shelf {target}"),
+  "shelf.on": t("switched shelf {target} back on"),
+  "transfer.send": t("sent transfer {target}"),
+  "transfer.receive": t("received transfer {target}"),
+  "transfer.cancel": t("cancelled transfer {target}"),
   "supplier_price.delete": t("removed the supplier price {target}"),
   "message.note": t("added a note to the message from {target}"),
   "accounts.expense_create": t("added an expense"),
@@ -203,6 +216,8 @@ function href(kind: string, key: string): string | null {
     purchase_order: `/purchase-orders/${key}`,
     supplier_price: "/purchase-orders?tab=prices",
     stock_count: `/inventory/counts/${key}`,
+    warehouse: `/inventory/warehouses/${key}`,
+    transfer: `/inventory/transfers/${key}`,
   };
   return to[kind] ?? null;
 }

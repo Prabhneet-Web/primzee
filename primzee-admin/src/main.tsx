@@ -30,6 +30,12 @@ const Stock = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.S
 const Receive = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.Receive })));
 const BatchPage = lazy(() => import("./pages/Batches").then((m) => ({ default: m.BatchPage })));
 const StockCountPage = lazy(() => import("./pages/Counts").then((m) => ({ default: m.StockCountPage })));
+const Warehouses = lazy(() => import("./pages/Warehouses").then((m) => ({ default: m.Warehouses })));
+const WarehousePage = lazy(() => import("./pages/Warehouses").then((m) => ({ default: m.WarehousePage })));
+const ShelfLabels = lazy(() => import("./pages/Warehouses").then((m) => ({ default: m.ShelfLabels })));
+const Transfers = lazy(() => import("./pages/Transfers").then((m) => ({ default: m.Transfers })));
+const NewTransfer = lazy(() => import("./pages/Transfers").then((m) => ({ default: m.NewTransfer })));
+const TransferPage = lazy(() => import("./pages/Transfers").then((m) => ({ default: m.TransferPage })));
 const Messages = lazy(() => import("./pages/Messages").then((m) => ({ default: m.Messages })));
 const FollowUps = lazy(() => import("./pages/FollowUps").then((m) => ({ default: m.FollowUps })));
 const Refills = lazy(() => import("./pages/Refills").then((m) => ({ default: m.Refills })));
@@ -318,6 +324,54 @@ const router = createBrowserRouter([
         element: (
           <Allowed permission="inventory.view">
             <StockCountPage />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/warehouses",
+        element: (
+          <Allowed permission="inventory.view">
+            <Warehouses />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/warehouses/:id",
+        element: (
+          <Allowed permission="inventory.view">
+            <WarehousePage />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/warehouses/:id/labels",
+        element: (
+          <Allowed permission="inventory.view">
+            <ShelfLabels />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/transfers",
+        element: (
+          <Allowed permission="inventory.view">
+            <Transfers />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/transfers/new",
+        element: (
+          <Allowed permission="inventory.update">
+            <NewTransfer />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/transfers/:id",
+        element: (
+          <Allowed permission="inventory.view">
+            <TransferPage />
           </Allowed>
         ),
       },

@@ -197,9 +197,15 @@ def _shares(lines: list[tuple[int, Decimal, int]], extra: Decimal) -> dict[int, 
 
 
 def receive(
-    po: PurchaseOrder, deliveries: list[dict], extra: Decimal = Decimal(0), by=None, rate: Decimal | None = None
+    po: PurchaseOrder,
+    deliveries: list[dict],
+    extra: Decimal = Decimal(0),
+    by=None,
+    rate: Decimal | None = None,
+    warehouse=None,
 ) -> PurchaseOrder:
-    """A delivery against the order: each {line_id, quantity, lot_number, expiry_date} lands as stock owed to the
+    """A delivery against the order, into `warehouse` (default: the first): each {line_id, quantity, lot_number,
+    expiry_date, shelf (optional)} lands as stock owed to the
     supplier at the order's price in QAR (at `rate`, the day's exchange rate, else the order's), plus its share of
     `extra` shipping and customs in QAR (from "Stock costs to spread")."""
     with transaction.atomic():
@@ -238,6 +244,8 @@ def receive(
                 po.supplier,
                 landed=shares[line.pk] if extra else None,
                 purchase_order=po,
+                warehouse=warehouse,
+                shelf=d.get("shelf"),
             )
             PurchaseOrderLine.objects.filter(pk=line.pk).update(
                 received_quantity=F("received_quantity") + d["quantity"]

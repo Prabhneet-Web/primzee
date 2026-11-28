@@ -52,7 +52,10 @@ def publish(by=None) -> VtoCatalogPublication:
     status = "succeeded"
     try:
         snapshot = json.dumps({"version": version, **data}, ensure_ascii=False).encode()
-        default_storage.save(path(client, version), ContentFile(snapshot))
+        name = path(client, version)
+        if default_storage.exists(name):  # left over from before (a restored database): save would rename ours
+            default_storage.delete(name)
+        default_storage.save(name, ContentFile(snapshot))
     except OSError:
         status = "failed"  # ponytail: storage errors are logged as a failed publication; staff press Publish again
     publication = VtoCatalogPublication.objects.create(

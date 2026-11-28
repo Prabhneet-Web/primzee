@@ -445,7 +445,7 @@ export function PromotionEditor() {
     return (
       <>
         {crumbs}
-        <ErrorState error={promotion.error} />
+        <ErrorState page error={promotion.error} />
       </>
     );
   if (!isNew && !p)

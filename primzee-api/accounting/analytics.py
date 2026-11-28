@@ -24,6 +24,7 @@ from core.errors import ApiError
 from core.i18n import localized
 from identity.models import User
 from inventory.models import InventoryLot, InventoryMovement
+from inventory.transfers import on_the_way
 from orders.models import Order, OrderAddress, OrderItem
 from payments.models import Payment, Refund
 
@@ -796,6 +797,12 @@ class HealthView(StaffView):
                 )
                 s["boxes"] += lot.quantity_on_hand
                 s["value"] += worth or ZERO
+        for line in on_the_way():  # between warehouses: still stock
+            boxes += line.quantity
+            if line.from_lot.unit_cost is None:
+                uncosted += line.quantity
+            else:
+                stock_value += line.quantity * line.from_lot.unit_cost
         cogs_90 = read.net(cutoff + timedelta(days=1), today).get("5000", ZERO)
         gateway_payout = Transfer.objects.filter(kind="gateway_payout").order_by("-occurred_on").first()
         return Response(

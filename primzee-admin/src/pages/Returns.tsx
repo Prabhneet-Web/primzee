@@ -193,7 +193,7 @@ export function ReturnDetail() {
     return (
       <>
         {crumbs}
-        <ErrorState error={ret.error} />
+        <ErrorState page error={ret.error} />
       </>
     );
   if (!ret.data)
@@ -217,7 +217,8 @@ export function ReturnDetail() {
           <Flex gap={8} align="center" wrap>
             <Step status={r.return_status} />
             <Typography.Text type="secondary">
-              Order <Link to={`/orders/${r.order_number}`}>{r.order_number}</Link> · asked {when(r.requested_at)}
+              {t("Order")} <Link to={`/orders/${r.order_number}`}>{r.order_number}</Link> ·{" "}
+              {t("asked {date}", { date: when(r.requested_at) })}
             </Typography.Text>
           </Flex>
         </Flex>

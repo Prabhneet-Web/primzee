@@ -33,6 +33,8 @@ import { SavedViews } from "../views";
 import { ExpiryRadar } from "./Batches";
 import { StockCounts } from "./Counts";
 import { ErrorState } from "../states";
+import { ShelfSelect, WarehouseSelect, shelfName, useHomeWarehouse, useWarehouses } from "../warehouse";
+import { MoveDialog } from "./Warehouses";
 
 type Row = Schemas["StockRow"];
 const MOVEMENTS: Record<string, string> = {
@@ -42,6 +44,7 @@ const MOVEMENTS: Record<string, string> = {
   release: t("Hold released"),
   shipment: t("Packed for order"),
   return: t("Back in stock"),
+  transfer: t("Moved"),
 };
 
 /** Available stock as a tag: never colour alone (the number and a word). */
@@ -92,7 +95,16 @@ function SkuList() {
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState<string | null>(null);
   const page = Number(params.get("page") ?? 1);
-  const query = { q: params.get("q") || undefined, low: params.get("low") === "1" || undefined, page, page_size: 50 };
+  const warehouse = Number(params.get("warehouse")) || undefined;
+  const warehouses = useWarehouses();
+  const many = (warehouses.data?.filter((w) => w.is_active).length ?? 0) > 1;
+  const query = {
+    q: params.get("q") || undefined,
+    low: params.get("low") === "1" || undefined,
+    warehouse,
+    page,
+    page_size: 50,
+  };
   const rows = useQuery({
     queryKey: ["stock", query],
     queryFn: () => unwrap(client.GET("/api/v1/admin/inventory", { params: { query } })),
@@ -118,6 +130,9 @@ function SkuList() {
             onSearch={(q) => set("q", q.trim())}
             style={{ width: 280, maxWidth: "100%" }}
           />
+          {many && (
+            <WarehouseSelect all value={warehouse} onChange={(v) => set("warehouse", v ? String(v) : undefined)} />
+          )}
           <Checkbox
             checked={params.get("low") === "1"}
             onChange={(e) => set("low", e.target.checked ? "1" : undefined)}
@@ -132,7 +147,7 @@ function SkuList() {
       ) : (
         <div style={{ overflowX: "auto" }}>
           <Table<Row>
-            style={{ minWidth: 860 }}
+            style={{ minWidth: 960 }}
             rowKey="sku_code"
             size="small"
             loading={rows.isFetching}
@@ -172,6 +187,20 @@ function SkuList() {
               { title: t("Held for orders"), dataIndex: "reserved", align: "right", className: "num" },
               { title: t("Available"), render: (_, r) => <Level available={r.available} reorder={r.reorder_level} /> },
               { title: t("Next expiry"), dataIndex: "next_expiry", render: (d) => (d ? day(d) : "—") },
+              {
+                title: t("Shelves"),
+                render: (_, r) => {
+                  const codes = [...new Set(r.places.map((p) => shelfName(p.shelf_code)))];
+                  return codes.length ? (
+                    <span className="num">
+                      {codes.slice(0, 3).join(", ")}
+                      {codes.length > 3 && ` ${t("+{n} more", { n: codes.length - 3 })}`}
+                    </span>
+                  ) : (
+                    "—"
+                  );
+                },
+              },
             ]}
           />
         </div>
@@ -186,6 +215,7 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const [adjustForm] = Form.useForm<{ lot_id: number; quantity_delta: number; reason: string; note: string }>();
+  const [moving, setMoving] = useState<Schemas["StockLot"] | null>(null);
   const detail = useQuery({
     queryKey: ["stock-sku", skuCode],
     queryFn: () =>
@@ -237,7 +267,7 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
             size="small"
             title={
               <Typography.Title level={2} style={{ fontSize: 15, margin: 0 }}>
-                {t("Batches")}
+                {t("Where it is")}
               </Typography.Title>
             }
           >
@@ -247,8 +277,22 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
                 rowKey="id"
                 pagination={false}
                 dataSource={d.lots}
+                scroll={{ x: 720 }}
                 columns={[
-                  { title: t("Batch"), dataIndex: "lot_number" },
+                  { title: t("Warehouse"), dataIndex: "warehouse_name" },
+                  {
+                    title: t("Shelf"),
+                    render: (_, l) =>
+                      l.shelf_code ? (
+                        <strong className="num">{l.shelf_code}</strong>
+                      ) : (
+                        <Tag color="warning">{shelfName(null)}</Tag>
+                      ),
+                  },
+                  {
+                    title: t("Batch"),
+                    render: (_, l) => <Link to={`/inventory/batches/${l.id}`}>{l.lot_number}</Link>,
+                  },
                   { title: t("Expires"), dataIndex: "expiry_date", render: day },
                   { title: t("Boxes"), dataIndex: "quantity_on_hand", align: "right", className: "num" },
                   {
@@ -260,12 +304,27 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
                   {
                     title: "",
                     render: (_, l) =>
-                      l.sellable ? (
+                      l.recalled ? (
+                        <Tag color="error">{t("Recalled")}</Tag>
+                      ) : l.sellable ? (
                         <Tag color="success">{t("Sellable")}</Tag>
                       ) : (
                         <Tag color="error">{t("Too close to expiry")}</Tag>
                       ),
                   },
+                  ...(can("inventory.update")
+                    ? [
+                        {
+                          title: "",
+                          render: (_: unknown, l: Schemas["StockLot"]) =>
+                            !l.recalled && (
+                              <Button size="small" onClick={() => setMoving(l)}>
+                                {l.shelf_id ? t("Move") : t("Put away")}
+                              </Button>
+                            ),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             ) : (
@@ -295,7 +354,10 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
                     <Select
                       showSearch
                       optionFilterProp="label"
-                      options={d.lots.map((l) => ({ value: l.id, label: l.lot_number }))}
+                      options={d.lots.map((l) => ({
+                        value: l.id,
+                        label: `${l.lot_number} · ${shelfName(l.shelf_code)} · ${l.warehouse_name}`,
+                      }))}
                     />
                   </Form.Item>
                   <Form.Item
@@ -359,6 +421,7 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
                       {MOVEMENTS[m.movement_type] ?? m.movement_type}{" "}
                       <span className="num">{m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta}</span>
                       {m.lot_number && ` · ${t("batch {number}", { number: m.lot_number })}`}
+                      {` · ${m.shelf_code ? `${m.warehouse_name}, ${m.shelf_code}` : m.warehouse_name}`}
                       {m.reference && (
                         <>
                           {" · "}
@@ -376,6 +439,19 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
           </Card>
         </Flex>
       )}
+      {moving && d && (
+        <MoveDialog
+          lot={{
+            id: moving.id,
+            label: `${d.product_name} · ${d.variant_name} · ${power(d.attributes.lens_power)}`,
+            lot_number: moving.lot_number,
+            boxes: moving.quantity_on_hand,
+            shelf_id: moving.shelf_id,
+          }}
+          warehouseId={moving.warehouse_id}
+          onClose={() => setMoving(null)}
+        />
+      )}
     </Drawer>
   );
 }
@@ -384,14 +460,20 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
 function Grid() {
   const [params, setParams] = useSearchParams();
   const productId = Number(params.get("product") ?? 0);
+  const warehouse = Number(params.get("warehouse")) || undefined;
+  const many = (useWarehouses().data?.filter((w) => w.is_active).length ?? 0) > 1;
   const products = useQuery({
     queryKey: ["products", { page_size: 100 }],
     queryFn: () => unwrap(client.GET("/api/v1/admin/products", { params: { query: { page_size: 100 } } })),
   });
   const skus = useQuery({
-    queryKey: ["skus", productId],
+    queryKey: ["skus", productId, warehouse],
     queryFn: () =>
-      unwrap(client.GET("/api/v1/admin/products/{product_id}/skus", { params: { path: { product_id: productId } } })),
+      unwrap(
+        client.GET("/api/v1/admin/products/{product_id}/skus", {
+          params: { path: { product_id: productId }, query: { warehouse } },
+        }),
+      ),
     enabled: productId > 0,
   });
   const { powers, shades, cell } = useMemo(() => {
@@ -410,10 +492,26 @@ function Grid() {
         showSearch
         optionFilterProp="label"
         value={productId || undefined}
-        onChange={(id: number) => setParams({ tab: "grid", product: String(id) })}
-        style={{ width: 320, maxWidth: "100%", marginBottom: 12 }}
+        onChange={(id: number) =>
+          setParams({ tab: "grid", product: String(id), ...(warehouse ? { warehouse: String(warehouse) } : {}) })
+        }
+        style={{ width: 320, maxWidth: "100%", marginBottom: 12, marginInlineEnd: 8 }}
         options={(products.data?.results ?? []).map((p) => ({ value: p.id, label: p.product_name }))}
       />
+      {many && (
+        <WarehouseSelect
+          all
+          value={warehouse}
+          onChange={(v) =>
+            setParams({
+              tab: "grid",
+              ...(productId ? { product: String(productId) } : {}),
+              ...(v ? { warehouse: String(v) } : {}),
+            })
+          }
+          style={{ marginBottom: 12 }}
+        />
+      )}
       {!productId ? (
         <Empty description={t("Choose a product to see its stock by shade and power.")} />
       ) : skus.error ? (
@@ -489,6 +587,10 @@ function Lots() {
             title: t("Batch"),
             render: (_, l) => <Link to={`/inventory/batches/${l.id}`}>{l.lot_number}</Link>,
           },
+          {
+            title: t("Where"),
+            render: (_, l) => `${l.warehouse_name} · ${shelfName(l.shelf_code)}`,
+          },
           { title: t("Expires"), dataIndex: "expiry_date", render: day },
           { title: t("Boxes"), dataIndex: "quantity_on_hand", align: "right", className: "num" },
           {
@@ -513,6 +615,7 @@ type Line = {
   lot_number: string;
   expiry: Dayjs | null;
   unit_cost: number | null;
+  shelf: number | null;
 };
 
 /** Receiving a delivery: scan or type each box's barcode; lot and expiry carry over until changed. */
@@ -527,6 +630,8 @@ export function Receive() {
   const [cost, setCost] = useState<number | null>(null);
   const [supplier, setSupplier] = useState<number | undefined>();
   const [note, setNote] = useState("");
+  const [warehouse, setWarehouse] = useHomeWarehouse();
+  const warehouses = useWarehouses();
   const suppliers = useQuery({
     queryKey: ["supplier-names"],
     queryFn: () => unwrap(client.GET("/api/v1/admin/accounts/supplier-names")),
@@ -547,7 +652,9 @@ export function Receive() {
         const same = all.findIndex((l) => l.code === sku.sku_code && l.lot_number === lot);
         if (same >= 0) return all.map((l, i) => (i === same ? { ...l, quantity: l.quantity + 1 } : l)); // another box
         const label = `${sku.product_name} · ${sku.variant_name} · ${power(sku.attributes.lens_power)}`;
-        return [...all, { code: sku.sku_code, label, quantity: 1, lot_number: lot, expiry, unit_cost: cost }];
+        // Suggest the shelf this item already sits on here (the one with most boxes comes first in walking order).
+        const shelf = sku.places.find((p) => p.warehouse_id === warehouse && p.shelf_id)?.shelf_id ?? null;
+        return [...all, { code: sku.sku_code, label, quantity: 1, lot_number: lot, expiry, unit_cost: cost, shelf }];
       });
     },
     onError: (error) => setScanError(error.message),
@@ -559,11 +666,13 @@ export function Receive() {
           body: {
             note,
             supplier_id: supplier ?? null,
+            warehouse_id: warehouse ?? null,
             lines: lines.map((l) => ({
               code: l.code,
               quantity: l.quantity,
               lot_number: l.lot_number,
               expiry_date: l.expiry?.format("YYYY-MM-DD") ?? "",
+              shelf_id: l.shelf,
               ...(l.unit_cost != null ? { unit_cost: String(l.unit_cost) } : {}),
             })),
           },
@@ -598,6 +707,18 @@ export function Receive() {
         {/* Labels above the fields: beside them, a long label squeezes the scan box to nothing on narrow rows. */}
         <Form layout="vertical" component="div">
           <Flex wrap gap={12} align="flex-end">
+            {(warehouses.data?.filter((w) => w.is_active).length ?? 0) > 1 && (
+              <Form.Item label={t("Delivered to")} htmlFor="receive-warehouse" style={{ marginBottom: 0 }}>
+                <WarehouseSelect
+                  id="receive-warehouse"
+                  value={warehouse}
+                  onChange={(v) => {
+                    if (v) setWarehouse(v);
+                    setLines((all) => all.map((l) => ({ ...l, shelf: null }))); // shelves belong to a warehouse
+                  }}
+                />
+              </Form.Item>
+            )}
             <Form.Item label={t("Batch number on the boxes")} htmlFor="receive-lot" style={{ marginBottom: 0 }}>
               <Input
                 id="receive-lot"
@@ -735,6 +856,17 @@ export function Receive() {
                 status={l.expiry ? undefined : "error"}
                 onChange={(d) => set(i, { expiry: d })}
                 format="D MMM YYYY"
+              />
+            ),
+          },
+          {
+            title: t("Shelf"),
+            render: (_, l, i) => (
+              <ShelfSelect
+                ariaLabel={t("Shelf for {code}", { code: l.code })}
+                warehouseId={warehouse}
+                value={l.shelf}
+                onChange={(shelf) => set(i, { shelf })}
               />
             ),
           },

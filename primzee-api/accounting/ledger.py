@@ -730,6 +730,7 @@ def reconcile(today_totals: dict[str, Decimal]) -> list[dict]:
     """The books against the shop's own records, now. `today_totals`: totals of every entry through today.
     Each row: what the books say, what the records say. Anything over a dirham apart means a rule is missing."""
     from inventory.models import InventoryLot
+    from inventory.transfers import on_the_way
     from payments.models import GiftCard, Payment, Refund
     from wallet.models import WalletLot
 
@@ -744,7 +745,7 @@ def reconcile(today_totals: dict[str, Decimal]) -> list[dict]:
             for lot in InventoryLot.objects.filter(unit_cost__isnull=False)
         ),
         ZERO,
-    )
+    ) + sum((line.quantity * (line.from_lot.unit_cost or ZERO) for line in on_the_way()), ZERO)  # still ours
     cards = total(
         GiftCard.objects.filter(card_status="active").filter(Q(expires_on__isnull=True) | Q(expires_on__gt=today)),
         "balance_amount",

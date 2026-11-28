@@ -27,6 +27,7 @@ from administration import (
     store,
     tryon,
     wallet,
+    warehouses,
 )
 from administration.staff import StaffMeView, StaffPasswordChangeView, TwoStepOffView, TwoStepView
 from content import views as content
@@ -96,7 +97,16 @@ urlpatterns = [
     path("inventory/markdowns/<int:markdown_id>", inventory.MarkdownView.as_view()),
     path("inventory/lots/<int:lot_id>/cost", inventory.LotCostView.as_view()),
     path("inventory/lots/cost", inventory.LotsCostView.as_view()),
+    path("inventory/moves", warehouses.MovesView.as_view()),
     path("inventory/<str:sku_code>", inventory.SkuStockView.as_view()),
+    path("warehouses", warehouses.WarehousesView.as_view()),
+    path("warehouses/<int:warehouse_id>", warehouses.WarehouseView.as_view()),
+    path("warehouses/<int:warehouse_id>/shelves", warehouses.ShelvesView.as_view()),
+    path("shelves/<int:shelf_id>", warehouses.ShelfView.as_view()),
+    path("transfers", warehouses.TransfersView.as_view()),
+    path("transfers/<int:transfer_id>", warehouses.TransferView.as_view()),
+    path("transfers/<int:transfer_id>/receive", warehouses.TransferReceiveView.as_view()),
+    path("transfers/<int:transfer_id>/cancel", warehouses.TransferCancelView.as_view()),
     path("returns", returns.ReturnsView.as_view()),
     path("returns/counts", returns.ReturnCounts.as_view()),
     path("returns/<str:return_number>", returns.ReturnView.as_view()),
