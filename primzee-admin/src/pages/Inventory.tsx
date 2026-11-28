@@ -707,7 +707,7 @@ export function Receive() {
         {/* Labels above the fields: beside them, a long label squeezes the scan box to nothing on narrow rows. */}
         <Form layout="vertical" component="div">
           <Flex wrap gap={12} align="flex-end">
-            {(warehouses.data?.filter((w) => w.is_active).length ?? 0) > 1 && (
+            {(warehouses.data?.filter((w) => w.is_active).length ?? 0) > 0 && (
               <Form.Item label={t("Delivered to")} htmlFor="receive-warehouse" style={{ marginBottom: 0 }}>
                 <WarehouseSelect
                   id="receive-warehouse"
