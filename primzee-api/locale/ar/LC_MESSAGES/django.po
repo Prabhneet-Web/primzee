@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 22:41+0300\n"
+"POT-Creation-Date: 2026-11-28 08:37+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -815,28 +815,40 @@ msgstr "هذا الرمز مستخدم في عرض آخر."
 msgid "At least 1."
 msgstr "1 على الأقل."
 
-#: administration/marketing.py:183
+#: administration/marketing.py:132
+msgid "At least 1, or leave it empty for unlimited."
+msgstr "1 على الأقل، أو اتركه فارغًا ليكون بلا حد."
+
+#: administration/marketing.py:186
 msgid "A percentage from 1 to 100."
 msgstr "نسبة من 1 إلى 100."
 
-#: administration/marketing.py:185
+#: administration/marketing.py:188
 msgid "Enter the amount off in QAR."
 msgstr "أدخل مبلغ الخصم بالريال."
 
-#: administration/marketing.py:229
+#: administration/marketing.py:190 administration/marketing.py:192
+msgid "Can't be below zero."
+msgstr "لا يمكن أن يكون أقل من صفر."
+
+#: administration/marketing.py:194
+msgid "More than zero, or leave it empty."
+msgstr "أكثر من صفر، أو اتركه فارغًا."
+
+#: administration/marketing.py:238
 msgid ""
 "Customers' referral codes use this promotion. Mark another one as the "
 "referral offer first."
 msgstr "رموز إحالة العملاء تستخدم هذا العرض. حدّد عرضاً آخر كعرض الإحالة أولاً."
 
-#: administration/marketing.py:237
+#: administration/marketing.py:246
 msgid ""
 "Customers have used this promotion, so it stays for the order records. "
 "Switch it off instead."
 msgstr ""
 "استخدم العملاء هذا العرض، لذا يبقى في سجلات الطلبات. أوقفه بدلاً من حذفه."
 
-#: administration/marketing.py:277
+#: administration/marketing.py:286
 msgid ""
 "This code has been used, so it stays for the order records. Switch it off "
 "instead."
@@ -866,32 +878,37 @@ msgstr "هذا السجل لم يعد موجودًا. أعد تحميل الصف
 msgid "Only follow-ups (notes with a date) can be ticked off."
 msgstr "المتابعات فقط (الملاحظات ذات الموعد) يمكن تحديدها كمنجزة."
 
-#: administration/people.py:366
+#: administration/people.py:280
+#, python-format
+msgid "They have %(n)s points, so you can take away up to %(n)s."
+msgstr "لدى العميل %(n)s نقطة، لذا يمكنك خصم %(n)s نقطة كحد أقصى."
+
+#: administration/people.py:377
 #, python-format
 msgid "Unknown role: %(roles)s."
 msgstr "دور غير معروف: %(roles)s."
 
-#: administration/people.py:405
+#: administration/people.py:416
 msgid "Set a password for them to sign in with."
 msgstr "عيّن كلمة مرور ليسجّل بها الدخول."
 
-#: administration/people.py:411
+#: administration/people.py:422
 msgid "Someone already has an account with this email."
 msgstr "يوجد حساب بهذا البريد الإلكتروني بالفعل."
 
-#: administration/people.py:439
+#: administration/people.py:450
 msgid "You can't remove yourself. Ask another owner to do it."
 msgstr "لا يمكنك إزالة نفسك. اطلب ذلك من مالك آخر."
 
-#: administration/people.py:455
+#: administration/people.py:466
 msgid "You can't remove your own access to staff management."
 msgstr "لا يمكنك إزالة صلاحية إدارة الموظفين من حسابك."
 
-#: administration/people.py:486
+#: administration/people.py:497
 msgid "Change your own password from your account menu, with your current one."
 msgstr "غيّر كلمة مرورك من قائمة حسابك، باستخدام كلمتك الحالية."
 
-#: administration/people.py:605
+#: administration/people.py:616
 #, python-format
 msgid "version %(n)s"
 msgstr "الإصدار %(n)s"
@@ -942,7 +959,8 @@ msgstr "اختر فترة لا تتجاوز سنة، وتبدأ قبل أن تن
 msgid ""
 "You asked for this refund, and it's large enough to need a second person. "
 "Ask a colleague."
-msgstr "أنت من طلب هذا الاسترداد، وهو كبير بما يكفي ليحتاج شخصًا ثانيًا. اطلب من زميل."
+msgstr ""
+"أنت من طلب هذا الاسترداد، وهو كبير بما يكفي ليحتاج شخصًا ثانيًا. اطلب من زميل."
 
 #: administration/saved.py:73
 msgid ""
@@ -1011,7 +1029,27 @@ msgstr "يشترط المتجر تسجيل الدخول بخطوتين، لذا 
 msgid "That code isn't right."
 msgstr "هذا الرمز غير صحيح."
 
-#: administration/store.py:270
+#: administration/store.py:179
+msgid "Use small letters, numbers, dashes or underscores, e.g. same-day."
+msgstr "استخدم أحرفًا إنجليزية صغيرة أو أرقامًا أو شرطات، مثل same-day."
+
+#: administration/store.py:184
+msgid "Another delivery option already uses this code."
+msgstr "يستخدم خيار توصيل آخر هذا الرمز بالفعل."
+
+#: administration/store.py:189
+msgid "Choose Aramex, PRIMZEE's own delivery, or customer pickup."
+msgstr "اختر أرامكس، أو توصيل PRIMZEE، أو استلام العميل بنفسه."
+
+#: administration/store.py:197
+msgid "Must be the same as or more than the minimum."
+msgstr "يجب أن يساوي الحد الأدنى أو يزيد عليه."
+
+#: administration/store.py:287
+msgid "Must be later than the start."
+msgstr "يجب أن يكون بعد وقت البداية."
+
+#: administration/store.py:297
 #, python-format
 msgid ""
 "%(n)s order used this, so it stays for that order's record. Switch it off "
@@ -1030,6 +1068,10 @@ msgstr[4] ""
 "عدد الطلبات التي استخدمت هذا: %(n)s، لذا يبقى في سجلاتها. أوقفه بدلاً من حذفه."
 msgstr[5] ""
 "عدد الطلبات التي استخدمت هذا: %(n)s، لذا يبقى في سجلاتها. أوقفه بدلاً من حذفه."
+
+#: administration/store.py:367
+msgid "From 1 (normal points) to 10."
+msgstr "من 1 (النقاط العادية) إلى 10."
 
 #: administration/store_settings.py:117
 msgid "Support email"
@@ -1093,7 +1135,9 @@ msgstr "رسالة إعادة الطلب (بالإنجليزية)"
 msgid ""
 "Opens in WhatsApp from Refills due. {name}: their first name; {items}: the "
 "lenses they bought."
-msgstr "تُفتح في واتساب من إعادة الطلب المستحقة. {name}: الاسم الأول؛ {items}: العدسات التي اشتراها."
+msgstr ""
+"تُفتح في واتساب من إعادة الطلب المستحقة. {name}: الاسم الأول؛ {items}: "
+"العدسات التي اشتراها."
 
 #: administration/store_settings.py:161
 msgid "Refill message (Arabic)"
@@ -1111,7 +1155,9 @@ msgstr "الدفع عند الاستلام: عدد الرفض المسموح"
 msgid ""
 "A phone number that refused this many cash deliveries (sent back unpaid) "
 "pays online from then on. 0: never stop offering it."
-msgstr "رقم الهاتف الذي رفض هذا العدد من توصيلات الدفع عند الاستلام (أُعيدت دون دفع) يدفع إلكترونيًا بعدها. 0: لا يتوقف العرض أبدًا."
+msgstr ""
+"رقم الهاتف الذي رفض هذا العدد من توصيلات الدفع عند الاستلام (أُعيدت دون دفع) "
+"يدفع إلكترونيًا بعدها. 0: لا يتوقف العرض أبدًا."
 
 #: administration/store_settings.py:178
 msgid "Cash on delivery: fee (QAR)"
@@ -1251,7 +1297,9 @@ msgstr "يلزم شخص ثانٍ ابتداءً من (ر.ق)"
 msgid ""
 "Wallet credit staff add, and refunds, of this amount or more need someone "
 "else to approve or send them. 0: never."
-msgstr "رصيد المحفظة الذي يضيفه الموظفون، والمبالغ المستردة، بهذا المبلغ أو أكثر تحتاج شخصًا آخر للموافقة أو الإرسال. 0: أبدًا."
+msgstr ""
+"رصيد المحفظة الذي يضيفه الموظفون، والمبالغ المستردة، بهذا المبلغ أو أكثر "
+"تحتاج شخصًا آخر للموافقة أو الإرسال. 0: أبدًا."
 
 #: administration/store_settings.py:311
 msgid "Two-step sign-in for all staff"
@@ -1262,7 +1310,9 @@ msgid ""
 "Everyone signs in with their password and a code from an authenticator app "
 "on their phone. Staff without it set up are asked to set it up at their next "
 "sign-in."
-msgstr "يدخل الجميع بكلمة المرور ورمز من تطبيق مصادقة على الهاتف. يُطلب ممن لم يُعدّه إعداده عند تسجيل دخوله التالي."
+msgstr ""
+"يدخل الجميع بكلمة المرور ورمز من تطبيق مصادقة على الهاتف. يُطلب ممن لم يُعدّه "
+"إعداده عند تسجيل دخوله التالي."
 
 #: administration/store_settings.py:319
 msgid "Wallet"
@@ -1515,13 +1565,31 @@ msgstr "أدخل الرقم مع رمز الدولة، مثل ‎+974 5555 1234.
 msgid "There's no active coupon with that code. Add it under Promotions first."
 msgstr "لا توجد قسيمة فعّالة بهذا الرمز. أضيفيها أولاً من العروض."
 
-#: administration/wallet.py:458
+#: administration/wallet.py:126
+msgid "Enter an amount to add (e.g. 50) or remove (e.g. -50)."
+msgstr "أدخل مبلغًا للإضافة (مثل 50) أو للخصم (مثل -50)."
+
+#: administration/wallet.py:131
+msgid "Pick a day after today, or leave it empty."
+msgstr "اختر يومًا بعد اليوم، أو اتركه فارغًا."
+
+#: administration/wallet.py:138
+msgid "This customer's account is closed, so nothing can be added to it."
+msgstr "حساب هذا العميل مغلق، فلا يمكن إضافة شيء إليه."
+
+#: administration/wallet.py:471
 msgid "Someone has already decided this one."
 msgstr "اتخذ أحدهم القرار في هذا بالفعل."
 
-#: administration/wallet.py:462
+#: administration/wallet.py:475
 msgid "You asked for this credit, so someone else must approve it."
 msgstr "أنت من طلب هذا الرصيد، لذا يجب أن يوافق عليه شخص آخر."
+
+#: administration/wallet.py:483
+msgid ""
+"This credit's expiry date has passed. Reject it and ask again with a later "
+"date."
+msgstr "انتهى تاريخ صلاحية هذا الرصيد. ارفضه واطلبه من جديد بتاريخ لاحق."
 
 #: catalog/editing.py:48
 #, python-format
@@ -2398,6 +2466,13 @@ msgstr ""
 #, python-format
 msgid "Pick exactly the ordered number of boxes for every line: %(skus)s."
 msgstr "اختر العدد المطلوب من العلب تماماً لكل صنف: %(skus)s."
+
+#: shipping/services.py:73
+#, python-format
+msgid ""
+"Waybill %(number)s is already on order %(order)s. Check the number on the "
+"label."
+msgstr "بوليصة الشحن %(number)s مسجّلة على الطلب %(order)s. تحقّق من الرقم على الملصق."
 
 #: shopping/pricing.py:118
 #, python-format

@@ -134,7 +134,7 @@ export function TryOn() {
                     <span>{s.variant_name}</span>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       {s.product_name}
-                      {!s.product_live && " · product not live"}
+                      {!s.product_live && ` · ${t("product not live")}`}
                     </Typography.Text>
                   </Flex>
                 </Flex>

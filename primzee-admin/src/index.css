@@ -595,10 +595,12 @@ main .ant-picker {
 .table-scroll .ant-table {
   min-width: 960px;
 }
-/* Any table wider than a phone scrolls inside its own box, never the page. */
+/* Any table wider than a phone scrolls inside its own box, never the page. Sideways only: overflow-x alone turns
+   overflow-y to auto as well, and a 1px rounding overflow then made the box a scroll area no key could reach. */
 .ant-table-wrapper {
   max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 /* Header search: grouped results with an icon, a title and a grey line under it. */

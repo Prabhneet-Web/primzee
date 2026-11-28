@@ -127,6 +127,9 @@ class AdminCouponSerializer(serializers.ModelSerializer):
     def validate(self, data):
         if data.get("usage_limit_per_user") is not None and data["usage_limit_per_user"] < 1:
             raise serializers.ValidationError({"usage_limit_per_user": _("At least 1.")})
+        # 0 or less would make a code no one can ever use (while the list reads "Unlimited"); empty means unlimited.
+        if data.get("usage_limit_total") is not None and data["usage_limit_total"] < 1:
+            raise serializers.ValidationError({"usage_limit_total": _("At least 1, or leave it empty for unlimited.")})
         return _when_ok(data)
 
 
@@ -183,6 +186,12 @@ class AdminPromotionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"discount_value": _("A percentage from 1 to 100.")})
         if kind in ("fixed_amount", "wallet_credit") and value <= 0:
             raise serializers.ValidationError({"discount_value": _("Enter the amount off in QAR.")})
+        if value is not None and value < 0:  # free delivery: no value, never a negative one
+            raise serializers.ValidationError({"discount_value": _("Can't be below zero.")})
+        if (least := data.get("minimum_order_amount")) is not None and least < 0:
+            raise serializers.ValidationError({"minimum_order_amount": _("Can't be below zero.")})
+        if (cap := data.get("maximum_discount_amount")) is not None and cap <= 0:
+            raise serializers.ValidationError({"maximum_discount_amount": _("More than zero, or leave it empty.")})
         return _when_ok(data)
 
 

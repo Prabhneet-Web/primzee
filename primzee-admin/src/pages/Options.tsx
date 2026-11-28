@@ -208,7 +208,7 @@ function OptionDrawer({
       <Form<Option>
         form={form}
         layout="vertical"
-        initialValues={option ?? { sort_order: 0, color_hex: "", description: "", description_ar: "", image_url: "" }}
+        initialValues={option ?? { sort_order: 0, description: "", description_ar: "", image_url: "" }} // no colour yet: "" reads as transparent
         onFinish={(values) => save.mutate(values)}
       >
         <Form.Item

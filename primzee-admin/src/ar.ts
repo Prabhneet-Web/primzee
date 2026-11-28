@@ -2656,4 +2656,9 @@ export const AR: Record<string, string> = {
   "Something went wrong on our side": "حدث خطأ من جهتنا",
   "It isn't anything you did. Try again; if it keeps happening, tell whoever looks after the website.":
     "لم يحدث ذلك بسبب شيء فعلته. حاول مرة أخرى، وإن تكرّر فأبلغ المسؤول عن الموقع.",
+  "A promotion is the discount; customers use it by typing one of its codes at checkout.":
+    "العرض هو الخصم، ويستخدمه العملاء بكتابة أحد رموزه عند الدفع.",
+  "first order only": "للطلب الأول فقط",
+  "product not live": "المنتج غير منشور على الموقع",
+  "Packing slips": "قسائم التغليف",
 };

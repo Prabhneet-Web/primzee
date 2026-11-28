@@ -264,11 +264,22 @@ class CustomerPointsView(StaffView):
 
     @extend_schema(request=PointsInput, responses=CustomerSerializer, tags=["admin"])
     def post(self, request, user_id: int):
+        from administration.wallet import closed
+        from shopping import rewards
         from shopping.models import PointsEntry
 
         user = get_object_or_404(User, pk=user_id, is_staff=False)
         data = PointsInput(data=request.data)
         data.is_valid(raise_exception=True)
+        points = data.validated_data["points"]
+        if points > 0:
+            closed(user)
+        elif (have := rewards.balance(user)) + points < 0:  # a negative balance would be owed back on the next order
+            raise ApiError(
+                "not_enough_points",
+                _("They have %(n)s points, so you can take away up to %(n)s.") % {"n": have},
+                fields={"points": ["too_many"]},
+            )
         entry = PointsEntry.objects.create(
             user=user, entry_type="adjusted", created_by=request.user, **data.validated_data
         )

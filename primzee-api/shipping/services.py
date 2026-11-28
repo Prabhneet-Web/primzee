@@ -58,6 +58,23 @@ def ship(order: Order, tracking_number: str = "", by=None) -> None:
         order = Order.objects.select_for_update().get(pk=order.pk)
         transition(order, "shipped", by=by)
         shipment = order.shipments.get(shipment_status="label_created")
+        tracking_number = tracking_number.strip()
+        taken = (
+            Shipment.objects.filter(carrier_code=shipment.carrier_code, tracking_number=tracking_number)
+            .exclude(pk=shipment.pk)
+            .select_related("order")
+            .first()
+            if tracking_number
+            else None
+        )
+        if taken:  # a reused or mistyped label: say so (the database would refuse it anyway, as a crash)
+            raise ApiError(
+                "tracking_taken",
+                _("Waybill %(number)s is already on order %(order)s. Check the number on the label.")
+                % {"number": tracking_number, "order": taken.order.order_number},
+                409,
+                fields={"tracking_number": ["taken"]},
+            )
         shipment.tracking_number = tracking_number or None
         shipment.shipment_status, shipment.shipped_at = "in_transit", timezone.now()
         shipment.save(update_fields=["tracking_number", "shipment_status", "shipped_at", "updated_at"])
