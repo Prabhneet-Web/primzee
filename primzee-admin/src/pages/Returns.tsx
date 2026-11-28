@@ -13,7 +13,6 @@ import {
   Input,
   Modal,
   Radio,
-  Result,
   Table,
   Tabs,
   Tag,
@@ -28,6 +27,7 @@ import { money, PAYMENT_METHOD, RETURN_REASON, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { SavedViews } from "../views";
+import { ErrorState } from "../states";
 
 type Return = Schemas["Return"];
 type Refund = Schemas["Refund"];
@@ -74,7 +74,7 @@ export function Returns() {
   });
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Returns")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -111,11 +111,7 @@ export function Returns() {
         </Flex>
       </search>
       {rows.error ? (
-        <Result
-          status="error"
-          title={rows.error.message}
-          extra={<Button onClick={() => rows.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={rows.error} retry={() => rows.refetch()} />
       ) : (
         <Table<Schemas["ReturnRow"]>
           rowKey="return_number"
@@ -197,7 +193,7 @@ export function ReturnDetail() {
     return (
       <>
         {crumbs}
-        <Result status={ret.error.status === 404 ? "404" : "error"} title={ret.error.message} />
+        <ErrorState error={ret.error} />
       </>
     );
   if (!ret.data)
@@ -215,7 +211,7 @@ export function ReturnDetail() {
       {crumbs}
       <Flex justify="space-between" align="flex-start" wrap gap={12} style={{ marginBottom: 16 }}>
         <Flex vertical gap={6}>
-          <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+          <Typography.Title level={1} style={{ margin: 0 }}>
             {t("Return {number}", { number: r.return_number })}
           </Typography.Title>
           <Flex gap={8} align="center" wrap>
@@ -496,17 +492,10 @@ export function Refunds() {
       done(t("Refund recorded as done."));
     },
   });
-  if (refunds.error)
-    return (
-      <Result
-        status="error"
-        title={refunds.error.message}
-        extra={<Button onClick={() => refunds.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (refunds.error) return <ErrorState error={refunds.error} retry={() => refunds.refetch()} />;
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Refunds")}
       </Typography.Title>
       <Typography.Paragraph type="secondary">

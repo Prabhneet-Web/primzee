@@ -21,7 +21,7 @@ import {
   UndoOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Card, Col, Empty, Flex, Result, Row, Segmented, Switch, Table, Tooltip, Typography } from "antd";
+import { Button, Card, Col, Empty, Flex, Row, Segmented, Switch, Table, Tooltip, Typography } from "antd";
 import dayjs from "dayjs";
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -42,6 +42,7 @@ import { useCan, useMe } from "../auth";
 import { BigMoney, money, PAYMENT_METHOD, power, StatusTag } from "../format";
 import { lang, locale, t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Board = Schemas["Dashboard"];
 type Todo = Schemas["Todo"];
@@ -49,7 +50,7 @@ type Todo = Schemas["Todo"];
 // dataviz: validated on white (≥3:1 for marks). This period is plum-violet; the period before is a dashed grey.
 const NOW = "#9B3F86";
 const BEFORE = "#8A8690";
-const GRID = "#F0EEEF";
+const GRID = "#EFECEC";
 const SUCCESS = "#2E6B3F";
 const ERROR = "#B3261E";
 const WARN = "#9A5B00";
@@ -225,7 +226,7 @@ function Help({ text }: { text: string }) {
         size="small"
         icon={<InfoCircleOutlined aria-hidden />}
         aria-label={text}
-        style={{ color: "#69666B" }} // the theme's small size: 28px with a mouse, 36px on touch screens
+        style={{ color: "#625D63" }} // the theme's small size: 28px with a mouse, 36px on touch screens
       />
     </Tooltip>
   );
@@ -408,13 +409,13 @@ function SalesChart({ board, days }: { board: Board; days: string }) {
               <CartesianGrid stroke={GRID} vertical={false} />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 12, fill: "#69666B" }}
+                tick={{ fontSize: 12, fill: "#625D63" }}
                 tickLine={false}
                 axisLine={{ stroke: GRID }}
                 minTickGap={20}
               />
               <YAxis
-                tick={{ fontSize: 12, fill: "#69666B" }}
+                tick={{ fontSize: 12, fill: "#625D63" }}
                 tickLine={false}
                 axisLine={false}
                 width={48}
@@ -725,7 +726,7 @@ function Overview({
                   key: s.variant_code,
                   label: (
                     <Flex align="center" gap={8}>
-                      <span className="swatch" style={{ background: s.color_hex || "#E3E1E2" }} aria-hidden />
+                      <span className="swatch" style={{ background: s.color_hex || "#E6E2E3" }} aria-hidden />
                       <span>
                         {s.product_name} · {s.variant_name}
                       </span>
@@ -964,7 +965,7 @@ export function Dashboard() {
       <Flex justify="space-between" align="flex-end" wrap gap={16} style={{ marginBottom: 20 }}>
         <div>
           <Typography.Text type="secondary">{todayFmt.format(now)}</Typography.Text>
-          <Typography.Title level={1} style={{ fontSize: 26, margin: "2px 0 0" }}>
+          <Typography.Title level={1} style={{ margin: "2px 0 0" }}>
             {t("Dashboard")}
           </Typography.Title>
           <Typography.Text type="secondary">
@@ -994,11 +995,7 @@ export function Dashboard() {
       </Flex>
 
       {board.error ? (
-        <Result
-          status="error"
-          title={board.error.message}
-          extra={<Button onClick={() => board.refetch()}>{t("Try again")}</Button>}
-        />
+        <ErrorState error={board.error} retry={() => board.refetch()} />
       ) : !board.data ? (
         <Loading shape="dashboard" />
       ) : view === "jobs" ? (

@@ -13,7 +13,6 @@ import {
   Input,
   InputNumber,
   Radio,
-  Result,
   Select,
   Switch,
   Table,
@@ -28,6 +27,7 @@ import { ApiFailure, client, unwrap, type Schemas } from "../api";
 import { CARRIER, DeleteButton, money, PAYMENT_METHOD, useUnsaved } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Setting = Schemas["Setting"];
 type Method = Schemas["ShippingMethod"];
@@ -94,18 +94,14 @@ export function Settings() {
   const current = GROUPS.find((g) => g.key === params.get("section")) ?? GROUPS[0];
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Settings")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
         {t("How the shop works. Pick a section, change what you need, then press Save changes. It's live at once.")}
       </Typography.Paragraph>
       {settings.error ? (
-        <Result
-          status="error"
-          title={settings.error.message}
-          extra={<Button onClick={() => settings.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={settings.error} retry={() => settings.refetch()} />
       ) : !settings.data ? (
         <Loading shape="form" />
       ) : (
@@ -487,7 +483,7 @@ function SectionsEditor({ value, onChange }: { value: Section[]; onChange: (v: S
             aria-label={HOME_SECTIONS[s.key] ?? s.key}
             onChange={(on) => onChange(value.map((r, j) => (j === i ? { ...r, on } : r)))}
           />
-          <span style={{ flex: 1, color: s.on ? undefined : "#69666B" }}>
+          <span style={{ flex: 1, color: s.on ? undefined : "#625D63" }}>
             {HOME_SECTIONS[s.key] ?? s.key}
             {!s.on && ` · ${t("hidden")}`}
           </span>
@@ -554,7 +550,7 @@ export function ShippingMethods() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Delivery options")}
         </Typography.Title>
         <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setEditing("new")}>
@@ -565,11 +561,7 @@ export function ShippingMethods() {
         {t("The delivery choices customers see at checkout, with their prices and times.")}
       </Typography.Paragraph>
       {methods.error ? (
-        <Result
-          status="error"
-          title={methods.error.message}
-          extra={<Button onClick={() => methods.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={methods.error} retry={() => methods.refetch()} />
       ) : (
         <Table<Method>
           rowKey="method_code"
@@ -778,11 +770,7 @@ function PickupPoints() {
       }
     >
       {points.error ? (
-        <Result
-          status="error"
-          title={points.error.message}
-          extra={<Button onClick={() => points.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={points.error} retry={() => points.refetch()} />
       ) : (
         <Table<Point>
           scroll={{ x: "max-content" }}
@@ -900,11 +888,7 @@ function DeliveryWindows() {
         )}
       </Typography.Paragraph>
       {slots.error ? (
-        <Result
-          status="error"
-          title={slots.error.message}
-          extra={<Button onClick={() => slots.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={slots.error} retry={() => slots.refetch()} />
       ) : (
         <Table<Slot>
           scroll={{ x: "max-content" }}

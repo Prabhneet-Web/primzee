@@ -1,12 +1,13 @@
 import { CheckOutlined, WhatsAppOutlined } from "@ant-design/icons";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Flex, Result, Segmented, Table, Tag, Typography } from "antd";
+import { App, Button, Flex, Segmented, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { day } from "../format";
 import { t } from "../i18n";
+import { ErrorState } from "../states";
 
 type Row = Schemas["RefillRow"];
 
@@ -43,7 +44,7 @@ export function Refills() {
   });
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Refills due")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -59,11 +60,7 @@ export function Refills() {
         style={{ marginBottom: 12 }}
       />
       {list.error ? (
-        <Result
-          status="error"
-          title={list.error.message}
-          extra={<Button onClick={() => list.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={list.error} retry={() => list.refetch()} />
       ) : (
         <Table<Row>
           rowKey="order_number"

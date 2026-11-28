@@ -1,6 +1,6 @@
 import { PlusOutlined } from "@ant-design/icons";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Flex, Input, Result, Select, Table, Tag, Typography } from "antd";
+import { Button, Flex, Input, Select, Table, Tag, Typography } from "antd";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
@@ -8,6 +8,7 @@ import { useCan } from "../auth";
 import { money } from "../format";
 import { t } from "../i18n";
 import { DownloadSheet, UploadSheet } from "./CatalogSheet";
+import { ErrorState } from "../states";
 
 type Row = Schemas["ProductRow"];
 
@@ -49,7 +50,7 @@ export function Products() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Products")}
         </Typography.Title>
         <Flex gap={8} wrap>
@@ -93,11 +94,7 @@ export function Products() {
         </Flex>
       </search>
       {products.error ? (
-        <Result
-          status="error"
-          title={products.error.message}
-          extra={<Button onClick={() => products.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={products.error} retry={() => products.refetch()} />
       ) : (
         <Table<Row>
           rowKey="id"

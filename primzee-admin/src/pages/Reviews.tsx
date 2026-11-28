@@ -1,6 +1,6 @@
 import { CheckOutlined, StopOutlined } from "@ant-design/icons";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Empty, Flex, Pagination, Result, Tabs, Tag, Typography } from "antd";
+import { App, Button, Card, Empty, Flex, Pagination, Tabs, Tag, Typography } from "antd";
 import { useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
@@ -8,6 +8,7 @@ import { when } from "../format";
 import { SHOP } from "./Products";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Review = Schemas["ReviewRow"];
 const TABS = [
@@ -47,7 +48,7 @@ export function Reviews() {
 
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Reviews")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -59,11 +60,7 @@ export function Reviews() {
         items={TABS.map((tab) => ({ key: tab.key, label: tab.label }))}
       />
       {reviews.error ? (
-        <Result
-          status="error"
-          title={reviews.error.message}
-          extra={<Button onClick={() => reviews.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={reviews.error} retry={() => reviews.refetch()} />
       ) : !reviews.data ? (
         <Loading shape="table" />
       ) : reviews.data.count === 0 ? (

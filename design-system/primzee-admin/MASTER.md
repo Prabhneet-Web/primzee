@@ -10,13 +10,13 @@
 **Generated:** 2026-11-20 13:06:22
 **Category:** E-commerce operations admin (PRIMZEE brand)
 **Design Dials:** Variance 2/10 (Centered / Minimal) | Motion 2/10 (Subtle) | Density 5/10 (Comfortable)
-**Revised:** 2026-11-21 for the shop owner and managers, who are not technical users (see "Who uses it").
+**Revised:** 2026-11-21 for the shop owner and managers, who are not technical users (see "Who uses it"); 2026-11-28 new type (Inter + Playfair titles), warm neutrals, dark menu panel and one design for empty and error states.
 
 ---
 
 ## Global Rules
 
-> Brand comes from the approved PRIMZEE mockup (plum, noir, Manrope), so staff see the same product family. The generator's slate/emerald palette and Fira fonts were replaced.
+> Brand comes from the approved PRIMZEE mockup (plum, noir, Playfair), so staff see the same product family. The generator's slate/emerald palette and Fira fonts were replaced. Since 2026-11-28 the admin's interface face is Inter (the shop keeps Manrope): the owner found Manrope not good enough for a working tool.
 
 ### Who uses it (2026-11-21)
 
@@ -38,29 +38,31 @@ The daily users are the **owner and shop managers**, not data-entry specialists.
 - **Role-aware actions:** a role only sees buttons, tabs and links it can use (`useCan()`); a screen the role can open never loads data it may not read. Checked per role by visiting every screen.
 - **English and Arabic.** Every label goes through `t("English text")` (`src/i18n.ts`); the Arabic is in `src/ar.ts`, and `node scripts/i18n-check.mjs` must report 0 missing. Arabic switches the layout to right-to-left (`ConfigProvider direction="rtl"`), loads Almarai, and keeps Latin digits (`ar-QA-u-nu-latn`). Lens powers are isolated left-to-right so "−2.00" can't flip.
 
-### Color Palette
+### Color Palette (revised 2026-11-28, owner: "font and design not up to the mark")
 
-| Role | Hex | AntD token |
-|------|-----|------------|
-| Primary (buttons, links, active nav) | `#5A2D4E` | `colorPrimary` |
-| Text | `#0E0E0F` | `colorText` |
-| Secondary text | `#69666B` | `colorTextSecondary` |
-| Page background | `#F4F3F3` | `colorBgLayout` |
-| Surface (cards, tables) | `#FFFFFF` | `colorBgContainer` |
-| Border | `#E3E1E2` | `colorBorder` |
-| Sider / header | `#FFFFFF` with a `#E3E1E2` edge; active item `#F3ECF1` with `#5A2D4E` text | `Layout.siderBg`, `Menu.itemSelectedBg` |
-| Success | `#2E6B3F` | `colorSuccess` |
-| Warning | `#9A5B00` | `colorWarning` |
-| Error / destructive | `#B3261E` | `colorError` |
-| Info | `#2D5A8E` | `colorInfo` |
+Warm neutrals with a trace of plum, so the greys sit with the brand. The values live once in `src/theme.ts` (antd tokens) and once as CSS variables on `:root` in `src/index.css` (`--ink`, `--muted`, `--page`, `--line`, `--hair`, `--plum`, `--plum-soft`, `--noir`); components use those, never new hex values.
 
-Status colour always comes with a text label and an icon (`Tag` + icon), never colour alone.
+| Role | Hex | Where |
+|------|-----|-------|
+| Primary (buttons, links in the menu, focus ring) | `#5A2D4E` | `colorPrimary`, `--plum` |
+| Text | `#1B181B` | `colorText`, `--ink` |
+| Secondary text (6.4:1 on white, 5.9:1 on the page) | `#625D63` | `colorTextSecondary`, `--muted` |
+| Page background | `#F6F4F3` | `colorBgLayout`, `--page` |
+| Surface (cards, tables, header) | `#FFFFFF` | `colorBgContainer` |
+| Border / hairline | `#E6E2E3` / `#EFECEC` | `colorBorder` / `colorBorderSecondary` |
+| Menu panel | `#18141A` noir; items `#CFC8CE`, group titles `#9A9199`, current item white on 10% white with a `#E1B9D6` bar on the reading edge | `Layout.siderBg`, `Menu.dark*` |
+| Success / Warning / Error / Info | `#2E6B3F` / `#9A5B00` / `#B3261E` / `#2D5A8E`, each with a pinned text and tint for 4.5:1 | `color*Text`, `color*Bg` |
 
-### Typography
+Status colour always comes with a text label and an icon (`Tag` + icon), never colour alone. Tags are soft filled pills (`ConfigProvider tag={{ variant: "filled" }}`).
 
-- Manrope for all UI (`fontFamily`), Almarai first in Arabic. Base `15px` (`fontSize`). Page titles 26px; card titles 16px with a 13px plain explanation under them.
-- Playfair Display only for the "PRIMZEE" wordmark in the sider.
-- Numbers in tables and KPIs use `font-variant-numeric: tabular-nums`; money is formatted `QAR 1,234.500`, with 3 decimals only if the currency needs them.
+### Typography (revised 2026-11-28)
+
+- **Inter** for the whole interface (variable, optical sizes; loaded in `index.html`). Base `14px`, line height 1.6. Weights: 400 body, 500 buttons and tags, 600 titles and column heads.
+- **Playfair Display 600** for page titles (`h1.ant-typography`, 30px) and the wordmark: the brand's voice, used only there. A record's code as its title (an order number, `h1.num`) stays in Inter.
+- **Arabic:** IBM Plex Sans Arabic (400–700, loaded only in Arabic) for Arabic letters and for page titles; Latin and digits stay Inter. No letter-spacing or uppercase in Arabic.
+- Card titles 15px/600; table column titles 12.5px/600 in the secondary grey; modal titles 18px.
+- Numbers in tables use tabular figures (every `.ant-table`); KPI figures stay proportional (`.fig`). Money is formatted `QAR 1,234.500`, with 3 decimals only if the currency needs them.
+- No text under 12px.
 
 ### Spacing (density 5/10)
 
@@ -78,7 +80,9 @@ AntD: `theme.defaultAlgorithm` (never `compactAlgorithm`), `borderRadius: 10`, c
 
 ## Component Specs (AntD)
 
-- **Layout:** light, sticky `Layout.Sider` with grouped nav filtered by permissions (slides over the page below 992px); sticky header with search, the language switch and an account menu; a skip link; `Breadcrumb` on detail pages.
+- **Layout:** sticky dark `Layout.Sider` (`theme="dark"`, noir) with the wordmark and grouped nav filtered by permissions (slides over the page below 992px); white sticky header with a filled search field, the language switch and an account menu; a skip link; `Breadcrumb` on detail pages.
+- **Surfaces:** cards 12px radius, 1px hairline border and a barely-there shadow (`0 1px 2px`); pop-ups use the one floating shadow (`boxShadowSecondary`). Radius 8 on controls, 12 on cards, 20 on full-screen cards.
+- **When there's nothing to show** (`src/states.tsx`): never antd's `Result` illustrations. `<ErrorState error retry>` words a failed load from what failed: offline ("You're offline", retries by itself when the network returns), the server not answering ("Can't reach PRIMZEE"), no access, not found (with a way back), the server's fault, or the API's own sentence. `<State>` is the same layout for anything else (no access, nothing to print). Icon in a soft 56px tile (plum; red for the server's fault, amber for a refused request), one sentence of what happened, one of what to do, then the button that does it. Failures are announced (`role="alert"`). `page` makes it the whole screen with the wordmark above (used when the admin can't load who you are; it also offers Sign out).
 - **Tables:** server-side pagination, sorting (`aria-sort`) and filters; sticky header; row click opens the detail page; skeleton while loading; `Empty` with an action when there are no rows; `Result` with Retry on error. Lists over 50 rows paginate (no infinite DOM).
 - **Forms:** `Form` with visible labels and validation messages below fields (stating cause and fix), the submit button `loading` while saving, and an unsaved-changes confirm when leaving.
 - **Destructive actions** (cancel order, refund, delete, archive): `danger` button set apart from the primary, `Popconfirm`/`Modal.confirm` stating the effect, and an "undo" toast where reversible.

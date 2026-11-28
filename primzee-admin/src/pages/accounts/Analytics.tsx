@@ -322,7 +322,7 @@ function Performance({ period }: { period: Period }) {
                 )}
                 <Flex
                   justify="space-between"
-                  style={{ borderTop: "1px solid #ECEAEB", paddingTop: 8, fontWeight: 600 }}
+                  style={{ borderTop: "1px solid #EFECEC", paddingTop: 8, fontWeight: 600 }}
                 >
                   <span>{t("Left to pay fixed costs")}</span>
                   <span className="num" style={{ color: n(each.contribution) >= 0 ? SUCCESS : ERROR }}>
@@ -887,7 +887,7 @@ function Customers({ period }: { period: Period }) {
                 })),
               ]}
             />
-            <Flex align="center" gap={8} wrap style={{ marginTop: 10, fontSize: 12, color: "#69666B" }}>
+            <Flex align="center" gap={8} wrap style={{ marginTop: 10, fontSize: 12, color: "#625D63" }}>
               <span>{t("Came back")}</span>
               <ol className="heat-scale" aria-label={t("Colour scale: darker means more came back")}>
                 {BINS.map((label, i) => (

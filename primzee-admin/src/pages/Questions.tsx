@@ -1,6 +1,6 @@
 import { CheckOutlined, StopOutlined } from "@ant-design/icons";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Empty, Flex, Form, Input, Pagination, Result, Tabs, Tag, Typography } from "antd";
+import { App, Button, Card, Empty, Flex, Form, Input, Pagination, Tabs, Tag, Typography } from "antd";
 import { useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
@@ -8,6 +8,7 @@ import { when } from "../format";
 import { SHOP } from "./Products";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Question = Schemas["QuestionRow"];
 type Status = "published" | "rejected";
@@ -30,7 +31,7 @@ export function Questions() {
 
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Questions")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -42,11 +43,7 @@ export function Questions() {
         items={TABS.map((tab) => ({ key: tab.key, label: tab.label }))}
       />
       {questions.error ? (
-        <Result
-          status="error"
-          title={questions.error.message}
-          extra={<Button onClick={() => questions.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={questions.error} retry={() => questions.refetch()} />
       ) : !questions.data ? (
         <Loading shape="table" />
       ) : questions.data.count === 0 ? (

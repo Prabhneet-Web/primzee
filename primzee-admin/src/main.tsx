@@ -1,7 +1,8 @@
 import "./index.css";
 
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App as AntApp, Button, ConfigProvider, Result } from "antd";
+import { CompassOutlined } from "@ant-design/icons";
+import { App as AntApp, Button, ConfigProvider } from "antd";
 import arEG from "antd/locale/ar_EG";
 import enGB from "antd/locale/en_GB";
 import dayjs from "dayjs";
@@ -55,6 +56,7 @@ const Banners = lazy(() => import("./pages/Marketing").then((m) => ({ default: m
 const Promotions = lazy(() => import("./pages/Marketing").then((m) => ({ default: m.Promotions })));
 const PromotionEditor = lazy(() => import("./pages/Marketing").then((m) => ({ default: m.PromotionEditor })));
 import { Shell } from "./Shell";
+import { NoAccess, State } from "./states";
 import { primzeeTheme } from "./theme";
 
 if (lang === "ar") dayjs.locale("ar");
@@ -118,7 +120,7 @@ const queryClient: QueryClient = new QueryClient({
 /** A page the role can't use says so (the API refuses it anyway). */
 function Allowed({ permission, children }: { permission: string; children: ReactNode }) {
   const can = useCan();
-  return can(permission) ? children : <Result status="403" title={t("Your role doesn't include this section.")} />;
+  return can(permission) ? children : <NoAccess />;
 }
 
 const router = createBrowserRouter([
@@ -450,15 +452,17 @@ const router = createBrowserRouter([
       {
         path: "*",
         element: (
-          <Result
-            status="404"
+          <State
+            icon={<CompassOutlined />}
             title={t("This page doesn't exist.")}
-            extra={
+            actions={
               <Link to="/">
                 <Button type="primary">{t("Go to the dashboard")}</Button>
               </Link>
             }
-          />
+          >
+            {t("The link may be old or mistyped. Everything is in the menu.")}
+          </State>
         ),
       },
     ],
@@ -473,6 +477,7 @@ createRoot(document.getElementById("root")!).render(
       direction={lang === "ar" ? "rtl" : "ltr"}
       drawer={{ mask: { closable: false } }} // a stray click outside never throws away what was typed;
       modal={{ mask: { closable: false } }} // Escape, the X and Cancel still close on purpose
+      tag={{ variant: "filled" }} // soft tinted pills, no outline
     >
       <AntApp>
         <QueryClientProvider client={queryClient}>

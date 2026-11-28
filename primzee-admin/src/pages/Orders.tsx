@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Card, DatePicker, Flex, Input, Result, Select, Table, Tag, Typography } from "antd";
+import { Button, Card, DatePicker, Flex, Input, Select, Table, Tag, Typography } from "antd";
 import type { TableProps } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { day, money, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, StatusTag, wh
 import { lang, t } from "../i18n";
 import { SavedViews } from "../views";
 import { BulkBar } from "./OrdersBulk";
+import { ErrorState } from "../states";
 
 type Row = Schemas["StaffOrderRow"];
 
@@ -154,7 +155,7 @@ export function Orders() {
 
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Orders")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -267,11 +268,7 @@ export function Orders() {
         />
       )}
       {orders.error ? (
-        <Result
-          status="error"
-          title={orders.error.message}
-          extra={<Button onClick={() => orders.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={orders.error} retry={() => orders.refetch()} />
       ) : (
         <>
           {selected.length > 0 && (

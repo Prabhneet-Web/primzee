@@ -12,7 +12,6 @@ import {
   Input,
   InputNumber,
   Radio,
-  Result,
   Row,
   Select,
   Switch,
@@ -26,6 +25,7 @@ import { client, unwrap, type Schemas } from "../api";
 import { useUnsaved, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Page = Schemas["AdminPage"];
 const SHOP = import.meta.env.VITE_SHOP_URL ?? "http://localhost:3000";
@@ -41,7 +41,7 @@ export function ContentPages() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Pages")}
         </Typography.Title>
         <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => navigate("/content/pages/new")}>
@@ -52,11 +52,7 @@ export function ContentPages() {
         {t("Help and legal pages. They appear in the footer group you choose, in sort order.")}
       </Typography.Paragraph>
       {pages.error ? (
-        <Result
-          status="error"
-          title={pages.error.message}
-          extra={<Button onClick={() => pages.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={pages.error} retry={() => pages.refetch()} />
       ) : (
         <Table<Page>
           rowKey="slug"
@@ -161,7 +157,7 @@ export function ContentPageEditor() {
     return (
       <>
         {crumbs}
-        <Result status={page.error.status === 404 ? "404" : "error"} title={page.error.message} />
+        <ErrorState error={page.error} />
       </>
     );
   if (!isNew && !page.data)
@@ -184,7 +180,7 @@ export function ContentPageEditor() {
         scrollToFirstError
       >
         <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 16 }}>
-          <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+          <Typography.Title level={1} style={{ margin: 0 }}>
             {isNew ? t("New page") : page.data?.title}
           </Typography.Title>
           <Flex gap={8} wrap>

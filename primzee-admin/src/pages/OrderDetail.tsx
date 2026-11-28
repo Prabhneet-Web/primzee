@@ -22,7 +22,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Result,
   Row,
   Select,
   Table,
@@ -50,6 +49,7 @@ import {
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { RecordNotes } from "../notes";
+import { ErrorState } from "../states";
 
 /** A payment's own progress (an order's payment status is the summary in the header). */
 const PAYMENT_STEP: Record<string, string> = {
@@ -131,10 +131,10 @@ export function OrderDetail() {
     return (
       <>
         {crumbs}
-        <Result
-          status={order.error.status === 404 ? "404" : "error"}
-          title={order.error.status === 404 ? t("There's no order {number}.", { number }) : order.error.message}
-          extra={<Button onClick={() => order.refetch()}>{t("Retry")}</Button>}
+        <ErrorState
+          error={order.error}
+          retry={() => order.refetch()}
+          title={t("There's no order {number}.", { number })}
         />
       </>
     );
@@ -165,7 +165,7 @@ export function OrderDetail() {
       {crumbs}
       <Flex justify="space-between" align="flex-start" wrap gap={12} style={{ marginBottom: 16 }}>
         <Flex vertical gap={6}>
-          <Typography.Title level={1} style={{ fontSize: 22, margin: 0 }} className="num">
+          <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }} className="num">
             {o.order_number}
           </Typography.Title>
           <Flex wrap gap={6} align="center">

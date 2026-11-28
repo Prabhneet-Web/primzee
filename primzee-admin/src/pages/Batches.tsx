@@ -14,7 +14,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Result,
   Row,
   Segmented,
   Statistic,
@@ -31,6 +30,7 @@ import { useCan } from "../auth";
 import { day, money, power, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type RadarRow = Schemas["RadarRow"];
 type Trace = Schemas["TraceRow"];
@@ -66,14 +66,7 @@ export function ExpiryRadar() {
     queryFn: () => unwrap(client.GET("/api/v1/admin/inventory/expiry-radar", { params: { query: { days } } })),
   });
   const pricing = can("catalog.update");
-  if (radar.error)
-    return (
-      <Result
-        status="error"
-        title={radar.error.message}
-        extra={<Button onClick={() => radar.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (radar.error) return <ErrorState error={radar.error} retry={() => radar.refetch()} />;
   const r = radar.data;
   return (
     <Flex vertical gap={12}>
@@ -400,7 +393,7 @@ export function BatchPage() {
     return (
       <>
         {crumbs}
-        <Result status={batch.error.status === 404 ? "404" : "error"} title={batch.error.message} />
+        <ErrorState error={batch.error} />
       </>
     );
   if (!batch.data)
@@ -422,7 +415,7 @@ export function BatchPage() {
     <>
       {crumbs}
       <Flex justify="space-between" align="center" wrap gap={12}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Batch {lot}", { lot: b.lot_number })}
         </Typography.Title>
         {can("inventory.update") &&

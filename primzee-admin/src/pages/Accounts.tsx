@@ -16,7 +16,6 @@ import {
   InputNumber,
   Popconfirm,
   Radio,
-  Result,
   Row,
   Segmented,
   Select,
@@ -56,6 +55,7 @@ import { BigMoney, day, money } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ImageUpload } from "./Media";
+import { ErrorState } from "../states";
 
 type Pnl = Schemas["Pnl"];
 type Expense = Schemas["Expense"];
@@ -253,7 +253,7 @@ export function useOverview({ from, to }: Period) {
 }
 
 export function Failed({ error, retry }: { error: Error; retry: () => void }) {
-  return <Result status="error" title={error.message} extra={<Button onClick={retry}>{t("Retry")}</Button>} />;
+  return <ErrorState error={error} retry={retry} />;
 }
 
 // ------------------------------------------------------------------ overview
@@ -452,7 +452,7 @@ function Lines({ title, lines, total }: { title: string; lines: Schemas["AmountL
               <span className="num">{money(l.amount)}</span>
             </Flex>
           ))}
-          <Flex justify="space-between" style={{ borderTop: "1px solid #ECEAEB", paddingTop: 8, fontWeight: 600 }}>
+          <Flex justify="space-between" style={{ borderTop: "1px solid #EFECEC", paddingTop: 8, fontWeight: 600 }}>
             <span>{t("Total")}</span>
             <span className="num">{money(total)}</span>
           </Flex>
@@ -812,7 +812,7 @@ export function BalanceSheet({ period, wallet }: { period: Period; wallet: React
                 </Flex>
                 <Flex
                   justify="space-between"
-                  style={{ borderTop: "1px solid #ECEAEB", paddingTop: 8, fontWeight: 600 }}
+                  style={{ borderTop: "1px solid #EFECEC", paddingTop: 8, fontWeight: 600 }}
                 >
                   <span>{t("Total")}</span>
                   <span className="num">{money(b.equity)}</span>

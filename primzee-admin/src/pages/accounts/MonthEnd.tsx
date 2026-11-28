@@ -136,7 +136,7 @@ export function MonthEnd({ go }: { go: (tab: string) => void }) {
             </Typography.Paragraph>
             <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {m.checks.map((c) => (
-                <li key={c.code} style={{ padding: "10px 0", borderTop: "1px solid #F0EEEF" }}>
+                <li key={c.code} style={{ padding: "10px 0", borderTop: "1px solid #EFECEC" }}>
                   <Flex gap={12} align="start" justify="space-between" wrap>
                     <Flex gap={10} align="start" style={{ flex: 1, minWidth: 240 }}>
                       <span style={{ color: LEVEL[c.level].color, fontSize: 18, lineHeight: "22px" }}>

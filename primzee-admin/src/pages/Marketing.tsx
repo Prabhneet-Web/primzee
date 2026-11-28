@@ -16,7 +16,6 @@ import {
   InputNumber,
   Modal,
   Radio,
-  Result,
   Row,
   Select,
   Switch,
@@ -34,6 +33,7 @@ import { day, money, useUnsaved } from "../format";
 import { ImageUpload } from "./Media";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Banner = Schemas["AdminBanner"];
 type Promotion = Schemas["AdminPromotion"];
@@ -75,7 +75,7 @@ export function Banners() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Banners")}
         </Typography.Title>
         {can("marketing.update") && (
@@ -88,11 +88,7 @@ export function Banners() {
         {t("Hero slides, the announcement strip and shop headers. Scheduled banners switch on and off by themselves.")}
       </Typography.Paragraph>
       {banners.error ? (
-        <Result
-          status="error"
-          title={banners.error.message}
-          extra={<Button onClick={() => banners.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={banners.error} retry={() => banners.refetch()} />
       ) : (
         <Table<Banner>
           rowKey="id"
@@ -318,7 +314,7 @@ export function Promotions() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Promotions")}
         </Typography.Title>
         {can("marketing.update") && (
@@ -338,11 +334,7 @@ export function Promotions() {
         A promotion is the discount; customers use it by typing one of its codes at checkout.
       </Typography.Paragraph>
       {promotions.error ? (
-        <Result
-          status="error"
-          title={promotions.error.message}
-          extra={<Button onClick={() => promotions.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={promotions.error} retry={() => promotions.refetch()} />
       ) : (
         <Table<Promotion>
           rowKey="id"
@@ -453,7 +445,7 @@ export function PromotionEditor() {
     return (
       <>
         {crumbs}
-        <Result status={promotion.error.status === 404 ? "404" : "error"} title={promotion.error.message} />
+        <ErrorState error={promotion.error} />
       </>
     );
   if (!isNew && !p)
@@ -467,7 +459,7 @@ export function PromotionEditor() {
   return (
     <>
       {crumbs}
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {isNew ? t("New promotion") : p?.promotion_name}
       </Typography.Title>
       <Row gutter={16}>

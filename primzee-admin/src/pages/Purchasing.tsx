@@ -23,7 +23,6 @@ import {
   InputNumber,
   Modal,
   Pagination,
-  Result,
   Segmented,
   Select,
   Table,
@@ -42,6 +41,7 @@ import { t } from "../i18n";
 import { Loading } from "../loading";
 import { SavedViews } from "../views";
 import { RecordNotes } from "../notes";
+import { ErrorState } from "../states";
 
 type Row = Schemas["PurchaseOrderRow"];
 type Po = Schemas["PurchaseOrder"];
@@ -67,7 +67,7 @@ export function PurchaseOrders() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Purchase orders")}
         </Typography.Title>
         {can(BUY) && <NewOrder />}
@@ -173,14 +173,7 @@ function Orders() {
     queryFn: () => unwrap(client.GET("/api/v1/admin/purchase-orders", { params: { query } })),
     placeholderData: keepPreviousData,
   });
-  if (list.error)
-    return (
-      <Result
-        status="error"
-        title={list.error.message}
-        extra={<Button onClick={() => list.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (list.error) return <ErrorState error={list.error} retry={() => list.refetch()} />;
   return (
     <>
       <search>
@@ -302,14 +295,7 @@ function Plan() {
     },
     onError: (e) => void message.error(e.message),
   });
-  if (plan.error)
-    return (
-      <Result
-        status="error"
-        title={plan.error.message}
-        extra={<Button onClick={() => plan.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (plan.error) return <ErrorState error={plan.error} retry={() => plan.refetch()} />;
   const boxes = [...picked.values()].reduce((n, b) => n + b, 0);
   return (
     <Flex vertical gap={12}>
@@ -434,14 +420,7 @@ function Prices() {
     queryKey: ["supplier-prices"],
     queryFn: () => unwrap(client.GET("/api/v1/admin/supplier-prices")),
   });
-  if (prices.error)
-    return (
-      <Result
-        status="error"
-        title={prices.error.message}
-        extra={<Button onClick={() => prices.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (prices.error) return <ErrorState error={prices.error} retry={() => prices.refetch()} />;
   return (
     <Flex vertical gap={12}>
       <Flex wrap gap={12} align="center" justify="space-between">
@@ -679,7 +658,7 @@ export function PurchaseOrderPage() {
     return (
       <>
         {crumbs}
-        <Result status={po.error.status === 404 ? "404" : "error"} title={po.error.message} />
+        <ErrorState error={po.error} />
       </>
     );
   if (!po.data)
@@ -708,7 +687,7 @@ export function PurchaseOrderPage() {
       {crumbs}
       <Flex justify="space-between" align="center" wrap gap={12}>
         <Flex align="center" gap={8} wrap>
-          <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+          <Typography.Title level={1} style={{ margin: 0 }}>
             {o.number}
           </Typography.Title>
           <StatusTag status={o.po_status} of={PO_STATUS} />

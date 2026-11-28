@@ -52,13 +52,13 @@ export function Login() {
     return <Navigate to={safeNext(params.get("next"))} replace />;
 
   return (
-    <Flex justify="center" align="center" style={{ minHeight: "100dvh", padding: 16, background: "#0A0A0B" }}>
-      <Card style={{ width: "100%", maxWidth: 400 }}>
-        <Flex vertical gap={4} style={{ marginBottom: 24 }}>
-          <span className="wordmark" style={{ fontSize: 28 }}>
+    <Flex justify="center" align="center" className="auth-screen">
+      <Card className="auth-card">
+        <Flex vertical gap={10} style={{ marginBottom: 28 }}>
+          <span className="wordmark" style={{ fontSize: 24 }}>
             PRIMZEE
           </span>
-          <Typography.Title level={1} style={{ fontSize: 18, margin: 0 }}>
+          <Typography.Title level={1} style={{ margin: 0 }}>
             {t("Admin sign in")}
           </Typography.Title>
           <Typography.Text type="secondary">{t("For PRIMZEE staff accounts.")}</Typography.Text>
@@ -119,13 +119,13 @@ export function Login() {
 
 function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Flex justify="center" align="center" style={{ minHeight: "100dvh", padding: 16, background: "#0A0A0B" }}>
-      <Card style={{ width: "100%", maxWidth: 400 }}>
-        <Flex vertical gap={4} style={{ marginBottom: 24 }}>
-          <span className="wordmark" style={{ fontSize: 28 }}>
+    <Flex justify="center" align="center" className="auth-screen">
+      <Card className="auth-card">
+        <Flex vertical gap={10} style={{ marginBottom: 28 }}>
+          <span className="wordmark" style={{ fontSize: 24 }}>
             PRIMZEE
           </span>
-          <Typography.Title level={1} style={{ fontSize: 18, margin: 0 }}>
+          <Typography.Title level={1} style={{ margin: 0 }}>
             {title}
           </Typography.Title>
         </Flex>

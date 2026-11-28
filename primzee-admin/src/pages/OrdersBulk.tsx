@@ -1,14 +1,15 @@
 import { CarOutlined, CheckCircleOutlined, CloseOutlined, InboxOutlined, PrinterOutlined } from "@ant-design/icons";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Flex, Input, Modal, Progress, Result, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Flex, Input, Modal, Progress, Table, Tag, Typography } from "antd";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { CARRIER, money, PAYMENT_METHOD, power, when } from "../format";
 import { planBatches, type PackLine } from "../batches";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { State } from "../states";
 
 type Order = Schemas["StaffOrder"];
 type Action = "pack" | "ship" | "deliver";
@@ -312,7 +313,18 @@ export function PackingSlips() {
   useEffect(() => {
     if (loaded) setTimeout(() => window.print(), 300);
   }, [loaded]);
-  if (!numbers.length) return <Result status="warning" title={t("Choose orders to print from the Orders list.")} />;
+  if (!numbers.length)
+    return (
+      <State
+        icon={<PrinterOutlined />}
+        title={t("Choose orders to print from the Orders list.")}
+        actions={
+          <Link to="/orders">
+            <Button type="primary">{t("Go to Orders")}</Button>
+          </Link>
+        }
+      />
+    );
   if (!loaded) return <Loading shape="detail" />;
   return (
     <div className="slips">

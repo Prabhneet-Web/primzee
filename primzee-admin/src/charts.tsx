@@ -21,8 +21,8 @@ export { monthTicks, values } from "./scale";
 export const SERIES = ["#9B3F86", "#eb6834", "#2a78d6", "#1baf7a"] as const;
 export const OTHER = "#B9B4B8"; // "Other" and context: recedes behind the series
 export const TOTAL = "#3D3A3C"; // a net or total line: ink, not a series hue
-export const INK_2 = "#69666B";
-export const GRID = "#F0EEEF";
+export const INK_2 = "#625D63";
+export const GRID = "#EFECEC";
 export const BASE = "#D9D6D8"; // the zero line and the x-axis
 export const RAMP = ["#f5d2ea", "#e8b5d8", "#d492c1", "#bb6ea5", "#9d4d89", "#7e376c"] as const;
 export const RAMP_INK = ["#1f1d1e", "#1f1d1e", "#1f1d1e", "#fff", "#fff", "#fff"] as const; // APCA-picked

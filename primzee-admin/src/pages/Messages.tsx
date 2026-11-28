@@ -10,7 +10,6 @@ import {
   Flex,
   Input,
   Pagination,
-  Result,
   Select,
   Table,
   Tabs,
@@ -24,6 +23,7 @@ import { MESSAGE_STATUS, money, StatusTag, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { SavedViews } from "../views";
+import { ErrorState } from "../states";
 
 type Row = Schemas["MessageRow"];
 type Message = Schemas["Message"];
@@ -59,7 +59,7 @@ export function Messages() {
   const open = Number(params.get("open")) || null;
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Messages")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -99,11 +99,7 @@ export function Messages() {
         </Flex>
       </search>
       {list.error ? (
-        <Result
-          status="error"
-          title={list.error.message}
-          extra={<Button onClick={() => list.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={list.error} retry={() => list.refetch()} />
       ) : (
         <>
           <Table<Row>
@@ -223,7 +219,7 @@ function MessageDrawer({ id, onClose }: { id: number; onClose: () => void }) {
   return (
     <Drawer open onClose={onClose} size="large" title={m ? m.name || t("(erased)") : t("Message")} destroyOnHidden>
       {msg.error ? (
-        <Result status="error" title={msg.error.message} />
+        <ErrorState error={msg.error} />
       ) : !m ? (
         <Loading shape="detail" />
       ) : (
