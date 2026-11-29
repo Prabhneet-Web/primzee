@@ -207,6 +207,15 @@ export async function appleToken(
   }
 }
 
+/** "Use your mobile number, Google or Apple.", naming only the ways to sign in that are switched on. */
+export function useSignInWays(d: Strings, lang: Locale): string {
+  const { signIn } = useCommerce();
+  const ways = [signIn.whatsapp && d.signInPhone, signIn.google && "Google", signIn.apple && "Apple"].filter(
+    (w): w is string => Boolean(w),
+  );
+  return t(d.signInLede, { ways: new Intl.ListFormat(lang, { type: "disjunction" }).format(ways) });
+}
+
 /** Sign in: WhatsApp code, or Google / Apple when their client ids are configured (scripts load only then). */
 export function SignIn({ lang, d, failed, onDone }: { lang: Locale; d: Strings; failed: string; onDone: () => void }) {
   const { signIn, refreshMe } = useCommerce();

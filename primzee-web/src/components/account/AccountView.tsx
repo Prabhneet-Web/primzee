@@ -12,8 +12,8 @@ import { Reminders } from "@/components/account/Reminders";
 import { Rewards } from "@/components/account/Rewards";
 import { Wallet } from "@/components/account/Wallet";
 import { Reorders } from "@/components/account/Reorders";
-import { appleToken, googleButton, PhoneCode, SignIn } from "@/components/SignIn";
-import { EmptyState, Icon, LoadFailed, Perks, plain, Rich } from "@/components/ui";
+import { appleToken, googleButton, PhoneCode, SignIn, useSignInWays } from "@/components/SignIn";
+import { EmptyState, Icon, LoadFailed, Perks, plain } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { client, messageOf, type Order } from "@/lib/client";
@@ -105,6 +105,7 @@ function AccountStrip({ lang, d, open }: { lang: Locale; d: Strings; open: (tab:
 
 export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
   const { me, signOut } = useCommerce();
+  const ways = useSignInWays(d.account, lang);
   // ?tab=reminders (from a reminder email) opens that tab; read once, in the browser.
   const [tab, setTab] = useState<Tab>(() => {
     const asked = typeof window === "undefined" ? null : new URLSearchParams(location.search).get("tab");
@@ -119,7 +120,7 @@ export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
         <section className="panel">
           <h2>{a.signInTitle}</h2>
           <p className="note" style={{ marginBottom: 20 }}>
-            {a.signInLede}
+            {ways}
           </p>
           {/* After signing in, stay on the tab a link asked for (?tab=wallet from an email). */}
           <SignIn lang={lang} d={a} failed={d.bag.failed} onDone={() => undefined} />
@@ -205,7 +206,7 @@ export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
         {tab === "reorders" && <Reorders lang={lang} d={d} />}
         {tab === "reminders" && <Reminders lang={lang} d={d} />}
         {tab === "profile" && <Profile lang={lang} d={d} />}
-        {tab === "privacy" && <Privacy d={d} />}
+        {tab === "privacy" && <Privacy lang={lang} d={d} />}
       </div>
       <div className="stack" style={{ maxWidth: 360 }}>
         <Link className="btn btn--ghost" href={`/${lang}/wishlist`}>
@@ -604,7 +605,8 @@ function Connected({ lang, d }: { lang: Locale; d: Strings }) {
   );
 }
 
-function Privacy({ d }: { d: Strings }) {
+function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
+  const ways = useSignInWays(d.account, lang);
   const { signOut } = useCommerce();
   const { toast } = useShop();
   const a = d.account;
@@ -639,7 +641,7 @@ function Privacy({ d }: { d: Strings }) {
         </button>
       </div>
       <p className="note" style={{ marginTop: 16 }}>
-        <Rich text={d.account.signInLede} />
+        {ways}
       </p>
     </section>
   );
