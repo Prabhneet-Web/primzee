@@ -71,6 +71,31 @@ test("tracking: with consent the first arrival goes with the order; withdrawing 
   expect([after.utm_source, after.utm_medium, after.utm_campaign]).toEqual(["", "", ""]);
 });
 
+test("tracking: analytics allowed after landing still credits the link that brought them, after a reload", async ({
+  page,
+}) => {
+  await page.goto(LANDING); // no choice made yet: the cookie banner asks
+  const accept = page.getByRole("button", { name: "Accept all" });
+  await live(accept);
+  await accept.click();
+  await page.reload(); // the page's memory is gone; only what was kept remains
+  await page.goto(PRODUCT, { referer: "http://localhost:3100/en" });
+  const sent = await orderRequest(page);
+  expect([sent.utm_source, sent.utm_medium, sent.utm_campaign]).toEqual(["Instagram", "social", "Eid-26"]);
+});
+
+test("tracking: coming back from the payment page (order or gift card) isn't a new visit", async ({ page }) => {
+  const counted: string[] = []; // the page each shop count was sent from (these pages count nothing but visits)
+  page.on("request", (r) => r.url().includes("/store/events") && counted.push(new URL(page.url()).pathname));
+  for (const path of ["/en/gift-cards/thanks?ref=test", "/en/order/PRZ-00-TEST00"]) {
+    await page.goto(path, { referer: "https://pay.example.com/" });
+    await page.waitForTimeout(1500);
+  }
+  expect(counted).toEqual([]);
+  await page.goto("/en", { referer: "https://instagram.com/" }); // a real arrival still counts
+  await expect.poll(() => counted).toEqual(["/en"]);
+});
+
 test("product: a shade in the link that doesn't exist shows the first shade, not an error", async ({ page }) => {
   const response = await page.goto(`${PRODUCT}?shade=NO-SUCH-SHADE`);
   expect(response?.status()).toBe(200);

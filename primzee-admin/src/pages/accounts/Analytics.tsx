@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Alert, Button, Card, Col, Empty, Flex, Progress, Row, Segmented, Table, Tag, Typography } from "antd";
 import dayjs from "dayjs";
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   Area,
   Bar,
@@ -80,16 +80,28 @@ function Stat({ label, value, foot, trend }: { label: string; value: ReactNode; 
 }
 
 /** Accounts > Analytics. */
+const VIEWS = ["performance", "profit", "customers", "marketing", "operations", "health"] as const;
+type View = (typeof VIEWS)[number];
+
+/** The view is in the address (?view=marketing): it survives a refresh and can be shared as a link. */
 export function Analytics({ period }: { period: Period }) {
-  const [view, setView] = useState<"performance" | "profit" | "customers" | "marketing" | "operations" | "health">(
-    "performance",
-  );
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("view") as View | null;
+  const view: View = asked && VIEWS.includes(asked) ? asked : "performance";
   return (
     <Flex vertical gap={16}>
       <Segmented
         aria-label={t("View")}
         value={view}
-        onChange={(v) => setView(v as typeof view)}
+        onChange={(v) =>
+          setParams(
+            (p) => {
+              p.set("view", String(v));
+              return p;
+            },
+            { replace: true },
+          )
+        }
         options={[
           { value: "performance", label: t("Performance") },
           { value: "profit", label: t("Profit") },

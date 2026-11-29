@@ -70,7 +70,7 @@ test("boxes with no shelf yet go on one shelf together", async ({ page }) => {
   await page.getByRole("button", { name: "Put them on one shelf" }).click();
   const dialog = page.getByRole("dialog", { name: "Put 2 batches on one shelf" });
   await dialog.getByLabel("To shelf").fill("B-02-3");
-  await dialog.getByLabel("To shelf").press("Enter");
+  await page.locator(".ant-select-item-option", { hasText: "B-02-3" }).click(); // once the shelves have loaded
   await expectAccessible(page, ".ant-modal");
   await dialog.getByRole("button", { name: "Move 4 boxes" }).click();
   await expect(page.getByText("2 batches are on B-02-3 now.")).toBeVisible();

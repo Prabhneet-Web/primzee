@@ -38,6 +38,17 @@ function analyticsAllowed(): boolean {
   }
 }
 
+/** Keeps this page's arrival once analytics are allowed (also when that happens after landing, from the cookie
+ *  banner), so a reload or a return visit within 30 days still credits the link or site that brought them. */
+export function keepArrival() {
+  if (!landing || !analyticsAllowed() || kept()) return;
+  try {
+    localStorage.setItem(LANDING_KEY, JSON.stringify({ ...landing, at: Date.now() }));
+  } catch {
+    /* storage blocked: memory still has it for this page */
+  }
+}
+
 /** Where this shopper came from, sent with their order, only if they allowed analytics cookies (PDPPL). */
 export function arrival(): Arrival {
   const none = { utm_source: "", utm_medium: "", utm_campaign: "" };
@@ -62,7 +73,7 @@ export function Visit() {
       /* an unreadable referrer counts as typed in */
     }
     if (nav?.type === "reload" || nav?.type === "back_forward" || from === host(location.hostname)) return;
-    if (/\/order\//.test(location.pathname)) return; // back from the payment page
+    if (/\/order\/|\/gift-cards\/thanks/.test(location.pathname)) return; // back from the payment page
     count("visit");
     const q = new URLSearchParams(location.search);
     const clip = (v: string | null) => (v ?? "").trim().slice(0, 80);
@@ -71,12 +82,7 @@ export function Visit() {
       utm_medium: clip(q.get("utm_medium")) || (q.get("utm_source") ? "" : from ? "referral" : "(none)"),
       utm_campaign: clip(q.get("utm_campaign")),
     };
-    if (analyticsAllowed() && !kept())
-      try {
-        localStorage.setItem(LANDING_KEY, JSON.stringify({ ...landing, at: Date.now() }));
-      } catch {
-        /* storage blocked: memory still has it for this page */
-      }
+    keepArrival();
   }, []);
   return null;
 }
