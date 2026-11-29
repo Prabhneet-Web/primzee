@@ -6441,6 +6441,44 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/store/me/identities:
+    post:
+      operationId: store_me_identities_create
+      description: Connect Google / Apple to this account (Account, Profile), so one
+        person keeps one account.
+      tags:
+      - account
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConnectInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+  /api/v1/store/me/identities/{provider}:
+    delete:
+      operationId: store_me_identities_destroy
+      parameters:
+      - in: path
+        name: provider
+        schema:
+          type: string
+        required: true
+      tags:
+      - account
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/store/me/phone/request:
     post:
       operationId: store_me_phone_request_create
@@ -10168,6 +10206,32 @@ components:
           maxLength: 100
       required:
       - provider_refund_reference
+    ConnectInputRequest:
+      type: object
+      properties:
+        provider:
+          $ref: '#/components/schemas/ProviderEnum'
+        id_token:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        nonce:
+          type: string
+          minLength: 1
+          maxLength: 255
+      required:
+      - id_token
+      - provider
+    ConnectedAccount:
+      type: object
+      properties:
+        provider:
+          type: string
+        email:
+          type: string
+      required:
+      - email
+      - provider
     ContactInputRequest:
       type: object
       properties:
@@ -10492,6 +10556,19 @@ components:
             additionalProperties: {}
         points_balance:
           type: integer
+        points_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: What they're worth (QAR)
+        points_on_the_way:
+          type: integer
+          description: From delivered orders that can still be returned
+        points_expire_on:
+          type: string
+          format: date
+          nullable: true
+          description: Unless they order before then
         reward_tier:
           type: string
           nullable: true
@@ -10525,7 +10602,10 @@ components:
       - phone_number
       - phone_verified_at
       - points_balance
+      - points_expire_on
       - points_history
+      - points_on_the_way
+      - points_value
       - preferred_language
       - prescriptions
       - reorder_plans
@@ -12419,7 +12499,14 @@ components:
           items:
             type: string
           readOnly: true
+        identities:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConnectedAccount'
+          readOnly: true
+          description: Google / Apple accounts connected, with their email
       required:
+      - identities
       - phone_number
       - phone_verified
       - sign_in_methods
@@ -13152,6 +13239,13 @@ components:
         can_return:
           type: boolean
           readOnly: true
+        points_on_the_way:
+          allOf:
+          - $ref: '#/components/schemas/PointsComing'
+          nullable: true
+          readOnly: true
+          description: 'For its shopper: the points this order brings once it can
+            no longer be returned'
       required:
       - can_cancel
       - can_return
@@ -13171,6 +13265,7 @@ components:
       - pickup_point
       - placed_at
       - points_discount
+      - points_on_the_way
       - points_redeemed
       - refunds
       - shipments
@@ -14224,6 +14319,13 @@ components:
         can_return:
           type: boolean
           readOnly: true
+        points_on_the_way:
+          allOf:
+          - $ref: '#/components/schemas/PointsComing'
+          nullable: true
+          readOnly: true
+          description: 'For its shopper: the points this order brings once it can
+            no longer be returned'
         order_token:
           type: string
           description: Guests open their order with this (X-Order-Token).
@@ -14247,6 +14349,7 @@ components:
       - pickup_point
       - placed_at
       - points_discount
+      - points_on_the_way
       - points_redeemed
       - refunds
       - shipments
@@ -14406,6 +14509,19 @@ components:
       - previous_orders
       - previous_revenue
       - revenue
+    PointsComing:
+      type: object
+      properties:
+        points:
+          type: integer
+        'on':
+          type: string
+          format: date
+          nullable: true
+          description: The day they arrive; empty while a return is open
+      required:
+      - 'on'
+      - points
     PointsInputRequest:
       type: object
       properties:
@@ -14420,6 +14536,22 @@ components:
           maxLength: 255
       required:
       - note
+      - points
+    PointsOnTheWay:
+      type: object
+      properties:
+        order_number:
+          type: string
+        points:
+          type: integer
+        'on':
+          type: string
+          format: date
+          nullable: true
+          description: The day they arrive; empty while a return is open
+      required:
+      - 'on'
+      - order_number
       - points
     PointsRow:
       type: object
@@ -16419,13 +16551,28 @@ components:
           allOf:
           - $ref: '#/components/schemas/Referral'
           nullable: true
+        pending:
+          type: array
+          items:
+            $ref: '#/components/schemas/PointsOnTheWay'
+          description: Delivered orders not final yet, soonest first
+        pending_points:
+          type: integer
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+          description: When all the points go unless an order comes first
       required:
       - balance
       - balance_value
       - enabled
+      - expires_on
       - history
       - min_redeem
       - next_tier
+      - pending
+      - pending_points
       - point_value
       - points_per_qar
       - referral
@@ -17796,6 +17943,13 @@ components:
         can_return:
           type: boolean
           readOnly: true
+        points_on_the_way:
+          allOf:
+          - $ref: '#/components/schemas/PointsComing'
+          nullable: true
+          readOnly: true
+          description: 'For its shopper: the points this order brings once it can
+            no longer be returned'
         payments:
           type: array
           items:
@@ -17848,6 +18002,7 @@ components:
       - pickup_point
       - placed_at
       - points_discount
+      - points_on_the_way
       - points_redeemed
       - refunds
       - shipments

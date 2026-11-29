@@ -45,7 +45,8 @@ DEFAULTS: dict[str, Any] = {
     "point_value": 0.02,  # QAR a point is worth at checkout (2% back at 1 point per QAR)
     "points_min_redeem": 250,
     "points_max_percent": 30,  # of the order (after other discounts) payable with points
-    "referral_points": 500,  # for the shopper whose code a new customer used, once that order is delivered
+    "points_expiry_months": 12,  # all points expire after this long without a delivered order (0: never)
+    "referral_points": 500,  # for the shopper whose code a new customer used, once that order is final
     "gift_card_amounts": [100, 200, 300, 500],  # QAR values offered on the gift card page
     "gift_card_expiry_months": 12,
     "staff_two_step_required": False,  # every staff member signs in with a code from an authenticator app
@@ -242,7 +243,9 @@ FIELDS: dict[str, Field] = {
     "points_per_qar": Field(
         "rewards",
         gettext_lazy("Points per QAR spent"),
-        gettext_lazy("Before the tier multiplier; delivery doesn't earn."),
+        gettext_lazy(
+            "Before the tier multiplier; delivery doesn't earn. Added once an order can no longer be returned."
+        ),
         "integer",
         0,
         100,
@@ -271,10 +274,23 @@ FIELDS: dict[str, Field] = {
         1,
         100,
     ),
+    "points_expiry_months": Field(
+        "rewards",
+        gettext_lazy("Points expire after (months without an order)"),
+        gettext_lazy(
+            "All of a customer's points expire this long after their last delivered order; any new order restarts "
+            "the clock. They get a reminder 30 days before. 0: points never expire."
+        ),
+        "integer",
+        0,
+        60,
+    ),
     "referral_points": Field(
         "rewards",
         gettext_lazy("Referral reward (points)"),
-        gettext_lazy("For the customer whose code a new customer used, once that first order is delivered."),
+        gettext_lazy(
+            "For the customer whose code a new customer used, once that first order can no longer be returned."
+        ),
         "integer",
         0,
         100_000,

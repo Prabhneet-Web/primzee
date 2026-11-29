@@ -400,6 +400,8 @@ body.hdr-hidden .pdp__info,body.hdr-hidden .summary{top:24px}
 .ledger li{display:flex;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
 .ledger li>span:first-child{display:grid;gap:4px}
 .ledger li[aria-current]{color:var(--gold)}
+.ledger--connect li{flex-wrap:wrap;align-items:center}
+.connect__google{flex:0 1 320px;max-width:100%;min-height:44px}
 .price.is-minus{color:var(--muted)}
 .refund-to{border:0;padding:0;margin:4px 0 0;display:grid;gap:4px}
 .ship b{display:block;font-weight:500}

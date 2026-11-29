@@ -324,6 +324,19 @@ export function OrderView({
               })}
             </p>
           ))}
+          {order.points_on_the_way && (
+            <p className="note">
+              {order.points_on_the_way.on
+                ? t(o.pointsComing, {
+                    points: order.points_on_the_way.points.toLocaleString(locale),
+                    date: new Date(`${order.points_on_the_way.on}T12:00:00`).toLocaleDateString(locale, {
+                      day: "numeric",
+                      month: "short",
+                    }),
+                  })
+                : t(o.pointsComingReturn, { points: order.points_on_the_way.points.toLocaleString(locale) })}
+            </p>
+          )}
           {order.payment_method === "cash_on_delivery" && order.payment_status !== "paid" && (
             <p className="notice">
               {t(o.codPay, { total: money(Number(order.total) - Number(order.gift_card_amount), lang) })}

@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import extend_schema, extend_schema_field, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -14,13 +14,14 @@ from rest_framework.views import APIView
 
 from core.errors import ApiError
 from identity import services
-from identity.models import OtpChallenge, Prescription, User, UserAddress
+from identity.models import IdentityProvider, OtpChallenge, Prescription, User, UserAddress
 
 
 class MeSerializer(serializers.ModelSerializer):
     marketing_opt_in = serializers.BooleanField(required=False)
     phone_verified = serializers.SerializerMethodField()
     sign_in_methods = serializers.SerializerMethodField()
+    identities = serializers.SerializerMethodField(help_text="Google / Apple accounts connected, with their email")
 
     class Meta:
         model = User
@@ -33,6 +34,7 @@ class MeSerializer(serializers.ModelSerializer):
             "preferred_language",
             "marketing_opt_in",
             "sign_in_methods",
+            "identities",
         ]
         read_only_fields = ["phone_number"]
         extra_kwargs = {"email": {"required": False, "allow_null": True}}
@@ -42,6 +44,14 @@ class MeSerializer(serializers.ModelSerializer):
 
     def get_sign_in_methods(self, user) -> list[str]:
         return [*(["whatsapp"] if user.phone_verified_at else []), *user.identities.values_list("provider", flat=True)]
+
+    @extend_schema_field(
+        inline_serializer(
+            "ConnectedAccount", {"provider": serializers.CharField(), "email": serializers.CharField()}, many=True
+        )
+    )
+    def get_identities(self, user) -> list[dict]:
+        return [{"provider": i.provider, "email": i.email} for i in user.identities.order_by("provider")]
 
     def to_representation(self, user):
         data = super().to_representation(user)
@@ -70,6 +80,38 @@ class MeSerializer(serializers.ModelSerializer):
         if "email" in data and data["email"] != user.email:
             user.email_verified_at = None
         return super().update(user, data)
+
+
+class ConnectInput(serializers.Serializer):
+    provider = serializers.ChoiceField(choices=IdentityProvider.choices)
+    id_token = serializers.CharField(max_length=4096)
+    nonce = serializers.CharField(max_length=255, required=False)
+
+
+class IdentitiesView(APIView):
+    """Connect Google / Apple to this account (Account, Profile), so one person keeps one account."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth"
+
+    @extend_schema(request=ConnectInput, responses=MeSerializer, tags=["account"])
+    def post(self, request):
+        data = ConnectInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        claims = services.verify_id_token(v["provider"], v["id_token"], v.get("nonce"))
+        services.link_identity(request.user, v["provider"], claims)
+        return Response(MeSerializer(User.objects.get(pk=request.user.pk)).data)
+
+
+class IdentityView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=MeSerializer, tags=["account"])
+    def delete(self, request, provider: str):
+        services.unlink_identity(request.user, provider)
+        return Response(MeSerializer(request.user).data)
 
 
 class MeView(APIView):

@@ -17,7 +17,6 @@ from orders.models import Order
 from orders.services import transition
 from payments.models import Payment
 from shipping.models import Shipment, ShipmentEvent, ShipmentItem
-from shopping import rewards
 
 
 def pack(order: Order, picks: list[tuple[int, int, int]], by=None) -> Shipment:
@@ -99,8 +98,7 @@ def deliver(order: Order, by=None) -> None:
         if collected:
             order.payment_status, order.paid_at = "paid", now
             order.save(update_fields=["payment_status", "paid_at", "updated_at"])
-        rewards.earn(order)
-        rewards.referral(order)
+        # Points come once the order can no longer be returned (rewards.finalize_due, nightly), not now.
         transaction.on_commit(lambda: notify(order, "order.delivered"))
 
 

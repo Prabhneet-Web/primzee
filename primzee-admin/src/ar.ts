@@ -681,7 +681,12 @@ export const AR: Record<string, string> = {
   "Website content": "محتوى الموقع",
   System: "النظام",
   Record: "السجل",
-  "Earned (order delivered)": "مكتسبة (طلب مُسلَّم)",
+  "Earned (order can no longer be returned)": "مكتسبة (لم يعد الطلب قابلاً للإرجاع)",
+  "Expired (no order for a while)": "انتهت صلاحيتها (لا طلبات منذ مدة)",
+  "points, worth {value}": "نقطة، بقيمة {value}",
+  "{n} more on the way: they're added once the order can no longer be returned.":
+    "{n} أخرى في الطريق: تُضاف عندما لا يعود الطلب قابلاً للإرجاع.",
+  "Expire on {date} unless they order before then.": "تنتهي في {date} ما لم يطلب العميل قبل ذلك.",
   "Used at checkout": "مستخدمة عند الدفع",
   "Given back (order cancelled)": "مُعادة (طلب ملغى)",
   "Taken back (boxes returned)": "مسحوبة (علب مُرتجعة)",
@@ -2157,7 +2162,6 @@ export const AR: Record<string, string> = {
   "The shop": "المتجر",
   "Added: credit given, codes and gift cards added, and refunds taken as credit. Spent: used at checkout, less what came back from cancelled orders and returns. Held now is today's balance, whatever the period.":
     "المُضاف: رصيد مقدَّم، ورموز وبطاقات هدايا مضافة، ومبالغ مستردة كرصيد. المُنفَق: ما استُخدم عند الدفع، مطروحًا منه ما أُعيد من طلبات ملغاة ومرتجعات. المحتفظ به الآن هو رصيد اليوم أيًّا كانت الفترة.",
-  points: "نقطة",
   Messages: "الرسائل",
   "Sell before expiry": "بيع قبل انتهاء الصلاحية",
   "Being answered": "قيد الرد",

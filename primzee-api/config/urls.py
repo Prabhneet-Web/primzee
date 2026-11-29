@@ -43,6 +43,8 @@ store = [
     path("me/data-export", account.DataExportView.as_view()),
     path("me/phone/request", account.PhoneRequestView.as_view()),
     path("me/phone/verify", account.PhoneVerifyView.as_view()),
+    path("me/identities", account.IdentitiesView.as_view()),
+    path("me/identities/<str:provider>", account.IdentityView.as_view()),
     path("me/addresses", account.AddressesView.as_view()),
     path("me/addresses/<int:address_id>", account.AddressView.as_view()),
     path("me/prescriptions", account.PrescriptionsView.as_view()),

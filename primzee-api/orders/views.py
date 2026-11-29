@@ -168,15 +168,17 @@ class OrderDetailView(APIView):
     )
     def get(self, request, order_number: str):
         from engagement.models import ProductReview
+        from shopping import rewards
 
         order = _owned_order(request, order_number)
-        # Lenses are bought again and again: a shade reviewed from an earlier order shows "Reviewed", not a form.
-        reviewed = (
-            set(ProductReview.objects.filter(user=request.user).values_list("product_id", flat=True))
-            if request.user.is_authenticated and order.user_id == request.user.pk
-            else set()
-        )
-        return Response(OrderSerializer(order, context={"reviewed": reviewed}).data)
+        context: dict = {"reviewed": set(), "points_on_the_way": None}
+        if request.user.is_authenticated and order.user_id == request.user.pk:
+            # Lenses are bought again and again: a shade reviewed from an earlier order shows "Reviewed", not a form.
+            context["reviewed"] = set(
+                ProductReview.objects.filter(user=request.user).values_list("product_id", flat=True)
+            )
+            context["points_on_the_way"] = rewards.on_the_way(order)
+        return Response(OrderSerializer(order, context=context).data)
 
 
 class StartPaymentView(APIView):

@@ -162,7 +162,10 @@ def verify_phone_for(user: User, phone: str, code: str) -> User:
     if User.objects.filter(phone_number=phone).exclude(pk=user.pk).exists():
         raise ApiError(
             "phone_in_use",
-            _("This number belongs to another PRIMZEE account. Sign in with your phone number instead."),
+            _(
+                "This number already has a PRIMZEE account. Sign in with it, then connect Google or Apple in "
+                "your account, under Profile, so you keep one account."
+            ),
             409,
         )
     user.phone_number, user.phone_verified_at = phone, timezone.now()
@@ -317,6 +320,83 @@ def social_user(provider: str, claims: dict, first_name: str = "", last_name: st
         user.last_login = now
         user.save(update_fields=["email_verified_at", "first_name", "last_name", "last_login", "updated_at"])
     return user
+
+
+def _has_history(user: User) -> bool:
+    """Orders, wallet credit or points: an account its owner would miss."""
+    from orders.models import Order
+    from shopping.models import PointsEntry
+    from wallet.models import WalletLot
+
+    return (
+        Order.objects.filter(user=user).exists()
+        or WalletLot.objects.filter(user=user).exists()
+        or PointsEntry.objects.filter(user=user).exists()
+    )
+
+
+def link_identity(user: User, provider: str, claims: dict) -> None:
+    """Connects a Google / Apple account to the signed-in shopper, so one person keeps one account. A second, empty
+    account that the Google / Apple account made by mistake hands it over (and is closed if nothing else signs in to
+    it); one with orders, credit or points is never taken over."""
+    name = IdentityProvider(provider).label
+    if user.is_staff:
+        raise ApiError("staff_account", _("This email belongs to a PRIMZEE staff account. Use a personal account."))
+    email_verified = str(claims.get("email_verified", "")).lower() == "true"
+    email = (claims.get("email") or "").lower() if email_verified else ""
+    with transaction.atomic():
+        identity = (
+            UserIdentity.objects.select_for_update()
+            .select_related("user")
+            .filter(provider=provider, provider_subject=claims["sub"])
+            .first()
+        )
+        if identity and identity.user_id == user.pk:
+            return
+        if UserIdentity.objects.filter(user=user, provider=provider).exists():
+            raise ApiError(
+                "provider_connected",
+                _("You've already connected a %(provider)s account. Disconnect it first.") % {"provider": name},
+                409,
+            )
+        if identity is None:
+            UserIdentity.objects.create(user=user, provider=provider, provider_subject=claims["sub"], email=email)
+        else:
+            other = identity.user
+            if other.is_staff or _has_history(other):
+                raise ApiError(
+                    "identity_in_use",
+                    _(
+                        "This %(provider)s account already has its own PRIMZEE account with orders. Contact us to "
+                        "combine the two accounts."
+                    )
+                    % {"provider": name},
+                    409,
+                )
+            identity.user = user
+            identity.save(update_fields=["user"])
+            if other.phone_verified_at is None and not other.identities.exists():  # nothing signs in to it now
+                from identity.account import erase  # closed like a deleted account; its email is free again
+
+                erase(other)
+        if email and not user.email and not User.objects.filter(email=email).exclude(pk=user.pk).exists():
+            user.email, user.email_verified_at = email, timezone.now()
+            user.save(update_fields=["email", "email_verified_at", "updated_at"])
+
+
+def unlink_identity(user: User, provider: str) -> None:
+    """Disconnects Google / Apple, never the last way in (a verified phone or another connected account must stay)."""
+    with transaction.atomic():
+        mine = UserIdentity.objects.select_for_update().filter(user=user, provider=provider)
+        if not mine.exists():
+            return
+        if user.phone_verified_at is None and not UserIdentity.objects.filter(user=user).exclude(provider=provider):
+            raise ApiError(
+                "last_sign_in",
+                _("This is your only way to sign in. Verify a mobile number or connect another account first."),
+                409,
+            )
+        mine.delete()
 
 
 def start_session(user: User, platform: str, device_name: str = "", ip_address: str | None = None) -> tuple[str, str]:

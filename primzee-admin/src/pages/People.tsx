@@ -303,7 +303,9 @@ export function CustomerDetail() {
         </li>
         <li>
           <span>{t("Points")}</span>
-          <b className="num">{c.points_balance.toLocaleString()}</b>
+          <b className="num">
+            {c.points_balance.toLocaleString()} <small>({money(c.points_value)})</small>
+          </b>
         </li>
       </ul>
       <Row gutter={16}>
@@ -877,12 +879,13 @@ function NewPasswordModal({ member, onClose }: { member: Staff; onClose: () => v
 }
 
 const POINTS_TYPE: Record<string, string> = {
-  earned: t("Earned (order delivered)"),
+  earned: t("Earned (order can no longer be returned)"),
   redeemed: t("Used at checkout"),
   restored: t("Given back (order cancelled)"),
   reversed: t("Taken back (boxes returned)"),
   referral: t("Friend referral"),
   adjusted: t("Adjusted by staff"),
+  expired: t("Expired (no order for a while)"),
 };
 
 function PointsCard({ customer: c, canEdit, id }: { customer: Schemas["Customer"]; canEdit: boolean; id: number }) {
@@ -913,8 +916,20 @@ function PointsCard({ customer: c, canEdit, id }: { customer: Schemas["Customer"
         <span className="num" style={{ fontSize: 20, fontWeight: 600 }}>
           {c.points_balance.toLocaleString()}
         </span>{" "}
-        {t("points")}
+        {t("points, worth {value}", { value: money(c.points_value) })}
       </Typography.Paragraph>
+      {c.points_on_the_way > 0 && (
+        <Typography.Paragraph type="secondary">
+          {t("{n} more on the way: they're added once the order can no longer be returned.", {
+            n: c.points_on_the_way.toLocaleString(),
+          })}
+        </Typography.Paragraph>
+      )}
+      {c.points_expire_on && (
+        <Typography.Paragraph type="secondary">
+          {t("Expire on {date} unless they order before then.", { date: day(c.points_expire_on) })}
+        </Typography.Paragraph>
+      )}
       {c.points_history.length > 0 && (
         <ul style={{ margin: "0 0 12px", paddingInlineStart: 18 }}>
           {c.points_history.map((h, i) => (
