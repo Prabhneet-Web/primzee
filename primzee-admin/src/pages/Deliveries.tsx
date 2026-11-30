@@ -1,19 +1,6 @@
 import { CheckOutlined, EnvironmentOutlined, PhoneOutlined, PrinterOutlined } from "@ant-design/icons";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  App,
-  AutoComplete,
-  Button,
-  Card,
-  DatePicker,
-  Empty,
-  Flex,
-  Result,
-  Segmented,
-  Select,
-  Table,
-  Typography,
-} from "antd";
+import { App, AutoComplete, Button, Card, DatePicker, Empty, Flex, Segmented, Select, Table, Typography } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -22,6 +9,7 @@ import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
 import { day, money, StatusTag } from "../format";
 import { t } from "../i18n";
+import { ErrorState } from "../states";
 
 type Row = Schemas["DeliveryRow"];
 const NOBODY = "__nobody__";
@@ -84,14 +72,7 @@ export function Deliveries() {
     },
     onError: (e) => void message.error(e.message),
   });
-  if (board.error)
-    return (
-      <Result
-        status="error"
-        title={board.error.message}
-        extra={<Button onClick={() => board.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (board.error) return <ErrorState error={board.error} retry={() => board.refetch()} />;
   const b = board.data;
   const rows = (b?.rows ?? []).filter(
     (r) => !driver || (driver === NOBODY ? !r.driver_name : r.driver_name === driver),
@@ -104,7 +85,7 @@ export function Deliveries() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Deliveries")} · {day(on.format("YYYY-MM-DD"))}
           {driver && driver !== NOBODY ? ` · ${driver}` : ""}
         </Typography.Title>

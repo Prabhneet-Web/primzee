@@ -14,7 +14,6 @@ import {
   Form,
   Input,
   InputNumber,
-  Result,
   Select,
   Table,
   Tabs,
@@ -33,6 +32,7 @@ import { lang, t } from "../i18n";
 import { SavedViews } from "../views";
 import { ExpiryRadar } from "./Batches";
 import { StockCounts } from "./Counts";
+import { ErrorState } from "../states";
 
 type Row = Schemas["StockRow"];
 const MOVEMENTS: Record<string, string> = {
@@ -59,7 +59,7 @@ export function Stock() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 4 }}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Stock")}
         </Typography.Title>
         {can("inventory.update") && (
@@ -128,11 +128,7 @@ function SkuList() {
         </Flex>
       </search>
       {rows.error ? (
-        <Result
-          status="error"
-          title={rows.error.message}
-          extra={<Button onClick={() => rows.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={rows.error} retry={() => rows.refetch()} />
       ) : (
         <div style={{ overflowX: "auto" }}>
           <Table<Row>
@@ -421,11 +417,11 @@ function Grid() {
       {!productId ? (
         <Empty description={t("Choose a product to see its stock by shade and power.")} />
       ) : skus.error ? (
-        <Result status="error" title={skus.error.message} />
+        <ErrorState error={skus.error} />
       ) : (
         <section style={{ overflowX: "auto" }} tabIndex={0} aria-label={t("Stock by shade and power")}>
           <table className="num" style={{ borderCollapse: "collapse", fontSize: 13 }}>
-            <caption style={{ textAlign: "start", marginBottom: 8, color: "#69666B" }}>
+            <caption style={{ textAlign: "start", marginBottom: 8, color: "#625D63" }}>
               {t("Boxes available (on hand minus held for orders). Totals across box sizes.")}
             </caption>
             <thead>
@@ -453,7 +449,7 @@ function Grid() {
                     return (
                       <td
                         key={p}
-                        style={{ padding: "6px 8px", textAlign: "center", background: bg, border: "1px solid #F0EEEF" }}
+                        style={{ padding: "6px 8px", textAlign: "center", background: bg, border: "1px solid #EFECEC" }}
                       >
                         {n === null ? "—" : n <= 0 ? "0" : n}
                       </td>
@@ -471,14 +467,7 @@ function Grid() {
 
 function Lots() {
   const lots = useQuery({ queryKey: ["lots"], queryFn: () => unwrap(client.GET("/api/v1/admin/inventory/lots")) });
-  if (lots.error)
-    return (
-      <Result
-        status="error"
-        title={lots.error.message}
-        extra={<Button onClick={() => lots.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (lots.error) return <ErrorState error={lots.error} retry={() => lots.refetch()} />;
   return (
     <>
       <Typography.Paragraph type="secondary">
@@ -596,7 +585,7 @@ export function Receive() {
 
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Receive stock")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">

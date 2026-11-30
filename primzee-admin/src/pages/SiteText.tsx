@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Checkbox, Drawer, Flex, Form, Input, Result, Select, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Drawer, Flex, Form, Input, Select, Table, Tag, Typography } from "antd";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 
@@ -8,6 +8,7 @@ import { ENTRIES, isImage, SECTIONS, textProblem, type TextEntry } from "../cont
 import { when } from "../format";
 import { ImageUpload } from "./Media";
 import { t } from "../i18n";
+import { ErrorState } from "../states";
 
 type Edit = Schemas["SiteTextEdit"];
 type Row = TextEntry & { edit?: Edit };
@@ -45,7 +46,7 @@ export function SiteText() {
 
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Website text")}
       </Typography.Title>
       <Typography.Paragraph type="secondary">
@@ -80,11 +81,7 @@ export function SiteText() {
         </Flex>
       </search>
       {edits.error ? (
-        <Result
-          status="error"
-          title={edits.error.message}
-          extra={<Button onClick={() => edits.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={edits.error} retry={() => edits.refetch()} />
       ) : (
         <Table<Row>
           rowKey="key"

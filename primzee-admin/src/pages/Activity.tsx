@@ -13,7 +13,7 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Empty, Flex, Input, Pagination, Result, Segmented, Select, Tooltip, Typography } from "antd";
+import { Button, Empty, Flex, Input, Pagination, Segmented, Select, Tooltip, Typography } from "antd";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -21,6 +21,7 @@ import { client, unwrap, type Schemas } from "../api";
 import { money, when } from "../format";
 import { lang, locale, t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Row = Schemas["AuditRow"];
 
@@ -380,7 +381,7 @@ export function Activity() {
 
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Activity log")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -419,11 +420,7 @@ export function Activity() {
         </Flex>
       </search>
       {rows.error ? (
-        <Result
-          status="error"
-          title={rows.error.message}
-          extra={<Button onClick={() => rows.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={rows.error} retry={() => rows.refetch()} />
       ) : !rows.data ? (
         <Loading shape="table" />
       ) : results.length === 0 ? (

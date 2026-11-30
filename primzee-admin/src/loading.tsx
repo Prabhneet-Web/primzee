@@ -54,7 +54,7 @@ const Chart = ({ h = 220 }: { h?: number }) => (
 const Table = ({ n = 8 }: { n?: number }) => (
   <Card size="small" styles={{ body: { padding: 16 } }}>
     <Flex vertical gap={20}>
-      <Flex gap={16} justify="space-between" style={{ paddingBlockEnd: 12, borderBlockEnd: "1px solid #F0EEEF" }}>
+      <Flex gap={16} justify="space-between" style={{ paddingBlockEnd: 12, borderBlockEnd: "1px solid #EFECEC" }}>
         <Bone w="22%" h={10} />
         <Bone w="12%" h={10} />
         <Bone w="12%" h={10} />
@@ -232,6 +232,7 @@ export function AppLoading() {
         breakpoint="lg"
         collapsedWidth={0}
         trigger={null}
+        theme="dark"
         className="sider"
         style={{ position: "sticky", top: 0, height: "100dvh" }}
       >

@@ -1,20 +1,6 @@
 import { DownloadOutlined, LockOutlined } from "@ant-design/icons";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import {
-  Alert,
-  Button,
-  Card,
-  Col,
-  DatePicker,
-  Flex,
-  Result,
-  Row,
-  Segmented,
-  Statistic,
-  Table,
-  Tabs,
-  Typography,
-} from "antd";
+import { Alert, Button, Card, Col, DatePicker, Flex, Row, Segmented, Statistic, Table, Tabs, Typography } from "antd";
 import dayjs from "dayjs";
 import { Link, useSearchParams } from "react-router";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
@@ -45,6 +31,7 @@ import { Bank } from "./accounts/Bank";
 import { Books } from "./accounts/Books";
 import { MonthEnd } from "./accounts/MonthEnd";
 import { Spending } from "./accounts/Spending";
+import { ErrorState } from "../states";
 
 const GROUPS = [
   { value: "day", label: t("By day") },
@@ -109,7 +96,7 @@ export function Reports() {
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 4 }}>
         <Flex align="center" gap={12} wrap>
-          <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+          <Typography.Title level={1} style={{ margin: 0 }}>
             {finance ? t("Accounts") : t("Reports")}
           </Typography.Title>
           {finance && <LockTag go={go} />}
@@ -178,14 +165,7 @@ function Sales({ from, to }: { from: string; to: string }) {
     queryFn: () => unwrap(client.GET("/api/v1/admin/reports/sales", { params: { query: { group, from, to } } })),
     placeholderData: keepPreviousData,
   });
-  if (report.error)
-    return (
-      <Result
-        status="error"
-        title={report.error.message}
-        extra={<Button onClick={() => report.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (report.error) return <ErrorState error={report.error} retry={() => report.refetch()} />;
   if (!report.data) return <Loading shape="report" />;
   const r = report.data;
   const money$ = r.totals.revenue !== null;
@@ -319,7 +299,7 @@ function Payments({ from, to }: { from: string; to: string }) {
     queryKey: ["report-payments", from, to],
     queryFn: () => unwrap(client.GET("/api/v1/admin/reports/payments", { params: { query: { from, to } } })),
   });
-  if (report.error) return <Result status="error" title={report.error.message} />;
+  if (report.error) return <ErrorState error={report.error} />;
   if (!report.data) return <Loading shape="report" />;
   const r = report.data;
   return (
@@ -371,7 +351,7 @@ function StockReport() {
     queryKey: ["report-stock"],
     queryFn: () => unwrap(client.GET("/api/v1/admin/reports/stock")),
   });
-  if (report.error) return <Result status="error" title={report.error.message} />;
+  if (report.error) return <ErrorState error={report.error} />;
   if (!report.data) return <Loading shape="report" />;
   const value$ = report.data.some((r) => r.retail_value !== null);
   return (

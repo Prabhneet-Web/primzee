@@ -1,5 +1,67 @@
+/* design-system/primzee-admin/MASTER.md: the same values as src/theme.ts, for the parts antd doesn't draw. */
+:root {
+  --ink: #1b181b;
+  --ink-2: #3e3a3e;
+  --muted: #625d63; /* 4.5:1 or more on white and on --page */
+  --page: #f6f4f3;
+  --line: #e6e2e3;
+  --hair: #efecec;
+  --plum: #5a2d4e;
+  --plum-soft: #f3ecf1;
+  --noir: #18141a;
+  --title: "Playfair Display", Georgia, serif;
+}
+[lang="ar"] {
+  --title: "IBM Plex Sans Arabic", system-ui, sans-serif; /* Playfair has no Arabic letters */
+}
+
 body {
   margin: 0;
+  background: var(--page);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Type: page titles in the brand's serif, everything else in Inter. Arabic keeps one face and no tracking. */
+h1.ant-typography {
+  font-family: var(--title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+[lang="ar"] h1.ant-typography {
+  letter-spacing: 0;
+}
+h2.ant-typography,
+h3.ant-typography,
+.ant-card-head-title,
+.ant-modal-title {
+  letter-spacing: -0.005em;
+}
+[lang="ar"] h2.ant-typography,
+[lang="ar"] h3.ant-typography,
+[lang="ar"] .ant-card-head-title,
+[lang="ar"] .ant-modal-title {
+  letter-spacing: 0;
+}
+
+/* Surfaces: cards barely lift off the page; tables are quiet with small column titles. */
+.ant-card {
+  box-shadow: 0 1px 2px rgb(24 20 26 / 0.04);
+}
+.ant-table-thead > tr > th {
+  font-size: 12.5px;
+  font-weight: 600 !important;
+}
+.ant-table {
+  font-variant-numeric: tabular-nums; /* figures line up down a column */
+}
+/* Tags read as soft pills: tinted, no outline, a touch of weight. */
+.ant-tag {
+  border-radius: 999px;
+  padding-inline: 9px;
+  font-weight: 500;
 }
 
 /* Prices, counts and order numbers line up in columns, and an amount never breaks across lines in a table. */
@@ -26,7 +88,7 @@ body {
   flex-wrap: wrap;
   gap: 6px 16px;
   font-size: 13px;
-  color: #3d3a3c;
+  color: var(--ink-2);
 }
 .chart-legend li {
   display: inline-flex;
@@ -45,7 +107,7 @@ body {
 }
 .chart-tip {
   background: #fff;
-  border: 1px solid #e3e1e2;
+  border: 1px solid var(--line);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
   padding: 8px 10px;
@@ -53,7 +115,7 @@ body {
   min-width: 160px;
 }
 .chart-tip__label {
-  color: #69666b;
+  color: var(--muted);
   margin-bottom: 4px;
 }
 .chart-tip__row {
@@ -62,7 +124,7 @@ body {
   gap: 8px;
 }
 .chart-tip__row strong {
-  color: #1f1d1e;
+  color: var(--ink);
 }
 .chart-tip__key {
   width: 12px;
@@ -71,7 +133,7 @@ body {
   flex: none;
 }
 .chart-tip__name {
-  color: #69666b;
+  color: var(--muted);
 }
 .split-bar {
   display: flex;
@@ -97,7 +159,7 @@ body {
 
 /* ui-ux-pro-max: a visible 2px focus ring everywhere, keyboard only. */
 :focus-visible {
-  outline: 2px solid #5a2d4e;
+  outline: 2px solid var(--plum);
   outline-offset: 2px;
 }
 /* A chart fills its box, which clips anything outside it: draw its ring just inside. */
@@ -134,7 +196,7 @@ body {
 /* antd greys empty-table and empty-state text to ~3:1; keep it at 4.5:1 (WCAG AA). */
 .ant-table-placeholder,
 .ant-empty-description {
-  color: #69666b !important;
+  color: var(--muted) !important;
 }
 
 /* A link inside running text needs more than colour to stand out (WCAG 1.4.1). */
@@ -151,7 +213,7 @@ body {
   top: -48px;
   z-index: 200;
   padding: 8px 12px;
-  background: #5a2d4e;
+  background: var(--plum);
   color: #fff;
   border-radius: 8px;
 }
@@ -159,25 +221,82 @@ body {
   top: 8px;
 }
 
+/* The menu: a dark panel, the brand's noir, so the work area stays the brightest thing on screen. */
 .sider {
-  border-inline-end: 1px solid #e3e1e2;
+  border-inline-end: 0;
+}
+.sider-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 22px 24px 18px;
+  color: #fff;
+}
+.sider-brand .wordmark {
+  font-size: 19px;
+}
+.sider-brand small {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #c9a6bf; /* 7:1 on the noir */
+}
+[lang="ar"] .sider-brand small {
+  letter-spacing: 0;
 }
 .sider .ant-menu-item-group-title {
-  padding-top: 16px !important;
+  padding-top: 18px !important;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   font-weight: 600;
 }
 [dir="rtl"] .sider .ant-menu-item-group-title {
   text-transform: none;
   letter-spacing: 0;
 }
+/* The screen you're on: a light bar on the reading edge as well as the lighter background (never colour alone). */
+.sider .ant-menu-item-selected {
+  position: relative;
+  font-weight: 600;
+}
+.sider .ant-menu-item-selected::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 9px;
+  inline-size: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #e1b9d6;
+}
+[dir="rtl"] .sider .ant-menu-item-selected::before {
+  border-radius: 3px 0 0 3px;
+}
+.sider .ant-badge-count {
+  background: #ecd9e7 !important;
+  color: #3f1b36 !important;
+  font-weight: 600;
+}
+.sider:focus-visible,
+.sider :focus-visible {
+  outline-color: #e1b9d6;
+}
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: 50;
-  border-bottom: 1px solid #e3e1e2;
+  border-bottom: 1px solid var(--line);
+}
+/* Header search: a filled field that turns white with the plum ring when in use. */
+.topbar .ant-input-affix-wrapper {
+  background: #f4f1f2;
+  border-color: transparent;
+}
+.topbar .ant-input-affix-wrapper:hover {
+  border-color: var(--line);
+}
+.topbar .ant-input-affix-wrapper-focused {
+  background: #fff;
 }
 
 /* Dashboard: ranked bars, colour swatches, job icons. */
@@ -216,7 +335,7 @@ body {
 }
 .facts span {
   font-size: 12px;
-  color: #69666b;
+  color: var(--muted);
 }
 .facts b {
   font-size: 20px;
@@ -224,7 +343,7 @@ body {
 }
 .plain-list > li + li {
   padding-top: 12px;
-  border-top: 1px solid #f0eeef;
+  border-top: 1px solid var(--hair);
 }
 .swatch {
   flex: none;
@@ -239,8 +358,8 @@ body {
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: #f3ecf1;
-  color: #5a2d4e;
+  background: var(--plum-soft);
+  color: var(--plum);
   font-size: 18px;
 }
 .job-icon.small {
@@ -255,10 +374,10 @@ body {
   min-height: 48px;
   padding-block: 6px;
   color: inherit;
-  border-bottom: 1px solid #f0eeef;
+  border-bottom: 1px solid var(--hair);
 }
 .waiting-row:hover {
-  color: #5a2d4e;
+  color: var(--plum);
 }
 /* Arrows that mean "forward" point the other way in Arabic. */
 [dir="rtl"] .flip {
@@ -295,14 +414,14 @@ a[href^="tel:"] {
 /* Settings: list/menu editors and the save bar. */
 .rows-editor__row {
   padding-block: 8px;
-  border-bottom: 1px solid #f0eeef;
+  border-bottom: 1px solid var(--hair);
 }
 .rows-editor__field {
   display: grid;
   gap: 4px;
   flex: 1 1 180px;
   font-size: 13px;
-  color: #69666b;
+  color: var(--muted);
 }
 .sections-editor {
   list-style: none;
@@ -315,7 +434,7 @@ a[href^="tel:"] {
   align-items: center;
   gap: 12px;
   min-height: 48px;
-  border-bottom: 1px solid #f0eeef;
+  border-bottom: 1px solid var(--hair);
 }
 .save-bar {
   position: sticky;
@@ -323,7 +442,7 @@ a[href^="tel:"] {
   padding: 12px 0;
   margin-top: 8px;
   background: #fff;
-  border-top: 1px solid #e3e1e2;
+  border-top: 1px solid var(--line);
   z-index: 2;
 }
 .rows-editor {
@@ -340,13 +459,13 @@ a[href^="tel:"] {
   z-index: 5;
   padding: 10px 14px;
   margin-bottom: 12px;
-  background: #f3ecf1;
+  background: var(--plum-soft);
   border: 1px solid #e2c3d9;
   border-radius: 10px;
 }
 .slip {
   background: #fff;
-  border: 1px solid #e3e1e2;
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 24px;
   margin-bottom: 16px;
@@ -366,13 +485,13 @@ a[href^="tel:"] {
 .slip__items th,
 .slip__items td {
   padding: 8px 6px;
-  border-bottom: 1px solid #e3e1e2;
+  border-bottom: 1px solid var(--line);
   text-align: start;
   vertical-align: top;
 }
 .slip__code {
   font-size: 12px;
-  color: #69666b;
+  color: var(--muted);
 }
 .slip__foot {
   margin-top: 16px;
@@ -410,10 +529,10 @@ a[href^="tel:"] {
   gap: 8px;
   min-height: 40px;
   padding: 0 14px;
-  border: 1px solid #e3e1e2;
+  border: 1px solid var(--line);
   border-radius: 999px;
   background: #fff;
-  color: #3a373c;
+  color: var(--ink-2);
   font: inherit;
   cursor: pointer;
   transition:
@@ -421,30 +540,30 @@ a[href^="tel:"] {
     border-color 0.2s;
 }
 .status-filter button:hover {
-  border-color: #5a2d4e;
+  border-color: var(--plum);
 }
 .status-filter button[aria-pressed="true"] {
-  background: #5a2d4e;
-  border-color: #5a2d4e;
+  background: var(--plum);
+  border-color: var(--plum);
   color: #fff;
 }
 .status-filter__n {
   min-width: 22px;
   padding: 0 7px;
   border-radius: 999px;
-  background: #f3ecf1;
-  color: #5a2d4e;
+  background: var(--plum-soft);
+  color: var(--plum);
   font-size: 13px;
   font-weight: 600;
   text-align: center;
 }
 .status-filter__n.is-zero {
-  background: #f4f3f3;
-  color: #69666b;
+  background: var(--page);
+  color: var(--muted);
 }
 .status-filter button[aria-pressed="true"] .status-filter__n {
   background: #fff;
-  color: #5a2d4e;
+  color: var(--plum);
 }
 .sr-only {
   position: absolute;
@@ -495,26 +614,24 @@ main .ant-picker {
 .search-hit__icon {
   flex: none;
   margin-top: 3px;
-  color: #5a2d4e;
+  color: var(--plum);
 }
 .search-hit__text {
   display: grid;
   min-width: 0;
 }
 .search-hit__text small {
-  color: #69666b;
+  color: var(--muted);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .search-kbd {
-  font:
-    12px/1 Manrope,
-    system-ui,
-    sans-serif;
-  color: #69666b;
-  border: 1px solid #e3e1e2;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted);
+  border: 1px solid var(--line);
   border-radius: 4px;
   padding: 2px 5px;
 }
@@ -539,7 +656,7 @@ main .ant-picker {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #69666b;
+  color: var(--muted);
 }
 [dir="rtl"] .activity-day {
   letter-spacing: 0;
@@ -549,7 +666,7 @@ main .ant-picker {
   max-width: 960px;
   padding: 4px 20px;
   background: #fff;
-  border: 1px solid #e3e1e2;
+  border: 1px solid var(--line);
   border-radius: 12px;
 }
 .activity {
@@ -571,12 +688,12 @@ main .ant-picker {
   gap: 4px 16px;
   margin: 10px 0 4px;
   padding: 10px 12px;
-  background: #faf9f9;
+  background: var(--page);
   border-radius: 8px;
   font-size: 13px;
 }
 .activity__details dt {
-  color: #69666b;
+  color: var(--muted);
 }
 .activity__details dd {
   margin: 0;
@@ -639,13 +756,13 @@ main .ant-picker {
 .kpi-value small {
   font-size: 0.5em;
   font-weight: 600;
-  color: #69666b;
+  color: var(--muted);
   margin-inline-end: 0.15em;
 }
 .kpi-facts {
   margin: 0;
   padding-top: 12px;
-  border-top: 1px solid #f0eeef;
+  border-top: 1px solid var(--hair);
   display: grid;
   gap: 6px;
   font-size: 13px;
@@ -658,7 +775,7 @@ main .ant-picker {
   gap: 12px;
 }
 .kpi-facts dt {
-  color: #69666b;
+  color: var(--muted);
 }
 .kpi-facts dd {
   margin: 0;
@@ -677,7 +794,7 @@ main .ant-picker {
   gap: 6px;
   min-width: 0;
   padding: 6px;
-  border: 1px solid #e3e1e2;
+  border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
   color: inherit;
@@ -689,8 +806,8 @@ main .ant-picker {
     box-shadow 0.2s;
 }
 .picker__item:hover {
-  border-color: #5a2d4e;
-  box-shadow: 0 0 0 1px #5a2d4e;
+  border-color: var(--plum);
+  box-shadow: 0 0 0 1px var(--plum);
 }
 .picker__item img {
   width: 100%;
@@ -702,7 +819,7 @@ main .ant-picker {
 .picker__item span {
   overflow: hidden;
   font-size: 12px;
-  color: #69666b;
+  color: var(--muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -849,7 +966,7 @@ main .ant-picker {
 /* Dashboard › Act on these: one row per problem; the fix is a real link styled as a button (44px on touch). */
 .alert-row {
   padding-block: 10px;
-  border-bottom: 1px solid #f0eeef;
+  border-bottom: 1px solid var(--hair);
 }
 .alert-row:last-child {
   border-bottom: 0;
@@ -860,14 +977,14 @@ main .ant-picker {
   gap: 6px;
   min-block-size: 38px;
   padding-inline: 14px;
-  border: 1px solid #e3e1e2;
+  border: 1px solid var(--line);
   border-radius: 10px;
   color: inherit;
   white-space: nowrap;
 }
 .alert-action:hover {
-  color: #5a2d4e;
-  border-color: #5a2d4e;
+  color: var(--plum);
+  border-color: var(--plum);
 }
 @media (pointer: coarse) {
   .alert-action {
@@ -878,7 +995,7 @@ main .ant-picker {
 /* Notes and follow-ups on a record: one per row, newest first. */
 .note-row {
   padding-block: 10px;
-  border-top: 1px solid #f0eeef;
+  border-top: 1px solid var(--hair);
 }
 
 /* Two-step sign-in: the recovery codes, readable and easy to copy by hand. */
@@ -886,7 +1003,7 @@ main .ant-picker {
   margin: 0;
   padding: 12px 16px;
   border-radius: 10px;
-  background: #f4f3f3;
+  background: var(--page);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 16px;
   line-height: 1.8;
@@ -904,4 +1021,134 @@ main .ant-picker {
   .screen-only {
     display: none !important;
   }
+}
+
+/* States (src/states.tsx): an icon in a soft tile, a plain sentence, what to do, the button that does it. */
+.state {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-inline-size: 520px;
+  margin-inline: auto;
+  padding: 48px 16px;
+  text-align: center;
+}
+.state__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  margin-block-end: 10px;
+  border-radius: 16px;
+  background: var(--plum-soft);
+  color: var(--plum);
+  font-size: 24px;
+}
+.state--danger .state__icon {
+  background: #fbedec;
+  color: #b3261e;
+}
+.state--warning .state__icon {
+  background: #fbf3e6;
+  color: #8a5100;
+}
+.state__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.state__text {
+  max-inline-size: 46ch;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.state__text p {
+  margin: 0;
+}
+.state__hint {
+  margin-block-start: 6px !important;
+  font-size: 13px;
+}
+.state__actions {
+  margin-block-start: 18px;
+}
+/* The whole screen: the wordmark above, the message in the middle, on the page colour. */
+.state-screen {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100dvh;
+  padding: 28px 24px;
+  background: radial-gradient(900px 420px at 50% 0%, #f3ecf1 0%, transparent 70%), var(--page);
+}
+.state-screen > .wordmark {
+  justify-self: center;
+  font-size: 22px;
+  color: var(--ink);
+}
+.state-screen > main {
+  display: grid;
+  place-items: center;
+  padding-block-end: 10vh;
+}
+.state--page {
+  gap: 10px;
+  padding: 40px 32px 36px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 24px 48px -24px rgb(24 20 26 / 0.18);
+}
+.state--page .state__icon {
+  inline-size: 64px;
+  block-size: 64px;
+  border-radius: 20px;
+  font-size: 28px;
+}
+.state--page .state__title {
+  font-family: var(--title);
+  font-size: 28px;
+  letter-spacing: -0.01em;
+}
+[lang="ar"] .state--page .state__title {
+  letter-spacing: 0;
+}
+.state--page .state__text {
+  font-size: 15px;
+}
+
+/* Sign-in: the brand's noir with a plum glow, the card floating on it. */
+.auth-screen {
+  min-block-size: 100dvh;
+  padding: 16px;
+  background: radial-gradient(800px 480px at 50% -8%, rgb(122 61 104 / 0.55) 0%, transparent 70%), #0e0b0f;
+}
+.auth-card {
+  inline-size: 100%;
+  max-inline-size: 420px;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 32px 64px -24px rgb(0 0 0 / 0.6);
+}
+.auth-card > .ant-card-body {
+  padding: 36px 32px 28px;
+}
+@media (max-width: 480px) {
+  .auth-card > .ant-card-body {
+    padding: 28px 20px 20px;
+  }
+}
+
+/* The first load draws the menu panel too: grey bones would vanish on the noir. */
+.sider .bone {
+  background: linear-gradient(90deg, #2a242c 25%, #352e37 37%, #2a242c 63%);
+  background-size: 400% 100%;
+}
+/* A record's code as its title (an order number): Inter, which keeps letters and digits evenly spaced. */
+h1.ant-typography.num {
+  font-family: inherit;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }

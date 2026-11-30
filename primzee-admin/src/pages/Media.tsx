@@ -1,6 +1,6 @@
 import { CopyOutlined, InboxOutlined, PictureOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Col, Empty, Flex, Modal, Pagination, Result, Row, Typography, Upload } from "antd";
+import { App, Button, Card, Col, Empty, Flex, Modal, Pagination, Row, Typography, Upload } from "antd";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
@@ -8,6 +8,7 @@ import { client, unwrap } from "../api";
 import { day, DeleteButton } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 
@@ -79,11 +80,7 @@ function LibraryPicker({ onPick, onClose }: { onPick: (url: string) => void; onC
   return (
     <Modal open title={t("Image library")} footer={null} width={880} onCancel={onClose}>
       {media.error ? (
-        <Result
-          status="error"
-          title={media.error.message}
-          extra={<Button onClick={() => media.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={media.error} retry={() => media.refetch()} />
       ) : !media.data ? (
         <Loading shape="grid" />
       ) : media.data.count === 0 ? (
@@ -141,7 +138,7 @@ export function Media() {
 
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Images")}
       </Typography.Title>
       <Typography.Paragraph type="secondary">
@@ -165,11 +162,7 @@ export function Media() {
         </p>
       </Upload.Dragger>
       {media.error ? (
-        <Result
-          status="error"
-          title={media.error.message}
-          extra={<Button onClick={() => media.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={media.error} retry={() => media.refetch()} />
       ) : !media.data ? (
         <Loading shape="grid" />
       ) : media.data.count === 0 ? (

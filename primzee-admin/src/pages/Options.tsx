@@ -1,20 +1,6 @@
 import { PlusOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Alert,
-  App,
-  Button,
-  ColorPicker,
-  Drawer,
-  Flex,
-  Form,
-  Input,
-  InputNumber,
-  Result,
-  Table,
-  Tabs,
-  Typography,
-} from "antd";
+import { Alert, App, Button, ColorPicker, Drawer, Flex, Form, Input, InputNumber, Table, Tabs, Typography } from "antd";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
@@ -25,6 +11,7 @@ import { ImageUpload } from "./Media";
 import { imageSrc } from "./Products";
 import { lang, t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Option = Schemas["AdminOption"];
 
@@ -41,14 +28,7 @@ export function Options() {
     queryKey: ["catalog-setup"],
     queryFn: () => unwrap(client.GET("/api/v1/admin/catalog/setup")),
   });
-  if (setup.error)
-    return (
-      <Result
-        status="error"
-        title={setup.error.message}
-        extra={<Button onClick={() => setup.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (setup.error) return <ErrorState error={setup.error} retry={() => setup.refetch()} />;
   if (!setup.data) return <Loading shape="table" />;
   const lists = setup.data.attributes.filter((a) => a.data_type === "option");
   const onBrands = params.get("list") === "brands";
@@ -57,7 +37,7 @@ export function Options() {
 
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Colours and options")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -112,7 +92,7 @@ export function Options() {
                           height: 20,
                           borderRadius: "50%",
                           background: o.color_hex,
-                          border: "1px solid #E3E1E2",
+                          border: "1px solid #E6E2E3",
                         }}
                       />
                     )}
@@ -405,7 +385,7 @@ function Brands() {
         )}
       </Flex>
       {brands.error ? (
-        <Result status="error" title={brands.error.message} />
+        <ErrorState error={brands.error} />
       ) : (
         <Table<Brand>
           rowKey="id"

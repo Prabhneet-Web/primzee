@@ -2639,4 +2639,21 @@ export const AR: Record<string, string> = {
   "1 line needs fixing": "سطر واحد يحتاج تصحيحًا",
   "Running out within this many days either side of today": "تنفد خلال هذا العدد من الأيام قبل اليوم وبعده",
   "No customers match these filters.": "لا عملاء يطابقون هذه التصفية.",
+  "The link may be old or mistyped. Everything is in the menu.":
+    "قد يكون الرابط قديمًا أو مكتوبًا خطأً. كل شيء موجود في القائمة.",
+  "Go to Orders": "الذهاب إلى الطلبات",
+  "An owner can add it to your role in Staff.": "يمكن للمالك إضافته إلى دورك من صفحة الموظفين.",
+  "Can't reach PRIMZEE": "تعذّر الوصول إلى PRIMZEE",
+  "The PRIMZEE server didn't answer. It may be restarting, or this network may be blocking it.":
+    "لم يستجب خادم PRIMZEE. قد يكون قيد إعادة التشغيل، أو قد تحجبه هذه الشبكة.",
+  "Try again in a minute. If it keeps happening, tell whoever looks after the website.":
+    "حاول مرة أخرى بعد دقيقة. إن تكرّر ذلك، فأبلغ المسؤول عن الموقع.",
+  "You're offline": "أنت غير متصل بالإنترنت",
+  "This device has lost its internet connection.": "فقد هذا الجهاز اتصاله بالإنترنت.",
+  "The admin tries again by itself as soon as you're back online.":
+    "تعيد لوحة الإدارة المحاولة تلقائيًا فور عودة الاتصال.",
+  "It may have been deleted, or the link may be wrong.": "ربما حُذف، أو أن الرابط غير صحيح.",
+  "Something went wrong on our side": "حدث خطأ من جهتنا",
+  "It isn't anything you did. Try again; if it keeps happening, tell whoever looks after the website.":
+    "لم يحدث ذلك بسبب شيء فعلته. حاول مرة أخرى، وإن تكرّر فأبلغ المسؤول عن الموقع.",
 };

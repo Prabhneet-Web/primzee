@@ -15,7 +15,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Result,
   Row,
   Select,
   Switch,
@@ -46,6 +45,7 @@ import { t } from "../i18n";
 import { Loading } from "../loading";
 import { RecordNotes } from "../notes";
 import { SavedViews } from "../views";
+import { ErrorState } from "../states";
 
 type Staff = Schemas["Staff"];
 
@@ -78,7 +78,7 @@ export function Customers() {
   });
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Customers")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -158,11 +158,7 @@ export function Customers() {
         </Flex>
       </search>
       {rows.error ? (
-        <Result
-          status="error"
-          title={rows.error.message}
-          extra={<Button onClick={() => rows.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={rows.error} retry={() => rows.refetch()} />
       ) : (
         <Table<Schemas["CustomerRow"]>
           rowKey="id"
@@ -271,7 +267,7 @@ export function CustomerDetail() {
     return (
       <>
         {crumbs}
-        <Result status={customer.error.status === 404 ? "404" : "error"} title={customer.error.message} />
+        <ErrorState error={customer.error} />
       </>
     );
   if (!customer.data)
@@ -287,7 +283,7 @@ export function CustomerDetail() {
   return (
     <>
       {crumbs}
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {name} {!c.is_active && <Tag>{t("Disabled")}</Tag>}
       </Typography.Title>
       <ul className="facts" aria-label={t("At a glance")}>
@@ -547,7 +543,7 @@ export function StaffList() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Staff")}
         </Typography.Title>
         <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setEditing("new")}>
@@ -558,11 +554,7 @@ export function StaffList() {
         {t("The people who can sign in to this admin, and what each one is allowed to do.")}
       </Typography.Paragraph>
       {staff.error ? (
-        <Result
-          status="error"
-          title={staff.error.message}
-          extra={<Button onClick={() => staff.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={staff.error} retry={() => staff.refetch()} />
       ) : (
         <Table<Staff>
           rowKey="id"
@@ -996,7 +988,7 @@ function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: bool
       }
     >
       {wallet.error ? (
-        <Result status="error" title={wallet.error.message} />
+        <ErrorState error={wallet.error} />
       ) : !w ? (
         <Loading shape="rows" />
       ) : (

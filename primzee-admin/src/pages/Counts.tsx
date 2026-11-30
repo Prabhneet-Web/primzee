@@ -12,7 +12,6 @@ import {
   InputNumber,
   Modal,
   Progress,
-  Result,
   Select,
   Switch,
   Table,
@@ -27,6 +26,7 @@ import { useCan } from "../auth";
 import { day, money, power, useUnsaved, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Count = Schemas["Count"];
 type Line = Schemas["CountLine"];
@@ -49,14 +49,7 @@ export function StockCounts() {
     queryFn: () => unwrap(client.GET("/api/v1/admin/stock-counts")),
     placeholderData: keepPreviousData,
   });
-  if (list.error)
-    return (
-      <Result
-        status="error"
-        title={list.error.message}
-        extra={<Button onClick={() => list.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (list.error) return <ErrorState error={list.error} retry={() => list.refetch()} />;
   return (
     <Flex vertical gap={12}>
       <Flex wrap gap={12} align="center" justify="space-between">
@@ -225,7 +218,7 @@ export function StockCountPage() {
     return (
       <>
         {crumbs}
-        <Result status={count.error.status === 404 ? "404" : "error"} title={count.error.message} />
+        <ErrorState error={count.error} />
       </>
     );
   if (!count.data)
@@ -257,7 +250,7 @@ export function StockCountPage() {
       {crumbs}
       <Flex justify="space-between" align="center" wrap gap={12}>
         <Flex align="center" gap={8} wrap>
-          <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+          <Typography.Title level={1} style={{ margin: 0 }}>
             {c.number}
           </Typography.Title>
           <Tag color={color}>{label}</Tag>

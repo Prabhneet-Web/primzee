@@ -11,7 +11,6 @@ import {
   Input,
   InputNumber,
   Pagination,
-  Result,
   Select,
   Statistic,
   Table,
@@ -26,6 +25,7 @@ import { useCan } from "../auth";
 import { money, when } from "../format";
 import { RowDrawer } from "./Settings";
 import { t } from "../i18n";
+import { ErrorState } from "../states";
 
 const GIFT_CARD_ENTRY: Record<string, string> = {
   issued: t("Bought"),
@@ -48,7 +48,7 @@ export function RewardTiers() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Rewards")}
         </Typography.Title>
         <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setEditing("new")}>
@@ -65,11 +65,7 @@ export function RewardTiers() {
         <Link to="/marketing/promotions">{t("Promotions")}</Link>.
       </Typography.Paragraph>
       {tiers.error ? (
-        <Result
-          status="error"
-          title={tiers.error.message}
-          extra={<Button onClick={() => tiers.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={tiers.error} retry={() => tiers.refetch()} />
       ) : (
         <Table<Tier>
           rowKey="id"
@@ -187,7 +183,7 @@ export function GiftCards() {
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
-        <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+        <Typography.Title level={1} style={{ margin: 0 }}>
           {t("Gift cards")}
         </Typography.Title>
         {cards.data && <Statistic title={t("Unspent on active cards")} value={money(cards.data.outstanding)} />}
@@ -218,11 +214,7 @@ export function GiftCards() {
         </Flex>
       </search>
       {cards.error ? (
-        <Result
-          status="error"
-          title={cards.error.message}
-          extra={<Button onClick={() => cards.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={cards.error} retry={() => cards.refetch()} />
       ) : (
         <>
           <Table<Card_>
@@ -312,7 +304,7 @@ function GiftCardDrawer({ id, onClose }: { id: number; onClose: () => void }) {
       onClose={onClose}
     >
       {card.error ? (
-        <Result status="error" title={card.error.message} />
+        <ErrorState error={card.error} />
       ) : !c ? null : (
         <Flex vertical gap={16}>
           <Descriptions

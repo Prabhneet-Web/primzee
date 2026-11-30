@@ -10,7 +10,6 @@ import {
   Flex,
   Input,
   Pagination,
-  Result,
   Row,
   Select,
   Statistic,
@@ -29,6 +28,7 @@ import { customerName, day, money, periodPresets, when, WALLET_ENTRY, WALLET_SOU
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { SavedViews } from "../views";
+import { ErrorState } from "../states";
 
 type Holder = Schemas["WalletHolder"];
 type Move = Schemas["WalletActivity"];
@@ -81,7 +81,7 @@ export function Wallets() {
   });
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Wallets")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -251,7 +251,7 @@ function Holders({
         </Flex>
       </search>
       {error ? (
-        <Result status="error" title={error.message} extra={<Button onClick={retry}>{t("Retry")}</Button>} />
+        <ErrorState error={error} retry={retry} />
       ) : (
         <>
           <Table<Holder>
@@ -349,11 +349,7 @@ function Activity({ params, set }: { params: URLSearchParams; set: Set }) {
         )}
       </Flex>
       {moves.error ? (
-        <Result
-          status="error"
-          title={moves.error.message}
-          extra={<Button onClick={() => void moves.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={moves.error} retry={() => moves.refetch()} />
       ) : (
         <>
           <Table<Move>
@@ -441,7 +437,7 @@ function MoneyInOut({ params, set }: { params: URLSearchParams; set: Set }) {
         </Button>
       </Flex>
       {report.error ? (
-        <Result status="error" title={report.error.message} />
+        <ErrorState error={report.error} />
       ) : !report.data ? (
         <Loading shape="report" />
       ) : (
@@ -504,7 +500,7 @@ function Approvals() {
     },
     onError: (e) => void message.error(e.message),
   });
-  if (list.error) return <Result status="error" title={list.error.message} />;
+  if (list.error) return <ErrorState error={list.error} />;
   return (
     <Table<Schemas["CreditRequest"]>
       rowKey="id"

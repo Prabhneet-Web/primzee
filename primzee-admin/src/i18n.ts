@@ -37,9 +37,9 @@ export function t(text: string, vars?: Record<string, string | number>): string 
 document.documentElement.lang = lang;
 document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
 if (lang === "ar") {
-  // Almarai, the shop's Arabic face; English users never download it.
+  // IBM Plex Sans Arabic: every weight the admin uses (400–700), drawn for screens; English users never download it.
   const font = document.createElement("link");
   font.rel = "stylesheet";
-  font.href = "https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&display=swap";
+  font.href = "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap";
   document.head.append(font);
 }

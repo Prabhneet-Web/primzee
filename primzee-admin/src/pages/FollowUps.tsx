@@ -1,10 +1,11 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Checkbox, Flex, Pagination, Result, Segmented, Table, Typography } from "antd";
+import { Checkbox, Flex, Pagination, Segmented, Table, Typography } from "antd";
 import { Link, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { DueTag, useTick } from "../notes";
 import { t } from "../i18n";
+import { ErrorState } from "../states";
 
 type Note = Schemas["RecordNote"];
 
@@ -41,7 +42,7 @@ export function FollowUps() {
   const tick = useTick();
   return (
     <>
-      <Typography.Title level={1} style={{ fontSize: 26, marginTop: 0 }}>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
         {t("Follow-ups")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
@@ -71,11 +72,7 @@ export function FollowUps() {
         />
       </Flex>
       {list.error ? (
-        <Result
-          status="error"
-          title={list.error.message}
-          extra={<Button onClick={() => list.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={list.error} retry={() => list.refetch()} />
       ) : (
         <>
           <Table<Note>

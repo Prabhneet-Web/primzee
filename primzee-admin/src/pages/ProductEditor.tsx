@@ -37,6 +37,7 @@ import { BrandModal } from "./Options";
 import { imageSrc, PRODUCT_STATUS, SHOP } from "./Products";
 import { lang, t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState, NoAccess } from "../states";
 
 type Product = Schemas["AdminProduct"];
 type Variant = Schemas["AdminVariant"];
@@ -296,7 +297,7 @@ export function ProductEditor() {
     return (
       <>
         {crumbs}
-        <Result status="403" title={t("Your role doesn't include this section.")} />
+        <NoAccess />
       </>
     );
   const failed = product.error ?? setup.error;
@@ -304,7 +305,7 @@ export function ProductEditor() {
     return (
       <>
         {crumbs}
-        <Result status={failed.status === 404 ? "404" : "error"} title={failed.message} />
+        <ErrorState error={failed} />
       </>
     );
   if (!setup.data || (!isNew && !product.data))
@@ -321,7 +322,7 @@ export function ProductEditor() {
       {crumbs}
       <Flex justify="space-between" align="center" wrap gap={12}>
         <Flex gap={8} align="center">
-          <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+          <Typography.Title level={1} style={{ margin: 0 }}>
             {p?.product_name ?? t("New product")}
           </Typography.Title>
           {p && (
@@ -695,7 +696,7 @@ function Shades({ product, setup }: { product: Product; setup: Schemas["Setup"] 
                       height: 36,
                       borderRadius: "50%",
                       background: hex || "#ddd",
-                      border: "1px solid #E3E1E2",
+                      border: "1px solid #E6E2E3",
                     }}
                   />
                   <Flex vertical style={{ flex: 1 }}>
@@ -930,11 +931,7 @@ function Skus({ product }: { product: Product }) {
         </Card>
       )}
       {skus.error ? (
-        <Result
-          status="error"
-          title={skus.error.message}
-          extra={<Button onClick={() => skus.refetch()}>{t("Retry")}</Button>}
-        />
+        <ErrorState error={skus.error} retry={() => skus.refetch()} />
       ) : (
         <div style={{ overflowX: "auto" }}>
           <Table<Sku>

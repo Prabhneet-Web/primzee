@@ -37,7 +37,7 @@ import {
   WalletOutlined,
 } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Avatar, Badge, Button, Dropdown, Flex, Grid, Layout, Menu, Modal, Result, Typography } from "antd";
+import { App, Avatar, Badge, Button, Dropdown, Flex, Grid, Layout, Menu, Modal, Typography } from "antd";
 import { Suspense, useState, type ReactNode } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 
@@ -47,6 +47,7 @@ import { useLeaveGuard } from "./format";
 import { Search } from "./Search";
 import { lang, setLang, t } from "./i18n";
 import { AppLoading, Loading, TopBar } from "./loading";
+import { ErrorState, NoAccess } from "./states";
 
 type Todo = Schemas["Todo"];
 type Section = {
@@ -267,19 +268,20 @@ export function Shell() {
   if (!hasSession() || (me.error instanceof ApiFailure && me.error.status === 401))
     return <Navigate to={`/login?next=${next}`} replace />;
   if (me.isPending) return <AppLoading />;
-  if (me.error)
-    return (
-      <Result
-        status={me.error instanceof ApiFailure && me.error.status === 403 ? "403" : "error"}
-        title={me.error.message}
-        extra={<Button onClick={() => me.refetch()}>{t("Try again")}</Button>}
-      />
-    );
   const signOut = async () => {
-    await client.POST("/api/v1/auth/logout");
+    await client.POST("/api/v1/auth/logout").catch(() => undefined); // offline: still leave for the sign-in page
     queryClient.clear();
     navigate("/login", { replace: true });
   };
+  if (me.error)
+    return (
+      <ErrorState
+        page
+        error={me.error}
+        retry={() => me.refetch()}
+        actions={<Button onClick={() => void signOut()}>{t("Sign out")}</Button>}
+      />
+    );
   if (me.data.must_change_password) return <ChooseOwnPassword onSignOut={() => void signOut()} />;
   if (me.data.must_set_up_two_step) return <MustSetUpTwoStep onSignOut={() => void signOut()} />;
 
@@ -302,13 +304,7 @@ export function Shell() {
         <Flex justify="space-between" align="center" gap={8}>
           <span>{s.label}</span>
           {n > 0 && (
-            <Badge
-              count={n}
-              overflowCount={99}
-              color="#5A2D4E"
-              aria-label={t("{n} waiting", { n })}
-              style={{ boxShadow: "none" }}
-            />
+            <Badge count={n} overflowCount={99} aria-label={t("{n} waiting", { n })} style={{ boxShadow: "none" }} />
           )}
         </Flex>
       ),
@@ -336,6 +332,7 @@ export function Shell() {
         collapsedWidth={0}
         width={248}
         trigger={null}
+        theme="dark"
         collapsed={narrow && !open}
         onBreakpoint={(below) => {
           setNarrow(below);
@@ -349,16 +346,13 @@ export function Shell() {
         }
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
       >
-        <Flex vertical gap={2} style={{ padding: "22px 24px 14px" }}>
-          <span className="wordmark" style={{ fontSize: 20, color: "#0E0E0F" }}>
-            PRIMZEE
-          </span>
-          <span style={{ fontSize: 12, color: "#5A2D4E", letterSpacing: lang === "ar" ? 0 : "0.16em" }}>
-            {t("ADMIN")}
-          </span>
-        </Flex>
+        <div className="sider-brand">
+          <span className="wordmark">PRIMZEE</span>
+          <small>{t("ADMIN")}</small>
+        </div>
         <nav aria-label={t("Sections")}>
           <Menu
+            theme="dark"
             mode="inline"
             selectedKeys={current ? [current.path] : []}
             items={groups.map((g, i) =>
@@ -402,10 +396,10 @@ export function Shell() {
                       key: "who",
                       disabled: true,
                       label: (
-                        <Flex vertical style={{ color: "#0E0E0F", cursor: "default" }}>
+                        <Flex vertical style={{ color: "#1B181B", cursor: "default" }}>
                           <strong>{name}</strong>
-                          <span style={{ color: "#69666B" }}>{me.data.email}</span>
-                          <span style={{ color: "#69666B" }}>{roles}</span>
+                          <span style={{ color: "#625D63" }}>{me.data.email}</span>
+                          <span style={{ color: "#625D63" }}>{roles}</span>
                         </Flex>
                       ),
                     },
@@ -454,7 +448,7 @@ export function Shell() {
                 <Outlet />
               </Suspense>
             ) : (
-              <Result status="403" title={t("Your account has no admin role yet. Ask the owner to give you one.")} />
+              <NoAccess title={t("Your account has no admin role yet. Ask the owner to give you one.")} />
             )}
           </main>
         </Layout.Content>

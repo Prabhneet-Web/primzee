@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
 import { expectAccessible } from "./a11y.ts";
 import { paidOrder } from "./shop.ts";
@@ -125,6 +125,23 @@ test.describe("as a super admin, searching", () => {
     await expect(hit("Pickup points")).toBeVisible();
     await expectAccessible(page);
     expect(problems).toEqual([]);
+  });
+});
+
+test.describe("as a super admin, when the server is down", () => {
+  test.use({ storageState: "e2e/.auth/admin.json" });
+
+  test("the admin says it can't reach PRIMZEE, and Try again recovers once it's back", async ({ page }) => {
+    const down = (route: Route) => route.abort("connectionrefused");
+    await page.route("**/api/v1/**", down);
+    await page.goto("/");
+    const state = page.getByRole("alert");
+    await expect(state.getByRole("heading", { level: 1, name: "Can't reach PRIMZEE" })).toBeVisible();
+    await expect(state).toContainText("tell whoever looks after the website");
+    await expectAccessible(page);
+    await page.unroute("**/api/v1/**", down);
+    await state.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
   });
 });
 

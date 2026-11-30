@@ -6,28 +6,14 @@ import {
   SyncOutlined,
 } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Alert,
-  App,
-  Button,
-  Card,
-  Drawer,
-  Flex,
-  Radio,
-  Result,
-  Skeleton,
-  Slider,
-  Switch,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
+import { Alert, App, Button, Card, Drawer, Flex, Radio, Skeleton, Slider, Switch, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 
 import { client, unwrap, type Schemas } from "../api";
 import { when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { ErrorState } from "../states";
 
 type Shade = Schemas["TryOnShade"];
 type Publication = Schemas["Publication"];
@@ -80,14 +66,7 @@ export function TryOn() {
     onError: (error) => void message.error(error.message),
   });
 
-  if (page.error)
-    return (
-      <Result
-        status="error"
-        title={page.error.message}
-        extra={<Button onClick={() => page.refetch()}>{t("Retry")}</Button>}
-      />
-    );
+  if (page.error) return <ErrorState error={page.error} retry={() => page.refetch()} />;
   if (!page.data) return <Loading shape="table" />;
   const data = page.data;
   const inUse = [...new Set(data.shades.flatMap((s) => (s.texture_url ? [s.texture_url] : [])))].sort();
@@ -96,7 +75,7 @@ export function TryOn() {
     <>
       <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
         <div>
-          <Typography.Title level={1} style={{ fontSize: 26, margin: 0 }}>
+          <Typography.Title level={1} style={{ margin: 0 }}>
             {t("Try-on")}
           </Typography.Title>
           <Typography.Text type="secondary">
@@ -147,8 +126,8 @@ export function TryOn() {
                       height: 20,
                       flex: "none",
                       borderRadius: "50%",
-                      background: s.color_hex || "#E3E1E2",
-                      border: "1px solid #E3E1E2",
+                      background: s.color_hex || "#E6E2E3",
+                      border: "1px solid #E6E2E3",
                     }}
                   />
                   <Flex vertical>
