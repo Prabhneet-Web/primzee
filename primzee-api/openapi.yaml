@@ -8713,6 +8713,12 @@ components:
           items:
             type: integer
           description: Days
+        delivery_options:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryOption'
+          description: The delivery options checkout offers now (Admin > Delivery
+            options), cheapest first
         home_offer:
           allOf:
           - $ref: '#/components/schemas/HomeOffer'
@@ -8722,6 +8728,7 @@ components:
       required:
       - cod_max_order_amount
       - contact_topics
+      - delivery_options
       - footer_links
       - gift_card_amounts
       - gift_card_expiry_months
@@ -10872,6 +10879,41 @@ components:
       required:
       - date
       - slots
+    DeliveryOption:
+      type: object
+      properties:
+        method_code:
+          type: string
+        method_name:
+          type: string
+          description: In the request's language
+        carrier_code:
+          type: string
+          description: 'pickup: collected, not delivered'
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Its price (QAR)
+        free_from:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: Free on orders of this much or more
+        days_min:
+          type: integer
+        days_max:
+          type: integer
+          description: '0: the same day'
+      required:
+      - amount
+      - carrier_code
+      - days_max
+      - days_min
+      - free_from
+      - method_code
+      - method_name
     DeliveryRow:
       type: object
       properties:
@@ -13223,6 +13265,10 @@ components:
           additionalProperties:
             type: string
           readOnly: true
+        reviewed:
+          type: boolean
+          readOnly: true
+          description: The signed-in shopper has reviewed this product already
       required:
       - attributes
       - color_hex
@@ -13231,6 +13277,7 @@ components:
       - product_name
       - product_slug
       - quantity
+      - reviewed
       - sku_code
       - unit_price
       - variant_name
@@ -17843,6 +17890,10 @@ components:
           additionalProperties:
             type: string
           readOnly: true
+        reviewed:
+          type: boolean
+          readOnly: true
+          description: The signed-in shopper has reviewed this product already
         id:
           type: integer
         pickable_lots:
@@ -17862,6 +17913,7 @@ components:
       - product_name
       - product_slug
       - quantity
+      - reviewed
       - sku_code
       - unit_price
       - variant_name

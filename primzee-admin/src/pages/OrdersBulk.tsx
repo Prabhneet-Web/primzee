@@ -116,7 +116,7 @@ function BulkModal({
   const list = orders.flatMap((q) => (q.data ? [q.data] : []));
 
   const [warehouse, setWarehouse] = useHomeWarehouse();
-  const many = (useWarehouses().data?.filter((w) => w.is_active).length ?? 0) > 1;
+  const anyWarehouse = (useWarehouses().data?.filter((w) => w.is_active).length ?? 0) > 0;
   const plans = planBatches(list, warehouse);
   const packPlan = (o: Order) => plans.get(o.order_number) ?? { lines: [], ready: false };
   const ready = (o: Order) => (action === "pack" ? packPlan(o).ready : o.actions.includes(action));
@@ -219,7 +219,7 @@ function BulkModal({
                   )
                 : t("Only confirm orders the customer has received.")}
           </Typography.Paragraph>
-          {action === "pack" && many && (
+          {action === "pack" && anyWarehouse && (
             <Flex gap={8} align="center" wrap style={{ marginBottom: 12 }}>
               <label htmlFor="bulk-pack-in">{t("Pack in")}</label>
               <WarehouseSelect id="bulk-pack-in" value={warehouse} onChange={(v) => v && setWarehouse(v)} />

@@ -12,7 +12,8 @@ import { Crumbs, Reveal } from "@/components/ui";
 import type { ProductDetail } from "@/lib/api";
 import { familyOf } from "@/lib/attributes";
 import { getAppConfig, getProduct, getProducts, getQuestions, getReviews } from "@/lib/catalog";
-import { power, t } from "@/lib/format";
+import { deliveryLine, hasSameDay, paymentList } from "@/lib/delivery";
+import { money, power, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 export async function generateStaticParams() {
@@ -155,7 +156,26 @@ async function Product({ slug }: { slug: string }) {
       <details>
         <summary>{d.pdp.delivery}</summary>
         <div className="acc__body">
-          <p>{t(d.pdp.deliveryText, { days: config.return_window_days })}</p>
+          <ul>
+            {config.delivery_options.map((o) => (
+              <li key={o.method_code}>
+                {t(d.pdp.optionLine, {
+                  name: o.method_name,
+                  price: Number(o.amount) ? money(o.amount, lang) : d.checkout.free,
+                  days:
+                    o.days_max === 0
+                      ? d.pdp.sameDayShort
+                      : o.days_max === 1
+                        ? d.checkout.nextDay
+                        : t(d.checkout.days, { min: o.days_min, max: o.days_max }),
+                })}
+                {o.free_from && Number(o.amount)
+                  ? ` · ${t(d.pdp.freeOverShort, { amount: money(o.free_from, lang) })}`
+                  : ""}
+              </li>
+            ))}
+          </ul>
+          <p>{t(d.pdp.returnsText, { days: config.return_window_days })}</p>
         </div>
       </details>
       <details>
@@ -211,7 +231,16 @@ async function Product({ slug }: { slug: string }) {
       </details>
     </div>
   );
-  const view = { lang, d, product, sameDayCutoff: config.same_day_cutoff, details };
+  // Promises only what staff have set: same day while that option is on, the real delivery price, the payments on.
+  const delivery = deliveryLine(d, lang, config.delivery_options);
+  const assure = [
+    ...(hasSameDay(config.delivery_options)
+      ? [{ icon: "truck" as const, text: t(d.pdp.sameDay, { time: config.same_day_cutoff }) }]
+      : []),
+    ...(delivery ? [{ icon: "truck" as const, text: delivery }] : []),
+    { icon: "shield" as const, text: t(d.pdp.secure, { methods: paymentList(d, lang, config.payment_methods) }) },
+  ];
+  const view = { lang, d, product, assure, details };
 
   return (
     <>

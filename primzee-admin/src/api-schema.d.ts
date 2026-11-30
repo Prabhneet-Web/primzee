@@ -5007,6 +5007,8 @@ export interface components {
             reorder_intervals: number[];
             /** @description Days */
             reminder_intervals: number[];
+            /** @description The delivery options checkout offers now (Admin > Delivery options), cheapest first */
+            delivery_options: components["schemas"]["DeliveryOption"][];
             /** @description The coupon the home page offers (Admin > Settings > Website); null hides the offer */
             home_offer: components["schemas"]["HomeOffer"] | null;
         };
@@ -5863,6 +5865,26 @@ export interface components {
             /** Format: date */
             date: string;
             slots: components["schemas"]["Slot"][];
+        };
+        DeliveryOption: {
+            method_code: string;
+            /** @description In the request's language */
+            method_name: string;
+            /** @description pickup: collected, not delivered */
+            carrier_code: string;
+            /**
+             * Format: decimal
+             * @description Its price (QAR)
+             */
+            amount: string;
+            /**
+             * Format: decimal
+             * @description Free on orders of this much or more
+             */
+            free_from: string | null;
+            days_min: number;
+            /** @description 0: the same day */
+            days_max: number;
         };
         DeliveryRow: {
             order_number: string;
@@ -6822,6 +6844,8 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            /** @description The signed-in shopper has reviewed this product already */
+            readonly reviewed: boolean;
         };
         OrderLookupRequest: {
             order_number: string;
@@ -8707,6 +8731,8 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            /** @description The signed-in shopper has reviewed this product already */
+            readonly reviewed: boolean;
             id: number;
             /** @description Every warehouse's, first-expiring first, then in shelf order; only while the order is to pack. */
             readonly pickable_lots: components["schemas"]["Lot"][];

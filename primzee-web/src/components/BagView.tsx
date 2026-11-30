@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import { cartToken } from "@/lib/client";
+import { deliveryLine, paymentList } from "@/lib/delivery";
 import { money, t } from "@/lib/format";
 
 import { LineItem, useCommerce, WalletNote } from "./commerce";
@@ -28,6 +29,7 @@ export function BagView({
   const n = bag?.item_count ?? 0;
   const threshold = Number(bag?.free_shipping_from ?? 0);
   const left = threshold - Number(bag?.subtotal ?? 0) + Number(bag?.discount ?? 0);
+  const delivery = bag ? deliveryLine(d, lang, bag.shipping_options, bag.free_shipping_from) : null;
 
   return (
     <>
@@ -100,11 +102,13 @@ export function BagView({
               <Icon name="lock" size={16} /> {b.checkout}
             </Link>
             <ul className="assure">
+              {delivery && (
+                <li>
+                  <Icon name="truck" /> {delivery}
+                </li>
+              )}
               <li>
-                <Icon name="truck" /> {d.pdp.freeDelivery}
-              </li>
-              <li>
-                <Icon name="shield" /> {d.pdp.secure}
+                <Icon name="shield" /> {t(d.pdp.secure, { methods: paymentList(d, lang, bag.payment_methods) })}
               </li>
             </ul>
             {!bag.coupon_code && (

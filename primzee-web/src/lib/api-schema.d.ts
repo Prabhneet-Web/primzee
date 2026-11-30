@@ -1319,9 +1319,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description One SKU: its lots (first to expire first) and the last 100 stock movements. */
+        /** @description One SKU: where its boxes are (warehouse, shelf, batch) and the last 100 stock movements. */
         get: operations["admin_inventory_retrieve"];
-        /** @description One SKU: its lots (first to expire first) and the last 100 stock movements. */
+        /** @description One SKU: where its boxes are (warehouse, shelf, batch) and the last 100 stock movements. */
         put: operations["admin_inventory_update"];
         post?: never;
         delete?: never;
@@ -1377,7 +1377,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Lots running out of shelf life: already unsellable ones first, then those within the next 60 days. */
+        /**
+         * @description Lots running out of shelf life: already unsellable ones first, then those within the next 60 days. One row
+         *     per shelf, so staff know where to pull them from.
+         */
         get: operations["admin_inventory_lots_list"];
         put?: never;
         post?: never;
@@ -1499,6 +1502,26 @@ export interface paths {
         post?: never;
         /** @description End a markdown now: the regular price comes back. */
         delete: operations["admin_inventory_markdowns_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/inventory/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        post: operations["admin_inventory_moves_create"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2009,7 +2032,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Every SKU of a product, with its price and stock (all warehouses). */
+        /** @description Every SKU of a product, with its price and stock (all warehouses, or ?warehouse= one). */
         get: operations["admin_products_skus_list"];
         put?: never;
         post?: never;
@@ -2780,6 +2803,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/shelves/{shelf_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Switch a shelf off (only when nothing is on it) or back on. */
+        put: operations["admin_shelves_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/shipping-methods": {
         parameters: {
             query?: never;
@@ -2966,10 +3006,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Counts, newest first; starting one lists every batch of the chosen products with boxes on the shelf. */
+        /**
+         * @description Counts, newest first; starting one lists every batch with boxes on the shelf, of the chosen products and/or
+         *     in one warehouse (or one aisle of it), in shelf order.
+         */
         get: operations["admin_stock_counts_list"];
         put?: never;
-        /** @description Counts, newest first; starting one lists every batch of the chosen products with boxes on the shelf. */
+        /**
+         * @description Counts, newest first; starting one lists every batch with boxes on the shelf, of the chosen products and/or
+         *     in one warehouse (or one aisle of it), in shelf order.
+         */
         post: operations["admin_stock_counts_create"];
         delete?: never;
         options?: never;
@@ -3067,6 +3113,78 @@ export interface paths {
          *     call it (fail closed).
          */
         delete: operations["admin_supplier_prices_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Transfers, newest first (?status=on_the_way|received|cancelled); POST sends one. */
+        get: operations["admin_transfers_list"];
+        put?: never;
+        /** @description Transfers, newest first (?status=on_the_way|received|cancelled); POST sends one. */
+        post: operations["admin_transfers_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/transfers/{transfer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        get: operations["admin_transfers_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/transfers/{transfer_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sent by mistake: the boxes go back to the shelves they left. */
+        post: operations["admin_transfers_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/transfers/{transfer_id}/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description What arrived, line by line, and the shelf it goes on. Boxes short of what was sent are booked as missing. */
+        post: operations["admin_transfers_receive_create"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3231,6 +3349,72 @@ export interface paths {
         get: operations["admin_wallets_activity_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        get: operations["admin_warehouses_list"];
+        put?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        post: operations["admin_warehouses_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/warehouses/{warehouse_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description One warehouse: its shelves and what's on each, and boxes not put away yet. */
+        get: operations["admin_warehouses_retrieve"];
+        /** @description One warehouse: its shelves and what's on each, and boxes not put away yet. */
+        put: operations["admin_warehouses_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/warehouses/{warehouse_id}/shelves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A warehouse's shelves in walking order (for pickers); POST adds a block of them: every aisle x rack x shelf
+         *     in the ranges (ones already there are skipped).
+         */
+        get: operations["admin_warehouse_shelves_list"];
+        put?: never;
+        /**
+         * @description A warehouse's shelves in walking order (for pickers); POST adds a block of them: every aisle x rack x shelf
+         *     in the ranges (ones already there are skipped).
+         */
+        post: operations["admin_warehouses_shelves_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4823,6 +5007,8 @@ export interface components {
             reorder_intervals: number[];
             /** @description Days */
             reminder_intervals: number[];
+            /** @description The delivery options checkout offers now (Admin > Delivery options), cheapest first */
+            delivery_options: components["schemas"]["DeliveryOption"][];
             /** @description The coupon the home page offers (Admin > Settings > Website); null hides the offer */
             home_offer: components["schemas"]["HomeOffer"] | null;
         };
@@ -4832,6 +5018,11 @@ export interface components {
             orders: number;
             /** Format: decimal */
             sales: string;
+        };
+        ArrivedLineRequest: {
+            line_id: number;
+            received_quantity: number;
+            shelf_id?: number | null;
         };
         AskInputRequest: {
             product_slug: string;
@@ -5015,6 +5206,8 @@ export interface components {
             recalled_at: string | null;
             recall_note: string;
             recalled_quantity: number;
+            /** @description Where its boxes are: every warehouse and shelf */
+            readonly places: components["schemas"]["StockLot"][];
             orders: components["schemas"]["TraceRow"][];
             /** @description Boxes by stage, and customers */
             totals: {
@@ -5426,6 +5619,8 @@ export interface components {
             applied_at: string | null;
             lines_total: number;
             lines_counted: number;
+            warehouse_name?: string | null;
+            aisle: string;
             readonly lines: components["schemas"]["CountLine"][];
             /** @description Batches of these products the system shows as empty, to add if boxes turn up */
             readonly empty_batches: components["schemas"]["EmptyBatch"][];
@@ -5440,6 +5635,8 @@ export interface components {
             lot_number: string;
             /** Format: date */
             expiry_date: string;
+            warehouse_name: string;
+            shelf_code?: string | null;
             /** Format: decimal */
             unit_cost: string | null;
             /** @description Boxes in the system when the count started */
@@ -5463,6 +5660,8 @@ export interface components {
             applied_at: string | null;
             lines_total: number;
             lines_counted: number;
+            warehouse_name?: string | null;
+            aisle: string;
         };
         CountsPage: {
             count: number;
@@ -5667,6 +5866,26 @@ export interface components {
             date: string;
             slots: components["schemas"]["Slot"][];
         };
+        DeliveryOption: {
+            method_code: string;
+            /** @description In the request's language */
+            method_name: string;
+            /** @description pickup: collected, not delivered */
+            carrier_code: string;
+            /**
+             * Format: decimal
+             * @description Its price (QAR)
+             */
+            amount: string;
+            /**
+             * Format: decimal
+             * @description Free on orders of this much or more
+             */
+            free_from: string | null;
+            days_min: number;
+            /** @description 0: the same day */
+            days_max: number;
+        };
         DeliveryRow: {
             order_number: string;
             order_status: string;
@@ -5699,6 +5918,8 @@ export interface components {
             sku_code: string;
             /** Format: date */
             expiry_date: string;
+            warehouse_name: string;
+            shelf_code?: string | null;
         };
         EntrySummary: {
             key: string;
@@ -5764,6 +5985,8 @@ export interface components {
             sku_code: string;
             product_name: string;
             variant_name: string;
+            warehouse_name: string;
+            shelf_code?: string | null;
             readonly sellable: boolean;
         };
         /**
@@ -6171,6 +6394,9 @@ export interface components {
             /** Format: date */
             expiry_date: string;
             quantity_on_hand: number;
+            warehouse_id: number;
+            warehouse_name: string;
+            shelf_code?: string | null;
         };
         LotCost: {
             id: number;
@@ -6197,6 +6423,22 @@ export interface components {
         LotCostInputRequest: {
             /** Format: decimal */
             unit_cost: string;
+        };
+        /** @description Boxes of one batch on one shelf (or with no shelf yet). */
+        LotPlace: {
+            lot_id: number;
+            sku_code: string;
+            product_name: string;
+            variant_name: string;
+            readonly attributes: {
+                [key: string]: string;
+            };
+            lot_number: string;
+            /** Format: date */
+            expiry_date: string;
+            boxes: number;
+            readonly recalled: boolean;
+            shelf_id: number | null;
         };
         LotsCostInput: {
             /** Format: decimal */
@@ -6453,10 +6695,24 @@ export interface components {
             blocked: boolean;
             history: components["schemas"]["HistoryRow"][];
         };
+        MoveInputRequest: {
+            /** @description The batch's row on the shelf the boxes leave */
+            lot_id: number;
+            quantity: number;
+            /** @description Where they go, in the same warehouse */
+            shelf_id: number;
+        };
+        Moved: {
+            /** @description The batch's row on the new shelf */
+            lot_id: number;
+            shelf_code: string;
+        };
         Movement: {
             movement_type: string;
             quantity_delta: number;
             lot_number?: string | null;
+            warehouse_name: string;
+            shelf_code?: string | null;
             note: string;
             readonly reference: string;
             /** Format: email */
@@ -6588,6 +6844,8 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            /** @description The signed-in shopper has reviewed this product already */
+            readonly reviewed: boolean;
         };
         OrderLookupRequest: {
             order_number: string;
@@ -6882,6 +7140,8 @@ export interface components {
             lot_number: string | null;
             /** Format: date */
             expiry_date: string | null;
+            warehouse_name?: string | null;
+            shelf_code?: string | null;
             quantity: number;
         };
         PickupPoint: {
@@ -6890,6 +7150,12 @@ export interface components {
             readonly address_text: string;
             readonly opening_hours: string;
             map_url: string;
+        };
+        Place: {
+            warehouse_id: number;
+            shelf_id: number | null;
+            shelf_code?: string | null;
+            boxes: number;
         };
         PlaceOrderInputRequest: {
             phone_number: string;
@@ -7266,6 +7532,8 @@ export interface components {
             by?: string | null;
         };
         PurchaseDeliveryInputRequest: {
+            /** @description Where it was delivered; empty: the first warehouse */
+            warehouse_id?: number | null;
             lines: components["schemas"]["PurchaseDeliveryLineRequest"][];
             /**
              * Format: decimal
@@ -7286,6 +7554,8 @@ export interface components {
             lot_number: string;
             /** Format: date */
             expiry_date: string;
+            /** @description Empty: put away later */
+            shelf_id?: number | null;
         };
         PurchaseLine: {
             id: number;
@@ -7532,6 +7802,8 @@ export interface components {
             note: string;
         };
         ReceiptInputRequest: {
+            /** @description Where it was delivered; empty: the first warehouse */
+            warehouse_id?: number | null;
             lines: components["schemas"]["ReceiptLineRequest"][];
             /**
              * @description e.g. supplier invoice
@@ -7554,6 +7826,8 @@ export interface components {
              * @description What one box cost (QAR), from the supplier invoice. Profit and stock value use it.
              */
             unit_cost?: string | null;
+            /** @description Empty: put away later */
+            shelf_id?: number | null;
         };
         ReceiveInputRequest: {
             items: components["schemas"]["ConditionInputRequest"][];
@@ -8095,6 +8369,30 @@ export interface components {
             compare_at?: string;
             status?: string;
         };
+        Shelf: {
+            id: number;
+            code: string;
+            aisle: string;
+            rack: number;
+            level: number;
+            is_active: boolean;
+        };
+        ShelfBlockInputRequest: {
+            aisle_from: string;
+            aisle_to: string;
+            rack_from: number;
+            rack_to: number;
+            level_from: number;
+            level_to: number;
+        };
+        ShelfBlockResult: {
+            added: number;
+            /** @description Already there */
+            skipped: number;
+        };
+        ShelfInputRequest: {
+            is_active: boolean;
+        };
         ShipInputRequest: {
             tracking_number?: string;
         };
@@ -8217,6 +8515,8 @@ export interface components {
             lot_count: number;
             /** Format: date */
             next_expiry: string | null;
+            /** @description Where its boxes are: shelf by shelf, no shelf last */
+            readonly places: components["schemas"]["Place"][];
             lots: components["schemas"]["StockLot"][];
             movements: components["schemas"]["Movement"][];
             readonly adjust_reasons: components["schemas"]["ListChoice"][];
@@ -8431,8 +8731,10 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            /** @description The signed-in shopper has reviewed this product already */
+            readonly reviewed: boolean;
             id: number;
-            /** @description First-expiring first; only while the order is to pack. */
+            /** @description Every warehouse's, first-expiring first, then in shelf order; only while the order is to pack. */
             readonly pickable_lots: components["schemas"]["Lot"][];
         };
         StaffOrderPage: {
@@ -8526,7 +8828,10 @@ export interface components {
             items: components["schemas"]["Picked"][];
         };
         StartInputRequest: {
-            product_ids: number[];
+            product_ids?: number[];
+            warehouse_id?: number | null;
+            /** @description Only with a warehouse */
+            aisle?: string;
             /** @default  */
             note: string;
         };
@@ -8575,6 +8880,11 @@ export interface components {
             /** Format: date */
             expiry_date: string;
             quantity_on_hand: number;
+            warehouse_id: number;
+            warehouse_name: string;
+            shelf_id: number | null;
+            shelf_code?: string | null;
+            readonly recalled: boolean;
             /**
              * Format: decimal
              * @description One box's cost (QAR); null until entered
@@ -8616,6 +8926,68 @@ export interface components {
             lot_count: number;
             /** Format: date */
             next_expiry: string | null;
+            /** @description Where its boxes are: shelf by shelf, no shelf last */
+            readonly places: components["schemas"]["Place"][];
+        };
+        StockTransfer: {
+            id: number;
+            number: string;
+            transfer_status: string;
+            from_warehouse_id: number;
+            from_warehouse: string;
+            to_warehouse_id: number;
+            to_warehouse: string;
+            note: string;
+            boxes: number;
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: email */
+            sent_by?: string | null;
+            /** Format: date-time */
+            closed_at: string | null;
+            /** Format: email */
+            closed_by?: string | null;
+            lines: components["schemas"]["StockTransferLine"][];
+        };
+        StockTransferLine: {
+            id: number;
+            sku_code: string;
+            product_name: string;
+            variant_name: string;
+            lot_number: string;
+            /** Format: date */
+            expiry_date: string;
+            from_shelf?: string | null;
+            quantity: number;
+            received_quantity: number | null;
+            to_shelf?: string | null;
+            /** @description Where this item already sits in the receiving warehouse (while on the way) */
+            readonly suggested_shelf_id: number | null;
+        };
+        StockTransferPage: {
+            count: number;
+            next: string | null;
+            previous: string | null;
+            results: components["schemas"]["StockTransferRow"][];
+        };
+        StockTransferRow: {
+            id: number;
+            number: string;
+            transfer_status: string;
+            from_warehouse_id: number;
+            from_warehouse: string;
+            to_warehouse_id: number;
+            to_warehouse: string;
+            note: string;
+            boxes: number;
+            /** Format: date-time */
+            sent_at: string;
+            /** Format: email */
+            sent_by?: string | null;
+            /** Format: date-time */
+            closed_at: string | null;
+            /** Format: email */
+            closed_by?: string | null;
         };
         /**
          * @description * `footer` - footer
@@ -8791,6 +9163,8 @@ export interface components {
             late_deliveries: number;
             /** @description My follow-ups due today or overdue */
             follow_ups: number;
+            /** @description Stock transfers on the way between warehouses */
+            transfers: number;
         };
         TopCustomer: {
             name: string;
@@ -8897,6 +9271,9 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
+        TransferArrivalInputRequest: {
+            lines: components["schemas"]["ArrivedLineRequest"][];
+        };
         TransferInputRequest: {
             kind: components["schemas"]["TransferKindEnum"];
             /** Format: date */
@@ -8928,6 +9305,18 @@ export interface components {
          * @enum {string}
          */
         TransferKindEnum: "cod_payout" | "gateway_payout" | "owner_in" | "owner_out";
+        TransferSendInputRequest: {
+            from_warehouse_id: number;
+            to_warehouse_id: number;
+            lines: components["schemas"]["TransferSendLineRequest"][];
+            /** @default  */
+            note: string;
+        };
+        TransferSendLineRequest: {
+            /** @description The batch's row on the sending shelf */
+            lot_id: number;
+            quantity: number;
+        };
         TrendMonth: {
             /** Format: date */
             month: string;
@@ -9243,6 +9632,56 @@ export interface components {
             /** Format: decimal */
             paybacks_waiting: string;
             paybacks_waiting_count: number;
+        };
+        Warehouse: {
+            readonly id: number;
+            /** @description Short, e.g. DOH-01 (stored in capitals) */
+            warehouse_code: string;
+            warehouse_name: string;
+            /** @default  */
+            city: string;
+            /** @default  */
+            address: string;
+            /** @default true */
+            is_active: boolean;
+            readonly boxes: number;
+            /** @description Boxes with no shelf yet */
+            readonly unshelved: number;
+            readonly shelves_total: number;
+            readonly shelves_used: number;
+            readonly on_the_way_in: number;
+        };
+        WarehouseDetail: {
+            readonly id: number;
+            /** @description Short, e.g. DOH-01 (stored in capitals) */
+            warehouse_code: string;
+            warehouse_name: string;
+            /** @default  */
+            city: string;
+            /** @default  */
+            address: string;
+            /** @default true */
+            is_active: boolean;
+            readonly boxes: number;
+            /** @description Boxes with no shelf yet */
+            readonly unshelved: number;
+            readonly shelves_total: number;
+            readonly shelves_used: number;
+            readonly on_the_way_in: number;
+            shelves: components["schemas"]["Shelf"][];
+            /** @description Every batch with boxes here, in shelf order (no shelf last) */
+            lots: components["schemas"]["LotPlace"][];
+        };
+        WarehouseRequest: {
+            /** @description Short, e.g. DOH-01 (stored in capitals) */
+            warehouse_code: string;
+            warehouse_name: string;
+            /** @default  */
+            city: string;
+            /** @default  */
+            address: string;
+            /** @default true */
+            is_active: boolean;
         };
         Wishlist: {
             variant_codes: string[];
@@ -11159,6 +11598,8 @@ export interface operations {
                 page_size?: number;
                 /** @description Product, shade or SKU */
                 q?: string;
+                /** @description Stock in this warehouse only */
+                warehouse?: number;
             };
             header?: never;
             path?: never;
@@ -11272,6 +11713,7 @@ export interface operations {
             query?: {
                 /** @description Look ahead this many days past the minimum shelf life */
                 days?: number;
+                warehouse?: number;
             };
             header?: never;
             path?: never;
@@ -11466,6 +11908,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    admin_inventory_moves_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Moved"];
+                };
             };
         };
     };
@@ -11878,6 +12343,8 @@ export interface operations {
                 /** @description Also count and sum the orders by this */
                 group?: "city" | "day" | "delivery" | "payment" | "status";
                 ordering?: "-placed_at" | "-total" | "delivery_date" | "placed_at" | "total";
+                /** @description Orders to pack whose boxes are all in this warehouse */
+                pack_in?: number;
                 page?: number;
                 page_size?: number;
                 payment_method?: string;
@@ -12334,7 +12801,10 @@ export interface operations {
     };
     admin_products_skus_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Stock in this warehouse only */
+                warehouse?: number;
+            };
             header?: never;
             path: {
                 product_id: number;
@@ -13493,6 +13963,31 @@ export interface operations {
             };
         };
     };
+    admin_shelves_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shelf_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShelfInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shelf"];
+                };
+            };
+        };
+    };
     admin_shipping_methods_list: {
         parameters: {
             query?: never;
@@ -13824,7 +14319,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["StartInputRequest"];
             };
@@ -14040,6 +14535,117 @@ export interface operations {
             };
         };
     };
+    admin_transfers_list: {
+        parameters: {
+            query?: {
+                status?: "cancelled" | "on_the_way" | "received";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferPage"];
+                };
+            };
+        };
+    };
+    admin_transfers_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferSendInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransfer"];
+                };
+            };
+        };
+    };
+    admin_transfers_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transfer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransfer"];
+                };
+            };
+        };
+    };
+    admin_transfers_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transfer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransfer"];
+                };
+            };
+        };
+    };
+    admin_transfers_receive_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transfer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferArrivalInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransfer"];
+                };
+            };
+        };
+    };
     admin_tryon_retrieve: {
         parameters: {
             query?: never;
@@ -14243,6 +14849,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WalletActivityPage"];
+                };
+            };
+        };
+    };
+    admin_warehouses_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warehouse"][];
+                };
+            };
+        };
+    };
+    admin_warehouses_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warehouse"];
+                };
+            };
+        };
+    };
+    admin_warehouses_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouse_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseDetail"];
+                };
+            };
+        };
+    };
+    admin_warehouses_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouse_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WarehouseRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseDetail"];
+                };
+            };
+        };
+    };
+    admin_warehouse_shelves_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouse_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shelf"][];
+                };
+            };
+        };
+    };
+    admin_warehouses_shelves_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                warehouse_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShelfBlockInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfBlockResult"];
                 };
             };
         };

@@ -11,6 +11,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Progress,
   Switch,
   Table,
   Tabs,
@@ -193,6 +194,8 @@ export function WarehousePage() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<Place | null>(null);
+  const [ticked, setTicked] = useState<number[]>([]);
+  const [shelving, setShelving] = useState(false);
   const detail = useQuery({
     queryKey: ["warehouse", id],
     queryFn: () =>
@@ -224,6 +227,7 @@ export function WarehousePage() {
   const shelves = d.shelves.filter((s) => byShelf.has(s.id) || (!finding && showEmpty)); // switched off = empty
   const aisles = [...new Set(shelves.map((s) => s.aisle))];
   const tab = params.get("tab") ?? (d.unshelved && !d.shelves.length ? "unshelved" : "shelves");
+  const chosen = unshelved.filter((l) => ticked.includes(l.lot_id)); // only what Find still shows
   return (
     <>
       <Breadcrumb
@@ -398,48 +402,88 @@ export function WarehousePage() {
             key: "unshelved",
             label: t("No shelf yet ({n})", { n: d.unshelved }),
             children: (
-              <Table<Place>
-                size="small"
-                rowKey="lot_id"
-                pagination={{ pageSize: 50, hideOnSinglePage: true }}
-                scroll={{ x: 640 }}
-                dataSource={unshelved}
-                locale={{ emptyText: t("Every box here is on a shelf.") }}
-                columns={[
-                  {
-                    title: t("Item"),
-                    render: (_, l) => (
-                      <Flex vertical>
-                        <span>{item(l)}</span>
-                        <span style={{ fontSize: 12 }}>{l.sku_code}</span>
-                      </Flex>
-                    ),
-                  },
-                  {
-                    title: t("Batch"),
-                    render: (_, l) => <Link to={`/inventory/batches/${l.lot_id}`}>{l.lot_number}</Link>,
-                  },
-                  { title: t("Expires"), dataIndex: "expiry_date", render: day },
-                  { title: t("Boxes"), dataIndex: "boxes", align: "right", className: "num" },
-                  ...(can("inventory.update")
-                    ? [
-                        {
-                          title: "",
-                          render: (_: unknown, l: Place) =>
-                            !l.recalled && (
-                              <Button type="primary" size="small" onClick={() => setMoving(l)}>
-                                {t("Put away")}
-                              </Button>
-                            ),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
+              <Flex vertical gap={12}>
+                {can("inventory.update") && unshelved.length > 0 && (
+                  <Flex gap={12} align="center" wrap>
+                    <Typography.Text type="secondary">
+                      {chosen.length === 0
+                        ? t(
+                            "Tick batches to put them on one shelf together. Find narrows the list, for example to one product.",
+                          )
+                        : chosen.length === 1
+                          ? t("1 batch ticked")
+                          : t("{n} batches ticked", { n: chosen.length })}
+                    </Typography.Text>
+                    {chosen.length > 0 && (
+                      <Button type="primary" onClick={() => setShelving(true)}>
+                        {t("Put them on one shelf")}
+                      </Button>
+                    )}
+                  </Flex>
+                )}
+                <Table<Place>
+                  size="small"
+                  rowKey="lot_id"
+                  pagination={{ pageSize: 50, hideOnSinglePage: true }}
+                  scroll={{ x: 640 }}
+                  dataSource={unshelved}
+                  rowSelection={
+                    can("inventory.update")
+                      ? {
+                          selectedRowKeys: ticked,
+                          onChange: (keys) => setTicked(keys as number[]),
+                          selections: [Table.SELECTION_ALL, Table.SELECTION_NONE],
+                          getCheckboxProps: (l) => ({ disabled: l.recalled, "aria-label": item(l) }),
+                        }
+                      : undefined
+                  }
+                  locale={{ emptyText: t("Every box here is on a shelf.") }}
+                  columns={[
+                    {
+                      title: t("Item"),
+                      render: (_, l) => (
+                        <Flex vertical>
+                          <span>{item(l)}</span>
+                          <span style={{ fontSize: 12 }}>{l.sku_code}</span>
+                        </Flex>
+                      ),
+                    },
+                    {
+                      title: t("Batch"),
+                      render: (_, l) => <Link to={`/inventory/batches/${l.lot_id}`}>{l.lot_number}</Link>,
+                    },
+                    { title: t("Expires"), dataIndex: "expiry_date", render: day },
+                    { title: t("Boxes"), dataIndex: "boxes", align: "right", className: "num" },
+                    ...(can("inventory.update")
+                      ? [
+                          {
+                            title: "",
+                            render: (_: unknown, l: Place) =>
+                              !l.recalled && (
+                                <Button type="primary" size="small" onClick={() => setMoving(l)}>
+                                  {t("Put away")}
+                                </Button>
+                              ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </Flex>
             ),
           },
         ]}
       />
+      {shelving && (
+        <PutAwayDialog
+          lots={chosen}
+          warehouseId={id}
+          onClose={(done) => {
+            setShelving(false);
+            if (done) setTicked([]);
+          }}
+        />
+      )}
       {editing && <WarehouseDialog warehouse={d} onClose={() => setEditing(false)} />}
       {adding && <ShelfBlockDialog warehouse={d} onClose={() => setAdding(false)} />}
       {moving && (
@@ -661,6 +705,103 @@ export function MoveDialog({
           </Form.Item>
         </Flex>
       </Form>
+    </Modal>
+  );
+}
+
+/** Every box of the ticked batches onto one shelf: one move per batch, so a batch that can't go says why and the
+ *  rest still move. ponytail: one request per batch; a bulk endpoint if hundreds are routinely put away at once. */
+function PutAwayDialog({
+  lots,
+  warehouseId,
+  onClose,
+}: {
+  lots: Place[];
+  warehouseId: number;
+  onClose: (done: boolean) => void;
+}) {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  const [shelf, setShelf] = useState<number | null>(null);
+  const [done, setDone] = useState(0);
+  const [failed, setFailed] = useState<{ lot: Place; why: string }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const boxes = lots.reduce((n, l) => n + l.boxes, 0);
+  const run = async () => {
+    setBusy(true);
+    setDone(0);
+    const misses: { lot: Place; why: string }[] = [];
+    let code = "";
+    for (const [n, l] of lots.entries()) {
+      try {
+        const body = { lot_id: l.lot_id, quantity: l.boxes, shelf_id: shelf ?? 0 };
+        code = (await unwrap(client.POST("/api/v1/admin/inventory/moves", { body }))).shelf_code;
+      } catch (e) {
+        misses.push({ lot: l, why: (e as Error).message });
+      }
+      setDone(n + 1);
+    }
+    for (const key of ["warehouse", "warehouses", "stock", "stock-sku", "lots"])
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    setBusy(false);
+    setFailed(misses);
+    const moved = lots.length - misses.length;
+    if (moved)
+      void message.success(
+        moved === 1
+          ? t("1 batch is on {shelf} now.", { shelf: code })
+          : t("{n} batches are on {shelf} now.", { n: moved, shelf: code }),
+      );
+    if (!misses.length) onClose(true);
+  };
+  return (
+    <Modal
+      open
+      title={lots.length === 1 ? t("Put 1 batch on a shelf") : t("Put {n} batches on one shelf", { n: lots.length })}
+      okText={boxes === 1 ? t("Move 1 box") : t("Move {n} boxes", { n: boxes })}
+      okButtonProps={{ disabled: !shelf || busy || failed.length > 0, loading: busy }}
+      cancelButtonProps={{ disabled: busy }}
+      cancelText={failed.length ? t("Close") : t("Cancel")}
+      closable={!busy}
+      maskClosable={!busy}
+      onOk={() => void run()}
+      onCancel={() => onClose(failed.length > 0)}
+    >
+      <Typography.Paragraph>{t("Every box of the ticked batches goes on the shelf you pick.")}</Typography.Paragraph>
+      <Form layout="vertical" component="div">
+        <Form.Item label={t("To shelf")} htmlFor="put-away-shelf">
+          <ShelfSelect
+            id="put-away-shelf"
+            warehouseId={warehouseId}
+            value={shelf}
+            onChange={setShelf}
+            allowEmpty={false}
+          />
+        </Form.Item>
+      </Form>
+      {(busy || done > 0) && (
+        <Progress
+          percent={Math.round((done / lots.length) * 100)}
+          aria-label={t("{done} of {n} batches moved", { done, n: lots.length })}
+        />
+      )}
+      {failed.length > 0 && (
+        <Alert
+          type="error"
+          showIcon
+          role="alert"
+          title={failed.length === 1 ? t("1 batch didn't move:") : t("{n} batches didn't move:", { n: failed.length })}
+          description={
+            <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+              {failed.map((f) => (
+                <li key={f.lot.lot_id}>
+                  {item(f.lot)} · {t("batch {number}", { number: f.lot.lot_number })}: {f.why}
+                </li>
+              ))}
+            </ul>
+          }
+        />
+      )}
     </Modal>
   );
 }

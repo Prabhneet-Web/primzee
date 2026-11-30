@@ -45,6 +45,51 @@ test("find where an item is, move it to another shelf, then send a box to anothe
   await expect(page.getByRole("cell", { name: "A-01-1" }).last()).toBeVisible();
 });
 
+test("boxes with no shelf yet go on one shelf together", async ({ page }) => {
+  const warehouses = await (await page.request.get(`${API}/admin/warehouses`, admin)).json();
+  const doha = warehouses.find((w: { warehouse_code: string }) => w.warehouse_code === "DOH-01");
+  const stock = await (await page.request.get(`${API}/admin/inventory?page_size=2`, admin)).json();
+  const lot = `E2EPUT${Date.now().toString().slice(-6)}`;
+  const expiry = new Date(Date.now() + 400 * 864e5).toISOString().slice(0, 10);
+  const lines = stock.results.map((r: { sku_code: string }) => ({
+    code: r.sku_code,
+    quantity: 2,
+    lot_number: lot,
+    expiry_date: expiry,
+  }));
+  const got = await page.request.post(`${API}/admin/inventory/receipts`, {
+    headers: { ...admin.headers, Origin: "http://localhost:5173" },
+    data: { warehouse_id: doha.id, lines },
+  });
+  expect(got.status()).toBe(201); // received with no shelf
+
+  await page.goto(`/inventory/warehouses/${doha.id}?tab=unshelved`);
+  await page.getByLabel("Find in this warehouse").fill(lot);
+  await page.locator(".ant-table-thead").getByRole("checkbox").check(); // every batch Find still shows
+  await expect(page.getByText("2 batches ticked")).toBeVisible();
+  await page.getByRole("button", { name: "Put them on one shelf" }).click();
+  const dialog = page.getByRole("dialog", { name: "Put 2 batches on one shelf" });
+  await dialog.getByLabel("To shelf").fill("B-02-3");
+  await dialog.getByLabel("To shelf").press("Enter");
+  await expectAccessible(page, ".ant-modal");
+  await dialog.getByRole("button", { name: "Move 4 boxes" }).click();
+  await expect(page.getByText("2 batches are on B-02-3 now.")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: lot })).toHaveCount(0);
+});
+
+test("with one warehouse, packing still says where", async ({ page }) => {
+  await page.route(`${API}/admin/warehouses`, async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: (await res.json()).slice(0, 1) }); // as a shop with one warehouse
+  });
+  const number = await paidOrder(page.request);
+  await page.goto(`/orders/${number}`);
+  await page.getByRole("button", { name: "Pack", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: `Pack ${number}` });
+  await expect(drawer.getByLabel("Pack in")).toBeVisible();
+  await expect(drawer.getByText("Doha main warehouse")).toBeVisible();
+});
+
 test("packing asks which warehouse the order is packed in", async ({ page }) => {
   const number = await paidOrder(page.request);
   await page.goto(`/orders/${number}`);

@@ -403,7 +403,7 @@ export function LineItem({
             <span className="brandtag">{line.brand_name}</span>
             {line.product_name}
           </h3>
-          <span className="price">{money(line.line_total, lang)}</span>
+          <span className="price">{money(Number(line.unit_price) * line.quantity, lang)}</span>
         </div>
         <p className="line__meta">
           {line.attributes.pack_quantity ? `${t(d.lensesPerBox, { n: line.attributes.pack_quantity })} · ` : ""}

@@ -17,9 +17,16 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/[page]">):
   const [{ page: slug }, lang] = await Promise.all([params, getLocale()]);
   const page = await getPage(lang, slug);
   if (!page) return { robots: { index: false } };
+  // No search description set in Admin: the page's opening words (search results show about 155 characters).
+  const opening =
+    page.sections
+      .find((s) => s.body)
+      ?.body.replace(/\s+/g, " ")
+      .trim() ?? "";
+  const lead = opening.length > 155 ? `${opening.slice(0, 154).replace(/\s+\S*$/, "")}…` : opening;
   return {
     title: page.title,
-    description: page.seo_description || undefined,
+    description: page.seo_description || lead || undefined,
     alternates: { canonical: `/${lang}/${slug}`, languages: { en: `/en/${slug}`, ar: `/ar/${slug}` } },
   };
 }

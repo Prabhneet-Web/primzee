@@ -498,7 +498,7 @@ function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: 
           "Take each box from the shelf and batch shown (the one that expires first comes first) and check the batch number on the box. Batches too close to expiry are never offered.",
         )}
       </Typography.Paragraph>
-      {active.length > 1 && (
+      {active.length > 0 && (
         <Form layout="vertical" component="div">
           <Form.Item
             label={t("Pack in")}

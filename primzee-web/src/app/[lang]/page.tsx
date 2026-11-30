@@ -5,10 +5,16 @@ import { Reveals } from "@/components/Motion";
 import { RecentlyViewed } from "@/components/RecentlyViewed";
 import { shadesOf, tryOnTarget } from "@/lib/attributes";
 import { getAppConfig, getBanners, getFilters, getProducts } from "@/lib/catalog";
+import { alternates } from "@/lib/seo";
 
+import type { Metadata } from "next";
 import { Fragment, type ReactNode } from "react";
 
 import { getDictionary, getLocale } from "./dictionaries";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { alternates: alternates(await getLocale()) };
+}
 
 export default async function Home() {
   const [lang, d] = await Promise.all([getLocale(), getDictionary()]);

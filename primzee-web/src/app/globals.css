@@ -349,6 +349,7 @@ body.hdr-hidden .pdp__info,body.hdr-hidden .summary{top:24px}
 .acc summary::after{content:"";width:12px;height:12px;background:linear-gradient(currentColor,currentColor) center/100% 1px no-repeat,linear-gradient(currentColor,currentColor) center/1px 100% no-repeat;transition:transform .4s var(--ease-out)}
 .acc details[open] summary::after{transform:rotate(45deg)}
 .acc__body{padding:0 0 26px;color:var(--fg-2);font-size:15px;line-height:1.8;display:grid;gap:12px;font-weight:300}
+.acc__body ul{margin:0;padding-inline-start:18px}
 .specs{display:grid;grid-template-columns:auto 1fr;gap:10px 24px;margin:0}
 .specs dt{font:500 12px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);padding-top:4px}
 .specs dd{margin:0}
@@ -1290,7 +1291,7 @@ body:has(.cookie) .buybar{display:none!important} /* the cookie choice comes fir
 /* ============ v12 (2026-11-22): no "form in a grey box" anywhere ============ */
 /* Panels are soft cards (no hard border, rounded); headings in them are plain, not a display serif. */
 .panel{border:0;border-radius:20px;background:var(--bg-2);padding:clamp(20px,3vw,32px)}
-.panel h2{font:600 22px/1.25 var(--sans);letter-spacing:-.01em;margin-bottom:14px}
+.panel h1,.panel h2{font:600 22px/1.25 var(--sans);letter-spacing:-.01em;margin-bottom:14px}
 /* Numbered sections (checkout, gift cards): one look for every long form */
 :is(.co,.sform) .fs{padding:0 0 28px;margin:0 0 28px}
 :is(.co,.sform) .fs legend{display:flex;align-items:center;gap:12px;margin-bottom:18px;font:600 20px/1.2 var(--sans);letter-spacing:-.01em}

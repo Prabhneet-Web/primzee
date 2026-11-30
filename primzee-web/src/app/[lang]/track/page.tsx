@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
 import { TrackForm } from "@/components/orders/TrackForm";
 import { Crumbs, Perks, Rich } from "@/components/ui";
+import { alternates } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getDictionary()).footer.trackOrder };
+  const [d, lang] = await Promise.all([getDictionary(), getLocale()]);
+  return { title: d.footer.trackOrder, alternates: alternates(lang, "/track") };
 }
 
 export default async function Track() {

@@ -211,6 +211,7 @@ class PromotionsView(StaffView):
         data.is_valid(raise_exception=True)
         promotion = data.save()
         audit(request, "promotion.create", promotion, {"name": promotion.promotion_name})
+        published("settings")  # the home page offer (app-config) may show this code
         return Response(AdminPromotionSerializer(promotion).data, status=201)
 
 
@@ -227,6 +228,7 @@ class PromotionView(StaffView):
         data.is_valid(raise_exception=True)
         promotion = data.save()
         audit(request, "promotion.update", promotion, {"name": promotion.promotion_name})
+        published("settings")  # the home page offer (app-config) may show this code
         return Response(AdminPromotionSerializer(promotion).data)
 
     @extend_schema(responses={204: None}, tags=["admin"])
@@ -247,6 +249,7 @@ class PromotionView(StaffView):
                 409,
             ) from None
         audit(request, "promotion.delete", promotion, {"name": promotion.promotion_name})
+        published("settings")  # the home page offer (app-config) may show this code
         return Response(status=204)
 
 
@@ -260,6 +263,7 @@ class CouponsView(StaffView):
         data.is_valid(raise_exception=True)
         coupon = data.save(promotion=promotion)
         audit(request, "coupon.create", coupon, {"code": coupon.coupon_code})
+        published("settings")  # the home page offer (app-config) may show this code
         return Response(AdminCouponSerializer(coupon).data, status=201)
 
 
@@ -273,6 +277,7 @@ class CouponView(StaffView):
         data.is_valid(raise_exception=True)
         coupon = data.save()
         audit(request, "coupon.update", coupon, {"code": coupon.coupon_code})
+        published("settings")  # the home page offer (app-config) may show this code
         return Response(AdminCouponSerializer(coupon).data)
 
     @extend_schema(responses={204: None}, tags=["admin"])
@@ -287,4 +292,5 @@ class CouponView(StaffView):
                 409,
             ) from None
         audit(request, "coupon.delete", coupon, {"code": coupon_code})
+        published("settings")  # the home page offer (app-config) may show this code
         return Response(status=204)

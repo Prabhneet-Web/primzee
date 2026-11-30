@@ -10,10 +10,11 @@ import { Crumbs, Icon, Reveal, Rich } from "@/components/ui";
 import { tryOnTarget } from "@/lib/attributes";
 import { getFilters, getProducts } from "@/lib/catalog";
 import { money, power, t } from "@/lib/format";
+import { alternates } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const d = await getDictionary();
-  return { title: d.meta.about, alternates: { languages: { en: "/en/about", ar: "/ar/about" } } };
+  const [d, lang] = await Promise.all([getDictionary(), getLocale()]);
+  return { title: d.meta.about, alternates: alternates(lang, "/about") };
 }
 
 const delay = (s: string) => ({ "--d": s }) as CSSProperties;
