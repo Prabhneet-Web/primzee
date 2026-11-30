@@ -328,6 +328,7 @@ export function PackingSlips() {
   if (!loaded) return <Loading shape="detail" />;
   return (
     <div className="slips">
+      <h1 className="sr-only">{t("Packing slips")}</h1>
       <Flex className="no-print" gap={8} style={{ marginBottom: 16 }}>
         <Button type="primary" icon={<PrinterOutlined aria-hidden />} onClick={() => window.print()}>
           {t("Print")}

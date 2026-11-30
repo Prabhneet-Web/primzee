@@ -16501,12 +16501,12 @@ components:
           nullable: true
         estimated_days_min:
           type: integer
-          maximum: 32767
-          minimum: -32768
+          maximum: 365
+          minimum: 0
         estimated_days_max:
           type: integer
-          maximum: 32767
-          minimum: -32768
+          maximum: 365
+          minimum: 0
         is_active:
           type: boolean
       required:
@@ -16544,12 +16544,12 @@ components:
           nullable: true
         estimated_days_min:
           type: integer
-          maximum: 32767
-          minimum: -32768
+          maximum: 365
+          minimum: 0
         estimated_days_max:
           type: integer
-          maximum: 32767
-          minimum: -32768
+          maximum: 365
+          minimum: 0
         is_active:
           type: boolean
       required:

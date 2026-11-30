@@ -331,7 +331,7 @@ export function Promotions() {
         {t("Discount codes and special offers. Customers type the code at checkout.")}
       </Typography.Paragraph>
       <Typography.Paragraph type="secondary">
-        A promotion is the discount; customers use it by typing one of its codes at checkout.
+        {t("A promotion is the discount; customers use it by typing one of its codes at checkout.")}
       </Typography.Paragraph>
       {promotions.error ? (
         <ErrorState error={promotions.error} retry={() => promotions.refetch()} />
@@ -630,7 +630,7 @@ export function PromotionEditor() {
                       [
                         c.usage_limit_total ? t("{n} uses", { n: c.usage_limit_total }) : t("Unlimited"),
                         t("{value} per customer", { value: c.usage_limit_per_user ?? 1 }),
-                        c.is_first_order_only && "first order only",
+                        c.is_first_order_only && t("first order only"),
                       ]
                         .filter(Boolean)
                         .join(" · "),

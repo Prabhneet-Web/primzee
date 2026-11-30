@@ -1,6 +1,10 @@
 """PRIMZEE Admin: store settings and shipping options (settings.update)."""
 
+import re
+from decimal import Decimal
+
 from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -158,17 +162,40 @@ class ShippingMethodSerializer(serializers.ModelSerializer):
             "estimated_days_max",
             "is_active",
         ]
+        # A negative price or day count would break checkout (an order's delivery charge can't be below zero).
+        extra_kwargs = {
+            "method_code": {"validators": []},  # unique: checked below with a clear message
+            "base_rate_amount": {"min_value": Decimal(0)},
+            "free_shipping_threshold": {"min_value": Decimal(0)},
+            "estimated_days_min": {"min_value": 0, "max_value": 365},
+            "estimated_days_max": {"min_value": 0, "max_value": 365},
+        }
+
+    def validate_method_code(self, code: str) -> str:
+        # The code is the option's address in the admin (/shipping-methods/<code>): a space or "/" would leave a row
+        # that can never be opened, changed or deleted.
+        code = code.strip().lower()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,19}", code):
+            raise serializers.ValidationError(_("Use small letters, numbers, dashes or underscores, e.g. same-day."))
+        taken = ShippingMethod.objects.filter(method_code=code)
+        if self.instance:
+            taken = taken.exclude(pk=self.instance.pk)
+        if taken.exists():
+            raise serializers.ValidationError(_("Another delivery option already uses this code."))
+        return code
 
     def validate_carrier_code(self, code: str) -> str:
         if code not in ("aramex", "primzee", "pickup"):
-            raise serializers.ValidationError("Choose Aramex, PRIMZEE's own delivery, or customer pickup.")
+            raise serializers.ValidationError(_("Choose Aramex, PRIMZEE's own delivery, or customer pickup."))
         return code
 
     def validate(self, data):
         low = data.get("estimated_days_min", getattr(self.instance, "estimated_days_min", 0))
         high = data.get("estimated_days_max", getattr(self.instance, "estimated_days_max", 0))
         if low > high:
-            raise serializers.ValidationError({"estimated_days_max": "Must be the same as or more than the minimum."})
+            raise serializers.ValidationError(
+                {"estimated_days_max": _("Must be the same as or more than the minimum.")}
+            )
         return data
 
 
@@ -257,7 +284,7 @@ class AdminDeliverySlotSerializer(serializers.ModelSerializer):
         start = data.get("start_time", getattr(self.instance, "start_time", None))
         end = data.get("end_time", getattr(self.instance, "end_time", None))
         if start and end and end <= start:
-            raise serializers.ValidationError({"end_time": "Must be later than the start."})
+            raise serializers.ValidationError({"end_time": _("Must be later than the start.")})
         return data
 
 
@@ -333,10 +360,11 @@ class AdminRewardTierSerializer(serializers.ModelSerializer):
     class Meta:
         model = RewardTier
         fields = ["id", "tier_name", "tier_name_ar", "min_spend_12m", "earn_multiplier", "benefits", "benefits_ar"]
+        extra_kwargs = {"min_spend_12m": {"min_value": Decimal(0)}}
 
     def validate_earn_multiplier(self, value):
         if not 1 <= value <= 10:
-            raise serializers.ValidationError("From 1 (normal points) to 10.")
+            raise serializers.ValidationError(_("From 1 (normal points) to 10."))
         return value
 
 

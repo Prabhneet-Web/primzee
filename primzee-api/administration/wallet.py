@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from django.db.models import Count, F, Min, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
@@ -122,8 +123,19 @@ class WalletAdjustInput(serializers.Serializer):
 
     def validate_amount(self, value: Decimal) -> Decimal:
         if value == 0:
-            raise serializers.ValidationError("Enter an amount to add (e.g. 50) or remove (e.g. -50).")
+            raise serializers.ValidationError(_("Enter an amount to add (e.g. 50) or remove (e.g. -50)."))
         return value
+
+    def validate_expires_on(self, value):
+        if value is not None and value <= timezone.localdate():  # it would be gone before the customer saw it
+            raise serializers.ValidationError(_("Pick a day after today, or leave it empty."))
+        return value
+
+
+def closed(user) -> None:
+    """Credit or points for an account that's closed (erased or switched off) could never be used."""
+    if not user.is_active:
+        raise ApiError("account_closed", _("This customer's account is closed, so nothing can be added to it."), 409)
 
 
 class CustomerWalletView(StaffView):
@@ -140,6 +152,8 @@ class CustomerWalletView(StaffView):
         data = WalletAdjustInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
+        if v["amount"] > 0:
+            closed(user)
         if v["amount"] > 0 and needs_second_person(v["amount"]):
             asked = CreditRequest.objects.create(
                 user=user, amount=v["amount"], note=v["note"], expires_on=v.get("expires_on"), requested_by=request.user
@@ -445,7 +459,6 @@ class DecideView(StaffView):
     @extend_schema(tags=["admin"], request=DecideInput, responses=CreditRequestSerializer)
     def post(self, request, request_id: int):
         from django.db import transaction
-        from django.utils import timezone
 
         data = DecideInput(data=request.data)
         data.is_valid(raise_exception=True)
@@ -462,6 +475,14 @@ class DecideView(StaffView):
                     _("You asked for this credit, so someone else must approve it."),
                     409,
                 )
+            if data.validated_data["approve"]:
+                closed(asked.user)
+                if asked.expires_on and asked.expires_on <= timezone.localdate():
+                    raise ApiError(
+                        "expiry_passed",
+                        _("This credit's expiry date has passed. Reject it and ask again with a later date."),
+                        409,
+                    )
             asked.approved, asked.decided_by, asked.decided_at = (
                 data.validated_data["approve"],
                 request.user,
