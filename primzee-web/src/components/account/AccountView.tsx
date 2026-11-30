@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
@@ -12,8 +12,8 @@ import { Reminders } from "@/components/account/Reminders";
 import { Rewards } from "@/components/account/Rewards";
 import { Wallet } from "@/components/account/Wallet";
 import { Reorders } from "@/components/account/Reorders";
-import { PhoneCode, SignIn } from "@/components/SignIn";
-import { EmptyState, Icon, LoadFailed, Perks, plain, Rich } from "@/components/ui";
+import { appleToken, googleButton, PhoneCode, SignIn, useSignInWays } from "@/components/SignIn";
+import { EmptyState, Icon, LoadFailed, Perks, plain } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { client, messageOf, type Order } from "@/lib/client";
@@ -39,12 +39,26 @@ const TABS: Tab[] = [
 function AccountStrip({ lang, d, open }: { lang: Locale; d: Strings; open: (tab: Tab) => void }) {
   const a = d.account;
   const { wallet } = useCommerce();
-  const [points, setPoints] = useState<number | null>(null);
+  const [points, setPoints] = useState<{ balance: number; value: string; soon: string | null } | null>(null);
   useEffect(() => {
     let alive = true;
-    void client
-      .GET("/api/v1/store/me/rewards")
-      .then(({ data }) => alive && setPoints(data?.enabled ? data.balance : null));
+    void client.GET("/api/v1/store/me/rewards").then(
+      ({ data }) =>
+        alive &&
+        setPoints(
+          data?.enabled
+            ? {
+                balance: data.balance,
+                value: data.balance_value,
+                // only worth a warning in the last 30 days
+                soon:
+                  data.expires_on && new Date(`${data.expires_on}T12:00:00`).getTime() - Date.now() < 30 * 864e5
+                    ? data.expires_on
+                    : null,
+              }
+            : null,
+        ),
+    );
     return () => {
       alive = false;
     };
@@ -71,8 +85,18 @@ function AccountStrip({ lang, d, open }: { lang: Locale; d: Strings; open: (tab:
       {points !== null && (
         <button type="button" onClick={() => open("rewards")}>
           <span className="eyebrow">{a.rewards}</span>
-          <b className="price">{points.toLocaleString(locale)}</b>
-          <small>{a.pointsWord}</small>
+          <b className="price">{points.balance.toLocaleString(locale)}</b>
+          <small>{t(a.pointsWorthShort, { value: money(points.value, lang) })}</small>
+          {points.soon && (
+            <small className="is-warn">
+              {t(a.pointsSoon, {
+                date: new Date(`${points.soon}T12:00:00`).toLocaleDateString(locale, {
+                  day: "numeric",
+                  month: "short",
+                }),
+              })}
+            </small>
+          )}
         </button>
       )}
     </div>
@@ -81,6 +105,7 @@ function AccountStrip({ lang, d, open }: { lang: Locale; d: Strings; open: (tab:
 
 export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
   const { me, signOut } = useCommerce();
+  const ways = useSignInWays(d.account, lang);
   // ?tab=reminders (from a reminder email) opens that tab; read once, in the browser.
   const [tab, setTab] = useState<Tab>(() => {
     const asked = typeof window === "undefined" ? null : new URLSearchParams(location.search).get("tab");
@@ -95,7 +120,7 @@ export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
         <section className="panel">
           <h2>{a.signInTitle}</h2>
           <p className="note" style={{ marginBottom: 20 }}>
-            {a.signInLede}
+            {ways}
           </p>
           {/* After signing in, stay on the tab a link asked for (?tab=wallet from an email). */}
           <SignIn lang={lang} d={a} failed={d.bag.failed} onDone={() => undefined} />
@@ -180,8 +205,8 @@ export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
         {tab === "prescriptions" && <Prescriptions d={d} />}
         {tab === "reorders" && <Reorders lang={lang} d={d} />}
         {tab === "reminders" && <Reminders lang={lang} d={d} />}
-        {tab === "profile" && <Profile d={d} />}
-        {tab === "privacy" && <Privacy d={d} />}
+        {tab === "profile" && <Profile lang={lang} d={d} />}
+        {tab === "privacy" && <Privacy lang={lang} d={d} />}
       </div>
       <div className="stack" style={{ maxWidth: 360 }}>
         <Link className="btn btn--ghost" href={`/${lang}/wishlist`}>
@@ -425,7 +450,7 @@ function Addresses({ d }: { d: Strings }) {
   );
 }
 
-function Profile({ d }: { d: Strings }) {
+function Profile({ lang, d }: { lang: Locale; d: Strings }) {
   const { me, refreshMe } = useCommerce();
   const { toast } = useShop();
   const [verifying, setVerifying] = useState(false);
@@ -487,11 +512,101 @@ function Profile({ d }: { d: Strings }) {
             </button>
           ))}
       </section>
+      <Connected lang={lang} d={d} />
     </div>
   );
 }
 
-function Privacy({ d }: { d: Strings }) {
+const PROVIDER_NAMES = { google: "Google", apple: "Apple" } as const;
+
+/** Google and Apple connected to this account, so one person keeps one account (orders, wallet, points). Shown only
+ *  for providers that are switched on; the API refuses to disconnect the last way to sign in, and says why. */
+function Connected({ lang, d }: { lang: Locale; d: Strings }) {
+  const { me, refreshMe, signIn } = useCommerce();
+  const { toast } = useShop();
+  const a = d.account;
+  const googleBox = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState("");
+  const linked = (provider: keyof typeof PROVIDER_NAMES) => me?.identities.find((i) => i.provider === provider);
+  const google = linked("google");
+
+  const done = async (err: unknown, words: string, provider: keyof typeof PROVIDER_NAMES) => {
+    if (err) return setError(messageOf(err, d.bag.failed));
+    setError("");
+    await refreshMe();
+    toast(t(words, { provider: PROVIDER_NAMES[provider] }));
+  };
+  const connect = async (provider: keyof typeof PROVIDER_NAMES, token: string, nonce: string) => {
+    const { error: err } = await client.POST("/api/v1/store/me/identities", {
+      body: { provider, id_token: token, nonce },
+    });
+    await done(err, a.connectedToast, provider);
+  };
+  const disconnect = async (provider: keyof typeof PROVIDER_NAMES) => {
+    if (!confirm(t(a.disconnectConfirm, { provider: PROVIDER_NAMES[provider] }))) return;
+    const { error: err } = await client.DELETE("/api/v1/store/me/identities/{provider}", {
+      params: { path: { provider } },
+    });
+    await done(err, a.disconnectedToast, provider);
+  };
+
+  useEffect(() => {
+    if (!signIn.google || google || !googleBox.current) return;
+    void googleButton(googleBox.current, lang, (token, nonce) => void connect("google", token, nonce));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- render the Google button when it's needed
+  }, [signIn.google, Boolean(google), lang]);
+
+  if (!me || (!signIn.google && !signIn.apple)) return null;
+  const row = (provider: keyof typeof PROVIDER_NAMES, action: ReactNode) => {
+    const mine = linked(provider);
+    return (
+      <li key={provider}>
+        <span>
+          <b>{PROVIDER_NAMES[provider]}</b>
+          <small className="muted">{mine ? t(a.connectedAs, { email: mine.email }) : a.notConnected}</small>
+        </span>
+        {mine ? (
+          <button type="button" className="textbtn" onClick={() => void disconnect(provider)}>
+            {a.disconnect}
+          </button>
+        ) : (
+          action
+        )}
+      </li>
+    );
+  };
+  return (
+    <section className="panel">
+      <h2>{a.connectTitle}</h2>
+      <p className="note">{a.connectLede}</p>
+      <ul className="ledger ledger--connect">
+        {signIn.google && row("google", <div ref={googleBox} className="connect__google" />)}
+        {signIn.apple &&
+          row(
+            "apple",
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={async () => {
+                const got = await appleToken(lang);
+                if (got) await connect("apple", got.token, got.nonce);
+              }}
+            >
+              {t(a.connectWith, { provider: "Apple" })}
+            </button>,
+          )}
+      </ul>
+      {error && (
+        <p className="field__err" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
+  const ways = useSignInWays(d.account, lang);
   const { signOut } = useCommerce();
   const { toast } = useShop();
   const a = d.account;
@@ -526,7 +641,7 @@ function Privacy({ d }: { d: Strings }) {
         </button>
       </div>
       <p className="note" style={{ marginTop: 16 }}>
-        <Rich text={d.account.signInLede} />
+        {ways}
       </p>
     </section>
   );

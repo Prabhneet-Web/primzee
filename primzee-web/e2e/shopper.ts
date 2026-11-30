@@ -9,7 +9,7 @@ export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export const HOST = new URL(API).hostname;
 export const SHOP = `http://${HOST}:3100`;
 
-export type Session = { access: string; refresh: string; phone: string };
+export type Session = { access: string; refresh: string; phone: string; user_id: number };
 
 /** A new shopper with wallet credit, signed in: `manage.py dev_shopper` (refuses unless the API runs with DEBUG). */
 export function shopper(wallet = "0", expiring = "0"): Session {

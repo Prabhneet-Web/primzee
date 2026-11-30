@@ -86,6 +86,11 @@ class OrderPickupSerializer(serializers.Serializer):
     map_url = serializers.CharField()
 
 
+class PointsComingSerializer(serializers.Serializer):
+    points = serializers.IntegerField()
+    on = serializers.DateField(allow_null=True, help_text="The day they arrive; empty while a return is open")
+
+
 class OrderSerializer(serializers.Serializer):
     order_number = serializers.CharField()
     order_status = serializers.CharField()
@@ -118,6 +123,14 @@ class OrderSerializer(serializers.Serializer):
     shipments = ShipmentSerializer(many=True)
     can_cancel = serializers.SerializerMethodField()
     can_return = serializers.SerializerMethodField()
+    points_on_the_way = serializers.SerializerMethodField(
+        help_text="For its shopper: the points this order brings once it can no longer be returned"
+    )
+
+    @extend_schema_field(PointsComingSerializer(allow_null=True))
+    def get_points_on_the_way(self, order) -> dict | None:
+        coming = self.context.get("points_on_the_way")
+        return {"points": coming["points"], "on": coming["on"]} if coming else None
 
     def get_payment_method(self, order) -> str:
         """How the rest was paid; "gift_card" only when the gift card paid it all."""

@@ -28,6 +28,11 @@ app.conf.beat_schedule = {
     },
     "send-gift-cards": {"task": "payments.tasks.send_due_gift_cards", "schedule": crontab(hour=5, minute=10)},
     "send-reorder-reminders": {"task": "shopping.tasks.send_due_reorders", "schedule": crontab(hour=5, minute=5)},
+    # Orders past their return window earn their points (Doha 02:30 = 23:30 UTC).
+    "finalize-points": {"task": "shopping.tasks.finalize_points", "schedule": crontab(hour=23, minute=30)},
+    # Points with no order for points_expiry_months expire (Doha 02:40); a reminder goes 30 days before (08:20).
+    "expire-points": {"task": "shopping.tasks.expire_points", "schedule": crontab(hour=23, minute=40)},
+    "remind-expiring-points": {"task": "shopping.tasks.remind_expiring_points", "schedule": crontab(hour=5, minute=20)},
     # Last week's figures to finance staff: Sunday 08:00 Doha (05:00 UTC), the first day of Qatar's working week.
     "send-weekly-summary": {
         "task": "accounting.tasks.send_weekly_summary",

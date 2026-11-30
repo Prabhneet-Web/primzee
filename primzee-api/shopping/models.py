@@ -239,6 +239,7 @@ class PointsType(models.TextChoices):
     REVERSED = "reversed"  # earned on boxes that were returned
     REFERRAL = "referral"  # a friend's first order was delivered
     ADJUSTED = "adjusted"  # by staff, with a note
+    EXPIRED = "expired"  # no delivered order for points_expiry_months
 
 
 class PointsEntry(models.Model):

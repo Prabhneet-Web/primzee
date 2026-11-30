@@ -43,6 +43,7 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
 
   const n = (x: number) => x.toLocaleString(lang);
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB");
+  const day = (iso: string) => date(`${iso}T12:00:00`); // a calendar day: midday, so no time zone shifts it
   const next = r.next_tier;
   const progress = next ? Math.min(100, (Number(r.spend_12m) / Number(next.min_spend_12m)) * 100) : 100;
   const offer = r.referral
@@ -94,7 +95,26 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
               ))}
             </ul>
           )}
+          {r.expires_on && <p className="note">{t(a.pointsExpire, { date: day(r.expires_on) })}</p>}
           <p className="note">{t(a.pointsHow, { min: n(r.min_redeem) })}</p>
+          {r.pending.length > 0 && (
+            <>
+              <h3 className="panel__sub">{a.pointsComing}</h3>
+              <ul className="ledger">
+                {r.pending.map((p) => (
+                  <li key={p.order_number}>
+                    <span>
+                      <b>{t(a.pointsComingRow, { points: n(p.points), order: p.order_number })}</b>
+                      <small className="muted">
+                        {p.on ? t(a.pointsComingOn, { date: day(p.on) }) : a.pointsComingReturn}
+                      </small>
+                    </span>
+                    <span className="price">+{n(p.points)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
 
         {r.referral && (

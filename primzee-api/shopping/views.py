@@ -398,6 +398,12 @@ class ReferralSerializer(serializers.Serializer):
     friends = serializers.IntegerField(help_text="Friends whose first order was delivered")
 
 
+class PointsOnTheWaySerializer(serializers.Serializer):
+    order_number = serializers.CharField()
+    points = serializers.IntegerField()
+    on = serializers.DateField(allow_null=True, help_text="The day they arrive; empty while a return is open")
+
+
 class RewardsSerializer(serializers.Serializer):
     enabled = serializers.BooleanField()
     balance = serializers.IntegerField()
@@ -411,6 +417,9 @@ class RewardsSerializer(serializers.Serializer):
     tiers = TierSerializer(many=True)
     history = PointsRowSerializer(many=True)
     referral = ReferralSerializer(allow_null=True)
+    pending = PointsOnTheWaySerializer(many=True, help_text="Delivered orders not final yet, soonest first")
+    pending_points = serializers.IntegerField()
+    expires_on = serializers.DateField(allow_null=True, help_text="When all the points go unless an order comes first")
 
 
 class RewardsView(APIView):
@@ -429,6 +438,7 @@ class RewardsView(APIView):
         user = request.user
         have, each = rewards.balance(user), Decimal(str(store_settings.get("point_value")))
         standing = rewards.standing(user)
+        coming = rewards.pending(user)
         code = rewards.referral_code(user) if rewards.enabled() else None
         return Response(
             RewardsSerializer(
@@ -444,6 +454,9 @@ class RewardsView(APIView):
                     "next_tier": standing.next_tier,
                     "tiers": RewardTier.objects.order_by("min_spend_12m", "pk"),
                     "history": user.points_entries.order_by("-created_at", "-pk")[:50],
+                    "pending": coming,
+                    "pending_points": sum(row["points"] for row in coming),
+                    "expires_on": rewards.expires_on(user, have),
                     "referral": code
                     and {
                         "code": code.coupon_code,

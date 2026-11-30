@@ -3859,6 +3859,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store/me/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Connect Google / Apple to this account (Account, Profile), so one person keeps one account. */
+        post: operations["store_me_identities_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store/me/identities/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["store_me_identities_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/store/me/phone/request": {
         parameters: {
             query?: never;
@@ -5596,6 +5629,15 @@ export interface components {
             /** @description Bank transfer or gateway reference */
             provider_refund_reference: string;
         };
+        ConnectInputRequest: {
+            provider: components["schemas"]["ProviderEnum"];
+            id_token: string;
+            nonce?: string;
+        };
+        ConnectedAccount: {
+            provider: string;
+            email: string;
+        };
         ContactInputRequest: {
             name: string;
             /** Format: email */
@@ -5721,6 +5763,18 @@ export interface components {
                 [key: string]: unknown;
             }[];
             points_balance: number;
+            /**
+             * Format: decimal
+             * @description What they're worth (QAR)
+             */
+            points_value: string;
+            /** @description From delivered orders that can still be returned */
+            points_on_the_way: number;
+            /**
+             * Format: date
+             * @description Unless they order before then
+             */
+            points_expire_on: string | null;
             reward_tier: string | null;
             points_history: {
                 [key: string]: unknown;
@@ -6505,6 +6559,8 @@ export interface components {
             preferred_language?: string;
             marketing_opt_in?: boolean;
             readonly sign_in_methods: string[];
+            /** @description Google / Apple accounts connected, with their email */
+            readonly identities: components["schemas"]["ConnectedAccount"][];
         };
         Media: {
             media_url: string;
@@ -6807,6 +6863,8 @@ export interface components {
             shipments: components["schemas"]["Shipment"][];
             readonly can_cancel: boolean;
             readonly can_return: boolean;
+            /** @description For its shopper: the points this order brings once it can no longer be returned */
+            readonly points_on_the_way: components["schemas"]["PointsComing"] | null;
         };
         OrderAddress: {
             recipient_name: string;
@@ -7260,6 +7318,8 @@ export interface components {
             shipments: components["schemas"]["Shipment"][];
             readonly can_cancel: boolean;
             readonly can_return: boolean;
+            /** @description For its shopper: the points this order brings once it can no longer be returned */
+            readonly points_on_the_way: components["schemas"]["PointsComing"] | null;
             /** @description Guests open their order with this (X-Order-Token). */
             order_token: string;
         };
@@ -7328,10 +7388,27 @@ export interface components {
             /** Format: decimal */
             previous_revenue: string | null;
         };
+        PointsComing: {
+            points: number;
+            /**
+             * Format: date
+             * @description The day they arrive; empty while a return is open
+             */
+            on: string | null;
+        };
         PointsInputRequest: {
             points: number;
             /** @description Why: the customer sees it in their history. */
             note: string;
+        };
+        PointsOnTheWay: {
+            order_number: string;
+            points: number;
+            /**
+             * Format: date
+             * @description The day they arrive; empty while a return is open
+             */
+            on: string | null;
         };
         PointsRow: {
             points: number;
@@ -8162,6 +8239,14 @@ export interface components {
             tiers: components["schemas"]["Tier"][];
             history: components["schemas"]["PointsRow"][];
             referral: components["schemas"]["Referral"] | null;
+            /** @description Delivered orders not final yet, soonest first */
+            pending: components["schemas"]["PointsOnTheWay"][];
+            pending_points: number;
+            /**
+             * Format: date
+             * @description When all the points go unless an order comes first
+             */
+            expires_on: string | null;
         };
         Role: {
             role_code: string;
@@ -8704,6 +8789,8 @@ export interface components {
             shipments: components["schemas"]["StaffShipment"][];
             readonly can_cancel: boolean;
             readonly can_return: boolean;
+            /** @description For its shopper: the points this order brings once it can no longer be returned */
+            readonly points_on_the_way: components["schemas"]["PointsComing"] | null;
             payments: components["schemas"]["StaffPayment"][];
             customer_note: string;
             cancellation_reason: string;
@@ -15684,6 +15771,49 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+        };
+    };
+    store_me_identities_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    store_me_identities_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

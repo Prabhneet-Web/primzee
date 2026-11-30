@@ -155,15 +155,76 @@ function loadScript(src: string): Promise<void> {
   });
 }
 
+/**
+ * Google's own button in `el`; `onToken` gets the ID token and the nonce made for it. The nonce is fresh each time
+ * and echoed inside the token, so a token taken from elsewhere can't be replayed here (the API checks it).
+ */
+export async function googleButton(
+  el: HTMLElement,
+  lang: Locale,
+  onToken: (token: string, nonce: string) => void,
+): Promise<void> {
+  await loadScript("https://accounts.google.com/gsi/client");
+  const google = (window as unknown as { google: Google }).google;
+  const nonce = crypto.randomUUID();
+  google.accounts.id.initialize({
+    client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
+    nonce,
+    callback: ({ credential }: { credential: string }) => onToken(credential, nonce),
+  });
+  google.accounts.id.renderButton(el, {
+    theme: "outline",
+    size: "large",
+    shape: "pill",
+    text: "continue_with",
+    locale: lang,
+    width: Math.max(200, Math.min(320, Math.floor(el.getBoundingClientRect().width) || 320)), // fits a phone
+  });
+}
+
+/** Apple's popup: the ID token, its nonce and (first time only) the name; null when the shopper closes it. */
+export async function appleToken(
+  lang: Locale,
+): Promise<{ token: string; nonce: string; first?: string; last?: string } | null> {
+  await loadScript(
+    `https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/${lang === "ar" ? "ar_SA" : "en_US"}/appleid.auth.js`,
+  );
+  const AppleID = (window as unknown as { AppleID: Apple }).AppleID;
+  const nonce = crypto.randomUUID();
+  AppleID.auth.init({
+    clientId: process.env.NEXT_PUBLIC_APPLE_CLIENT_ID,
+    scope: "name email",
+    redirectURI: `${location.origin}/${lang}/account`,
+    nonce,
+    usePopup: true,
+  });
+  try {
+    const result = await AppleID.auth.signIn();
+    const name = result.user?.name;
+    return { token: result.authorization.id_token, nonce, first: name?.firstName, last: name?.lastName };
+  } catch {
+    return null; // closed the popup
+  }
+}
+
+/** "Use your mobile number, Google or Apple.", naming only the ways to sign in that are switched on. */
+export function useSignInWays(d: Strings, lang: Locale): string {
+  const { signIn } = useCommerce();
+  const ways = [signIn.whatsapp && d.signInPhone, signIn.google && "Google", signIn.apple && "Apple"].filter(
+    (w): w is string => Boolean(w),
+  );
+  return t(d.signInLede, { ways: new Intl.ListFormat(lang, { type: "disjunction" }).format(ways) });
+}
+
 /** Sign in: WhatsApp code, or Google / Apple when their client ids are configured (scripts load only then). */
 export function SignIn({ lang, d, failed, onDone }: { lang: Locale; d: Strings; failed: string; onDone: () => void }) {
   const { signIn, refreshMe } = useCommerce();
   const googleBox = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
 
-  const social = async (provider: "google" | "apple", idToken: string, first = "", last = "") => {
+  const social = async (provider: "google" | "apple", idToken: string, nonce: string, first = "", last = "") => {
     const { error: err } = await client.POST("/api/v1/auth/social", {
-      body: { provider, id_token: idToken, first_name: first, last_name: last },
+      body: { provider, id_token: idToken, nonce, first_name: first, last_name: last },
     });
     if (err) return setError(messageOf(err, failed));
     await refreshMe();
@@ -172,42 +233,13 @@ export function SignIn({ lang, d, failed, onDone }: { lang: Locale; d: Strings; 
 
   useEffect(() => {
     if (!signIn.google || !googleBox.current) return;
-    const box = googleBox.current;
-    void loadScript("https://accounts.google.com/gsi/client").then(() => {
-      const google = (window as unknown as { google: Google }).google;
-      google.accounts.id.initialize({
-        client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
-        callback: ({ credential }: { credential: string }) => void social("google", credential),
-      });
-      google.accounts.id.renderButton(box, {
-        theme: "outline",
-        size: "large",
-        shape: "pill",
-        text: "continue_with",
-        locale: lang,
-        width: 320,
-      });
-    });
+    void googleButton(googleBox.current, lang, (token, nonce) => void social("google", token, nonce));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- render the Google button once
   }, [signIn.google, lang]);
 
   const apple = async () => {
-    await loadScript(
-      `https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/${lang === "ar" ? "ar_SA" : "en_US"}/appleid.auth.js`,
-    );
-    const AppleID = (window as unknown as { AppleID: Apple }).AppleID;
-    AppleID.auth.init({
-      clientId: process.env.NEXT_PUBLIC_APPLE_CLIENT_ID,
-      scope: "name email",
-      redirectURI: `${location.origin}/${lang}/account`,
-      usePopup: true,
-    });
-    try {
-      const result = await AppleID.auth.signIn();
-      await social("apple", result.authorization.id_token, result.user?.name?.firstName, result.user?.name?.lastName);
-    } catch {
-      /* closed the popup */
-    }
+    const got = await appleToken(lang);
+    if (got) await social("apple", got.token, got.nonce, got.first, got.last);
   };
 
   return (

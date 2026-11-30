@@ -457,7 +457,8 @@ export function Shell() {
           </Flex>
         </Layout.Header>
         <Layout.Content style={{ padding: screens.md ? "28px 32px" : "20px 16px" }}>
-          <main id="main" style={{ maxWidth: 1440, marginInline: "auto" }}>
+          {/* Layout.Content is the page's one main landmark; this is only the skip link's target. */}
+          <div id="main" tabIndex={-1} style={{ maxWidth: 1440, marginInline: "auto", outline: "none" }}>
             {sections.length ? (
               <Suspense fallback={<Loading shape="page" />}>
                 <Outlet />
@@ -465,7 +466,7 @@ export function Shell() {
             ) : (
               <NoAccess title={t("Your account has no admin role yet. Ask the owner to give you one.")} />
             )}
-          </main>
+          </div>
         </Layout.Content>
       </Layout>
       <Modal

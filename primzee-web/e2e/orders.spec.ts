@@ -88,6 +88,38 @@ test("a delivered order: dates as Qatar reads them, the courier by name, a revie
   await guest.close();
 });
 
+test("points: on the way until the order can't be returned, worth in QAR, and when they expire", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const s = shopper();
+  const { number } = await delivered(request, s, baseURL ?? "");
+  const admin = { "X-Client": "primzee-admin/0.1.0", Origin: baseURL ?? "" };
+  const given = await request.post(`${API}/api/v1/admin/customers/${s.user_id}/points`, {
+    headers: admin,
+    data: { points: 500, note: "Welcome" },
+  });
+  expect(given.ok()).toBe(true);
+
+  await signIn(page, s);
+  await page.goto(`${SHOP}/en/account/orders/${number}`);
+  // Points wait until the boxes can no longer come back: never handed out and taken back.
+  await expect(
+    page.getByText(/^You'll get \d+ points on \d{1,2} [A-Z][a-z]{2}, once this order can no longer be returned\.$/),
+  ).toBeVisible();
+
+  await page.goto(`${SHOP}/en/account?tab=rewards`);
+  await expect(page.getByRole("heading", { name: "On the way" })).toBeVisible();
+  await expect(page.getByText(`points from order ${number}`, { exact: false })).toBeVisible();
+  await expect(
+    page.getByText(/^Your points expire on \d{2}\/\d{2}\/\d{4} unless you order again before then\.$/),
+  ).toBeVisible();
+  const strip = page.getByRole("group", { name: "Your wallet and points" });
+  await expect(strip).toContainText(/500\s*points · worth QAR\s?10/); // what they're worth, next to the wallet
+  await expectAccessible(page);
+});
+
 test("a reorder link that no longer works says so under a page heading", async ({ page }) => {
   await page.goto("/en/reorder/not-a-real-token");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

@@ -8,7 +8,7 @@ import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { LensSvg } from "@/components/illustrations";
 import { useShop } from "@/components/providers";
-import { SignIn } from "@/components/SignIn";
+import { SignIn, useSignInWays } from "@/components/SignIn";
 import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import { client, messageOf, type Order } from "@/lib/client";
@@ -49,6 +49,7 @@ export function OrderView({
   confirmation?: boolean;
 }) {
   const { add, me } = useCommerce();
+  const ways = useSignInWays(d.account, lang);
   const { toast } = useShop();
   // undefined: loading; null: no such order (or not yours); "failed": the server or the network let us down
   const [order, setOrder] = useState<Order | null | undefined | "failed">(undefined);
@@ -109,7 +110,7 @@ export function OrderView({
         <section className="panel">
           <h1>{o.signInToSee}</h1>
           <p className="note" style={{ marginBottom: 20 }}>
-            {d.account.signInLede}
+            {ways}
           </p>
           <SignIn lang={lang} d={d.account} failed={d.bag.failed} onDone={() => undefined} />
         </section>
@@ -324,6 +325,19 @@ export function OrderView({
               })}
             </p>
           ))}
+          {order.points_on_the_way && (
+            <p className="note">
+              {order.points_on_the_way.on
+                ? t(o.pointsComing, {
+                    points: order.points_on_the_way.points.toLocaleString(locale),
+                    date: new Date(`${order.points_on_the_way.on}T12:00:00`).toLocaleDateString(locale, {
+                      day: "numeric",
+                      month: "short",
+                    }),
+                  })
+                : t(o.pointsComingReturn, { points: order.points_on_the_way.points.toLocaleString(locale) })}
+            </p>
+          )}
           {order.payment_method === "cash_on_delivery" && order.payment_status !== "paid" && (
             <p className="notice">
               {t(o.codPay, { total: money(Number(order.total) - Number(order.gift_card_amount), lang) })}

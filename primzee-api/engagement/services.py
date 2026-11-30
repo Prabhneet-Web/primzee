@@ -52,6 +52,13 @@ DEFAULTS = {
         _("Your wallet credit expires soon"),
         _("{amount} of credit in your PRIMZEE wallet expires on {date}. Use it before then.\n\n{url}"),
     ),
+    "points.expiring": (
+        _("Your PRIMZEE points expire soon"),
+        _(
+            "Your {points} points (worth {value}) expire on {date}. Order before then to keep them, and use them "
+            "at checkout.\n\nYour points: {url}"
+        ),
+    ),
     "question.answered": (
         _("Your question about {product_name}"),
         _("You asked: {question}\n\nOur answer: {answer}\n\nSee it on the product page: {url}"),

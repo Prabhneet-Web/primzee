@@ -1,6 +1,7 @@
 """PRIMZEE Admin: customers (and their data requests), staff and roles, the audit log."""
 
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Sum
@@ -11,6 +12,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 
+from administration import store_settings
 from administration.dashboard import SOLD
 from administration.models import AuditLog
 from administration.reports import _csv
@@ -96,6 +98,9 @@ class CustomerSerializer(CustomerRowSerializer):
     prescriptions = serializers.ListField(child=serializers.DictField())
     reorder_plans = serializers.ListField(child=serializers.DictField())
     points_balance = serializers.IntegerField()
+    points_value = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="What they're worth (QAR)")
+    points_on_the_way = serializers.IntegerField(help_text="From delivered orders that can still be returned")
+    points_expire_on = serializers.DateField(allow_null=True, help_text="Unless they order before then")
     reward_tier = serializers.CharField(allow_null=True)
     points_history = serializers.ListField(child=serializers.DictField())
     orders = CustomerOrderSerializer(many=True)
@@ -136,6 +141,9 @@ def _customer(user_id: int) -> dict:
             user.reorder_plans.exclude(plan_status="cancelled").values("interval_days", "next_due_on", "plan_status")
         ),
         "points_balance": rewards.balance(user),
+        "points_value": max(0, rewards.balance(user)) * Decimal(str(store_settings.get("point_value"))),
+        "points_on_the_way": sum(row["points"] for row in rewards.pending(user)),
+        "points_expire_on": rewards.expires_on(user),
         "reward_tier": getattr(rewards.standing(user).tier, "tier_name", None),
         "points_history": list(
             user.points_entries.order_by("-created_at", "-pk").values("points", "entry_type", "note", "created_at")[:20]
