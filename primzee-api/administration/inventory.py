@@ -4,7 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count, F, Max, Min, Q, Sum
+from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
@@ -16,6 +16,7 @@ from administration import store_settings
 from administration.reports import _csv
 from administration.staff import StaffView, audit, permission_codes
 from administration.store import ListChoiceSerializer
+from administration.warehouses import per_row
 from catalog.models import Sku
 from catalog.serializers import LocalizedCharField, attribute_value
 from content.services import published
@@ -24,25 +25,49 @@ from core.i18n import localized
 from core.pagination import PagePagination
 from core.parsers import query_int
 from inventory import services as stock
-from inventory.models import InventoryItem, InventoryLot, InventoryMovement, PriceMarkdown
+from inventory.models import WALK, InventoryItem, InventoryLot, InventoryMovement, PriceMarkdown, Shelf, Warehouse
 
 READ, WRITE = "inventory.view", "inventory.update"
 
 
-def _skus():
-    lots = Q(inventory_items__lots__quantity_on_hand__gt=0)
+def _skus(warehouse_id: int | None = None):
+    """Stock per item, in all warehouses or one. Subqueries: joining items and lots would multiply the sums."""
+    items = InventoryItem.objects.all()
+    lots = InventoryLot.objects.filter(quantity_on_hand__gt=0)
+    if warehouse_id:
+        items, lots = items.filter(warehouse_id=warehouse_id), lots.filter(inventory_item__warehouse_id=warehouse_id)
     return (
         Sku.objects.select_related("variant__product")
         .prefetch_related("attribute_values__attribute", "attribute_values__option")
         .annotate(
-            on_hand=Sum("inventory_items__quantity_on_hand", default=0, distinct=True),
-            reserved=Sum("inventory_items__quantity_reserved", default=0, distinct=True),
-            reorder_level=Max("inventory_items__reorder_level", default=0),
-            lot_count=Count("inventory_items__lots", filter=lots, distinct=True),
-            next_expiry=Min("inventory_items__lots__expiry_date", filter=lots),
+            on_hand=per_row(items, "sku", Sum("quantity_on_hand")),
+            reserved=per_row(items, "sku", Sum("quantity_reserved")),
+            reorder_level=per_row(InventoryItem.objects.all(), "sku", Max("reorder_level")),
+            lot_count=per_row(lots, "inventory_item__sku", Count("lot_number", distinct=True)),
+            next_expiry=Subquery(
+                lots.filter(inventory_item__sku=OuterRef("pk")).order_by("expiry_date").values("expiry_date")[:1]
+            ),
         )
         .annotate(available=F("on_hand") - F("reserved"))
     )
+
+
+class PlaceSerializer(serializers.Serializer):
+    warehouse_id = serializers.IntegerField(source="inventory_item.warehouse_id")
+    shelf_id = serializers.IntegerField(allow_null=True)
+    shelf_code = serializers.CharField(source="shelf.code", allow_null=True, default=None)
+    boxes = serializers.IntegerField(source="quantity_on_hand")
+
+
+def _places(sku_ids, warehouse_id: int | None = None) -> dict[int, list]:
+    """Where each item's boxes sit: shelf by shelf, in walking order (no shelf last)."""
+    lots = InventoryLot.objects.filter(inventory_item__sku_id__in=sku_ids, quantity_on_hand__gt=0)
+    if warehouse_id:
+        lots = lots.filter(inventory_item__warehouse_id=warehouse_id)
+    out: dict[int, list] = {}
+    for lot in lots.select_related("inventory_item", "shelf").order_by("inventory_item__warehouse_id", *WALK):
+        out.setdefault(lot.inventory_item.sku_id, []).append(lot)
+    return out
 
 
 class StockRowSerializer(serializers.Serializer):
@@ -58,10 +83,15 @@ class StockRowSerializer(serializers.Serializer):
     reorder_level = serializers.IntegerField()
     lot_count = serializers.IntegerField()
     next_expiry = serializers.DateField(allow_null=True)
+    places = serializers.SerializerMethodField(help_text="Where its boxes are: shelf by shelf, no shelf last")
 
     @extend_schema_field({"type": "object", "additionalProperties": {"type": "string"}})
     def get_attributes(self, sku) -> dict[str, str]:
         return {r.attribute.attribute_code: attribute_value(r)[0] for r in sku.attribute_values.all()}
+
+    @extend_schema_field(PlaceSerializer(many=True))
+    def get_places(self, sku) -> list[dict]:
+        return list(PlaceSerializer(self.context.get("places", {}).get(sku.pk, []), many=True).data)
 
 
 class StockPage(serializers.Serializer):
@@ -83,6 +113,7 @@ class StockView(StaffView):
             OpenApiParameter("q", str, description="Product, shade or SKU"),
             OpenApiParameter("code", str, description="Exact SKU code or barcode"),
             OpenApiParameter("low", bool, description="Only SKUs at or below their reorder level"),
+            OpenApiParameter("warehouse", int, description="Stock in this warehouse only"),
             OpenApiParameter("page", int),
             OpenApiParameter("page_size", int),
         ],
@@ -90,7 +121,8 @@ class StockView(StaffView):
     )
     def get(self, request):
         p = request.query_params
-        skus = _skus().order_by("variant__product__product_name", "variant__sort_order", "sku_code")
+        warehouse = query_int(request, "warehouse", 0, 10**9) or None
+        skus = _skus(warehouse).order_by("variant__product__product_name", "variant__sort_order", "sku_code")
         if code := p.get("code", "").strip():
             skus = skus.filter(Q(sku_code__iexact=code) | Q(barcode=code))
         if q := p.get("q", "").strip():
@@ -103,7 +135,8 @@ class StockView(StaffView):
             skus = skus.filter(available__lte=F("reorder_level"))
         pager = PagePagination()
         page: list = pager.paginate_queryset(skus, request, view=self) or []
-        return pager.get_paginated_response(StockRowSerializer(page, many=True).data)
+        places = _places([s.pk for s in page], warehouse)
+        return pager.get_paginated_response(StockRowSerializer(page, many=True, context={"places": places}).data)
 
 
 class StockLotSerializer(serializers.Serializer):
@@ -111,6 +144,11 @@ class StockLotSerializer(serializers.Serializer):
     lot_number = serializers.CharField()
     expiry_date = serializers.DateField()
     quantity_on_hand = serializers.IntegerField()
+    warehouse_id = serializers.IntegerField(source="inventory_item.warehouse_id")
+    warehouse_name = serializers.CharField(source="inventory_item.warehouse.warehouse_name")
+    shelf_id = serializers.IntegerField(allow_null=True)
+    shelf_code = serializers.CharField(source="shelf.code", allow_null=True, default=None)
+    recalled = serializers.SerializerMethodField()
     unit_cost = serializers.DecimalField(
         max_digits=12, decimal_places=3, allow_null=True, help_text="One box's cost (QAR); null until entered"
     )
@@ -119,11 +157,16 @@ class StockLotSerializer(serializers.Serializer):
     def get_sellable(self, lot) -> bool:
         return lot.expiry_date >= self.context["sellable_from"]
 
+    def get_recalled(self, lot) -> bool:
+        return lot.recalled_at is not None
+
 
 class MovementSerializer(serializers.Serializer):
     movement_type = serializers.CharField()
     quantity_delta = serializers.IntegerField()
     lot_number = serializers.CharField(source="inventory_lot.lot_number", allow_null=True, default=None)
+    warehouse_name = serializers.CharField(source="inventory_item.warehouse.warehouse_name")
+    shelf_code = serializers.CharField(source="inventory_lot.shelf.code", allow_null=True, default=None)
     note = serializers.CharField()
     reference = serializers.SerializerMethodField()
     by = serializers.EmailField(source="created_by_user.email", allow_null=True, default=None)
@@ -148,7 +191,7 @@ class SkuStockSerializer(StockRowSerializer):
 
 
 class SkuStockView(StaffView):
-    """One SKU: its lots (first to expire first) and the last 100 stock movements."""
+    """One SKU: where its boxes are (warehouse, shelf, batch) and the last 100 stock movements."""
 
     permissions = {"GET": READ, "PUT": WRITE}
 
@@ -156,12 +199,14 @@ class SkuStockView(StaffView):
         from orders.models import Order
 
         sku = get_object_or_404(_skus(), sku_code=sku_code)
-        lots = InventoryLot.objects.filter(inventory_item__sku=sku, quantity_on_hand__gt=0).order_by(
-            "expiry_date", "pk"
+        lots = (
+            InventoryLot.objects.filter(inventory_item__sku=sku, quantity_on_hand__gt=0)
+            .select_related("inventory_item__warehouse", "shelf")
+            .order_by("inventory_item__warehouse_id", "expiry_date", *WALK, "pk")
         )
         movements = list(
             InventoryMovement.objects.filter(inventory_item__sku=sku)
-            .select_related("inventory_lot", "created_by_user")
+            .select_related("inventory_lot__shelf", "inventory_item__warehouse", "created_by_user")
             .order_by("-created_at", "-pk")[:100]
         )
         order_ids = {m.reference_id for m in movements if m.reference_type == "order" and m.reference_id}
@@ -201,9 +246,19 @@ class ReceiptLine(serializers.Serializer):
         allow_null=True,
         help_text="What one box cost (QAR), from the supplier invoice. Profit and stock value use it.",
     )
+    shelf_id = serializers.IntegerField(
+        required=False, allow_null=True, default=None, help_text="Empty: put away later"
+    )
 
 
 class ReceiptInput(serializers.Serializer):
+    warehouse_id = serializers.PrimaryKeyRelatedField(
+        queryset=Warehouse.objects.filter(is_active=True),
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Where it was delivered; empty: the first warehouse",
+    )
     lines = serializers.ListField(child=ReceiptLine(), min_length=1, max_length=500)
     note = serializers.CharField(
         max_length=255, allow_blank=True, required=False, default="", help_text="e.g. supplier invoice"
@@ -243,6 +298,9 @@ class ReceiptsView(StaffView):
                 % {"codes": ", ".join(unknown)},
                 fields={code: ["unknown"] for code in unknown},
             )
+        shelves = Shelf.objects.in_bulk([line["shelf_id"] for line in v["lines"] if line["shelf_id"]])
+        if any(line["shelf_id"] and line["shelf_id"] not in shelves for line in v["lines"]):
+            raise ApiError("shelf_not_found", _("A shelf was switched off or removed. Reload and try again."))
         with transaction.atomic():
             for line in v["lines"]:
                 stock.receive(
@@ -254,6 +312,8 @@ class ReceiptsView(StaffView):
                     v["note"],
                     line.get("unit_cost"),
                     v["supplier_id"],
+                    warehouse=v["warehouse_id"],
+                    shelf=shelves.get(line["shelf_id"]),
                 )
         boxes = sum(line["quantity"] for line in v["lines"])
         first = skus[v["lines"][0]["code"]]
@@ -306,6 +366,8 @@ class ExpiringLotSerializer(serializers.Serializer):
     sku_code = serializers.CharField(source="inventory_item.sku.sku_code")
     product_name = LocalizedCharField(source="inventory_item.sku.variant.product.product_name")
     variant_name = LocalizedCharField(source="inventory_item.sku.variant.variant_name")
+    warehouse_name = serializers.CharField(source="inventory_item.warehouse.warehouse_name")
+    shelf_code = serializers.CharField(source="shelf.code", allow_null=True, default=None)
     sellable = serializers.SerializerMethodField()
 
     def get_sellable(self, lot) -> bool:
@@ -313,23 +375,28 @@ class ExpiringLotSerializer(serializers.Serializer):
 
 
 class LotsView(StaffView):
-    """Lots running out of shelf life: already unsellable ones first, then those within the next 60 days."""
+    """Lots running out of shelf life: already unsellable ones first, then those within the next 60 days. One row
+    per shelf, so staff know where to pull them from."""
 
     permissions = {"GET": READ}
 
     @extend_schema(
         responses=ExpiringLotSerializer(many=True),
         tags=["admin"],
-        parameters=[OpenApiParameter("days", int, description="Look ahead this many days past the minimum shelf life")],
+        parameters=[
+            OpenApiParameter("days", int, description="Look ahead this many days past the minimum shelf life"),
+            OpenApiParameter("warehouse", int),
+        ],
     )
     def get(self, request):
         days = query_int(request, "days", 60, 730)
         cutoff = stock.sellable_from()
-        lots = (
-            InventoryLot.objects.filter(quantity_on_hand__gt=0, expiry_date__lt=cutoff + timedelta(days=days))
-            .select_related("inventory_item__sku__variant__product")
-            .order_by("expiry_date", "pk")[:500]
-        )
+        lots = InventoryLot.objects.filter(quantity_on_hand__gt=0, expiry_date__lt=cutoff + timedelta(days=days))
+        if warehouse := query_int(request, "warehouse", 0, 10**9):
+            lots = lots.filter(inventory_item__warehouse_id=warehouse)
+        lots = lots.select_related(
+            "inventory_item__sku__variant__product", "inventory_item__warehouse", "shelf"
+        ).order_by("expiry_date", "inventory_item__warehouse_id", *WALK, "pk")[:500]
         return Response(ExpiringLotSerializer(lots, many=True, context={"sellable_from": cutoff}).data)
 
 
@@ -415,8 +482,14 @@ class BatchSerializer(serializers.Serializer):
     recalled_at = serializers.DateTimeField(allow_null=True)
     recall_note = serializers.CharField()
     recalled_quantity = serializers.IntegerField()
+    places = serializers.SerializerMethodField(help_text="Where its boxes are: every warehouse and shelf")
     orders = TraceRowSerializer(many=True)
     totals = serializers.DictField(child=serializers.IntegerField(), help_text="Boxes by stage, and customers")
+
+    @extend_schema_field(StockLotSerializer(many=True))
+    def get_places(self, data) -> list[dict]:
+        context = {"sellable_from": stock.sellable_from()}
+        return list(StockLotSerializer(data["places"], many=True, context=context).data)
 
 
 STAGES = {"packed": "packed", "shipped": "on_the_way", "delivered": "delivered"}
@@ -427,10 +500,15 @@ def _batch(lot: InventoryLot, people: bool) -> dict:
     from shipping.models import ShipmentItem
 
     sku = lot.inventory_item.sku
-    receipts = InventoryMovement.objects.filter(inventory_lot=lot, movement_type="receipt")
+    rows = list(
+        stock.batch_rows(sku.pk, lot.lot_number)
+        .select_related("inventory_item__warehouse", "shelf")
+        .order_by("inventory_item__warehouse_id", *WALK, "pk")
+    )
+    receipts = InventoryMovement.objects.filter(inventory_lot__in=rows, movement_type="receipt")
     first = receipts.select_related("supplier").order_by("created_at").first()
     items = (
-        ShipmentItem.objects.filter(inventory_lot=lot)
+        ShipmentItem.objects.filter(inventory_lot__in=rows)
         .select_related("shipment__order__user")
         .prefetch_related("shipment__order__addresses")
         .order_by("-shipment__created_at")
@@ -462,20 +540,20 @@ def _batch(lot: InventoryLot, people: bool) -> dict:
                 "user_id": order.user_id if people else None,
             }
         row["boxes"] += item.quantity
-    rows = list(per_order.values())
+    trace = list(per_order.values())
     totals = {
-        stage: sum(r["boxes"] for r in rows if r["stage"] == stage)
+        stage: sum(r["boxes"] for r in trace if r["stage"] == stage)
         for stage in ("packed", "on_the_way", "delivered", "returned")
     }
     totals["customers"] = len(
-        {r["phone_number"] or r["order_number"] for r in rows if r["stage"] in ("on_the_way", "delivered")}
+        {r["phone_number"] or r["order_number"] for r in trace if r["stage"] in ("on_the_way", "delivered")}
     )
     return {
         "id": lot.pk,
         "lot_number": lot.lot_number,
         "expiry_date": lot.expiry_date,
         "sell_by": sell_by(lot),
-        "quantity_on_hand": lot.quantity_on_hand,
+        "quantity_on_hand": sum(r.quantity_on_hand for r in rows),
         "unit_cost": lot.unit_cost,
         "sku_code": sku.sku_code,
         "product_id": sku.variant.product_id,
@@ -486,8 +564,9 @@ def _batch(lot: InventoryLot, people: bool) -> dict:
         "supplier": first.supplier.name if first and first.supplier else None,
         "recalled_at": lot.recalled_at,
         "recall_note": lot.recall_note,
-        "recalled_quantity": lot.recalled_quantity,
-        "orders": rows,
+        "recalled_quantity": sum(r.recalled_quantity for r in rows),
+        "places": [r for r in rows if r.quantity_on_hand > 0],
+        "orders": trace,
         "totals": totals,
     }
 

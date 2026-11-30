@@ -42,6 +42,7 @@ import { Loading } from "../loading";
 import { SavedViews } from "../views";
 import { RecordNotes } from "../notes";
 import { ErrorState } from "../states";
+import { ShelfSelect, WarehouseSelect, useHomeWarehouse, useWarehouses } from "../warehouse";
 
 type Row = Schemas["PurchaseOrderRow"];
 type Po = Schemas["PurchaseOrder"];
@@ -658,7 +659,7 @@ export function PurchaseOrderPage() {
     return (
       <>
         {crumbs}
-        <ErrorState error={po.error} />
+        <ErrorState page error={po.error} />
       </>
     );
   if (!po.data)
@@ -1130,6 +1131,7 @@ type Arriving = {
   quantity: number;
   lot: string;
   expiry: Dayjs | null;
+  shelf: number | null;
 };
 
 /** A delivery: boxes per line (what's still to come by default), their batch and expiry, and its shipping costs. */
@@ -1153,8 +1155,11 @@ function ReceiveDialog({
         quantity: l.quantity - l.received_quantity,
         lot: "",
         expiry: null,
+        shelf: null,
       })),
   );
+  const [warehouse, setWarehouse] = useHomeWarehouse();
+  const many = (useWarehouses().data?.filter((w) => w.is_active).length ?? 0) > 1;
   const [lot, setLot] = useState("");
   const [expiry, setExpiry] = useState<Dayjs | null>(null);
   const [extra, setExtra] = useState<number | null>(null);
@@ -1176,7 +1181,9 @@ function ReceiveDialog({
               quantity: r.quantity,
               lot_number: r.lot,
               expiry_date: r.expiry?.format("YYYY-MM-DD") ?? "",
+              shelf_id: r.shelf,
             })),
+            warehouse_id: warehouse ?? null,
             extra_costs: String(extra ?? 0),
             ...(foreign && rate ? { exchange_rate: String(rate) } : {}),
           },
@@ -1206,6 +1213,18 @@ function ReceiveDialog({
       )}
       <Form layout="vertical" component="div">
         <Flex wrap gap={12} style={{ marginBottom: 12 }}>
+          {many && (
+            <Form.Item label={t("Delivered to")} htmlFor="po-warehouse" style={{ marginBottom: 0 }}>
+              <WarehouseSelect
+                id="po-warehouse"
+                value={warehouse}
+                onChange={(v) => {
+                  if (v) setWarehouse(v);
+                  setRows((all) => all.map((r) => ({ ...r, shelf: null }))); // shelves belong to a warehouse
+                }}
+              />
+            </Form.Item>
+          )}
           <Form.Item label={t("Batch number on the boxes")} htmlFor="po-lot" style={{ marginBottom: 0 }}>
             <Input
               id="po-lot"
@@ -1231,7 +1250,7 @@ function ReceiveDialog({
         size="small"
         pagination={false}
         dataSource={rows}
-        scroll={{ x: 760 }}
+        scroll={{ x: 900 }}
         columns={[
           {
             title: t("Item"),
@@ -1278,6 +1297,17 @@ function ReceiveDialog({
                 status={r.quantity && !(r.expiry ?? expiry) ? "error" : undefined}
                 onChange={(d) => set(i, { expiry: d })}
                 format="D MMM YYYY"
+              />
+            ),
+          },
+          {
+            title: t("Shelf"),
+            render: (_, r, i) => (
+              <ShelfSelect
+                ariaLabel={t("Shelf for {code}", { code: r.code })}
+                warehouseId={warehouse}
+                value={r.shelf}
+                onChange={(shelf) => set(i, { shelf })}
               />
             ),
           },

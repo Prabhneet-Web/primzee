@@ -31,6 +31,7 @@ import { day, money, power, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
+import { shelfName } from "../warehouse";
 
 type RadarRow = Schemas["RadarRow"];
 type Trace = Schemas["TraceRow"];
@@ -393,7 +394,7 @@ export function BatchPage() {
     return (
       <>
         {crumbs}
-        <ErrorState error={batch.error} />
+        <ErrorState page error={batch.error} />
       </>
     );
   if (!batch.data)
@@ -480,6 +481,21 @@ export function BatchPage() {
                   : []),
               ]}
             />
+            {b.places.length > 0 && (
+              <Table
+                size="small"
+                rowKey="id"
+                pagination={false}
+                style={{ marginTop: 12 }}
+                dataSource={b.places}
+                title={() => t("Where its boxes are now")}
+                columns={[
+                  { title: t("Warehouse"), dataIndex: "warehouse_name" },
+                  { title: t("Shelf"), render: (_, l) => <strong className="num">{shelfName(l.shelf_code)}</strong> },
+                  { title: t("Boxes"), dataIndex: "quantity_on_hand", align: "right", className: "num" },
+                ]}
+              />
+            )}
           </Card>
         </Col>
         {notify && (

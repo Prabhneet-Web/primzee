@@ -22,7 +22,15 @@ from content.services import published
 from core.errors import ApiError
 from core.i18n import localized
 from inventory import purchasing
-from inventory.models import InventoryMovement, PurchaseOrder, PurchaseOrderLine, PurchaseOrderStatus, SupplierPrice
+from inventory.models import (
+    InventoryMovement,
+    PurchaseOrder,
+    PurchaseOrderLine,
+    PurchaseOrderStatus,
+    Shelf,
+    SupplierPrice,
+    Warehouse,
+)
 
 READ, WRITE = "inventory.view", "inventory.update"
 SEE_ORDERS = (READ, "reports.finance")  # finance pays for them: what's been ordered is money soon owed
@@ -404,9 +412,19 @@ class PurchaseDeliveryLine(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
     lot_number = serializers.RegexField(r"^[A-Za-z0-9._/-]{1,40}$", help_text="As printed on the box")
     expiry_date = serializers.DateField()
+    shelf_id = serializers.IntegerField(
+        required=False, allow_null=True, default=None, help_text="Empty: put away later"
+    )
 
 
 class PurchaseDeliveryInput(serializers.Serializer):
+    warehouse_id = serializers.PrimaryKeyRelatedField(
+        queryset=Warehouse.objects.filter(is_active=True),
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Where it was delivered; empty: the first warehouse",
+    )
     lines = serializers.ListField(child=PurchaseDeliveryLine(), min_length=1, max_length=500)
     extra_costs = serializers.DecimalField(
         max_digits=14,
@@ -437,12 +455,18 @@ class ReceiveView(StaffView):
         data = PurchaseDeliveryInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
+        shelves = Shelf.objects.in_bulk([x["shelf_id"] for x in v["lines"] if x["shelf_id"]])
+        if any(x["shelf_id"] and x["shelf_id"] not in shelves for x in v["lines"]):
+            raise ApiError("shelf_not_found", _("A shelf was switched off or removed. Reload and try again."))
+        for x in v["lines"]:
+            x["shelf"] = shelves.get(x["shelf_id"])
         po = purchasing.receive(
             get_object_or_404(PurchaseOrder, pk=po_id),
             v["lines"],
             v["extra_costs"],
             request.user,
             v.get("exchange_rate"),
+            v["warehouse_id"],
         )
         boxes = sum(x["quantity"] for x in v["lines"])
         audit(request, "purchase_order.receive", po, {"boxes": boxes, "extra_costs": str(v["extra_costs"])})

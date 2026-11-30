@@ -305,7 +305,7 @@ export function ProductEditor() {
     return (
       <>
         {crumbs}
-        <ErrorState error={failed} />
+        <ErrorState page error={failed} />
       </>
     );
   if (!setup.data || (!isNew && !product.data))

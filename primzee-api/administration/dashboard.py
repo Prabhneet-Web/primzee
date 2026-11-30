@@ -6,7 +6,7 @@ Money figures need reports.finance; everyone with dashboard.view sees counts and
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, F, Min, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, F, Max, Min, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import TruncDate, TruncHour
 from django.utils import timezone
 from django.utils.translation import get_language
@@ -16,10 +16,10 @@ from rest_framework.response import Response
 
 from administration import store_settings
 from administration.staff import StaffView, permission_codes
-from catalog.models import SkuAttributeValue, VariantAttributeValue
+from catalog.models import Sku, SkuAttributeValue, VariantAttributeValue
 from core.i18n import localized
 from engagement.models import ContactMessage, ProductQuestion, ProductReview
-from inventory.models import InventoryItem, InventoryLot, PurchaseOrder
+from inventory.models import InventoryItem, InventoryLot, PurchaseOrder, StockTransfer
 from inventory.services import sellable_from
 from orders.models import Order, OrderAddress, OrderItem
 from payments.models import GiftCard, Payment, Refund
@@ -233,6 +233,7 @@ class TodoSerializer(serializers.Serializer):
     expiring_lots = serializers.IntegerField()
     late_deliveries = serializers.IntegerField(help_text="Purchase orders sent and past their expected date")
     follow_ups = serializers.IntegerField(help_text="My follow-ups due today or overdue")
+    transfers = serializers.IntegerField(help_text="Stock transfers on the way between warehouses")
 
 
 class DashboardSerializer(serializers.Serializer):
@@ -248,6 +249,16 @@ class DashboardSerializer(serializers.Serializer):
     stock_alerts = StockAlertSerializer(many=True)
     money_held = MoneyHeldSerializer(allow_null=True)
     todo = TodoSerializer()
+
+
+def _low_stock():
+    """Items at or below their low-stock alert, every warehouse together (one row per item)."""
+    return (
+        InventoryItem.objects.values("sku")
+        .annotate(on=Sum("quantity_on_hand"), held=Sum("quantity_reserved"), level=Max("reorder_level"))
+        .filter(on__lte=F("held") + F("level"))
+        .annotate(available=F("on") - F("held"))
+    )
 
 
 def _todo(user) -> dict:
@@ -270,15 +281,17 @@ def _todo(user) -> dict:
         "questions": ProductQuestion.objects.filter(question_status="pending").count(),
         "messages": ContactMessage.objects.filter(message_status="new").count(),
         "follow_ups": mine_due(user),
+        "transfers": StockTransfer.objects.filter(transfer_status="on_the_way").count(),
         "late_deliveries": PurchaseOrder.objects.filter(
             po_status__in=("sent", "partly_received"), expected_on__lt=timezone.localdate()
         ).count(),
-        "low_stock": InventoryItem.objects.filter(
-            quantity_on_hand__lte=F("quantity_reserved") + F("reorder_level")
-        ).count(),
-        "expiring_lots": InventoryLot.objects.filter(
+        "low_stock": _low_stock().count(),
+        "expiring_lots": InventoryLot.objects.filter(  # batches, not their shelves
             quantity_on_hand__gt=0, expiry_date__lt=sellable_from() + timedelta(days=30)
-        ).count(),
+        )
+        .values("inventory_item__sku", "lot_number")
+        .distinct()
+        .count(),
     }
 
 
@@ -378,16 +391,12 @@ class DashboardView(StaffView):
             :1
         ]
         recent = Order.objects.annotate(customer=Subquery(recipient)).order_by("-placed_at", "-pk")[:8]
-        low = (
-            InventoryItem.objects.filter(quantity_on_hand__lte=F("quantity_reserved") + F("reorder_level"))
-            .select_related("sku__variant__product")
-            .annotate(available=F("quantity_on_hand") - F("quantity_reserved"))
-            .order_by("available", "pk")[:6]
-        )
+        low = list(_low_stock().order_by("available", "sku")[:6])
+        skus = Sku.objects.select_related("variant__product").in_bulk([r["sku"] for r in low])
         powers = dict(
-            SkuAttributeValue.objects.filter(
-                sku__in=[i.sku_id for i in low], attribute__attribute_code="lens_power"
-            ).values_list("sku_id", "value_number")
+            SkuAttributeValue.objects.filter(sku__in=list(skus), attribute__attribute_code="lens_power").values_list(
+                "sku_id", "value_number"
+            )
         )
 
         data = {
@@ -437,14 +446,14 @@ class DashboardView(StaffView):
             ],
             "stock_alerts": [
                 {
-                    "sku_code": i.sku.sku_code,
-                    "product_name": localized(i.sku.variant.product, "product_name"),
-                    "variant_name": localized(i.sku.variant, "variant_name"),
-                    "lens_power": str(powers.get(i.sku_id, "")),
-                    "available": max(0, i.available),
-                    "reorder_level": i.reorder_level,
+                    "sku_code": skus[r["sku"]].sku_code,
+                    "product_name": localized(skus[r["sku"]].variant.product, "product_name"),
+                    "variant_name": localized(skus[r["sku"]].variant, "variant_name"),
+                    "lens_power": str(powers.get(r["sku"], "")),
+                    "available": max(0, r["available"]),
+                    "reorder_level": r["level"],
                 }
-                for i in low
+                for r in low
             ],
             "money_held": _money_held() if finance else None,
             "todo": _todo(request.user),

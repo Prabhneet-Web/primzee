@@ -38,7 +38,7 @@ def alerts(perms: set[str], user=None) -> list[dict]:
     from accounting.ledger import NIGHTLY_KEY
     from engagement.models import ContactMessage
     from inventory.expiry import radar
-    from inventory.models import InventoryLot, PurchaseOrder
+    from inventory.models import InventoryLot, PurchaseOrder, StockTransfer
     from inventory.purchasing import reorder
     from orders.models import Order
     from payments.models import Refund
@@ -95,7 +95,11 @@ def alerts(perms: set[str], user=None) -> list[dict]:
             .filter(orders__gt=0)
             .order_by("-recalled_at")
         )
-        for lot in recalled[:3]:
+        seen: set[tuple[int, str]] = set()
+        for lot in recalled[:12]:
+            if (lot.inventory_item_id, lot.lot_number) in seen or len(seen) == 3:  # one per batch, not per shelf
+                continue
+            seen.add((lot.inventory_item_id, lot.lot_number))
             add(
                 "critical",
                 "recall_customers",
@@ -141,6 +145,30 @@ def alerts(perms: set[str], user=None) -> list[dict]:
                 "/purchase-orders?status=late",
                 _("Chase them"),
                 count=n,
+            )
+        travelling = StockTransfer.objects.filter(transfer_status="on_the_way", sent_at__lt=now - timedelta(days=2))
+        if first_transfer := travelling.select_related("to_warehouse").order_by("sent_at").first():
+            n = travelling.count()
+            add(
+                "warning",
+                "transfers_waiting",
+                _("%(n)s transfers have been on the way over 2 days") % {"n": n},
+                _("%(number)s to %(warehouse)s: receive it there, or find out what happened to the boxes.")
+                % {"number": first_transfer.number, "warehouse": first_transfer.to_warehouse.warehouse_name},
+                "/inventory/transfers?status=on_the_way",
+                _("Check them"),
+                count=n,
+            )
+        unshelved = InventoryLot.objects.filter(quantity_on_hand__gt=0, shelf__isnull=True)
+        if boxes := unshelved.aggregate(n=Sum("quantity_on_hand"))["n"]:
+            add(
+                "warning",
+                "boxes_without_shelf",
+                _("%(n)s boxes have no shelf yet") % {"n": boxes},
+                _("Put them on a shelf, so anyone can find them when packing."),
+                "/inventory/warehouses",
+                _("Put them away"),
+                count=boxes,
             )
         at_risk = [r for r in radar(30) if r["at_risk"] and not r["markdown"]]
         if at_risk:

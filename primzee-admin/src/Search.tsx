@@ -112,6 +112,13 @@ const PLACES: Place[] = [
   { title: t("Refills due"), to: "/refills", permission: "customers.view", words: "run out reorder lenses remind" },
   { title: t("Stock counts"), to: "/inventory?tab=counts", permission: "inventory.view", words: "stocktake count" },
   {
+    title: t("Warehouses"),
+    to: "/inventory/warehouses",
+    permission: "inventory.view",
+    words: "warehouse shelves shelf location aisle rack put away labels",
+  },
+  { title: t("Transfers"), to: "/inventory/transfers", permission: "inventory.view", words: "transfer move send" },
+  {
     title: t("Supplier prices"),
     to: "/purchase-orders?tab=prices",
     permission: "inventory.view",

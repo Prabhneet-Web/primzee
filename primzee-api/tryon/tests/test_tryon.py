@@ -58,3 +58,23 @@ def test_the_shop_finds_a_product_by_shade_code(api):
     found = api.get("/api/v1/store/products?variant=PRZ-OLS-OLIVEGRE").json()["results"]
     assert [p["product_slug"] for p in found] == ["puralenses-olive-story"]
     assert api.get("/api/v1/store/products?variant=NOPE").json()["results"] == []
+
+
+def test_a_publish_replaces_a_left_over_file_of_the_same_version(settings, tmp_path):
+    """QA-W08: storage kept a catalogue file from before (e.g. a database restored from a backup). Publishing
+    version N must serve what was just published, not the old file named catalog-vN."""
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+    from django.db.models import Max
+
+    from administration import store_settings
+    from tryon import services
+    from tryon.models import VtoCatalogPublication
+
+    settings.MEDIA_ROOT, settings.VTO_DEPLOY_TOKEN = tmp_path, ""
+    client = store_settings.get("vto_client_code")
+    version = (VtoCatalogPublication.objects.aggregate(v=Max("catalog_version"))["v"] or 0) + 1
+    default_storage.save(services.path(client, version), ContentFile(b'{"version": 0, "contacts": [], "old": true}'))
+    services.publish()
+    now = services.published()
+    assert now is not None and "old" not in now

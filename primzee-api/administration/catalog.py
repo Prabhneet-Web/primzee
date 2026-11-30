@@ -30,6 +30,7 @@ from catalog.serializers import attribute_value
 from content.services import published
 from core.errors import ApiError
 from core.pagination import PagePagination
+from core.parsers import query_int
 
 READ, WRITE = "catalog.view", "catalog.update"
 
@@ -559,20 +560,26 @@ class SkuRowSerializer(serializers.Serializer):
 
 
 class SkusView(StaffView):
-    """Every SKU of a product, with its price and stock (all warehouses)."""
+    """Every SKU of a product, with its price and stock (all warehouses, or ?warehouse= one)."""
 
     permissions = {"GET": READ}
 
-    @extend_schema(responses=SkuRowSerializer(many=True), tags=["admin"])
+    @extend_schema(
+        responses=SkuRowSerializer(many=True),
+        tags=["admin"],
+        parameters=[OpenApiParameter("warehouse", int, description="Stock in this warehouse only")],
+    )
     def get(self, request, product_id: int):
+        warehouse = query_int(request, "warehouse", 0, 10**9)
+        here = Q(inventory_items__warehouse_id=warehouse) if warehouse else None
         skus = (
             Sku.objects.filter(variant__product_id=product_id)
             .select_related("variant")
             .prefetch_related("attribute_values__attribute", "attribute_values__option")
             .annotate(
-                on_hand=Sum("inventory_items__quantity_on_hand", default=0),
-                available=Sum("inventory_items__quantity_on_hand", default=0)
-                - Sum("inventory_items__quantity_reserved", default=0),
+                on_hand=Sum("inventory_items__quantity_on_hand", default=0, filter=here),
+                available=Sum("inventory_items__quantity_on_hand", default=0, filter=here)
+                - Sum("inventory_items__quantity_reserved", default=0, filter=here),
             )
             .order_by("variant__sort_order", "variant__pk", "sku_code")
         )

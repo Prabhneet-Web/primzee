@@ -565,7 +565,15 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
     from catalog.models import AttributeOption, Brand, Product, ProductVariant, Sku
     from content.models import Page
     from engagement.models import Banner, ContactMessage, ProductQuestion, ProductReview
-    from inventory.models import InventoryLot, PurchaseOrder, StockCount, SupplierPrice
+    from inventory.models import (
+        InventoryLot,
+        PurchaseOrder,
+        Shelf,
+        StockCount,
+        StockTransfer,
+        SupplierPrice,
+        Warehouse,
+    )
     from orders.models import Order
     from payments.models import GiftCard, Refund
     from shipping.models import DeliverySlot, PickupPoint, Return, ShippingMethod
@@ -632,6 +640,12 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
             lambda po: (f"{po.number} · {po.supplier.name}", "purchase_order", po.pk),
         ),
         "stock_counts": (load(StockCount), lambda c: (c.number, "stock_count", c.pk)),
+        "warehouses": (load(Warehouse), lambda w: (w.warehouse_name, "warehouse", w.pk)),
+        "shelves": (
+            load(Shelf, "warehouse"),
+            lambda s: (f"{s.code} · {s.warehouse.warehouse_name}", "warehouse", s.warehouse_id),
+        ),
+        "stock_transfers": (load(StockTransfer), lambda t: (t.number, "transfer", t.pk)),
         "supplier_prices": (
             load(SupplierPrice, "supplier", "product"),
             lambda p: (f"{p.supplier.name} · {localized(p.product, 'product_name')}", "supplier_price", p.pk),

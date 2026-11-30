@@ -763,7 +763,14 @@ class LotCostsView(StaffView):
         else:
             lots = lots.filter(unit_cost__isnull=True).filter(Q(quantity_on_hand__gt=0) | Q(sold_without_cost__gt=0))
         lots = lots.select_related("inventory_item__sku__variant__product").order_by("created_at", "pk")
-        return Response(LotCostSerializer(lots[:3000], many=True).data)
+        batch: dict[tuple[int, str], InventoryLot] = {}  # one row per batch: its shelves and warehouses added up
+        for lot in lots[:3000]:
+            first = batch.setdefault((lot.inventory_item.sku_id, lot.lot_number), lot)
+            if first is not lot:
+                first.quantity_on_hand += lot.quantity_on_hand
+                first.sold += lot.sold  # type: ignore[attr-defined]
+                first.sold_without_cost += lot.sold_without_cost  # type: ignore[attr-defined]
+        return Response(LotCostSerializer(batch.values(), many=True).data)
 
 
 class CodOutstandingView(StaffView):

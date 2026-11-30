@@ -77,6 +77,10 @@ Minor(2)         Search      Admin search           Reviews · Weekly email     
 | R24 | Staff two-step sign-in: codes, recovery codes, the shop requiring it, owner reset | API+Admin | 5 | 2 | 10 | HIGH |
 | R25 | Second person for big money moves: large staff wallet credit, large refunds | API+Admin+Books | 5 | 2 | 10 | HIGH |
 | R26 | COD refusals, catalogue spreadsheet, refills, deliveries board, segments | API+Admin | 3 | 2 | 6 | MEDIUM |
+| R27 | Warehouses & shelves: stock per shelf adds up, batch facts the same on every shelf and warehouse | API+Admin | 5 | 3 | 15 | CRITICAL |
+| R28 | Holds across warehouses: a hold moves when another warehouse packs; one parcel per order | API+Admin | 5 | 3 | 15 | CRITICAL |
+| R29 | Transfers: on the way still counts in the books; missing boxes booked; recall while travelling | API+Admin+Books | 4 | 3 | 12 | HIGH |
+| R30 | Warehouse screens: find, put away, labels, pack in, counts by aisle; EN/AR, phone | Admin | 3 | 3 | 9 | MEDIUM |
 
 ## Failure modes (score ≥ 10)
 

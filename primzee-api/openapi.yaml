@@ -2169,6 +2169,11 @@ paths:
         schema:
           type: string
         description: Product, shade or SKU
+      - in: query
+        name: warehouse
+        schema:
+          type: integer
+        description: Stock in this warehouse only
       tags:
       - admin
       security:
@@ -2183,8 +2188,8 @@ paths:
   /api/v1/admin/inventory/{sku_code}:
     get:
       operationId: admin_inventory_retrieve
-      description: 'One SKU: its lots (first to expire first) and the last 100 stock
-        movements.'
+      description: 'One SKU: where its boxes are (warehouse, shelf, batch) and the
+        last 100 stock movements.'
       parameters:
       - in: path
         name: sku_code
@@ -2204,8 +2209,8 @@ paths:
           description: ''
     put:
       operationId: admin_inventory_update
-      description: 'One SKU: its lots (first to expire first) and the last 100 stock
-        movements.'
+      description: 'One SKU: where its boxes are (warehouse, shelf, batch) and the
+        last 100 stock movements.'
       parameters:
       - in: path
         name: sku_code
@@ -2278,14 +2283,19 @@ paths:
   /api/v1/admin/inventory/lots:
     get:
       operationId: admin_inventory_lots_list
-      description: 'Lots running out of shelf life: already unsellable ones first,
-        then those within the next 60 days.'
+      description: |-
+        Lots running out of shelf life: already unsellable ones first, then those within the next 60 days. One row
+        per shelf, so staff know where to pull them from.
       parameters:
       - in: query
         name: days
         schema:
           type: integer
         description: Look ahead this many days past the minimum shelf life
+      - in: query
+        name: warehouse
+        schema:
+          type: integer
       tags:
       - admin
       security:
@@ -2490,6 +2500,29 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/inventory/moves:
+    post:
+      operationId: admin_inventory_moves_create
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Moved'
+          description: ''
   /api/v1/admin/inventory/receipts:
     post:
       operationId: admin_inventory_receipts_create
@@ -2935,6 +2968,11 @@ paths:
           - delivery_date
           - placed_at
           - total
+      - in: query
+        name: pack_in
+        schema:
+          type: integer
+        description: Orders to pack whose boxes are all in this warehouse
       - in: query
         name: page
         schema:
@@ -3439,13 +3477,19 @@ paths:
   /api/v1/admin/products/{product_id}/skus:
     get:
       operationId: admin_products_skus_list
-      description: Every SKU of a product, with its price and stock (all warehouses).
+      description: Every SKU of a product, with its price and stock (all warehouses,
+        or ?warehouse= one).
       parameters:
       - in: path
         name: product_id
         schema:
           type: integer
         required: true
+      - in: query
+        name: warehouse
+        schema:
+          type: integer
+        description: Stock in this warehouse only
       tags:
       - admin
       security:
@@ -4711,6 +4755,33 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/shelves/{shelf_id}:
+    put:
+      operationId: admin_shelves_update
+      description: Switch a shelf off (only when nothing is on it) or back on.
+      parameters:
+      - in: path
+        name: shelf_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShelfInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shelf'
+          description: ''
   /api/v1/admin/shipping-methods:
     get:
       operationId: admin_shipping_methods_list
@@ -5014,8 +5085,9 @@ paths:
   /api/v1/admin/stock-counts:
     get:
       operationId: admin_stock_counts_list
-      description: Counts, newest first; starting one lists every batch of the chosen
-        products with boxes on the shelf.
+      description: |-
+        Counts, newest first; starting one lists every batch with boxes on the shelf, of the chosen products and/or
+        in one warehouse (or one aisle of it), in shelf order.
       tags:
       - admin
       security:
@@ -5029,8 +5101,9 @@ paths:
           description: ''
     post:
       operationId: admin_stock_counts_create
-      description: Counts, newest first; starting one lists every batch of the chosen
-        products with boxes on the shelf.
+      description: |-
+        Counts, newest first; starting one lists every batch with boxes on the shelf, of the chosen products and/or
+        in one warehouse (or one aisle of it), in shelf order.
       tags:
       - admin
       requestBody:
@@ -5038,7 +5111,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StartInputRequest'
-        required: true
       security:
       - jwtAuth: []
       responses:
@@ -5251,6 +5323,124 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/transfers:
+    get:
+      operationId: admin_transfers_list
+      description: Transfers, newest first (?status=on_the_way|received|cancelled);
+        POST sends one.
+      parameters:
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - cancelled
+          - on_the_way
+          - received
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockTransferPage'
+          description: ''
+    post:
+      operationId: admin_transfers_create
+      description: Transfers, newest first (?status=on_the_way|received|cancelled);
+        POST sends one.
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferSendInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockTransfer'
+          description: ''
+  /api/v1/admin/transfers/{transfer_id}:
+    get:
+      operationId: admin_transfers_retrieve
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockTransfer'
+          description: ''
+  /api/v1/admin/transfers/{transfer_id}/cancel:
+    post:
+      operationId: admin_transfers_cancel_create
+      description: 'Sent by mistake: the boxes go back to the shelves they left.'
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockTransfer'
+          description: ''
+  /api/v1/admin/transfers/{transfer_id}/receive:
+    post:
+      operationId: admin_transfers_receive_create
+      description: What arrived, line by line, and the shelf it goes on. Boxes short
+        of what was sent are booked as missing.
+      parameters:
+      - in: path
+        name: transfer_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferArrivalInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockTransfer'
+          description: ''
   /api/v1/admin/tryon:
     get:
       operationId: admin_tryon_retrieve
@@ -5505,6 +5695,149 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WalletActivityPage'
+          description: ''
+  /api/v1/admin/warehouses:
+    get:
+      operationId: admin_warehouses_list
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Warehouse'
+          description: ''
+    post:
+      operationId: admin_warehouses_create
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarehouseRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Warehouse'
+          description: ''
+  /api/v1/admin/warehouses/{warehouse_id}:
+    get:
+      operationId: admin_warehouses_retrieve
+      description: 'One warehouse: its shelves and what''s on each, and boxes not
+        put away yet.'
+      parameters:
+      - in: path
+        name: warehouse_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseDetail'
+          description: ''
+    put:
+      operationId: admin_warehouses_update
+      description: 'One warehouse: its shelves and what''s on each, and boxes not
+        put away yet.'
+      parameters:
+      - in: path
+        name: warehouse_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarehouseRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseDetail'
+          description: ''
+  /api/v1/admin/warehouses/{warehouse_id}/shelves:
+    get:
+      operationId: admin_warehouse_shelves_list
+      description: |-
+        A warehouse's shelves in walking order (for pickers); POST adds a block of them: every aisle x rack x shelf
+        in the ranges (ones already there are skipped).
+      parameters:
+      - in: path
+        name: warehouse_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Shelf'
+          description: ''
+    post:
+      operationId: admin_warehouses_shelves_create
+      description: |-
+        A warehouse's shelves in walking order (for pickers); POST adds a block of them: every aisle x rack x shelf
+        in the ranges (ones already there are skipped).
+      parameters:
+      - in: path
+        name: warehouse_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShelfBlockInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShelfBlockResult'
           description: ''
   /api/v1/auth/logout:
     post:
@@ -8425,6 +8758,21 @@ components:
       - key
       - orders
       - sales
+    ArrivedLineRequest:
+      type: object
+      properties:
+        line_id:
+          type: integer
+        received_quantity:
+          type: integer
+          maximum: 100000
+          minimum: 0
+        shelf_id:
+          type: integer
+          nullable: true
+      required:
+      - line_id
+      - received_quantity
     AskInputRequest:
       type: object
       properties:
@@ -8856,6 +9204,12 @@ components:
           type: string
         recalled_quantity:
           type: integer
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockLot'
+          readOnly: true
+          description: 'Where its boxes are: every warehouse and shelf'
         orders:
           type: array
           items:
@@ -8870,6 +9224,7 @@ components:
       - id
       - lot_number
       - orders
+      - places
       - product_id
       - product_name
       - quantity_on_hand
@@ -9864,6 +10219,11 @@ components:
           type: integer
         lines_counted:
           type: integer
+        warehouse_name:
+          type: string
+          nullable: true
+        aisle:
+          type: string
         lines:
           type: array
           items:
@@ -9877,6 +10237,7 @@ components:
           description: Batches of these products the system shows as empty, to add
             if boxes turn up
       required:
+      - aisle
       - applied_at
       - count_status
       - created_at
@@ -9910,6 +10271,11 @@ components:
         expiry_date:
           type: string
           format: date
+        warehouse_name:
+          type: string
+        shelf_code:
+          type: string
+          nullable: true
         unit_cost:
           type: string
           format: decimal
@@ -9945,6 +10311,7 @@ components:
       - sku_code
       - unit_cost
       - variant_name
+      - warehouse_name
     CountRow:
       type: object
       properties:
@@ -9971,7 +10338,13 @@ components:
           type: integer
         lines_counted:
           type: integer
+        warehouse_name:
+          type: string
+          nullable: true
+        aisle:
+          type: string
       required:
+      - aisle
       - applied_at
       - count_status
       - created_at
@@ -10574,11 +10947,17 @@ components:
         expiry_date:
           type: string
           format: date
+        warehouse_name:
+          type: string
+        shelf_code:
+          type: string
+          nullable: true
       required:
       - expiry_date
       - id
       - lot_number
       - sku_code
+      - warehouse_name
     EntrySummary:
       type: object
       properties:
@@ -10734,6 +11113,11 @@ components:
           type: string
         variant_name:
           type: string
+        warehouse_name:
+          type: string
+        shelf_code:
+          type: string
+          nullable: true
         sellable:
           type: boolean
           readOnly: true
@@ -10746,6 +11130,7 @@ components:
       - sellable
       - sku_code
       - variant_name
+      - warehouse_name
     FieldEnum:
       enum:
       - barcode
@@ -11694,11 +12079,20 @@ components:
           format: date
         quantity_on_hand:
           type: integer
+        warehouse_id:
+          type: integer
+        warehouse_name:
+          type: string
+        shelf_code:
+          type: string
+          nullable: true
       required:
       - expiry_date
       - id
       - lot_number
       - quantity_on_hand
+      - warehouse_id
+      - warehouse_name
     LotCost:
       type: object
       properties:
@@ -11761,6 +12155,47 @@ components:
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
       required:
       - unit_cost
+    LotPlace:
+      type: object
+      description: Boxes of one batch on one shelf (or with no shelf yet).
+      properties:
+        lot_id:
+          type: integer
+        sku_code:
+          type: string
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+          readOnly: true
+        lot_number:
+          type: string
+        expiry_date:
+          type: string
+          format: date
+        boxes:
+          type: integer
+        recalled:
+          type: boolean
+          readOnly: true
+        shelf_id:
+          type: integer
+          nullable: true
+      required:
+      - attributes
+      - boxes
+      - expiry_date
+      - lot_id
+      - lot_number
+      - product_name
+      - recalled
+      - shelf_id
+      - sku_code
+      - variant_name
     LotsCostInput:
       type: object
       properties:
@@ -12401,6 +12836,34 @@ components:
       - history
       - locked_through
       - through
+    MoveInputRequest:
+      type: object
+      properties:
+        lot_id:
+          type: integer
+          description: The batch's row on the shelf the boxes leave
+        quantity:
+          type: integer
+          maximum: 100000
+          minimum: 1
+        shelf_id:
+          type: integer
+          description: Where they go, in the same warehouse
+      required:
+      - lot_id
+      - quantity
+      - shelf_id
+    Moved:
+      type: object
+      properties:
+        lot_id:
+          type: integer
+          description: The batch's row on the new shelf
+        shelf_code:
+          type: string
+      required:
+      - lot_id
+      - shelf_code
     Movement:
       type: object
       properties:
@@ -12409,6 +12872,11 @@ components:
         quantity_delta:
           type: integer
         lot_number:
+          type: string
+          nullable: true
+        warehouse_name:
+          type: string
+        shelf_code:
           type: string
           nullable: true
         note:
@@ -12429,6 +12897,7 @@ components:
       - note
       - quantity_delta
       - reference
+      - warehouse_name
     NewsletterInputRequest:
       type: object
       properties:
@@ -13449,6 +13918,12 @@ components:
           type: string
           format: date
           nullable: true
+        warehouse_name:
+          type: string
+          nullable: true
+        shelf_code:
+          type: string
+          nullable: true
         quantity:
           type: integer
       required:
@@ -13478,6 +13953,23 @@ components:
       - map_url
       - opening_hours
       - point_name
+    Place:
+      type: object
+      properties:
+        warehouse_id:
+          type: integer
+        shelf_id:
+          type: integer
+          nullable: true
+        shelf_code:
+          type: string
+          nullable: true
+        boxes:
+          type: integer
+      required:
+      - boxes
+      - shelf_id
+      - warehouse_id
     PlaceOrderInputRequest:
       type: object
       properties:
@@ -14374,6 +14866,10 @@ components:
     PurchaseDeliveryInputRequest:
       type: object
       properties:
+        warehouse_id:
+          type: integer
+          nullable: true
+          description: 'Where it was delivered; empty: the first warehouse'
         lines:
           type: array
           items:
@@ -14413,6 +14909,10 @@ components:
         expiry_date:
           type: string
           format: date
+        shelf_id:
+          type: integer
+          nullable: true
+          description: 'Empty: put away later'
       required:
       - expiry_date
       - line_id
@@ -14981,6 +15481,10 @@ components:
     ReceiptInputRequest:
       type: object
       properties:
+        warehouse_id:
+          type: integer
+          nullable: true
+          description: 'Where it was delivered; empty: the first warehouse'
         lines:
           type: array
           items:
@@ -15025,6 +15529,10 @@ components:
           nullable: true
           description: What one box cost (QAR), from the supplier invoice. Profit
             and stock value use it.
+        shelf_id:
+          type: integer
+          nullable: true
+          description: 'Empty: put away later'
       required:
       - code
       - expiry_date
@@ -16423,6 +16931,80 @@ components:
       required:
       - line
       - sku_code
+    Shelf:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        aisle:
+          type: string
+        rack:
+          type: integer
+        level:
+          type: integer
+        is_active:
+          type: boolean
+      required:
+      - aisle
+      - code
+      - id
+      - is_active
+      - level
+      - rack
+    ShelfBlockInputRequest:
+      type: object
+      properties:
+        aisle_from:
+          type: string
+          minLength: 1
+          pattern: ^[A-Za-z]{1,2}$
+        aisle_to:
+          type: string
+          minLength: 1
+          pattern: ^[A-Za-z]{1,2}$
+        rack_from:
+          type: integer
+          maximum: 99
+          minimum: 1
+        rack_to:
+          type: integer
+          maximum: 99
+          minimum: 1
+        level_from:
+          type: integer
+          maximum: 20
+          minimum: 1
+        level_to:
+          type: integer
+          maximum: 20
+          minimum: 1
+      required:
+      - aisle_from
+      - aisle_to
+      - level_from
+      - level_to
+      - rack_from
+      - rack_to
+    ShelfBlockResult:
+      type: object
+      properties:
+        added:
+          type: integer
+        skipped:
+          type: integer
+          description: Already there
+      required:
+      - added
+      - skipped
+    ShelfInputRequest:
+      type: object
+      properties:
+        is_active:
+          type: boolean
+      required:
+      - is_active
     ShipInputRequest:
       type: object
       properties:
@@ -16746,6 +17328,12 @@ components:
           type: string
           format: date
           nullable: true
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/Place'
+          readOnly: true
+          description: 'Where its boxes are: shelf by shelf, no shelf last'
         lots:
           type: array
           items:
@@ -16769,6 +17357,7 @@ components:
       - movements
       - next_expiry
       - on_hand
+      - places
       - product_id
       - product_name
       - reorder_level
@@ -17261,7 +17850,8 @@ components:
           items:
             $ref: '#/components/schemas/Lot'
           readOnly: true
-          description: First-expiring first; only while the order is to pack.
+          description: Every warehouse's, first-expiring first, then in shelf order;
+            only while the order is to pack.
       required:
       - attributes
       - color_hex
@@ -17513,12 +18103,21 @@ components:
           type: array
           items:
             type: integer
+        warehouse_id:
+          type: integer
+          nullable: true
+        aisle:
+          description: Only with a warehouse
+          oneOf:
+          - type: string
+            default: ''
+            pattern: ^[A-Za-z]{0,2}$
+          - type: string
+            maxLength: 0
         note:
           type: string
           default: ''
           maxLength: 255
-      required:
-      - product_ids
     StartPaymentRequest:
       type: object
       properties:
@@ -17614,6 +18213,19 @@ components:
           format: date
         quantity_on_hand:
           type: integer
+        warehouse_id:
+          type: integer
+        warehouse_name:
+          type: string
+        shelf_id:
+          type: integer
+          nullable: true
+        shelf_code:
+          type: string
+          nullable: true
+        recalled:
+          type: boolean
+          readOnly: true
         unit_cost:
           type: string
           format: decimal
@@ -17629,8 +18241,12 @@ components:
       - id
       - lot_number
       - quantity_on_hand
+      - recalled
       - sellable
+      - shelf_id
       - unit_cost
+      - warehouse_id
+      - warehouse_name
     StockPage:
       type: object
       properties:
@@ -17707,6 +18323,12 @@ components:
           type: string
           format: date
           nullable: true
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/Place'
+          readOnly: true
+          description: 'Where its boxes are: shelf by shelf, no shelf last'
       required:
       - attributes
       - available
@@ -17714,12 +18336,177 @@ components:
       - lot_count
       - next_expiry
       - on_hand
+      - places
       - product_id
       - product_name
       - reorder_level
       - reserved
       - sku_code
       - variant_name
+    StockTransfer:
+      type: object
+      properties:
+        id:
+          type: integer
+        number:
+          type: string
+        transfer_status:
+          type: string
+        from_warehouse_id:
+          type: integer
+        from_warehouse:
+          type: string
+        to_warehouse_id:
+          type: integer
+        to_warehouse:
+          type: string
+        note:
+          type: string
+        boxes:
+          type: integer
+        sent_at:
+          type: string
+          format: date-time
+        sent_by:
+          type: string
+          format: email
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        closed_by:
+          type: string
+          format: email
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockTransferLine'
+      required:
+      - boxes
+      - closed_at
+      - from_warehouse
+      - from_warehouse_id
+      - id
+      - lines
+      - note
+      - number
+      - sent_at
+      - to_warehouse
+      - to_warehouse_id
+      - transfer_status
+    StockTransferLine:
+      type: object
+      properties:
+        id:
+          type: integer
+        sku_code:
+          type: string
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        lot_number:
+          type: string
+        expiry_date:
+          type: string
+          format: date
+        from_shelf:
+          type: string
+          nullable: true
+        quantity:
+          type: integer
+        received_quantity:
+          type: integer
+          nullable: true
+        to_shelf:
+          type: string
+          nullable: true
+        suggested_shelf_id:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: Where this item already sits in the receiving warehouse (while
+            on the way)
+      required:
+      - expiry_date
+      - id
+      - lot_number
+      - product_name
+      - quantity
+      - received_quantity
+      - sku_code
+      - suggested_shelf_id
+      - variant_name
+    StockTransferPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockTransferRow'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    StockTransferRow:
+      type: object
+      properties:
+        id:
+          type: integer
+        number:
+          type: string
+        transfer_status:
+          type: string
+        from_warehouse_id:
+          type: integer
+        from_warehouse:
+          type: string
+        to_warehouse_id:
+          type: integer
+        to_warehouse:
+          type: string
+        note:
+          type: string
+        boxes:
+          type: integer
+        sent_at:
+          type: string
+          format: date-time
+        sent_by:
+          type: string
+          format: email
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+        closed_by:
+          type: string
+          format: email
+          nullable: true
+      required:
+      - boxes
+      - closed_at
+      - from_warehouse
+      - from_warehouse_id
+      - id
+      - note
+      - number
+      - sent_at
+      - to_warehouse
+      - to_warehouse_id
+      - transfer_status
     SubscribedFromEnum:
       enum:
       - footer
@@ -18154,6 +18941,9 @@ components:
         follow_ups:
           type: integer
           description: My follow-ups due today or overdue
+        transfers:
+          type: integer
+          description: Stock transfers on the way between warehouses
       required:
       - expiring_lots
       - follow_ups
@@ -18168,6 +18958,7 @@ components:
       - reviews
       - to_pack
       - to_ship
+      - transfers
     TopCustomer:
       type: object
       properties:
@@ -18421,6 +19212,17 @@ components:
       - id
       - kind
       - occurred_on
+    TransferArrivalInputRequest:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArrivedLineRequest'
+          maxItems: 500
+          minItems: 1
+      required:
+      - lines
     TransferInputRequest:
       type: object
       properties:
@@ -18473,6 +19275,40 @@ components:
         * `gateway_payout` - Gateway Payout
         * `owner_in` - Owner In
         * `owner_out` - Owner Out
+    TransferSendInputRequest:
+      type: object
+      properties:
+        from_warehouse_id:
+          type: integer
+        to_warehouse_id:
+          type: integer
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransferSendLineRequest'
+          maxItems: 500
+          minItems: 1
+        note:
+          type: string
+          default: ''
+          maxLength: 255
+      required:
+      - from_warehouse_id
+      - lines
+      - to_warehouse_id
+    TransferSendLineRequest:
+      type: object
+      properties:
+        lot_id:
+          type: integer
+          description: The batch's row on the sending shelf
+        quantity:
+          type: integer
+          maximum: 100000
+          minimum: 1
+      required:
+      - lot_id
+      - quantity
     TrendMonth:
       type: object
       properties:
@@ -19220,6 +20056,141 @@ components:
       - own
       - paybacks_waiting
       - paybacks_waiting_count
+    Warehouse:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        warehouse_code:
+          type: string
+          description: Short, e.g. DOH-01 (stored in capitals)
+          maxLength: 20
+        warehouse_name:
+          type: string
+          maxLength: 80
+        city:
+          type: string
+          default: ''
+          maxLength: 80
+        address:
+          type: string
+          default: ''
+          maxLength: 255
+        is_active:
+          type: boolean
+          default: true
+        boxes:
+          type: integer
+          readOnly: true
+        unshelved:
+          type: integer
+          readOnly: true
+          description: Boxes with no shelf yet
+        shelves_total:
+          type: integer
+          readOnly: true
+        shelves_used:
+          type: integer
+          readOnly: true
+        on_the_way_in:
+          type: integer
+          readOnly: true
+      required:
+      - boxes
+      - id
+      - on_the_way_in
+      - shelves_total
+      - shelves_used
+      - unshelved
+      - warehouse_code
+      - warehouse_name
+    WarehouseDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        warehouse_code:
+          type: string
+          description: Short, e.g. DOH-01 (stored in capitals)
+          maxLength: 20
+        warehouse_name:
+          type: string
+          maxLength: 80
+        city:
+          type: string
+          default: ''
+          maxLength: 80
+        address:
+          type: string
+          default: ''
+          maxLength: 255
+        is_active:
+          type: boolean
+          default: true
+        boxes:
+          type: integer
+          readOnly: true
+        unshelved:
+          type: integer
+          readOnly: true
+          description: Boxes with no shelf yet
+        shelves_total:
+          type: integer
+          readOnly: true
+        shelves_used:
+          type: integer
+          readOnly: true
+        on_the_way_in:
+          type: integer
+          readOnly: true
+        shelves:
+          type: array
+          items:
+            $ref: '#/components/schemas/Shelf'
+        lots:
+          type: array
+          items:
+            $ref: '#/components/schemas/LotPlace'
+          description: Every batch with boxes here, in shelf order (no shelf last)
+      required:
+      - boxes
+      - id
+      - lots
+      - on_the_way_in
+      - shelves
+      - shelves_total
+      - shelves_used
+      - unshelved
+      - warehouse_code
+      - warehouse_name
+    WarehouseRequest:
+      type: object
+      properties:
+        warehouse_code:
+          type: string
+          minLength: 1
+          description: Short, e.g. DOH-01 (stored in capitals)
+          maxLength: 20
+        warehouse_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        city:
+          type: string
+          default: ''
+          maxLength: 80
+        address:
+          type: string
+          default: ''
+          maxLength: 255
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - warehouse_code
+      - warehouse_name
     Wishlist:
       type: object
       properties:

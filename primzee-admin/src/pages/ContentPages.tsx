@@ -157,7 +157,7 @@ export function ContentPageEditor() {
     return (
       <>
         {crumbs}
-        <ErrorState error={page.error} />
+        <ErrorState page error={page.error} />
       </>
     );
   if (!isNew && !page.data)

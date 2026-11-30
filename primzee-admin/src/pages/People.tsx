@@ -267,7 +267,7 @@ export function CustomerDetail() {
     return (
       <>
         {crumbs}
-        <ErrorState error={customer.error} />
+        <ErrorState page error={customer.error} />
       </>
     );
   if (!customer.data)
@@ -362,8 +362,9 @@ export function CustomerDetail() {
               <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                 {c.prescriptions.map((p, i) => (
                   <li key={i}>
-                    {String(p.profile_name)} · right {p.right_sphere == null ? "—" : power(String(p.right_sphere))} ·
-                    left {p.left_sphere == null ? "—" : power(String(p.left_sphere))}
+                    {String(p.profile_name)} ·{" "}
+                    {t("right {power}", { power: p.right_sphere == null ? "—" : power(String(p.right_sphere)) })} ·{" "}
+                    {t("left {power}", { power: p.left_sphere == null ? "—" : power(String(p.left_sphere)) })}
                     {p.expires_on ? t(" · valid until {value}", { value: String(p.expires_on) }) : ""}
                   </li>
                 ))}

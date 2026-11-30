@@ -13,13 +13,13 @@ from catalog.models import Product
 from content.services import published
 from core.i18n import localized
 from inventory import counts
-from inventory.models import StockCount
+from inventory.models import WALK, StockCount, Warehouse
 
 READ, WRITE = "inventory.view", "inventory.update"
 
 
 def _counts():
-    return StockCount.objects.select_related("created_by").annotate(
+    return StockCount.objects.select_related("created_by", "warehouse").annotate(
         lines_total=Count("lines"), lines_counted=Count("lines", filter=Q(lines__counted__isnull=False))
     )
 
@@ -34,6 +34,8 @@ class CountRowSerializer(serializers.Serializer):
     applied_at = serializers.DateTimeField(allow_null=True)
     lines_total = serializers.IntegerField()
     lines_counted = serializers.IntegerField()
+    warehouse_name = serializers.CharField(source="warehouse.warehouse_name", allow_null=True, default=None)
+    aisle = serializers.CharField()
 
 
 class CountLineSerializer(serializers.Serializer):
@@ -45,6 +47,8 @@ class CountLineSerializer(serializers.Serializer):
     lot_id = serializers.IntegerField(source="inventory_lot_id")
     lot_number = serializers.CharField(source="inventory_lot.lot_number")
     expiry_date = serializers.DateField(source="inventory_lot.expiry_date")
+    warehouse_name = serializers.CharField(source="inventory_lot.inventory_item.warehouse.warehouse_name")
+    shelf_code = serializers.CharField(source="inventory_lot.shelf.code", allow_null=True, default=None)
     unit_cost = serializers.DecimalField(
         source="inventory_lot.unit_cost", max_digits=12, decimal_places=3, allow_null=True
     )
@@ -79,6 +83,8 @@ class EmptyBatchSerializer(serializers.Serializer):
     lot_number = serializers.CharField()
     sku_code = serializers.CharField(source="inventory_item.sku.sku_code")
     expiry_date = serializers.DateField()
+    warehouse_name = serializers.CharField(source="inventory_item.warehouse.warehouse_name")
+    shelf_code = serializers.CharField(source="shelf.code", allow_null=True, default=None)
 
 
 class CountSerializer(CountRowSerializer):
@@ -95,10 +101,18 @@ class CountSerializer(CountRowSerializer):
 
     @extend_schema_field(CountLineSerializer(many=True))
     def get_lines(self, count) -> list[dict]:
-        lines = count.lines.select_related("inventory_lot__inventory_item__sku__variant__product").prefetch_related(
-            "inventory_lot__inventory_item__sku__attribute_values__attribute"
+        lines = count.lines.select_related(
+            "inventory_lot__inventory_item__sku__variant__product",
+            "inventory_lot__inventory_item__warehouse",
+            "inventory_lot__shelf",
+        ).prefetch_related("inventory_lot__inventory_item__sku__attribute_values__attribute")
+        rows = lines.order_by(
+            "inventory_lot__inventory_item__warehouse_id",
+            *(f"inventory_lot__{f}" for f in WALK),
+            "inventory_lot__inventory_item__sku__sku_code",
+            "inventory_lot__expiry_date",
+            "pk",
         )
-        rows = lines.order_by("inventory_lot__inventory_item__sku__sku_code", "inventory_lot__expiry_date", "pk")
         return list(CountLineSerializer(rows, many=True).data)
 
 
@@ -114,12 +128,21 @@ def _count(count_id: int) -> StockCount:
 
 
 class StartInput(serializers.Serializer):
-    product_ids = serializers.PrimaryKeyRelatedField(queryset=Product.objects.all(), many=True, allow_empty=False)
+    product_ids = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.all(), many=True, required=False, default=list
+    )
+    warehouse_id = serializers.PrimaryKeyRelatedField(
+        queryset=Warehouse.objects.all(), required=False, allow_null=True, default=None
+    )
+    aisle = serializers.RegexField(
+        r"^[A-Za-z]{0,2}$", required=False, allow_blank=True, default="", help_text="Only with a warehouse"
+    )
     note = serializers.CharField(max_length=255, allow_blank=True, required=False, default="")
 
 
 class CountsView(StaffView):
-    """Counts, newest first; starting one lists every batch of the chosen products with boxes on the shelf."""
+    """Counts, newest first; starting one lists every batch with boxes on the shelf, of the chosen products and/or
+    in one warehouse (or one aisle of it), in shelf order."""
 
     permissions = {"GET": READ, "POST": WRITE}
 
@@ -132,8 +155,15 @@ class CountsView(StaffView):
         data = StartInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        count = counts.start([p.pk for p in v["product_ids"]], v["note"], request.user)
-        audit(request, "inventory.count_start", count, {"products": len(v["product_ids"])})
+        count = counts.start(
+            [p.pk for p in v["product_ids"]], v["note"], request.user, v["warehouse_id"], v["aisle"].upper()
+        )
+        audit(
+            request,
+            "inventory.count_start",
+            count,
+            {"products": len(v["product_ids"]), "warehouse": count.warehouse_id, "aisle": count.aisle},
+        )
         return Response(CountSerializer(_count(count.pk)).data, status=201)
 
 
