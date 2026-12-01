@@ -186,12 +186,16 @@ class OrderSerializer(serializers.Serializer):
     def get_can_return(self, order) -> bool:
         delivered = next((s.delivered_at for s in order.shipments.all() if s.delivered_at), None)
         window = timedelta(days=int(store_settings.get("return_window_days")))
-        # After a first return the rest can still come back inside the window (request_return caps the boxes).
-        return (
+        if not (
             order.order_status in ("delivered", "partially_returned")
             and delivered is not None
             and timezone.now() <= delivered + window
-        )
+        ):
+            return False
+        # After a first return the rest can still come back inside the window, but only while a box is left: with
+        # every box on a return (any not rejected, as request_return counts them) the form would only be refused.
+        out = sum(i.quantity for r in order.returns.all() if r.return_status != "rejected" for i in r.items.all())
+        return out < sum(i.quantity for i in order.items.all())
 
 
 class PlacedOrderSerializer(OrderSerializer):
@@ -216,5 +220,10 @@ def orders_with_details():
         .order_by("pk")
     )
     return Order.objects.select_related("shipping_method", "pickup_point", "delivery_slot").prefetch_related(
-        Prefetch("items", queryset=items), "addresses", "payments__refunds", "status_history", "shipments__events"
+        Prefetch("items", queryset=items),
+        "addresses",
+        "payments__refunds",
+        "status_history",
+        "shipments__events",
+        "returns__items",
     )

@@ -30,6 +30,7 @@ DEFAULTS: dict[str, Any] = {
     "delivery_closed_days": [],  # weekdays without own deliveries, e.g. ["fri"]
     "payment_methods": PAYMENT_METHODS,  # offered at checkout (web and app)
     "cod_max_order_amount": 1000,
+    "verify_phone_for_orders": True,  # every order needs its mobile confirmed by a WhatsApp code (COD always does)
     "refill_message_en": "Hi {name}, it's PRIMZEE. Your {items} should be running low about now. Reply here and we'll "
     "send you a new box.",
     "refill_message_ar": "مرحبًا {name}، معك PRIMZEE. يُفترض أن عدساتك {items} قاربت على النفاد الآن. ردّ هنا "
@@ -142,6 +143,15 @@ FIELDS: dict[str, Field] = {
         gettext_lazy("Payment methods at checkout"),
         gettext_lazy("Turn a method off to hide it everywhere."),
         "methods",
+    ),
+    "verify_phone_for_orders": Field(
+        "payments",
+        gettext_lazy("Confirm the mobile number by WhatsApp before every order"),
+        gettext_lazy(
+            "The shopper types the code we send to their WhatsApp, so a mistyped number can't place an order. Signs a "
+            "guest in with their number. Turn off only while WhatsApp sending is down; cash on delivery always asks."
+        ),
+        "boolean",
     ),
     "cod_max_order_amount": Field(
         "payments",

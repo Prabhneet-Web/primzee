@@ -32,13 +32,23 @@ from core.errors import ApiError
 from identity.models import IdentityProvider, OtpChallenge, User, UserIdentity, UserSession
 
 log = logging.getLogger(__name__)
-_E164 = re.compile(r"^\+[1-9]\d{7,14}$")
+_E164 = re.compile(r"^\+[1-9][0-9]{7,14}$")  # [0-9], not \d: Python's \d also matches Arabic-Indic digits
+_LATIN = str.maketrans(
+    "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"  # Arabic-Indic
+    "\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9",  # Persian
+    "01234567890123456789",
+)
+
+
+def latin_digits(text: str) -> str:
+    """Arabic-Indic and Persian digits as 0-9: a phone set to Arabic types them on its number pad."""
+    return text.translate(_LATIN)
 
 
 def normalize_phone(phone_number: str) -> str:
-    """To E.164; an 8-digit local number is taken as Qatar (+974)."""
-    phone = re.sub(r"[\s()-]", "", phone_number.strip())
-    if re.fullmatch(r"\d{8}", phone):
+    """To E.164 in Latin digits; an 8-digit local number is taken as Qatar (+974)."""
+    phone = re.sub(r"[\s()-]", "", latin_digits(phone_number.strip()))
+    if re.fullmatch(r"[0-9]{8}", phone):
         phone = "+974" + phone
     elif phone.startswith("00"):
         phone = "+" + phone[2:]
@@ -132,7 +142,7 @@ def _consume_code(phone: str, code: str, purpose: str) -> None:
             error = "code_expired"
         elif challenge.attempt_count >= settings.OTP_MAX_ATTEMPTS:
             error = "too_many_attempts"
-        elif hmac.compare_digest(challenge.code_hash, _code_hash(phone, code)):
+        elif hmac.compare_digest(challenge.code_hash, _code_hash(phone, latin_digits(code))):
             challenge.consumed_at = now
             challenge.save(update_fields=["consumed_at"])
             return

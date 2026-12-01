@@ -70,6 +70,24 @@ def test_r7_02_the_rest_of_an_order_can_come_back_after_a_first_return(api):
     assert ask(api, order, token, quantity=1).status_code in (400, 409)  # nothing left to return
 
 
+def test_r7_02b_with_every_box_on_a_return_the_order_stops_offering_one(api):
+    order, token = card_order(api)  # 2 boxes
+    delivered(order)
+
+    def offered() -> bool:
+        detail = api.get(f"/api/v1/store/orders/{order.order_number}", HTTP_X_ORDER_TOKEN=token)
+        return detail.json()["can_return"]
+
+    first = ask(api, order, token, quantity=1)
+    assert first.status_code == 201 and offered()  # one box still at home
+    assert ask(api, order, token, quantity=1).status_code == 201
+    assert not offered()  # the shop showed the form, then refused it ("more boxes than you ordered")
+    manager = staff("order_manager", "r7-02b@example.com")
+    url = f"{ADMIN}/returns/{first.json()['return_number']}/reject"
+    assert manager.post(url, {"reason": "Boxes were opened"}, format="json").status_code == 200
+    assert offered()  # a rejected return gives its box back
+
+
 def test_r7_03_an_order_not_yet_delivered_cannot_be_returned(api):
     order, token = card_order(api)
     refused = ask(api, order, token)

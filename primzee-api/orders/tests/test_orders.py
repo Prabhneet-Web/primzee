@@ -8,6 +8,7 @@ from django.db import connection
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from administration.models import StoreSetting
 from core.errors import ApiError
 from identity.models import User
 from inventory.models import InventoryItem, InventoryReservation
@@ -152,6 +153,31 @@ def test_cod_needs_a_whatsapp_verified_phone(api):
     order = place(shopper, guest_with_bag(shopper), payment_method="cash_on_delivery").json()
     assert (order["order_status"], order["payment_method"]) == ("processing", "cash_on_delivery")
     assert InventoryReservation.objects.get().reservation_status == "committed"
+
+
+def test_every_order_needs_a_whatsapp_verified_phone_while_the_setting_is_on(api):
+    StoreSetting.objects.create(setting_key="verify_phone_for_orders", setting_value=True)
+    # A guest (or a mistyped number) can't place a card order: the number must be confirmed first.
+    refused = place(api, guest_with_bag(api))
+    error = refused.json()["error"]
+    assert (
+        refused.status_code == 403
+        and error["code"] == "phone_not_verified"
+        and "phone_number" in error["field_messages"]
+    )
+    user = User.objects.create_user(phone_number="+97455551234", phone_verified_at=timezone.now())
+    shopper = APIClient(HTTP_X_CLIENT="primzee-app/1.0.0 (ios)")
+    shopper.force_authenticate(user)
+    # Verified, but the order is for another number: refused too.
+    other = place(shopper, guest_with_bag(shopper), phone_number="+97455559999")
+    assert other.status_code == 403 and other.json()["error"]["code"] == "phone_not_verified"
+    placed = place(shopper, guest_with_bag(shopper))
+    assert placed.status_code == 201 and Order.objects.count() == 1
+    # Switched off in Admin (WhatsApp down): card orders go through; cash on delivery still asks.
+    StoreSetting.objects.filter(setting_key="verify_phone_for_orders").update(setting_value=False)
+    assert place(APIClient(), guest_with_bag(APIClient())).status_code == 201
+    cod = place(APIClient(), guest_with_bag(APIClient()), payment_method="cash_on_delivery")
+    assert cod.status_code == 403
 
 
 def test_first_order_coupon_cannot_be_reused_by_the_same_phone(api):

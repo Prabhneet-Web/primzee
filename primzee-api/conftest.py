@@ -32,6 +32,15 @@ def _eager_tasks():
     app.conf.task_always_eager = True
 
 
+@pytest.fixture(autouse=True)
+def _orders_without_whatsapp_check(monkeypatch):
+    """Live, every order needs its mobile confirmed by a WhatsApp code; tests about other things place plain guest
+    orders, so the check starts off here. Its own tests switch it on (orders/tests/test_orders.py)."""
+    from administration import store_settings
+
+    monkeypatch.setitem(store_settings.DEFAULTS, "verify_phone_for_orders", False)
+
+
 @pytest.fixture
 def api():
     return APIClient(HTTP_X_CLIENT="primzee-app/1.0.0 (ios)")

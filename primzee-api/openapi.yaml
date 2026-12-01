@@ -8702,6 +8702,9 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        verify_phone_for_orders:
+          type: boolean
+          description: Every order needs a WhatsApp-verified mobile
         return_window_days:
           type: integer
         gift_card_amounts:
@@ -8785,6 +8788,7 @@ components:
       - sign_in
       - support_email
       - support_whatsapp
+      - verify_phone_for_orders
       - vto
     Area:
       type: object

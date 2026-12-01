@@ -92,6 +92,19 @@ def test_web_client_gets_httponly_cookies_not_body_tokens(whatsapp):
     assert failed.cookies["primzee_session"]["max-age"] == 0 and failed.cookies["primzee_refresh"]["max-age"] == 0
 
 
+def test_arabic_indic_digits_in_the_number_and_the_code_work_and_are_stored_latin(api, whatsapp):
+    # A phone set to Arabic types Arabic-Indic digits on its number pad: the number and the code must still work.
+    arabic = str.maketrans("0123456789", "".join(chr(0x0660 + n) for n in range(10)))
+    sent = api.post("/api/v1/auth/otp/request", {"phone_number": "5555 1234".translate(arabic)}, format="json")
+    assert sent.status_code == 202 and sent.json()["phone_number"] == "+97455551234"
+    code = whatsapp[-1][1]
+    verified = api.post(
+        "/api/v1/auth/otp/verify", {"phone_number": "+97455551234", "code": code.translate(arabic)}, format="json"
+    )
+    assert verified.status_code == 200
+    assert User.objects.filter(phone_number="+97455551234").exists()  # stored in Latin digits
+
+
 def test_wrong_code_counts_attempts_then_locks(api, whatsapp):
     api.post("/api/v1/auth/otp/request", PHONE, format="json")
     for _ in range(5):

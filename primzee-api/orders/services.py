@@ -147,8 +147,19 @@ def place_order(
             raise ApiError(
                 "cod_unavailable", _("Cash on delivery isn't available for this order. Pay by card instead.")
             )
-        if cod and not (user and user.phone_number == phone and user.phone_verified_at):
-            raise ApiError("phone_not_verified", _("Verify your mobile number by WhatsApp to pay on delivery."), 403)
+        # A mistyped number can't place an order: its mobile is confirmed by a WhatsApp code first (always for cash on
+        # delivery; for every order while the store setting is on).
+        if (cod or store_settings.get("verify_phone_for_orders")) and not (
+            user and user.phone_number == phone and user.phone_verified_at
+        ):
+            raise ApiError(
+                "phone_not_verified",
+                _("Verify your mobile number by WhatsApp to pay on delivery.")
+                if cod
+                else _("Confirm your mobile number with the WhatsApp code we send, then place your order."),
+                403,
+                fields={"phone_number": ["not_verified"]},
+            )
         point, slot, address = _where(priced.method, address, pickup_point_id, delivery_date, delivery_slot_id)
 
         order = Order.objects.create(
