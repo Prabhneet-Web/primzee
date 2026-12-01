@@ -1,0 +1,321 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/widgets.dart';
+import 'package:get/get.dart';
+
+import 'package:primzee/presentation/bag/model/cart.dart';
+import 'package:primzee/presentation/payment/screen/payment_screen.dart';
+import 'package:primzee/services/api_error.dart';
+import 'package:primzee/services/api_service.dart';
+import 'package:primzee/services/config_service.dart';
+import 'package:primzee/services/auth_service.dart';
+import 'package:primzee/services/cart_service.dart';
+import 'package:primzee/services/events.dart';
+import 'package:primzee/services/order_tokens.dart';
+import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/app_routes.dart';
+import 'package:primzee/utils/phone.dart';
+
+/// Checkout: contact, a Qatar address (or a pickup point), delivery with its day and time, payment, codes, wallet
+/// and points, then the order. Every choice asks the API for a fresh quote, so the totals are always the API's own.
+class CheckoutController extends GetxController {
+  static const fieldNames = [
+    'phone_number',
+    'email',
+    'recipient_name',
+    'city',
+    'zone_number',
+    'street_number',
+    'building_number',
+    'unit_number',
+    'address_line',
+    'customer_note',
+  ];
+
+  final fields = {for (final name in fieldNames) name: TextEditingController()};
+
+  /// A guest's typed contact and address, kept while the app is open: stepping back to the bag to change a box and
+  /// returning no longer empties the form (as the website keeps them for the tab). Signed in, the account fills it;
+  /// gone once an order is placed. Memory only, never written to the phone.
+  static Map<String, String> _draft = const {};
+  var _placed = false;
+  final quote = Rxn<Cart>();
+  final failed = false.obs;
+  final busy = false.obs;
+  final method = RxnString();
+  final payment = 'card'.obs;
+  final day = RxnString();
+  final slot = RxnInt();
+  final pickup = RxnInt();
+  final usePoints = false.obs;
+  final useWallet = true.obs;
+  final giftCode = ''.obs;
+  final terms = false.obs;
+  final powersConfirmed = false.obs;
+  final marketing = false.obs;
+  final errors = <String, String>{}.obs;
+  final summary = ''.obs;
+  String _attempt = '';
+
+  final couponInput = TextEditingController();
+  final giftInput = TextEditingController();
+  final couponError = ''.obs;
+  final giftError = ''.obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    final me = AuthService.to.me.value;
+    if (me != null) {
+      fields['phone_number']!.text = '${me['phone_number'] ?? ''}';
+      fields['email']!.text = '${me['email'] ?? ''}';
+      fields['recipient_name']!.text = '${me['first_name'] ?? ''} ${me['last_name'] ?? ''}'.trim();
+    } else {
+      _draft.forEach((name, text) => fields[name]?.text = text);
+    }
+    if (AuthService.to.signedIn) unawaited(_loadAddresses());
+    count('checkout');
+    everAll([method, payment, usePoints, useWallet, giftCode], (_) => requote());
+    requote();
+  }
+
+  /// The shopper's saved addresses: the default fills the form, and with more than one they can pick another.
+  final addresses = <Map<String, dynamic>>[].obs;
+
+  Future<void> _loadAddresses() async {
+    try {
+      final rows = await ApiService.to.get('/api/v1/store/me/addresses');
+      addresses.value = [
+        for (final r in (rows is Map ? rows['results'] : rows) as List) Map<String, dynamic>.from(r as Map),
+      ];
+      if (addresses.isNotEmpty) {
+        useAddress(addresses.firstWhereOrNull((a) => a['is_default_shipping'] == true) ?? addresses.first);
+      }
+    } catch (_) {
+      // They type it in, as a guest does.
+    }
+  }
+
+  void useAddress(Map<String, dynamic> address) {
+    for (final name in [
+      'recipient_name',
+      'city',
+      'zone_number',
+      'street_number',
+      'building_number',
+      'unit_number',
+      'address_line',
+    ]) {
+      fields[name]!.text = '${address[name] ?? ''}';
+    }
+    if (fields['phone_number']!.text.isEmpty) fields['phone_number']!.text = '${address['phone_number'] ?? ''}';
+  }
+
+  /// The WhatsApp code screen with the order's number filled in; true once it's confirmed.
+  Future<bool> _confirmPhone() async {
+    final done = await Get.toNamed(AppRoutes.signIn, arguments: fields['phone_number']!.text);
+    return done == true && verified;
+  }
+
+  @override
+  void onClose() {
+    _draft = AuthService.to.signedIn || _placed ? const {} : {for (final e in fields.entries) e.key: e.value.text};
+    for (final field in [...fields.values, couponInput, giftInput]) {
+      field.dispose();
+    }
+    super.onClose();
+  }
+
+  Cart? get q => quote.value;
+  bool get pickupMode => q?.pickupPoints.isNotEmpty ?? false;
+  bool get powered => q?.lines.any((l) => l.power != '0') ?? false;
+  bool get covered =>
+      (num.tryParse(q?.amountDue ?? '') ?? 1) == 0 &&
+      (num.tryParse(q?.giftCardAmount ?? '') ?? 0) + (num.tryParse(q?.walletAmount ?? '') ?? 0) > 0;
+  bool get cod => payment.value == 'cash_on_delivery' && !covered;
+
+  /// The order's mobile must be confirmed by a WhatsApp code first, as the website asks: always for cash on
+  /// delivery, for every order while Admin's switch is on (so a mistyped number can't place one).
+  bool get needsCode => (cod || ConfigService.to.config['verify_phone_for_orders'] == true) && !verified;
+  bool get verified {
+    final me = AuthService.to.me.value;
+    return me != null && me['phone_verified'] == true && me['phone_number'] == e164(fields['phone_number']!.text);
+  }
+
+  /// The points to use: as many as the shopper has, up to the share of the order staff allow.
+  int get pointsToUse {
+    final r = q?.rewards;
+    if (r == null) return 0;
+    final balance = (r['balance'] as num?)?.toInt() ?? 0, value = num.tryParse('${r['point_value']}') ?? 0;
+    final cap = value > 0
+        ? ((num.tryParse(q!.subtotal) ?? 0) * ((r['max_percent'] as num?) ?? 0) / 100 / value).floor()
+        : 0;
+    final points = min(balance, cap);
+    return points >= ((r['min_redeem'] as num?)?.toInt() ?? 0) ? points : 0;
+  }
+
+  /// Wallet credit pays first, by itself: all of it, or up to what needs no WhatsApp code.
+  String get walletToUse {
+    final w = q?.wallet;
+    final balance = num.tryParse('${w?['balance']}') ?? 0, cap = num.tryParse('${w?['step_up_amount']}') ?? 0;
+    if (!useWallet.value || balance <= 0) return '0';
+    return '${cap > 0 ? min(balance, cap) : balance}';
+  }
+
+  Future<void> requote() async {
+    try {
+      final data = await ApiService.to.post('/api/v1/store/checkout/quote', {
+        'shipping_method_code': ?method.value,
+        'payment_method': payment.value,
+        'use_points': usePoints.value ? pointsToUse : 0,
+        'gift_card_code': giftCode.value,
+        'use_wallet': walletToUse,
+      });
+      final fresh = Cart.fromJson(Map<String, dynamic>.from(data as Map));
+      quote.value = fresh;
+      failed.value = false;
+      // The quote may move a choice that's no longer offered (same day closed meanwhile, a method switched off).
+      if (fresh.shippingMethod != null && fresh.shippingMethod != method.value) method.value = fresh.shippingMethod;
+      if (fresh.paymentMethods.isNotEmpty && !fresh.paymentMethods.contains(payment.value)) {
+        payment.value = fresh.paymentMethods.first;
+      }
+      final days = fresh.deliveryDays;
+      if (days.isNotEmpty && !days.any((d) => d.date == day.value)) {
+        day.value = (days.where((d) => d.slots.any((s) => s.available)).firstOrNull ?? days.first).date;
+      }
+      if (slot.value != null && !days.any((d) => d.slots.any((s) => s.id == slot.value && s.available))) {
+        slot.value = null;
+      }
+    } catch (_) {
+      failed.value = quote.value == null;
+    }
+  }
+
+  /// A field's problem in words, or null when it's fine (checked as the shopper leaves it, and on Place order).
+  String? check(String name) {
+    final value = fields[name]?.text.trim() ?? '';
+    const required = {
+      'phone_number': 'checkout.phone',
+      'recipient_name': 'checkout.recipient',
+      'city': 'checkout.city',
+    };
+    if (required.containsKey(name) && !(name == 'city' && pickupMode) && value.isEmpty) {
+      return t('checkout.required', {'field': t(required[name]!).toLowerCase()});
+    }
+    if (name == 'email' && value.isNotEmpty && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value)) {
+      return t('checkout.invalidEmail');
+    }
+    if (name == 'phone_number' && value.isNotEmpty && !validPhone(value)) return t('checkout.invalidPhone');
+    return null;
+  }
+
+  void leave(String name) {
+    final problem = check(name);
+    problem == null ? errors.remove(name) : errors[name] = problem;
+  }
+
+  Future<void> place() async {
+    final found = <String, String>{
+      for (final name in ['phone_number', 'recipient_name', 'city', 'email']) name: ?check(name),
+      if (pickupMode && pickup.value == null) 'pickup_point_id': t('checkout.choosePickup'),
+      if (!pickupMode && (q?.deliveryDays.isNotEmpty ?? false) && slot.value == null)
+        'delivery_slot_id': t('checkout.chooseWindow'),
+      if (!terms.value) 'terms': t('checkout.accept'),
+      if (powered && !powersConfirmed.value) 'power': t('checkout.confirmPower'),
+    };
+    errors.assignAll(found);
+    if (found.isNotEmpty) {
+      summary.value = t('checkout.fixFields');
+      return;
+    }
+    // The number confirmed by WhatsApp first (a guest's code signs them in with it). Then back to the page with fresh
+    // totals, not straight on: signing in can bring the account's own bag into this one, so the shopper sees what
+    // they're ordering and taps Place order again, as on the website.
+    if (needsCode) {
+      if (await _confirmPhone()) await requote();
+      return;
+    }
+    busy.value = true;
+    summary.value = '';
+    // One key per attempt: a double tap replays the same order, a retry after an error starts afresh.
+    if (_attempt.isEmpty) {
+      _attempt = List.generate(16, (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    }
+    final text = {for (final e in fields.entries) e.key: e.value.text.trim()};
+    try {
+      final order = Map<String, dynamic>.from(
+        await ApiService.to.post(
+          '/api/v1/store/orders',
+          {
+            ...text,
+            'phone_number': e164(text['phone_number']!),
+            'shipping_method_code': q?.shippingMethod ?? method.value,
+            if (pickupMode) 'pickup_point_id': pickup.value,
+            if (!pickupMode && slot.value != null) ...{'delivery_date': day.value, 'delivery_slot_id': slot.value},
+            'payment_method': payment.value,
+            'marketing_opt_in': marketing.value,
+            'use_points': usePoints.value ? pointsToUse : 0,
+            'gift_card_code': giftCode.value,
+            'use_wallet': walletToUse,
+            'accept_terms': true,
+          },
+          {'Idempotency-Key': _attempt},
+        ) as Map,
+      );
+      final number = '${order['order_number']}', token = '${order['order_token']}';
+      keepOrderToken(number, token);
+      CartService.to.placed();
+      _placed = true; // the draft goes with it
+      unawaited(AuthService.to.loadMe());
+      final paid = cod || order['payment_status'] == 'paid';
+      if (!paid) await PaymentScreen.pay(number, payment.value);
+      Get.offNamed(AppRoutes.order, arguments: (number: number, fresh: true));
+    } on ApiError catch (e) {
+      _attempt = '';
+      errors.assignAll(e.fields);
+      summary.value = e.message.isEmpty ? t('bag.failed') : e.message;
+      // Admin turned the check on since this page opened: confirm the number now; the next tap places the order.
+      if (e.code == 'phone_not_verified') unawaited(_confirmPhone());
+    } catch (_) {
+      // No answer (the connection dropped): the order may have been placed, so the next tap sends the same key
+      // and the API hands back that order instead of placing a second one.
+      summary.value = t('bag.failed');
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  Future<void> applyCoupon() async {
+    if (couponInput.text.trim().isEmpty) return;
+    couponError.value = await CartService.to.applyCoupon(couponInput.text);
+    if (couponError.value.isEmpty) couponInput.clear();
+    await requote();
+  }
+
+  Future<void> removeCoupon() async {
+    await CartService.to.removeCoupon();
+    await requote();
+  }
+
+  /// Signed in: the gift card goes into the wallet and is used at once. A guest's code pays this order.
+  Future<void> applyGift() async {
+    final code = giftInput.text.trim();
+    if (code.isEmpty) return;
+    giftError.value = '';
+    if (!AuthService.to.signedIn) {
+      giftCode.value = code;
+      return;
+    }
+    try {
+      await ApiService.to.post('/api/v1/store/me/wallet/redeem', {'code': code});
+      giftInput.clear();
+      useWallet.value = true;
+      await requote();
+    } on ApiError catch (e) {
+      giftError.value = e.message.isEmpty ? t('bag.failed') : e.message;
+    } catch (_) {
+      giftError.value = t('bag.failed');
+    }
+  }
+}

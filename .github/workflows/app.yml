@@ -1,0 +1,19 @@
+name: app
+
+on:
+  push: { branches: [main], paths: ["primzee-app/**", "primzee-web/src/app/[[]lang]/dictionaries/**", ".github/workflows/app.yml"] }
+  pull_request: { paths: ["primzee-app/**", "primzee-web/src/app/[[]lang]/dictionaries/**", ".github/workflows/app.yml"] }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: primzee-app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: "3.47.6", channel: stable, cache: true }
+      - run: flutter pub get
+      # The app ships the shop's words: they must match primzee-web's.
+      - name: Words match the website
+        run: make words && git diff --exit-code assets/words
+      - run: make check

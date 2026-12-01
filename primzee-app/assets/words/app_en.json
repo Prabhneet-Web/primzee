@@ -1,0 +1,10 @@
+{
+  "bag": "Bag",
+  "soon": "This part of the app is on its way.",
+  "updateTitle": "A new version of PRIMZEE is ready",
+  "updateText": "Update the app from the App Store or Google Play to keep shopping.",
+  "cameraRefused": "The camera is off for PRIMZEE. Turn it on in Settings to try shades on.",
+  "tryOnPrivate": "Runs on your phone. Nothing is recorded or sent.",
+  "addressesEmpty": "No saved addresses yet",
+  "addressesEmptyText": "Save an address once, then choose it at checkout."
+}

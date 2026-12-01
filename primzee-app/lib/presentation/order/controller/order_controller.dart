@@ -1,0 +1,166 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:get/get.dart';
+
+import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
+import 'package:primzee/presentation/payment/screen/payment_screen.dart';
+import 'package:primzee/services/api_error.dart';
+import 'package:primzee/services/api_service.dart';
+import 'package:primzee/services/cart_service.dart';
+import 'package:primzee/services/order_tokens.dart';
+import 'package:primzee/services/words_service.dart';
+import 'package:primzee/widgets/feedback.dart';
+
+/// One order: its state (waiting for the payment to land after the gateway), what's in it, where it goes, and what
+/// the shopper can do: pay again, buy again, cancel, return unopened boxes, review what arrived.
+class OrderController extends GetxController {
+  OrderController(this.number, {this.fresh = false});
+
+  final String number;
+
+  /// Just placed: the page thanks the shopper.
+  final bool fresh;
+
+  final order = Rxn<Map<String, dynamic>>();
+  final failed = false.obs;
+  final busy = false.obs;
+
+  /// Still unpaid once the wait for the gateway is over: the payment page was most likely closed (offer to pay).
+  final unpaid = false.obs;
+
+  // The return form.
+  final returning = <String, int>{}.obs;
+  final reason = RxnString();
+  final details = TextEditingController();
+  final unopened = false.obs;
+  final refundTo = 'original'.obs;
+
+  // The review form.
+  final rating = 0.obs;
+  final reviewTitle = TextEditingController();
+  final reviewBody = TextEditingController();
+
+  Timer? _poll;
+  int _tries = 0;
+
+  Map<String, String> get _token => {'X-Order-Token': ?orderToken(number)};
+
+  @override
+  void onInit() {
+    super.onInit();
+    load();
+  }
+
+  @override
+  void onClose() {
+    _poll?.cancel();
+    details.dispose();
+    reviewTitle.dispose();
+    reviewBody.dispose();
+    super.onClose();
+  }
+
+  Future<void> load() async {
+    _poll?.cancel(); // one look at a time (a load from Pay now or a pull to refresh replaces the waiting one)
+    try {
+      order.value = Map<String, dynamic>.from(
+        await ApiService.to.get('/api/v1/store/orders/$number', headers: _token) as Map,
+      );
+      failed.value = false;
+      // The gateway tells the API by webhook, moments after the shopper is back: look again for about a minute.
+      if (order.value!['order_status'] == 'pending_payment') {
+        if (_tries++ < 20) {
+          _poll = Timer(const Duration(seconds: 3), load);
+        } else {
+          unpaid.value = true;
+        }
+      }
+    } catch (_) {
+      failed.value = order.value == null;
+    }
+  }
+
+  /// A new payment page for an order still waiting for its payment, as the website's "Pay now". The API refuses once
+  /// the order ran out of time; the page then shows it as it is.
+  Future<void> payNow() async {
+    await _act(() async {
+      final back = '${PaymentScreen.site}/${WordsService.to.locale.value.languageCode}/order/$number';
+      final session = await ApiService.to.post('/api/v1/store/orders/$number/payments', {
+        'payment_method': '${order.value?['payment_method'] ?? 'card'}',
+        'return_url': back,
+      }, _token);
+      unpaid.value = false;
+      await PaymentScreen.open('${(session as Map)['redirect_url']}', back);
+    });
+    _tries = 0; // look again for about a minute
+    await load();
+  }
+
+  Future<void> buyAgain() async {
+    if (CartService.to.busy.value) return; // a double tap would put everything in the bag twice
+    final items = [
+      for (final i in order.value?['items'] as List? ?? const [])
+        {'sku_code': '${i['sku_code']}', 'quantity': (i['quantity'] as num).toInt()},
+    ];
+    if (items.isEmpty || !await CartService.to.add(items)) return;
+    Get.until((route) => route.isFirst);
+    MainNavigationController.to.tab.value = MainNavigationController.bag;
+  }
+
+  Future<void> cancel(String to) => _act(() async {
+    order.value = Map<String, dynamic>.from(
+      await ApiService.to.post('/api/v1/store/orders/$number/cancel', {'reason': '', 'refund_to': to}, _token) as Map,
+    );
+    showToast(t('order.cancelled'));
+  });
+
+  Future<void> sendReturn() async {
+    final items = [
+      for (final e in returning.entries)
+        if (e.value > 0) {'sku_code': e.key, 'quantity': e.value},
+    ];
+    if (items.isEmpty) return showToast(t('order.returnNone'));
+    if (reason.value == null) return showToast(t('order.returnChoose'));
+    await _act(() async {
+      final sent = await ApiService.to.post('/api/v1/store/orders/$number/returns', {
+        'items': items,
+        'reason_code': reason.value,
+        'reason': details.text.trim(),
+        'unopened': unopened.value,
+        'refund_to': refundTo.value,
+      }, _token);
+      Get.back();
+      showToast(t('order.returnSent', {'n': '${(sent as Map)['return_number'] ?? ''}'}));
+      await load();
+    });
+  }
+
+  Future<void> sendReview(String sku) async {
+    if (rating.value == 0) return showToast(t('order.reviewRatingMissing'));
+    await _act(() async {
+      await ApiService.to.post('/api/v1/store/orders/$number/reviews', {
+        'sku_code': sku,
+        'rating': rating.value,
+        'review_title': reviewTitle.text.trim(),
+        'review_body': reviewBody.text.trim(),
+      }, _token);
+      Get.back();
+      showToast(t('order.reviewThanks'));
+      await load();
+    });
+  }
+
+  Future<void> _act(Future<void> Function() call) async {
+    busy.value = true;
+    try {
+      await call();
+    } on ApiError catch (e) {
+      showToast(e.fields.values.firstOrNull ?? (e.message.isEmpty ? t('bag.failed') : e.message));
+    } catch (_) {
+      showToast(t('bag.failed'));
+    } finally {
+      busy.value = false;
+    }
+  }
+}

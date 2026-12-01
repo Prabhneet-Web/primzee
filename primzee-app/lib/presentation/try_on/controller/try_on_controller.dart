@@ -1,0 +1,111 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:get/get.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
+
+import 'package:primzee/services/config_service.dart';
+import 'package:primzee/services/events.dart';
+import 'package:primzee/services/shop_service.dart';
+import 'package:primzee/utils/app_routes.dart';
+
+/// The camera try-on (PRIMZEE's own, hosted) full screen in a WebView. It talks over the `VTO` channel:
+/// `vto:ready` (counted as a try-on opened), `vto:addToCart` {sku} (that shade's page, at the power picker, as the
+/// website does) and `vto:close`. Only the try-on's own address may load, and only it may use the camera.
+class TryOnController extends GetxController {
+  TryOnController(this.sku);
+
+  /// The shade to start on; the first bestseller the try-on has when none.
+  final String? sku;
+
+  /// Per build: `--dart-define=VTO_URL=https://tryon.primzee.com`.
+  static const base = String.fromEnvironment('VTO_URL', defaultValue: 'http://localhost:5180');
+
+  late final WebViewController web;
+  final cameraRefused = false.obs;
+
+  /// While the try-on opens (a loader on black, never a blank white page), and when it couldn't (Try again).
+  final loading = true.obs, failed = false.obs;
+
+  String get _sku {
+    if (sku != null) return sku!;
+    for (final p in ShopService.to.products) {
+      for (final v in p.variants) {
+        if (v.tryOn) return v.code;
+      }
+    }
+    return '';
+  }
+
+  Uri get address {
+    final client = (ConfigService.to.config['vto'] as Map?)?['client_code'] ?? 'primzee';
+    return Uri.parse('$base/c/$client/').replace(queryParameters: {if (_sku.isNotEmpty) 'sku': _sku});
+  }
+
+  @override
+  void onInit() {
+    super.onInit();
+    final params = WebViewPlatform.instance is WebKitWebViewPlatform
+        ? WebKitWebViewControllerCreationParams(
+            allowsInlineMediaPlayback: true, // otherwise iOS opens the camera full screen
+            mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+          )
+        : const PlatformWebViewControllerCreationParams();
+    final host = address.host;
+    web =
+        WebViewController.fromPlatformCreationParams(
+            params,
+            onPermissionRequest: (r) => r.types.contains(WebViewPermissionResourceType.camera) ? r.grant() : r.deny(),
+          )
+          ..setJavaScriptMode(JavaScriptMode.unrestricted)
+          ..setBackgroundColor(const Color(0xFF000000))
+          ..addJavaScriptChannel('VTO', onMessageReceived: (m) => _message(jsonDecode(m.message) as Map))
+          ..setNavigationDelegate(
+            NavigationDelegate(
+              onNavigationRequest: (r) =>
+                  Uri.parse(r.url).host == host ? NavigationDecision.navigate : NavigationDecision.prevent,
+              onPageFinished: (_) => loading.value = false,
+              onWebResourceError: (e) {
+                if (e.isForMainFrame ?? true) {
+                  loading.value = false;
+                  failed.value = true;
+                }
+              },
+            ),
+          );
+    if (web.platform case final AndroidWebViewController android) android.setMediaPlaybackRequiresUserGesture(false);
+    _open();
+  }
+
+  /// Android: the app must hold the camera permission before its WebView can pass it on (asked only here).
+  Future<void> _open() async {
+    if (Platform.isAndroid) {
+      final granted = await const MethodChannel('primzee/camera').invokeMethod<bool>('ask') ?? false;
+      cameraRefused.value = !granted;
+    }
+    await web.loadRequest(address);
+  }
+
+  Future<void> retry() async {
+    failed.value = false;
+    loading.value = true;
+    await web.loadRequest(address);
+  }
+
+  void _message(Map m) {
+    switch (m['type']) {
+      case 'vto:ready':
+        count('tryon_open');
+      case 'vto:addToCart':
+        final code = '${m['sku']}';
+        final product = ShopService.to.products.where((p) => p.variants.any((v) => v.code == code)).firstOrNull;
+        Get.back();
+        if (product != null) AppRoutes.openProduct(product.slug, shade: code, pickPower: true);
+      case 'vto:close':
+        Get.back();
+    }
+  }
+}

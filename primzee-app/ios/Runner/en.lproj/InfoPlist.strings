@@ -1,0 +1,4 @@
+"NSCameraUsageDescription" = "PRIMZEE uses the camera only for the try-on, to show lens shades on your eyes. Nothing is recorded or sent.";
+"NSLocalNetworkUsageDescription" = "Used only while testing, to reach the PRIMZEE test server on this network.";
+"NSCalendarsUsageDescription" = "PRIMZEE adds your lens reminder to your calendar when you ask it to. It never reads your other events.";
+"NSContactsUsageDescription" = "Only Apple's calendar screen uses this, if you add people or a place to a lens reminder. PRIMZEE never reads your contacts.";

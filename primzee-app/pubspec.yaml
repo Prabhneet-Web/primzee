@@ -1,0 +1,82 @@
+name: primzee
+description: "PRIMZEE colour contact lenses: the shopper app."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  add_2_calendar: ^3.1.1
+  cached_network_image: ^4.0.7
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  flutter_secure_storage: ^11.2.0
+  get: ^4.7.3
+  get_storage: ^2.1.1
+
+  http: ^1.6.0
+  intl: ^0.20.3
+  package_info_plus: ^10.2.2
+  share_plus: ^13.3.1
+  url_launcher: ^6.3.3
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
+  webview_flutter_wkwebview: ^3.27.2
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_driver:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/words/
+    - assets/fonts/
+
+  fonts:
+    - family: PlayfairDisplay
+      fonts:
+        - asset: assets/fonts/PlayfairDisplay-500.ttf
+          weight: 500
+        - asset: assets/fonts/PlayfairDisplay-600.ttf
+          weight: 600
+        - asset: assets/fonts/PlayfairDisplay-400italic.ttf
+          weight: 400
+          style: italic
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-400.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope-500.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-600.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope-700.ttf
+          weight: 700
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/Amiri-400.ttf
+          weight: 400
+        - asset: assets/fonts/Amiri-700.ttf
+          weight: 700
+    - family: PhosphorLight
+      fonts:
+        - asset: assets/fonts/PhosphorLight.ttf
+    - family: PhosphorFill
+      fonts:
+        - asset: assets/fonts/PhosphorFill.ttf
+    - family: Almarai
+      fonts:
+        - asset: assets/fonts/Almarai-400.ttf
+          weight: 400
+        - asset: assets/fonts/Almarai-700.ttf
+          weight: 700
