@@ -29,7 +29,8 @@ const REQUIRED = ["phone_number", "recipient_name", "city"];
 
 /** +974 for 8-digit Qatar numbers, as the API does, so "5555 1234" matches a verified "+97455551234". */
 const e164 = (raw: string) => {
-  const n = raw.replace(/[\s()-]/g, "");
+  // Arabic-Indic and Persian digits (an Arabic keyboard) as 0-9, as the API reads them.
+  const n = raw.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) & 0xf)).replace(/[\s()-]/g, "");
   return /^\d{8}$/.test(n) ? `+974${n}` : n.startsWith("00") ? `+${n.slice(2)}` : n;
 };
 const PHONE = /^\+[1-9]\d{7,14}$/; // the API's own rule (identity/services.normalize_phone)
@@ -63,7 +64,29 @@ function dayLabel(iso: string, lang: Locale, c: Strings["checkout"]): string {
   });
 }
 
-export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
+/** A guest's typed contact and address for this tab: stepping back to the bag and returning no longer empties the
+ * form, as in the app. Signed in, the account fills it; removed once an order is placed. Storage can be off. */
+const draft = {
+  key: "primzee_checkout_draft",
+  get(): Values {
+    try {
+      return JSON.parse(sessionStorage.getItem(this.key) ?? "{}") as Values;
+    } catch {
+      return {};
+    }
+  },
+  set(values: Values | null) {
+    try {
+      if (values) sessionStorage.setItem(this.key, JSON.stringify(values));
+      else sessionStorage.removeItem(this.key);
+    } catch {
+      // private browsing: nothing kept
+    }
+  },
+};
+
+/** `verifyPhone`: every order's mobile is confirmed by a WhatsApp code first (Admin › Settings; cash on delivery always). */
+export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; verifyPhone: boolean }) {
   const c = d.checkout;
   const router = useRouter();
   const { me, bag, reloadBag, setCoupon, reloadWallet } = useCommerce();
@@ -71,7 +94,10 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
   const [quotedFor, setQuotedFor] = useState(""); // the method the current quote answers
   const [method, setMethod] = useState("standard");
   const [payment, setPayment] = useState<Payment>("card");
-  const [values, setValues] = useState<Values>({ city: "Doha" });
+  const [values, setValues] = useState<Values>(() => ({
+    city: "Doha",
+    ...(typeof window === "undefined" ? {} : draft.get()),
+  }));
   const [errors, setErrors] = useState<Values>({});
   const [summary, setSummary] = useState("");
   const [code, setCode] = useState("");
@@ -124,6 +150,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
   }, [method, payment, bag, usePoints, giftCode, walletAmount, me]); // me: a WhatsApp check just done
 
   useEffect(() => count("checkout"), []); // once per checkout opened (anonymous)
+  useEffect(() => draft.set(me === null ? values : null), [me, values]); // guests only (undefined: still loading)
 
   // A friend's referral link (?ref=CODE, kept by the shop) applies its code once, if no other code is on the bag.
   const hasQuote = Boolean(quote);
@@ -183,7 +210,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
   const powerOf = (p?: string) => (!p || p === "0" ? d.bag.noPower : power(p));
   const powered = quote.lines.some((l) => (l.attributes.lens_power ?? "0") !== "0");
   const verified = Boolean(me?.phone_verified && me.phone_number === e164(values.phone_number ?? ""));
-  const needsVerification = cod && !verified;
+  const needsVerification = (cod || verifyPhone) && !verified;
   const names: Values = { phone_number: c.phone, recipient_name: c.recipient, city: c.city };
 
   const check = (name: string, value = values[name] ?? ""): string => {
@@ -256,6 +283,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
       return fail(fields, messageOf(error, d.bag.failed));
     }
     orderTokens.set(order.order_number, order.order_token);
+    draft.set(null);
     cartToken.set(null);
     void reloadBag();
     const confirmation = `/${lang}/order/${order.order_number}`;
@@ -739,7 +767,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
           </div>
           {needsVerification && (
             <div className="panel" style={{ marginTop: 16 }}>
-              <p className="note">{c.codVerify}</p>
+              <p className="note">{cod ? c.codVerify : c.orderVerify}</p>
               <PhoneCode
                 d={d.account}
                 mode={me ? "verify" : "signin"}

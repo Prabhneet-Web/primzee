@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
 import { live } from "./live";
+import { shopper, signIn } from "./shopper";
 
 /**
  * Shop edge cases from docs/qa/test-scenarios.md: tracking only with consent (R6-04, R10-03), a bad shade in a link
@@ -19,8 +20,13 @@ const consent = (page: Page, analytics: boolean) =>
       localStorage.setItem("primzee-consent", JSON.stringify({ analytics: a, marketing: false, at: "test" }));
   }, analytics);
 
-/** Fills checkout as a guest and returns what the shop sends to place the order; the request is stopped there. */
+/**
+ * Fills checkout and returns what the shop sends to place the order; the request is stopped there. Signed in with a
+ * WhatsApp-verified number: every order's mobile is confirmed first (Admin › Settings, on by default).
+ */
 async function orderRequest(page: Page): Promise<Record<string, string>> {
+  const s = shopper();
+  await signIn(page, s);
   let sent: Record<string, string> = {};
   await page.route("**/api/v1/store/orders", async (route) => {
     sent = route.request().postDataJSON();
@@ -34,7 +40,7 @@ async function orderRequest(page: Page): Promise<Record<string, string>> {
   await page.getByRole("button", { name: /^Add to bag/ }).click();
   await expect(page.getByRole("dialog", { name: /Your bag/ })).toBeVisible();
   await page.goto("/en/checkout", { referer: "http://localhost:3100/en/bag" }); // from the bag, as a click would
-  await page.locator("#phone_number").fill("5555 1234");
+  await page.locator("#phone_number").fill(s.phone);
   await page.locator("#recipient_name").fill("Test Shopper");
   await page.locator("#zone_number").fill("66");
   await page.locator("input[name=terms]").check();
@@ -155,7 +161,10 @@ test("an order page that fails to load says so and offers a retry; it is never s
 test.describe("on a phone, in Arabic", () => {
   test.use({ viewport: { width: 390, height: 844 }, locale: "ar" });
 
-  test("a guest buys a box: product, bag, checkout, test payment, confirmation", async ({ page }) => {
+  // Signed in with a WhatsApp-verified number: every order's mobile is confirmed first (Admin › Settings).
+  test("a shopper buys a box: product, bag, checkout, test payment, confirmation", async ({ page }) => {
+    const s = shopper();
+    await signIn(page, s);
     await page.goto(PRODUCT.replace("/en/", "/ar/"));
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await live(page.locator("#power:visible"));
@@ -163,14 +172,14 @@ test.describe("on a phone, in Arabic", () => {
     await page.locator("button.btn", { hasText: /\d/ }).filter({ visible: true }).first().click(); // add to bag
     await expect(page.getByRole("dialog").first()).toBeVisible();
     await page.goto("/ar/checkout");
-    await page.locator("#phone_number").fill("5555 1234");
+    await page.locator("#phone_number").fill(s.phone);
     await page.locator("#recipient_name").fill("متسوق تجريبي");
     await page.locator("#zone_number").fill("66");
     await page.locator("input[name=terms]").check();
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(sideways).toBeLessThanOrEqual(0);
     await expectAccessible(page);
-    await page.locator("form:has(#phone_number) button[type=submit]").click();
+    await page.locator("#place-order").click();
     await page.getByRole("button", { name: /^(Pay|ادفع)/ }).click();
     await expect(page).toHaveURL(/\/ar\/order\/PRZ-/, { timeout: 15_000 });
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");

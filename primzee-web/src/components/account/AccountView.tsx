@@ -364,6 +364,7 @@ function Addresses({ d }: { d: Strings }) {
               type="button"
               className="textbtn textbtn--danger"
               onClick={async () => {
+                if (!confirm(a.removeAddressConfirm)) return;
                 await client.DELETE("/api/v1/store/me/addresses/{address_id}", {
                   params: { path: { address_id: ad.id } },
                 });

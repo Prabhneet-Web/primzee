@@ -33,7 +33,8 @@ type Strings = {
 
 type Shop = {
   lang: Locale;
-  toast: (message: string) => void;
+  /** A short note; with `action`, a button on it (Undo) and a little longer to reach it. */
+  toast: (message: string, action?: { label: string; run: () => void }) => void;
   wished: (variantCode: string) => boolean;
   toggleWish: (variantCode: string) => void;
   wishCount: number;
@@ -118,6 +119,7 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
   const [compare, setCompare] = useStored<CompareItem[]>("primzee-compare", NONE);
   const [recent, setRecent] = useStored<string[]>("primzee-recent", NONE); // product slugs, newest first
   const [message, setMessage] = useState("");
+  const [action, setAction] = useState<{ label: string; run: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -129,10 +131,11 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
     if (ref && /^[A-Za-z0-9]{4,30}$/.test(ref)) referral.keep(ref);
   }, []);
 
-  const toast = useCallback((text: string) => {
+  const toast = useCallback((text: string, act?: { label: string; run: () => void }) => {
     setMessage(text);
+    setAction(act ?? null);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMessage(""), 3500);
+    timer.current = setTimeout(() => setMessage(""), act ? 6000 : 3500);
   }, []);
 
   const toggleWish = useCallback(
@@ -216,6 +219,18 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
           <>
             <Icon name="check" size={16} />
             <span>{message}</span>
+            {action && (
+              <button
+                type="button"
+                className="toast__act"
+                onClick={() => {
+                  action.run();
+                  setMessage("");
+                }}
+              >
+                {action.label}
+              </button>
+            )}
           </>
         )}
       </div>

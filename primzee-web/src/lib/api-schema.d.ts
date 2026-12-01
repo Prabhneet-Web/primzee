@@ -5020,6 +5020,8 @@ export interface components {
             payment_methods: string[];
             /** Format: decimal */
             cod_max_order_amount: string;
+            /** @description Every order needs a WhatsApp-verified mobile */
+            verify_phone_for_orders: boolean;
             return_window_days: number;
             /** @description QAR values on sale */
             gift_card_amounts: number[];

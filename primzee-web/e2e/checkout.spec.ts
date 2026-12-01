@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
 import { live } from "./live";
+import { shopper, signIn } from "./shopper";
 
 test.use({ reducedMotion: "reduce" });
 
@@ -36,9 +37,71 @@ test("bag: change power in place; accessible", async ({ page }) => {
   await expectAccessible(page);
 });
 
-test("checkout: inline validation, then guest card payment through the test gateway", async ({ page }) => {
+// QA 2026-12-01: two quick clicks on + both sent "one more than now", so the second was lost.
+test("bag: quick clicks on + add up, and the bag keeps the newest number", async ({ page }) => {
+  await addToBag(page);
+  await page.goto("/en/bag");
+  const line = page.locator(".line:visible").first();
+  const more = line.getByRole("button", { name: "Increase" });
+  await live(more);
+  for (let i = 0; i < 3; i++) await more.click();
+  await expect(line.locator("output")).toHaveText("4"); // at once, before the bag answers
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await expect(page.locator(".line:visible").first().locator("output")).toHaveText("4");
+});
+
+test("checkout: a guest who steps back to the bag finds what they typed still there", async ({ page }) => {
+  await addToBag(page);
+  await page.goto("/en/checkout");
+  const mobile = page.locator("#phone_number"); // the sign-in panel has a mobile field of its own
+  await mobile.fill("5555 1234");
+  await page.getByLabel("Recipient name").fill("Sara Guest");
+  await page.goto("/en/bag");
+  await page.goto("/en/checkout");
+  await expect(mobile).toHaveValue("5555 1234");
+  await expect(page.getByLabel("Recipient name")).toHaveValue("Sara Guest");
+});
+
+// QA 2026-12-01: closing the card page left the order "waiting for payment" with no way to pay until it expired.
+test("order: a card order still unpaid after the wait offers Pay now, which opens the payment page again", async ({
+  page,
+}) => {
+  const s = shopper();
+  await signIn(page, s);
+  await addToBag(page);
+  await page.goto("/en/checkout");
+  await page.getByLabel("Mobile number").fill(s.phone);
+  await page.getByLabel("Recipient name").fill("Test Shopper");
+  await page.getByLabel("Zone").fill("66");
+  await page.getByRole("checkbox", { name: /I accept the terms/ }).check();
+  const placed = page.waitForResponse(
+    (r) => r.url().endsWith("/api/v1/store/orders") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Continue to payment" }).click();
+  const { order_number } = (await (await placed).json()) as { order_number: string };
+  await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
+
+  // The shopper closes the payment page and opens the order: it waits about 30 seconds (faster here), then offers to pay.
+  await page.clock.install();
+  await page.goto(`/en/order/${order_number}`);
+  await expect(page.getByRole("button", { name: "Pay now" })).toHaveCount(0);
+  for (let i = 0; i < 17; i++) {
+    await page.clock.runFor(2_000);
+    await page.waitForTimeout(250); // each look at the order answers before the next is due
+  }
+  await expect(page.getByText("We haven't received your payment yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Pay now" }).click();
+  await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
+});
+
+// Signed in with a WhatsApp-verified number: every order's mobile is confirmed first (Admin › Settings, on by default).
+test("checkout: inline validation, then card payment through the test gateway", async ({ page }) => {
+  const s = shopper();
+  await signIn(page, s);
   await addToBag(page, true);
   await page.goto("/en/checkout");
+  await page.getByLabel("Recipient name").fill(""); // filled from the account: emptied to see the errors
   // A focused checkout: no shop menu, just the logo and "Secure checkout"; codes fold away until wanted.
   await expect(page.locator("header .header__secure")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeHidden();
@@ -49,11 +112,11 @@ test("checkout: inline validation, then guest card payment through the test gate
   // Submitting empty: errors next to fields, a summary, focus on the first invalid field.
   await page.getByRole("button", { name: "Continue to payment" }).click();
   await expect(page.getByText("Check the highlighted fields.")).toBeVisible();
-  await expect(page.getByLabel("Mobile number")).toBeFocused();
+  await expect(page.getByLabel("Recipient name")).toBeFocused();
   await expect(page.getByText("Accept the terms to place your order.")).toBeVisible();
   await expectAccessible(page);
 
-  await page.getByLabel("Mobile number").fill("5555 1234");
+  await page.getByLabel("Mobile number").fill(s.phone);
   await page.getByLabel("Recipient name").fill("Test Shopper");
   await page.getByLabel("Zone").fill("66");
   await page.getByRole("checkbox", { name: /I accept the terms/ }).check();

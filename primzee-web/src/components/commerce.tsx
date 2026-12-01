@@ -30,6 +30,9 @@ type Commerce = {
   openBag: () => void;
   add: (lines: Line[], from?: Element | null, reorderEveryDays?: Reorder, fromTryOn?: boolean) => Promise<boolean>;
   update: (sku: string, quantity: number, replaceWith?: string, reorder?: Reorder | null) => Promise<void>;
+  /** The stepper: the number shows at once; see `setQuantity` in the provider. */
+  setQuantity: (sku: string, quantity: number) => void;
+  wanted: Record<string, number>;
   remove: (sku: string) => Promise<void>;
   setCoupon: (code: string | null) => Promise<string>;
   signIn: SignInOptions;
@@ -203,12 +206,62 @@ export function CommerceProvider({
     [toast, d.failed],
   );
 
-  const remove = useCallback(async (sku: string) => {
-    const { data } = await client.DELETE("/api/v1/store/cart/items/{sku_code}", {
-      params: { path: { sku_code: sku } },
-    });
-    if (data) setBag(data);
-  }, []);
+  // Quick clicks on + add up, as in the app: the number shows at once (`wanted`), and each line sends its changes
+  // one at a time, always the newest (clicks while one is on its way become one more request). Before, two quick
+  // clicks both sent "one more than now" and the second was lost.
+  const [wanted, setWanted] = useState<Record<string, number>>({});
+  const wantedNow = useRef<Record<string, number>>({});
+  const sending = useRef(new Set<string>());
+  const setQuantity = useCallback(
+    (sku: string, quantity: number) => {
+      const done = (n: number) => {
+        if (wantedNow.current[sku] !== n) return;
+        const rest = { ...wantedNow.current };
+        delete rest[sku];
+        wantedNow.current = rest;
+        setWanted(rest);
+      };
+      wantedNow.current = { ...wantedNow.current, [sku]: quantity };
+      setWanted(wantedNow.current);
+      if (sending.current.has(sku)) return;
+      sending.current.add(sku);
+      void (async () => {
+        for (let n = wantedNow.current[sku]; n !== undefined; n = wantedNow.current[sku]) {
+          const { data, error } = await client.PATCH("/api/v1/store/cart/items/{sku_code}", {
+            params: { path: { sku_code: sku } },
+            body: { quantity: n },
+          });
+          if (data) {
+            setBag(data);
+            done(n);
+          } else {
+            toast(messageOf(error, d.failed)); // refused (the last boxes just sold…): the bag as the API holds it
+            done(wantedNow.current[sku]);
+          }
+        }
+        sending.current.delete(sku);
+      })();
+    },
+    [toast, d.failed],
+  );
+
+  // Removed at once, with Undo on the toast (it puts the same boxes back), as in the app.
+  const remove = useCallback(
+    async (sku: string) => {
+      const line = bag?.lines.find((l) => l.sku_code === sku);
+      const { data } = await client.DELETE("/api/v1/store/cart/items/{sku_code}", {
+        params: { path: { sku_code: sku } },
+      });
+      if (!data) return;
+      setBag(data);
+      if (line)
+        toast(t(d.removed, { name: line.product_name }), {
+          label: d.undo,
+          run: () => void add([{ sku_code: sku, quantity: line.quantity }], null, line.reorder_every_days ?? undefined),
+        });
+    },
+    [bag, add, toast, d.removed, d.undo],
+  );
 
   const setCoupon = useCallback(
     async (code: string | null) => {
@@ -237,6 +290,8 @@ export function CommerceProvider({
       openBag: () => setBagOpen(true),
       add,
       update,
+      setQuantity,
+      wanted,
       remove,
       setCoupon,
       signIn,
@@ -254,6 +309,8 @@ export function CommerceProvider({
       bagOpen,
       add,
       update,
+      setQuantity,
+      wanted,
       remove,
       setCoupon,
       signIn,
@@ -387,7 +444,8 @@ export function LineItem({
   update: Commerce["update"];
   remove: Commerce["remove"];
 }) {
-  const { reorderDays } = useCommerce();
+  const { reorderDays, setQuantity, wanted } = useCommerce();
+  const quantity = wanted[line.sku_code] ?? line.quantity;
   return (
     <div className={`line${compact ? " line--sm" : ""}`}>
       <Link
@@ -442,17 +500,17 @@ export function LineItem({
             <button
               type="button"
               aria-label={d.decrease}
-              disabled={line.quantity <= 1}
-              onClick={() => update(line.sku_code, line.quantity - 1)}
+              disabled={quantity <= 1}
+              onClick={() => setQuantity(line.sku_code, quantity - 1)}
             >
               <Icon name="minus" size={14} />
             </button>
-            <output aria-live="polite">{line.quantity}</output>
+            <output aria-live="polite">{quantity}</output>
             <button
               type="button"
               aria-label={d.increase}
-              disabled={line.quantity >= Math.min(20, line.quantity_available)}
-              onClick={() => update(line.sku_code, line.quantity + 1)}
+              disabled={quantity >= Math.min(20, line.quantity_available)}
+              onClick={() => setQuantity(line.sku_code, quantity + 1)}
             >
               <Icon name="plus" size={14} />
             </button>

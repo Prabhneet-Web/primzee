@@ -56,6 +56,9 @@ export function OrderView({
   const [returning, setReturning] = useState(false);
   const [refundTo, setRefundTo] = useState<"original" | "wallet">("original");
   const [returnError, setReturnError] = useState("");
+  // Still unpaid once the wait for the gateway is over: the payment page was most likely closed (offer to pay).
+  const [unpaid, setUnpaid] = useState(false);
+  const [paying, setPaying] = useState(false);
   const o = d.order;
   const locale = lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB"; // day first, Latin digits: as Qatar reads dates
   const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
@@ -82,7 +85,9 @@ export function OrderView({
       timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       const data = await load();
-      if (data?.order_status === "pending_payment" && tries++ < 15) timer = setTimeout(tick, 2000);
+      if (data?.order_status !== "pending_payment") return;
+      if (tries++ < 15) timer = setTimeout(tick, 2000);
+      else setUnpaid(true);
     };
     void tick();
     return () => clearTimeout(timer);
@@ -136,6 +141,23 @@ export function OrderView({
   const reached = STEPS.indexOf(order.order_status as (typeof STEPS)[number]);
   const tracking = order.shipments.find((s) => s.tracking_number);
   const headers = { "X-Order-Token": orderTokens.get(number) };
+
+  /** A new payment page for an order still waiting for its payment (the API refuses once it ran out of time). */
+  const payNow = async () => {
+    setPaying(true);
+    const { data: session, error } = await client.POST("/api/v1/store/orders/{order_number}/payments", {
+      params: { path: { order_number: number } },
+      headers,
+      body: {
+        payment_method: order.payment_method as "card",
+        return_url: `${location.origin}/${lang}/order/${number}`,
+      },
+    });
+    if (session) return location.assign(session.redirect_url);
+    setPaying(false);
+    toast(messageOf(error, d.bag.failed));
+    void load(); // e.g. it ran out of time: show the order as it is now
+  };
 
   const cancel = async () => {
     if (!confirm(o.cancelConfirm)) return;
@@ -200,6 +222,14 @@ export function OrderView({
             <span>{new Date(order.placed_at).toLocaleDateString(locale)}</span>
           </div>
         </section>
+      )}
+      {unpaid && order.order_status === "pending_payment" && (
+        <div className="wrap stack" role="status">
+          <p className="notice">{o.unpaid}</p>
+          <button type="button" className="btn" disabled={paying} aria-busy={paying} onClick={() => void payNow()}>
+            {o.payNow}
+          </button>
+        </div>
       )}
       {!confirmation && (
         <section className="pagehead wrap">
@@ -340,7 +370,10 @@ export function OrderView({
           )}
           {order.payment_method === "cash_on_delivery" && order.payment_status !== "paid" && (
             <p className="notice">
-              {t(o.codPay, { total: money(Number(order.total) - Number(order.gift_card_amount), lang) })}
+              {t(o.codPay, {
+                // What the courier collects: the total less what a gift card and the wallet already paid.
+                total: money(Number(order.total) - Number(order.gift_card_amount) - Number(order.wallet_amount), lang),
+              })}
             </p>
           )}
           {order.delivery_date && (
@@ -500,7 +533,7 @@ function ReviewForm({ number, item, d }: { number: string; item: Order["items"][
       aria-label={t(o.reviewOf, { name: item.product_name })}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!rating) return setError(o.reviewRating);
+        if (!rating) return setError(o.reviewRatingMissing);
         const f = new FormData(e.currentTarget);
         setState("busy");
         const { error: err } = await client.POST("/api/v1/store/orders/{order_number}/reviews", {

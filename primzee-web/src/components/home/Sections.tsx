@@ -72,7 +72,10 @@ export function Families({
                 {f.image && <Image src={f.image} alt="" width={408} height={375} sizes="220px" />}
               </span>
               <b>{f.label}</b>
-              <small>{t(d.famCount, { n: f.products, t: f.tones })}</small>
+              <small>
+                {f.products === 1 ? d.famStyle : t(d.famStyles, { n: f.products })} ·{" "}
+                {f.tones === 1 ? d.famTone : t(d.famTones, { t: f.tones })}
+              </small>
             </Link>
           ))}
         </div>
