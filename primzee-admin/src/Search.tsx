@@ -24,6 +24,7 @@ import { useNavigate } from "react-router";
 import { client, unwrap, type Schemas } from "./api";
 import { useCan } from "./auth";
 import type { TextEntry } from "./content";
+import { BANNER_PLACE } from "./format";
 import { lang, t } from "./i18n";
 
 type Hit = { id: string; group: string; icon: ReactNode; title: string; subtitle?: string; to: string };
@@ -138,6 +139,12 @@ const PLACES: Place[] = [
   { title: t("Rewards"), to: "/marketing/rewards", permission: "settings.update", words: "points levels tiers" },
   { title: t("Gift cards"), to: "/marketing/gift-cards", permission: "marketing.view" },
   { title: t("Website text"), to: "/content/text", permission: "content.update", words: "words copy translation" },
+  {
+    title: t("Messages to customers"),
+    to: "/content/messages",
+    permission: "content.update",
+    words: "email whatsapp templates wording",
+  },
   { title: t("Pages"), to: "/content/pages", permission: "content.update", words: "faq legal privacy terms" },
   { title: t("Images"), to: "/content/media", permission: "content.update", words: "upload photos pictures" },
   { title: t("Shop settings"), to: "/settings", permission: "settings.update" },
@@ -161,13 +168,6 @@ const PLACES: Place[] = [
   },
   { title: t("Activity log"), to: "/audit", permission: "audit.view", words: "audit history who changed" },
 ];
-
-// Where a banner shows, in words (the API sends the placement code).
-const PLACEMENTS: Record<string, string> = {
-  home_hero: t("Home: hero slides"),
-  home_strip: t("Announcement strip (top of every page)"),
-  shop_header: t("Shop: header"),
-};
 
 /** What each kind of API hit opens, with its group name and icon. */
 const KINDS: Record<string, { group: string; icon: ReactNode; to: (key: string, q: string) => string }> = {
@@ -258,7 +258,7 @@ export function Search({ onDone }: { onDone?: () => void }) {
                   group: kind.group,
                   icon: kind.icon,
                   title: h.title,
-                  subtitle: h.kind === "banner" ? (PLACEMENTS[h.subtitle] ?? h.subtitle) : h.subtitle,
+                  subtitle: h.kind === "banner" ? (BANNER_PLACE[h.subtitle] ?? h.subtitle) : h.subtitle,
                   to: kind.to(h.key, words),
                 },
               ]

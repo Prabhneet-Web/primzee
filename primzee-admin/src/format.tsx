@@ -91,6 +91,17 @@ export const SHIPMENT_STATUS: Record<string, Look> = {
   returned_to_sender: { label: t("Back in stock"), color: "default", icon: <RollbackOutlined aria-hidden /> },
 };
 
+/** Where a banner shows (the API's placement codes). */
+export const BANNER_PLACE: Record<string, string> = {
+  home_hero: t("Home: hero slides"),
+  home_strip: t("Announcement strip (top of every page)"),
+  category_top: t("Shop: header"),
+  app_welcome: t("App: welcome slides (first open)"),
+};
+
+/** Where an order was placed. */
+export const CHANNEL: Record<string, string> = { web: t("Website"), app: t("App") };
+
 export const PAYMENT_METHOD: Record<string, string> = {
   card: t("Card"),
   apple_pay: t("Apple Pay"),
@@ -118,10 +129,12 @@ export function periodPresets(): { value: string; label: string; from: Dayjs; to
   ];
 }
 
-/** Where wallet credit came from. Promo and goodwill are what PRIMZEE gave; the rest is the customer's own money. */
+/** Where wallet credit came from. Promo, goodwill and bonus are what PRIMZEE gave; the rest is the customer's own
+ * money. */
 export const WALLET_SOURCE: Record<string, string> = {
   promo: t("Promotion credit"),
   goodwill: t("From PRIMZEE"),
+  bonus: t("Wallet bonus"),
   gift_card: t("Gift card"),
   refund: t("Refund"),
   top_up: t("Card top-up"),

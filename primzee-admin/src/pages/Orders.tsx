@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
-import { day, money, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, StatusTag, when } from "../format";
+import { CHANNEL, day, money, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, StatusTag, when } from "../format";
 import { lang, t } from "../i18n";
 import { SavedViews } from "../views";
 import { BulkBar } from "./OrdersBulk";
@@ -55,6 +55,7 @@ export function Orders() {
     shipping_method: Number(params.get("method")) || undefined,
     city: params.get("city") || undefined,
     pack_in: (tab.key === "processing" && Number(params.get("pack_in"))) || undefined,
+    due: params.get("due") === "1" || undefined,
     group: (params.get("group") || undefined) as Group | undefined,
     ordering: (params.get("ordering") || (params.get("delivery") ? "delivery_date" : undefined)) as
       "placed_at" | "-placed_at" | "total" | "-total" | "delivery_date" | undefined,
@@ -114,6 +115,7 @@ export function Orders() {
         </Flex>
       ),
     },
+    { title: t("From"), dataIndex: "channel", render: (c: string) => CHANNEL[c] ?? "—" },
     { title: t("Boxes"), dataIndex: "item_count", align: "right", className: "num" },
     {
       title: t("Total"),
@@ -147,7 +149,14 @@ export function Orders() {
             </Typography.Text>
           </Flex>
         ) : (
-          (lang === "ar" && r.shipping_method_name_ar) || r.shipping_method_name
+          <Flex vertical>
+            <span>{(lang === "ar" && r.shipping_method_name_ar) || r.shipping_method_name}</span>
+            {r.promised_by && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {t("Arrives by")} {dayjs(r.promised_by).format("ddd D MMM")}
+              </Typography.Text>
+            )}
+          </Flex>
         ),
     },
   ];
@@ -164,7 +173,7 @@ export function Orders() {
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
         {t(
-          "Every order from the website. Work through the tabs from left to right: pack, ship, then mark delivered. Click an order to see everything about it.",
+          "Every order from the website and the app. Work through the tabs from left to right: pack, ship, then mark delivered. Click an order to see everything about it.",
         )}
       </Typography.Paragraph>
       {/* Status filter: wraps on small screens and reads as "To pack, 58" (tabs overflowed into an unlabelled menu). */}

@@ -1190,6 +1190,10 @@ const STEP: Record<string, string> = {
   tryon_open: t("Try-ons opened"),
   tryon_add: t("Shades added from the try-on"),
   tryon_order: t("Orders with a try-on shade"),
+  otp_sent: t("WhatsApp codes sent"),
+  otp_verified: t("Codes confirmed"),
+  payment_opened: t("Card pages opened"),
+  payment_failed: t("Card payments refused"),
 };
 const CHANNEL: Record<string, string> = { web: t("Website"), app: t("App"), "": t("Not known"), "*": t("Other") };
 /** A source / medium as staff read it. */
@@ -1202,6 +1206,27 @@ const sourceName = (key: string) =>
         ? t("Typed in or a saved link")
         : key;
 const share = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(1)}%` : "—");
+
+/** The funnel for everyone, or the website or the app alone: an app "visit" is each time it opens, so each is best
+ * read against itself. */
+function ChannelFunnel({ m }: { m: Schemas["Marketing"] }) {
+  const [channel, setChannel] = useState<"all" | "web" | "app">("all");
+  return (
+    <Flex vertical gap={12}>
+      <Segmented
+        size="small"
+        value={channel}
+        onChange={(v) => setChannel(v as typeof channel)}
+        options={[
+          { value: "all", label: t("All") },
+          { value: "web", label: CHANNEL.web },
+          { value: "app", label: CHANNEL.app },
+        ]}
+      />
+      <Funnel steps={channel === "all" ? m.funnel : (m.funnel_by_channel[channel] ?? [])} />
+    </Flex>
+  );
+}
 
 /** Steps from a visit to an order, each bar against the first step, each step's share of the one before. */
 function Funnel({ steps }: { steps: Schemas["Step"][] }) {
@@ -1435,7 +1460,7 @@ function Marketing({ period }: { period: Period }) {
             style={{ height: "100%" }}
             extra={<Csv path={path} query={period} table="funnel" what={t("the funnel")} />}
           >
-            <Funnel steps={m.funnel} />
+            <ChannelFunnel m={m} />
           </Card>
         </Col>
         <Col xs={24} lg={12}>
@@ -1452,6 +1477,31 @@ function Marketing({ period }: { period: Period }) {
                 "A try-on counts when it opens on a device that can run it. An add is a shade sent from the try-on to the bag; an order counts once if any of its shades came from the try-on.",
               ),
             )}
+          </Card>
+        </Col>
+        <Col xs={24} lg={12}>
+          <Card size="small" title={t("At checkout")} style={{ height: "100%" }}>
+            <Funnel steps={m.checkout_steps} />
+            {note(
+              t(
+                "Codes include signing in. A big drop from codes sent to codes confirmed means shoppers are lost at the WhatsApp step.",
+              ),
+            )}
+          </Card>
+        </Col>
+        <Col xs={24} lg={12}>
+          <Card size="small" title={t("Demand the shop missed")} style={{ height: "100%" }}>
+            <Flex vertical gap={8}>
+              <Flex justify="space-between">
+                <span>{t("Searches that found nothing")}</span>
+                <strong className="num">{count(m.missed.search_empty ?? 0)}</strong>
+              </Flex>
+              <Flex justify="space-between">
+                <span>{t("Sold-out powers chosen")}</span>
+                <strong className="num">{count(m.missed.power_sold_out ?? 0)}</strong>
+              </Flex>
+            </Flex>
+            {note(t("Shoppers who wanted something the shop didn't have: words to add, or powers to reorder."))}
           </Card>
         </Col>
       </Row>

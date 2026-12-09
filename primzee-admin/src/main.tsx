@@ -20,6 +20,7 @@ const Orders = lazy(() => import("./pages/Orders").then((m) => ({ default: m.Ord
 const PackingSlips = lazy(() => import("./pages/OrdersBulk").then((m) => ({ default: m.PackingSlips })));
 const OrderDetail = lazy(() => import("./pages/OrderDetail").then((m) => ({ default: m.OrderDetail })));
 const SiteText = lazy(() => import("./pages/SiteText").then((m) => ({ default: m.SiteText })));
+const MessageWording = lazy(() => import("./pages/MessageWording").then((m) => ({ default: m.MessageWording })));
 const ContentPages = lazy(() => import("./pages/ContentPages").then((m) => ({ default: m.ContentPages })));
 const ContentPageEditor = lazy(() => import("./pages/ContentPages").then((m) => ({ default: m.ContentPageEditor })));
 const Media = lazy(() => import("./pages/Media").then((m) => ({ default: m.Media })));
@@ -172,6 +173,14 @@ const router = createBrowserRouter([
         element: (
           <Allowed permission="content.update">
             <SiteText />
+          </Allowed>
+        ),
+      },
+      {
+        path: "content/messages",
+        element: (
+          <Allowed permission="content.update">
+            <MessageWording />
           </Allowed>
         ),
       },

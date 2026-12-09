@@ -285,6 +285,9 @@ export function ContentPageEditor() {
                             name={[field.name, "body"]}
                             label={t("Text (English)")}
                             rules={[{ required: true, message: t("Add the text or answer.") }]}
+                            extra={t("Write {codes} to show today's setting, so the page never drifts from checkout.", {
+                              codes: "{return_days} {same_day_price} {same_day_cutoff} {cod_fee} {cod_limit}",
+                            })}
                           >
                             <Input.TextArea autoSize={{ minRows: 3 }} maxLength={10000} />
                           </Form.Item>

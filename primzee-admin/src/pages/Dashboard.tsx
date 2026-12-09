@@ -153,6 +153,24 @@ const JOBS: {
     group: t("Customers"),
   },
   {
+    key: "due_today",
+    title: t("Due today or late"),
+    help: t("Orders promised to arrive today or earlier that aren't packed yet. Send these first."),
+    href: "/orders?status=processing&due=1",
+    permission: "orders.view",
+    icon: <ClockCircleOutlined aria-hidden />,
+    group: t("Orders"),
+  },
+  {
+    key: "to_collect",
+    title: t("Returns to collect"),
+    help: t("Approved returns whose boxes haven't arrived yet. Set the collection day so the customer knows."),
+    href: "/returns?status=approved",
+    permission: "returns.view",
+    icon: <RollbackOutlined aria-hidden />,
+    group: t("Customers"),
+  },
+  {
     key: "refunds",
     title: t("Refunds to send"),
     help: t("Money we owe customers that hasn't been sent yet."),
@@ -208,7 +226,7 @@ const JOBS: {
   },
   {
     key: "late_deliveries",
-    title: t("Deliveries late"),
+    title: t("Supplier deliveries late"),
     help: t("Purchase orders sent to suppliers and past their expected date. Chase the supplier, or close them."),
     href: "/purchase-orders?status=late",
     permission: "inventory.view",

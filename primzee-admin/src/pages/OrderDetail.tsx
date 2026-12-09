@@ -39,6 +39,7 @@ import {
   day,
   money,
   ORDER_STATUS,
+  CHANNEL,
   PAYMENT_METHOD,
   PAYMENT_STATUS,
   power,
@@ -288,7 +289,11 @@ export function OrderDetail() {
                     <Flex vertical>
                       <span>
                         {ORDER_STATUS[h.to_status]?.label ?? h.to_status}
-                        {h.by ? ` · ${t("by {name}", { name: h.by })}` : ""}
+                        {h.by_customer
+                          ? ` · ${t("by the customer")}`
+                          : h.by
+                            ? ` · ${t("by {name}", { name: h.by })}`
+                            : ""}
                       </span>
                       {h.note && <Typography.Text type="secondary">{h.note}</Typography.Text>}
                     </Flex>
@@ -335,6 +340,9 @@ export function OrderDetail() {
                 column={1}
                 items={[
                   { label: t("Method"), children: o.shipping_method_name },
+                  ...(o.promised_by && !o.delivery_date
+                    ? [{ label: t("Arrives by"), children: dayjs(o.promised_by).format("ddd D MMM YYYY") }]
+                    : []),
                   ...(o.delivery_date
                     ? [
                         {
@@ -378,11 +386,38 @@ export function OrderDetail() {
                 column={1}
                 items={[
                   { label: t("Method"), children: PAYMENT_METHOD[o.payment_method] ?? "—" },
+                  { label: t("From"), children: CHANNEL[o.channel] ?? "—" },
                   { label: t("Subtotal"), children: <span className="num">{money(o.subtotal)}</span> },
-                  ...(Number(o.discount) > 0
-                    ? [{ label: t("Discount"), children: <span className="num">−{money(o.discount)}</span> }]
+                  ...(Number(o.discount) - Number(o.points_discount) > 0
+                    ? [
+                        {
+                          label: t("Discount"),
+                          children: (
+                            <span className="num">−{money(Number(o.discount) - Number(o.points_discount))}</span>
+                          ),
+                        },
+                      ]
                     : []),
-                  { label: t("Delivery"), children: <span className="num">{money(o.shipping)}</span> },
+                  ...(o.points_redeemed > 0
+                    ? [
+                        {
+                          label: t("Points ({n})", { n: o.points_redeemed }),
+                          children: <span className="num">−{money(o.points_discount)}</span>,
+                        },
+                      ]
+                    : []),
+                  {
+                    label: t("Delivery"),
+                    children: <span className="num">{money(Number(o.shipping) - Number(o.cod_fee))}</span>,
+                  },
+                  ...(Number(o.cod_fee) > 0
+                    ? [
+                        {
+                          label: t("Cash on delivery fee"),
+                          children: <span className="num">{money(o.cod_fee)}</span>,
+                        },
+                      ]
+                    : []),
                   {
                     label: t("Total"),
                     children: (
@@ -407,7 +442,10 @@ export function OrderDetail() {
                       </Typography.Text>
                     )}
                   </span>
-                  <Tag>{PAYMENT_STEP[p.payment_status] ?? p.payment_status}</Tag>
+                  <Flex gap={8} align="center">
+                    <span className="num">{money(p.amount)}</span>
+                    <Tag>{PAYMENT_STEP[p.payment_status] ?? p.payment_status}</Tag>
+                  </Flex>
                 </Flex>
               ))}
               {o.refunds.map((r, n) => (

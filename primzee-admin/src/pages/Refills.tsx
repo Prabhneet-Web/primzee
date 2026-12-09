@@ -94,6 +94,12 @@ export function Refills() {
             },
             { title: t("Lenses"), render: (_, r) => <RunsOut days={r.days_left} /> },
             {
+              // PDPPL: if a refill message counts as marketing, message only those who agreed.
+              title: t("WhatsApp offers"),
+              render: (_, r) =>
+                r.whatsapp_offers ? <Tag color="green">{t("Agreed")}</Tag> : <Tag>{t("Not asked for")}</Tag>,
+            },
+            {
               title: "",
               render: (_, r) => (
                 <Flex gap={8} wrap justify="end">

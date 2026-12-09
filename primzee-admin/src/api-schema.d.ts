@@ -1658,6 +1658,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/message-wording": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Every message, each in English and Arabic: the wording in use now, edited or PRIMZEE's own. */
+        get: operations["admin_message_wording_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/message-wording/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description PUT saves one language's wording; DELETE (?language=) goes back to PRIMZEE's own. */
+        put: operations["admin_message_wording_update"];
+        post?: never;
+        /** @description PUT saves one language's wording; DELETE (?language=) goes back to PRIMZEE's own. */
+        delete: operations["admin_message_wording_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/messages": {
         parameters: {
             query?: never;
@@ -2523,8 +2558,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Tell the customer to send the unopened boxes back. */
+        /** @description Tell the customer the return is accepted, with the day the boxes are collected if it's known. */
         post: operations["admin_returns_approve_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/returns/{return_number}/collect-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Set or change the collection day of an approved return (the shopper sees it on the order). */
+        post: operations["admin_returns_collect_on_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3554,6 +3606,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store/address-from-location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["store_address_from_location_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/store/app-config": {
         parameters: {
             query?: never;
@@ -3751,7 +3819,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Signed in or not; paid by card, Apple Pay or Google Pay (not cash on delivery). */
+        /**
+         * @description Signed in only, so the code stays in the buyer's account to pass on, whatever happens to an email. Paid by
+         *     card, Apple Pay or Google Pay (not cash on delivery).
+         */
         post: operations["store_gift_cards_create"];
         delete?: never;
         options?: never;
@@ -3853,6 +3924,23 @@ export interface paths {
         put?: never;
         /** @description PDPPL access right: everything PRIMZEE holds about the shopper, as JSON. */
         post: operations["store_me_data_export_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store/me/gift-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The cards this shopper bought, paid ones only, each with its whole code: theirs to pass on. */
+        get: operations["store_me_gift_cards_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5016,10 +5104,16 @@ export interface components {
             support_whatsapp: string;
             support_email: string;
             licence_number: string;
+            /** @description The seller: name, cr, address, phone (empty when not set) */
+            company: {
+                [key: string]: string;
+            };
             same_day_cutoff: string;
             payment_methods: string[];
             /** Format: decimal */
             cod_max_order_amount: string;
+            /** @description Every order needs a WhatsApp-verified mobile */
+            verify_phone_for_orders: boolean;
             return_window_days: number;
             /** @description QAR values on sale */
             gift_card_amounts: number[];
@@ -5284,6 +5378,27 @@ export interface components {
         };
         /** @enum {unknown} */
         BlankEnum: "";
+        BoughtCard: {
+            readonly code: string;
+            /** Format: decimal */
+            readonly initial_amount: string;
+            /** Format: decimal */
+            readonly balance_amount: string;
+            readonly currency_code: string;
+            /** @description active, used_up, expired or void */
+            readonly state: string;
+            readonly recipient_name: string;
+            /** Format: email */
+            readonly recipient_email: string;
+            readonly gift_message: string;
+            /** Format: date */
+            readonly send_on: string;
+            readonly sent: boolean;
+            /** Format: date */
+            readonly expires_on: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
         Brand: {
             readonly id: number;
             brand_name: string;
@@ -5316,18 +5431,17 @@ export interface components {
         BuyInputRequest: {
             amount: number;
             recipient_name: string;
-            /** Format: email */
-            recipient_email: string;
+            /** @description Optional: we email the code too */
+            recipient_email?: string;
             /** @default  */
             gift_message: string;
             /**
              * Format: date
-             * @description Today, or a later day (up to a year ahead)
+             * @description The day it's emailed: today, or a later day (up to a year ahead)
              */
             send_on: string;
             purchaser_name: string;
-            /** Format: email */
-            purchaser_email: string;
+            purchaser_email?: string;
             payment_method: components["schemas"]["CardPaymentMethodEnum"];
             /** Format: uri */
             return_url: string;
@@ -5404,12 +5518,19 @@ export interface components {
             wallet_error: string;
             /**
              * Format: decimal
+             * @description Cash on delivery fee, already inside `shipping`
+             */
+            cod_fee: string;
+            /**
+             * Format: decimal
              * @description Left to pay after the gift card and the wallet
              */
             readonly amount_due: string;
             shipping_options: components["schemas"]["ShippingOption"][];
             readonly shipping_method_code: string | null;
             cod_available: boolean;
+            /** @description Why cash on delivery isn't offered, in plain words */
+            cod_unavailable_reason: string;
             /** @description Offered at checkout, in order (set in PRIMZEE Admin) */
             payment_methods: components["schemas"]["PaymentMethodEnum"][];
             /** Format: decimal */
@@ -5551,12 +5672,19 @@ export interface components {
             wallet_error: string;
             /**
              * Format: decimal
+             * @description Cash on delivery fee, already inside `shipping`
+             */
+            cod_fee: string;
+            /**
+             * Format: decimal
              * @description Left to pay after the gift card and the wallet
              */
             readonly amount_due: string;
             shipping_options: components["schemas"]["ShippingOption"][];
             readonly shipping_method_code: string | null;
             cod_available: boolean;
+            /** @description Why cash on delivery isn't offered, in plain words */
+            cod_unavailable_reason: string;
             /** @description Offered at checkout, in order (set in PRIMZEE Admin) */
             payment_methods: components["schemas"]["PaymentMethodEnum"][];
             /** Format: decimal */
@@ -5591,6 +5719,11 @@ export interface components {
              * @description Up to this much needs no code: what checkout applies by itself
              */
             step_up_amount: string;
+            /**
+             * Format: decimal
+             * @description A balance below this can't pay yet (0: any balance)
+             */
+            min_use: string;
         };
         CloseInputRequest: {
             /**
@@ -5605,6 +5738,13 @@ export interface components {
             customers: number;
             /** @description % who ordered again 1, 2, 3... months later (null: not reached yet) */
             back: (string | null)[];
+        };
+        CollectInputRequest: {
+            /**
+             * Format: date
+             * @description The day staff collect the boxes
+             */
+            collect_on?: string | null;
         };
         Collection: {
             payment_id: number;
@@ -5640,9 +5780,9 @@ export interface components {
         };
         ContactInputRequest: {
             name: string;
-            /** Format: email */
-            email: string;
-            phone_number?: string;
+            email?: string;
+            /** @default  */
+            phone_number: string;
             /** @description A value from app-config contact_topics. */
             topic: string;
             order_number?: string;
@@ -5993,12 +6133,14 @@ export interface components {
          *     * `product_view` - product_view
          *     * `checkout` - checkout
          *     * `tryon_open` - tryon_open
+         *     * `search_empty` - search_empty
+         *     * `power_sold_out` - power_sold_out
          * @enum {string}
          */
-        EventEnum: "visit" | "product_view" | "checkout" | "tryon_open";
+        EventEnum: "visit" | "product_view" | "checkout" | "tryon_open" | "search_empty" | "power_sold_out";
         EventInputRequest: {
             event: components["schemas"]["EventEnum"];
-            /** @description With product_view */
+            /** @description With product_view, power_sold_out */
             product_slug?: string;
         };
         Expense: {
@@ -6091,6 +6233,11 @@ export interface components {
          * @enum {string}
          */
         FooterGroupEnum: "help" | "legal";
+        FoundAddress: {
+            city: string;
+            /** @description Street and area; empty when the map has neither */
+            address_line: string;
+        };
         GenerateInputRequest: {
             variant_codes: string[];
             /** Format: decimal */
@@ -6125,7 +6272,8 @@ export interface components {
         };
         GiftCardDetail: {
             readonly id: number;
-            code: string;
+            /** @description Last 4 characters only */
+            readonly code: string;
             /** Format: decimal */
             initial_amount: string;
             /** Format: decimal */
@@ -6172,10 +6320,16 @@ export interface components {
             /** Format: date */
             send_on: string;
             sent: boolean;
+            recipient_email: string;
+            /** @description Only to the buyer, once paid */
+            code: string | null;
+            /** Format: date */
+            expires_on: string | null;
         };
         GiftCardRow: {
             readonly id: number;
-            code: string;
+            /** @description Last 4 characters only */
+            readonly code: string;
             /** Format: decimal */
             initial_amount: string;
             /** Format: decimal */
@@ -6529,6 +6683,15 @@ export interface components {
              */
             counting_since: string | null;
             funnel: components["schemas"]["Step"][];
+            /** @description web / app: the same steps apart */
+            funnel_by_channel: {
+                [key: string]: components["schemas"]["Step"][];
+            };
+            checkout_steps: components["schemas"]["Step"][];
+            /** @description search_empty, power_sold_out: demand the shop couldn't meet */
+            missed: {
+                [key: string]: number;
+            };
             tryon: components["schemas"]["TryOnUse"];
             channels: components["schemas"]["Source"][];
             sources: components["schemas"]["Source"][];
@@ -6556,8 +6719,12 @@ export interface components {
             email?: (string) | null;
             readonly phone_number: string | null;
             readonly phone_verified: boolean;
+            /** @description Other mobiles confirmed at checkout for orders */
+            readonly order_phones: string[];
             preferred_language?: string;
             marketing_opt_in?: boolean;
+            /** @description Agreed to offers on WhatsApp (unticked) */
+            whatsapp_offers?: boolean;
             readonly sign_in_methods: string[];
             /** @description Google / Apple accounts connected, with their email */
             readonly identities: components["schemas"]["ConnectedAccount"][];
@@ -6834,6 +7001,11 @@ export interface components {
             points_discount: string;
             /** Format: decimal */
             shipping: string;
+            /**
+             * Format: decimal
+             * @description Part of `shipping`, on its own line.
+             */
+            cod_fee: string;
             /** Format: decimal */
             total: string;
             /**
@@ -6856,6 +7028,11 @@ export interface components {
             readonly pickup_point: components["schemas"]["OrderPickup"] | null;
             /** Format: date */
             delivery_date: string | null;
+            /**
+             * Format: date
+             * @description The day it should arrive, promised when placed
+             */
+            promised_by: string | null;
             /** @description The time window chosen, e.g. Morning, 9 am to 12 pm. */
             readonly delivery_window: string;
             items: components["schemas"]["OrderItem"][];
@@ -6863,6 +7040,11 @@ export interface components {
             shipments: components["schemas"]["Shipment"][];
             readonly can_cancel: boolean;
             readonly can_return: boolean;
+            /**
+             * Format: date
+             * @description An approved return's collection day, once staff set it (the soonest)
+             */
+            readonly collect_on: string | null;
             /** @description For its shopper: the points this order brings once it can no longer be returned */
             readonly points_on_the_way: components["schemas"]["PointsComing"] | null;
         };
@@ -7060,6 +7242,8 @@ export interface components {
             email?: (string) | null;
             preferred_language?: string;
             marketing_opt_in?: boolean;
+            /** @description Agreed to offers on WhatsApp (unticked) */
+            whatsapp_offers?: boolean;
         };
         PatchedMessageUpdateRequest: {
             message_status?: components["schemas"]["MessageStatusEnum"];
@@ -7184,6 +7368,8 @@ export interface components {
         PhoneCodeInputRequest: {
             phone_number: string;
             code: string;
+            /** @description From checkout: confirm this number for orders, keep the account's own */
+            for_order?: boolean;
         };
         PhoneInputRequest: {
             phone_number: string;
@@ -7219,6 +7405,8 @@ export interface components {
             phone_number: string;
             email?: string;
             recipient_name: string;
+            /** @description Someone else receives it: the courier calls them */
+            recipient_phone?: string;
             /** @description Not needed for pickup. */
             city?: string;
             zone_number?: string;
@@ -7259,6 +7447,11 @@ export interface components {
             marketing_opt_in: boolean;
             accept_terms: boolean;
             /**
+             * Format: decimal
+             * @description The amount due the shopper saw; a different total now is refused (409 total_changed)
+             */
+            expected_amount_due?: string | null;
+            /**
              * @description Only with consent
              * @default
              */
@@ -7289,6 +7482,11 @@ export interface components {
             points_discount: string;
             /** Format: decimal */
             shipping: string;
+            /**
+             * Format: decimal
+             * @description Part of `shipping`, on its own line.
+             */
+            cod_fee: string;
             /** Format: decimal */
             total: string;
             /**
@@ -7311,6 +7509,11 @@ export interface components {
             readonly pickup_point: components["schemas"]["OrderPickup"] | null;
             /** Format: date */
             delivery_date: string | null;
+            /**
+             * Format: date
+             * @description The day it should arrive, promised when placed
+             */
+            promised_by: string | null;
             /** @description The time window chosen, e.g. Morning, 9 am to 12 pm. */
             readonly delivery_window: string;
             items: components["schemas"]["OrderItem"][];
@@ -7318,6 +7521,11 @@ export interface components {
             shipments: components["schemas"]["Shipment"][];
             readonly can_cancel: boolean;
             readonly can_return: boolean;
+            /**
+             * Format: date
+             * @description An approved return's collection day, once staff set it (the soonest)
+             */
+            readonly collect_on: string | null;
             /** @description For its shopper: the points this order brings once it can no longer be returned */
             readonly points_on_the_way: components["schemas"]["PointsComing"] | null;
             /** @description Guests open their order with this (X-Order-Token). */
@@ -7327,9 +7535,10 @@ export interface components {
          * @description * `home_hero` - Home Hero
          *     * `home_strip` - Home Strip
          *     * `category_top` - Category Top
+         *     * `app_welcome` - App Welcome
          * @enum {string}
          */
-        PlacementCodeEnum: "home_hero" | "home_strip" | "category_top";
+        PlacementCodeEnum: "home_hero" | "home_strip" | "category_top" | "app_welcome";
         PlanPickRequest: {
             sku_id: number;
             quantity: number;
@@ -8014,6 +8223,8 @@ export interface components {
             days_left: number;
             /** @description wa.me link with the refill message ready to send */
             whatsapp_url: string;
+            /** @description The customer agreed to offers on WhatsApp */
+            whatsapp_offers: boolean;
         };
         Refills: {
             rows: components["schemas"]["RefillRow"][];
@@ -8023,6 +8234,8 @@ export interface components {
         };
         Refund: {
             id: number;
+            /** @description Where a cash order's refund goes: account name and IBAN */
+            readonly bank: components["schemas"]["RefundBank"] | null;
             order_number?: string | null;
             return_number?: string | null;
             /** @description original | wallet */
@@ -8039,6 +8252,10 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             completed_at: string | null;
+        };
+        RefundBank: {
+            name: string;
+            iban: string;
         };
         /**
          * @description * `original` - original
@@ -8114,6 +8331,15 @@ export interface components {
             refunds: components["schemas"]["Refund"][];
             /** Format: date-time */
             resolved_at: string | null;
+            /**
+             * Format: date
+             * @description The day staff collect the boxes
+             */
+            collect_on: string | null;
+            /** @description A cash order's refund: the bank account's name */
+            refund_account_name: string;
+            /** @description …and its IBAN; erased once the transfer is confirmed */
+            refund_iban: string;
         };
         ReturnInputRequest: {
             items: components["schemas"]["ReturnItemInputRequest"][];
@@ -8131,6 +8357,13 @@ export interface components {
              * @default original
              */
             refund_to: components["schemas"]["RefundToEnum"];
+            /**
+             * @description Cash orders refunded to a bank
+             * @default
+             */
+            refund_account_name: string;
+            /** @default  */
+            refund_iban: string;
         };
         ReturnItem: {
             id: number;
@@ -8386,6 +8619,7 @@ export interface components {
         /**
          * @description * `integer` - integer
          *     * `money` - money
+         *     * `percent` - percent
          *     * `time` - time
          *     * `text` - text
          *     * `email` - email
@@ -8394,6 +8628,8 @@ export interface components {
          *     * `origins` - origins
          *     * `versions` - versions
          *     * `weekdays` - weekdays
+         *     * `dates` - dates
+         *     * `areas` - areas
          *     * `boolean` - boolean
          *     * `amounts` - amounts
          *     * `options` - options
@@ -8401,7 +8637,7 @@ export interface components {
          *     * `sections` - sections
          * @enum {string}
          */
-        SettingKindEnum: "integer" | "money" | "time" | "text" | "email" | "phone" | "methods" | "origins" | "versions" | "weekdays" | "boolean" | "amounts" | "options" | "links" | "sections";
+        SettingKindEnum: "integer" | "money" | "percent" | "time" | "text" | "email" | "phone" | "methods" | "origins" | "versions" | "weekdays" | "dates" | "areas" | "boolean" | "amounts" | "options" | "links" | "sections";
         Setup: {
             categories: components["schemas"]["AdminCategory"][];
             brands: {
@@ -8653,9 +8889,10 @@ export interface components {
          *     * `gift_card` - Gift Card
          *     * `refund` - Refund
          *     * `top_up` - Top Up
+         *     * `bonus` - Bonus
          * @enum {string}
          */
-        SourceEnum: "promo" | "goodwill" | "gift_card" | "refund" | "top_up";
+        SourceEnum: "promo" | "goodwill" | "gift_card" | "refund" | "top_up" | "bonus";
         Speed: {
             method: string;
             name: string;
@@ -8713,6 +8950,8 @@ export interface components {
             to_status: string;
             note: string;
             by?: string | null;
+            /** @description The shopper did it (e.g. cancelled their own order) */
+            readonly by_customer: boolean;
             /** Format: date-time */
             at: string;
         };
@@ -8761,6 +9000,11 @@ export interface components {
             points_discount: string;
             /** Format: decimal */
             shipping: string;
+            /**
+             * Format: decimal
+             * @description Part of `shipping`, on its own line.
+             */
+            cod_fee: string;
             /** Format: decimal */
             total: string;
             /**
@@ -8782,6 +9026,11 @@ export interface components {
             readonly pickup_point: components["schemas"]["OrderPickup"] | null;
             /** Format: date */
             delivery_date: string | null;
+            /**
+             * Format: date
+             * @description The day it should arrive, promised when placed
+             */
+            promised_by: string | null;
             /** @description The time window chosen, e.g. Morning, 9 am to 12 pm. */
             readonly delivery_window: string;
             items: components["schemas"]["StaffOrderItem"][];
@@ -8789,11 +9038,18 @@ export interface components {
             shipments: components["schemas"]["StaffShipment"][];
             readonly can_cancel: boolean;
             readonly can_return: boolean;
+            /**
+             * Format: date
+             * @description An approved return's collection day, once staff set it (the soonest)
+             */
+            readonly collect_on: string | null;
             /** @description For its shopper: the points this order brings once it can no longer be returned */
             readonly points_on_the_way: components["schemas"]["PointsComing"] | null;
             payments: components["schemas"]["StaffPayment"][];
             customer_note: string;
             cancellation_reason: string;
+            /** @description web or app */
+            channel: string;
             readonly is_guest: boolean;
             /** @description Null for a guest */
             customer_id: number | null;
@@ -8843,6 +9099,8 @@ export interface components {
             customer_phone: string;
             customer_email: string;
             item_count: number;
+            /** @description web or app ('' for orders placed before it was recorded) */
+            channel: string;
             /** Format: decimal */
             total: string;
             shipping_method_code: string;
@@ -8852,6 +9110,11 @@ export interface components {
             delivery_date: string | null;
             readonly delivery_window: string;
             readonly pickup_point_name: string;
+            /**
+             * Format: date
+             * @description The day it should arrive
+             */
+            promised_by: string | null;
         };
         StaffPasswordInputRequest: {
             password: string;
@@ -9239,6 +9502,10 @@ export interface components {
             out_for_delivery: number;
             pending_payment: number;
             returns: number;
+            /** @description Approved returns whose boxes haven't arrived */
+            to_collect: number;
+            /** @description Orders to pack that were promised for today or earlier */
+            due_today: number;
             refunds: number;
             reviews: number;
             questions: number;
@@ -9561,6 +9828,17 @@ export interface components {
             top_up_min: string;
             /** Format: decimal */
             top_up_max: string;
+            /**
+             * Format: decimal
+             * @description A balance below this can't pay at checkout yet (0: any)
+             */
+            min_use: string;
+            /**
+             * Format: decimal
+             * @description Top-ups kept bonus_days earn this share as credit (0: no bonus)
+             */
+            bonus_percent: string;
+            bonus_days: number;
         };
         WalletActivity: {
             id: number;
@@ -9776,6 +10054,26 @@ export interface components {
         };
         WishlistInputRequest: {
             variant_codes: string[];
+        };
+        Wording: {
+            code: string;
+            name: string;
+            /** @description Filled in when it's sent */
+            placeholders: string[];
+            en: components["schemas"]["WordingText"];
+            ar: components["schemas"]["WordingText"];
+        };
+        WordingInputRequest: {
+            /** @description en or ar */
+            language: string;
+            subject: string;
+            body: string;
+        };
+        WordingText: {
+            subject: string;
+            body: string;
+            /** @description Staff changed it (else it's PRIMZEE's own wording) */
+            edited: boolean;
         };
     };
     responses: never;
@@ -12234,6 +12532,73 @@ export interface operations {
             };
         };
     };
+    admin_message_wording_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wording"][];
+                };
+            };
+        };
+    };
+    admin_message_wording_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WordingInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wording"];
+                };
+            };
+        };
+    };
+    admin_message_wording_destroy: {
+        parameters: {
+            query: {
+                language: "ar" | "en";
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wording"];
+                };
+            };
+        };
+    };
     admin_messages_list: {
         parameters: {
             query?: {
@@ -12427,6 +12792,8 @@ export interface operations {
                 city?: string;
                 /** @description Orders booked into a window on this day */
                 delivery_date?: string;
+                /** @description Only orders promised for today or earlier */
+                due?: boolean;
                 /** @description Also count and sum the orders by this */
                 group?: "city" | "day" | "delivery" | "payment" | "status";
                 ordering?: "-placed_at" | "-total" | "delivery_date" | "placed_at" | "total";
@@ -13643,7 +14010,36 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CollectInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Return"];
+                };
+            };
+        };
+    };
+    admin_returns_collect_on_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                return_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CollectInputRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -14898,7 +15294,7 @@ export interface operations {
                 q?: string;
                 sort?: "balance" | "expiring" | "recent";
                 /** @description Holds credit from this source */
-                source?: "gift_card" | "goodwill" | "promo" | "refund" | "top_up";
+                source?: "bonus" | "gift_card" | "goodwill" | "promo" | "refund" | "top_up";
             };
             header?: never;
             path?: never;
@@ -15246,6 +15642,28 @@ export interface operations {
             };
         };
     };
+    store_address_from_location_retrieve: {
+        parameters: {
+            query: {
+                latitude: number;
+                longitude: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundAddress"];
+                };
+            };
+        };
+    };
     store_app_config_retrieve: {
         parameters: {
             query?: never;
@@ -15268,7 +15686,7 @@ export interface operations {
     store_banners_list: {
         parameters: {
             query: {
-                placement: "category_top" | "home_hero" | "home_strip";
+                placement: "app_welcome" | "category_top" | "home_hero" | "home_strip";
             };
             header?: never;
             path?: never;
@@ -15770,6 +16188,25 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    store_me_gift_cards_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoughtCard"][];
                 };
             };
         };

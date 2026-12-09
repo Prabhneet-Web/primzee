@@ -14,19 +14,24 @@ export const hasSession = () => /(?:^|; )primzee_admin_session=/.test(document.c
 
 let refreshing: Promise<boolean> | null = null;
 
-/** One refresh at a time: the API rotates refresh tokens and treats a replayed one as theft. */
+/** One refresh at a time, across tabs too (Web Locks): the API rotates refresh tokens and treats a replayed one as
+ * theft, so opening Orders, Customers and Stock at once signed staff out. The waiting tab renews with the new cookie. */
 function refreshSession(): Promise<boolean> {
-  refreshing ??= fetch(`${API}/api/v1/auth/token/refresh`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json", "X-Client": CLIENT },
-    body: "{}",
-  })
-    .then((r) => r.ok)
-    .catch(() => false)
-    .finally(() => {
-      refreshing = null;
-    });
+  const renew = () =>
+    fetch(`${API}/api/v1/auth/token/refresh`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", "X-Client": CLIENT },
+      body: "{}",
+    })
+      .then((r) => r.ok)
+      .catch(() => false);
+  // `await` unwraps the lock's promise (the callback's own promise is resolved before it).
+  const locked = async () =>
+    navigator.locks ? await navigator.locks.request("primzee-admin-refresh", renew) : await renew();
+  refreshing ??= locked().finally(() => {
+    refreshing = null;
+  });
   return refreshing;
 }
 

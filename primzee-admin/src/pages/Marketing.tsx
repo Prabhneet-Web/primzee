@@ -29,7 +29,7 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { client, unwrap, type ApiFailure, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, money, useUnsaved } from "../format";
+import { BANNER_PLACE, day, money, useUnsaved } from "../format";
 import { ImageUpload } from "./Media";
 import { t } from "../i18n";
 import { Loading } from "../loading";
@@ -38,12 +38,6 @@ import { ErrorState } from "../states";
 type Banner = Schemas["AdminBanner"];
 type Promotion = Schemas["AdminPromotion"];
 type Coupon = Schemas["AdminCoupon"];
-
-const PLACEMENTS = {
-  home_hero: t("Home: hero slides"),
-  home_strip: t("Announcement strip (top of every page)"),
-  category_top: t("Shop: header"),
-} as const;
 
 /** Live / scheduled / ended / off, from the switch and the dates, with a label (never colour alone). */
 function Schedule({ active, starts, ends }: { active: boolean; starts?: string | null; ends?: string | null }) {
@@ -118,7 +112,7 @@ export function Banners() {
                 </Flex>
               ),
             },
-            { title: t("Where"), render: (_, b) => PLACEMENTS[b.placement_code] },
+            { title: t("Where"), render: (_, b) => BANNER_PLACE[b.placement_code] },
             { title: t("Order"), dataIndex: "sort_order", align: "right", className: "num" },
             {
               title: t("Status"),
@@ -231,7 +225,7 @@ function BannerDrawer({ banner, onClose }: { banner: Banner | null; onClose: () 
         <Form.Item name="placement_code" label={t("Where")}>
           <Radio.Group
             style={{ display: "flex", flexDirection: "column", gap: 6 }}
-            options={Object.entries(PLACEMENTS).map(([value, label]) => ({ value, label }))}
+            options={Object.entries(BANNER_PLACE).map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
         <Form.Item
@@ -246,28 +240,57 @@ function BannerDrawer({ banner, onClose }: { banner: Banner | null; onClose: () 
           <Input maxLength={120} dir="rtl" lang="ar" />
         </Form.Item>
         <Form.Item noStyle shouldUpdate={(a, b) => a.placement_code !== b.placement_code}>
-          {() =>
-            form.getFieldValue("placement_code") !== "home_strip" && (
-              <Row gutter={12}>
-                <Col xs={24} md={12}>
-                  {image("image_url", t("Image"), t("Wide, at least 2000 px."))}
-                </Col>
-                <Col xs={24} md={12}>
-                  {image("image_url_ar", t("Image for Arabic (optional)"), t("Empty: the English image."), true)}
-                </Col>
-                <Col xs={24} md={12}>
-                  {image("mobile_image_url", t("Phone image (optional)"), t("Tall crop for phones."))}
-                </Col>
-              </Row>
-            )
-          }
-        </Form.Item>
-        <Form.Item
-          name="link_url"
-          label={t("Link")}
-          extra={t("A shop path like /shop/green or /p/puralenses-olive-story, or https://…")}
-        >
-          <Input maxLength={500} />
+          {() => {
+            const where = form.getFieldValue("placement_code");
+            // The app's welcome: one tall picture per slide, its text the headline, no link.
+            const welcome = where === "app_welcome";
+            return (
+              <>
+                {where !== "home_strip" && (
+                  <>
+                    {welcome && (
+                      <Alert
+                        type="info"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        title={t(
+                          "Shown once, the first time someone opens the app: the slides in order (three works best). The text is the slide's headline. A slide without a picture is skipped.",
+                        )}
+                      />
+                    )}
+                    <Row gutter={12}>
+                      <Col xs={24} md={12}>
+                        {image(
+                          "image_url",
+                          t("Image"),
+                          welcome
+                            ? t("Tall, the shape of a phone screen (about 1290 × 2796 px).")
+                            : t("Wide, at least 2000 px."),
+                        )}
+                      </Col>
+                      <Col xs={24} md={12}>
+                        {image("image_url_ar", t("Image for Arabic (optional)"), t("Empty: the English image."), true)}
+                      </Col>
+                      {!welcome && (
+                        <Col xs={24} md={12}>
+                          {image("mobile_image_url", t("Phone image (optional)"), t("Tall crop for phones."))}
+                        </Col>
+                      )}
+                    </Row>
+                  </>
+                )}
+                {!welcome && (
+                  <Form.Item
+                    name="link_url"
+                    label={t("Link")}
+                    extra={t("A shop path like /shop/green or /p/puralenses-olive-story, or https://…")}
+                  >
+                    <Input maxLength={500} />
+                  </Form.Item>
+                )}
+              </>
+            );
+          }}
         </Form.Item>
         <Flex gap={12} wrap>
           <Form.Item name="sort_order" label={t("Order")} extra={t("Lower first.")}>

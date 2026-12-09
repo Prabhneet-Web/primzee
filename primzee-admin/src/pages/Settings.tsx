@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Checkbox,
+  DatePicker,
   Drawer,
   Flex,
   Form,
@@ -20,6 +21,7 @@ import {
   Tag,
   Typography,
 } from "antd";
+import dayjs from "dayjs";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -272,13 +274,14 @@ function SettingInput({
   switch (setting.kind) {
     case "integer":
     case "money":
+    case "percent":
       return (
         <InputNumber
           {...field}
           min={setting.minimum}
           max={setting.maximum}
           precision={setting.kind === "integer" ? 0 : 2}
-          suffix={setting.kind === "money" ? "QAR" : undefined}
+          suffix={{ money: "QAR", percent: "%" }[setting.kind as string]}
           style={{ width: 200 }}
         />
       );
@@ -315,6 +318,20 @@ function SettingInput({
       return (
         <Checkbox.Group {...field} options={Object.entries(WEEKDAYS).map(([value, label]) => ({ value, label }))} />
       );
+    case "dates":
+      // Holidays: pick as many days as needed; saved as ISO dates.
+      return (
+        <DatePicker
+          id={field.id}
+          multiple
+          value={((value as string[] | undefined) ?? []).map((d) => dayjs(d))}
+          onChange={(days) => onChange(((days ?? []) as dayjs.Dayjs[]).map((d) => d.format("YYYY-MM-DD")))}
+          style={{ maxWidth: 520, width: "100%" }}
+          aria-label={setting.title}
+          placeholder={t("Pick the days")}
+        />
+      );
+    case "areas":
     case "options":
       return (
         <RowsEditor

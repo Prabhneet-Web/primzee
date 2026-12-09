@@ -7,6 +7,7 @@ import {
   Breadcrumb,
   Button,
   Card,
+  DatePicker,
   Descriptions,
   Flex,
   Form,
@@ -18,12 +19,13 @@ import {
   Tag,
   Typography,
 } from "antd";
+import dayjs from "dayjs";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { money, PAYMENT_METHOD, RETURN_REASON, when } from "../format";
+import { day, money, PAYMENT_METHOD, RETURN_REASON, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { SavedViews } from "../views";
@@ -167,7 +169,14 @@ export function ReturnDetail() {
       unwrap(client.GET("/api/v1/admin/returns/{return_number}", { params: { path: { return_number: number } } })),
   });
   const act = useMutation({
-    mutationFn: ({ step, body }: { step: "approve" | "reject" | "receive" | "refund"; body?: object; done: string }) =>
+    mutationFn: ({
+      step,
+      body,
+    }: {
+      step: "approve" | "reject" | "receive" | "refund" | "collect-on";
+      body?: object;
+      done: string;
+    }) =>
       unwrap(
         client.POST(`/api/v1/admin/returns/{return_number}/${step}` as "/api/v1/admin/returns/{return_number}/reject", {
           params: { path: { return_number: number } },
@@ -285,6 +294,43 @@ export function ReturnDetail() {
             { label: t("Reason"), children: RETURN_REASON[r.reason_code] ?? r.reason_code },
             ...(r.return_reason ? [{ label: t("In their words"), children: r.return_reason }] : []),
             { label: t("Customer phone"), children: <a href={`tel:${r.customer_phone}`}>{r.customer_phone}</a> },
+            ...(r.return_status === "approved" || r.collect_on
+              ? [
+                  {
+                    // The shopper sees this day on their order.
+                    label: t("We collect on"),
+                    children:
+                      manage && r.return_status === "approved" ? (
+                        <DatePicker
+                          aria-label={t("We collect on")}
+                          value={r.collect_on ? dayjs(r.collect_on) : null}
+                          disabledDate={(d) => d.isBefore(dayjs(), "day")}
+                          onChange={(d) =>
+                            act.mutate({
+                              step: "collect-on",
+                              body: { collect_on: d ? d.format("YYYY-MM-DD") : null },
+                              done: t("Collection day saved. The customer sees it on their order."),
+                            })
+                          }
+                        />
+                      ) : (
+                        r.collect_on && day(r.collect_on)
+                      ),
+                  },
+                ]
+              : []),
+            ...(r.refund_iban
+              ? [
+                  {
+                    label: t("Refund by bank transfer to"),
+                    children: (
+                      <span>
+                        {r.refund_account_name} · <span className="num">{r.refund_iban}</span>
+                      </span>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       </Card>
@@ -444,7 +490,15 @@ function RefundTable({ refunds, actions }: { refunds: Refund[]; actions?: (r: Re
           {
             title: t("Back to"),
             render: (_, r) =>
-              r.refund_to === "wallet" ? <Tag color="purple">{t("Customer's wallet")}</Tag> : t("How they paid"),
+              r.refund_to === "wallet" ? (
+                <Tag color="purple">{t("Customer's wallet")}</Tag>
+              ) : r.bank ? (
+                <span>
+                  {t("Bank transfer")}: {r.bank.name} · <span className="num">{r.bank.iban}</span>
+                </span>
+              ) : (
+                t("How they paid")
+              ),
           },
           { title: t("Amount"), dataIndex: "refund_amount", align: "right", className: "num", render: money },
           {

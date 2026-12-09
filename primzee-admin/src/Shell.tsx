@@ -220,6 +220,12 @@ const GROUPS: { title?: string; items: Section[] }[] = [
         permission: "content.update",
       },
       {
+        path: "/content/messages",
+        label: t("Messages to customers"),
+        icon: <MailOutlined aria-hidden />,
+        permission: "content.update",
+      },
+      {
         path: "/content/pages",
         label: t("Pages"),
         icon: <FileTextOutlined aria-hidden />,
