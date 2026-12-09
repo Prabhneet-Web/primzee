@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
 import { live } from "./live";
+import { API } from "./shopper";
 
 test.use({ reducedMotion: "reduce" });
 
@@ -14,7 +15,7 @@ test("home: hero, bestsellers, try-on band, offer; accessible", async ({ page })
   await expect(page.locator("#best .card:visible")).toHaveCount(4);
   await expect(page.locator("#try").getByRole("link", { name: "Open the camera" })).toBeVisible();
   // The offer is the coupon chosen in Admin › Settings › Website (none chosen: the benefits alone).
-  const offer = (await (await page.request.get("http://localhost:8000/api/v1/store/app-config")).json()).home_offer;
+  const offer = (await (await page.request.get(`${API}/api/v1/store/app-config`)).json()).home_offer;
   if (offer) await expect(page.locator("#offers .bt--offer")).toContainText(offer.code);
   else await expect(page.locator("#offers .bt--offer")).toHaveCount(0);
   await expect(page.locator("#studio")).toHaveCount(0); // the illustrated studio is gone; the try-on replaces it
@@ -129,7 +130,7 @@ test("shop: one row (colour, count, Filters, Sort); the rest in a panel; all in 
 });
 
 test("menu: Bestsellers lists the most sold first, Offers only what's on sale", async ({ page }) => {
-  const api = "http://localhost:8000/api/v1/store/products?category=coloured-lenses";
+  const api = `${API}/api/v1/store/products?category=coloured-lenses`;
   const best = (await (await page.request.get(`${api}&sort=bestselling`)).json()).results;
   const sale = (await (await page.request.get(`${api}&on_sale=true`)).json()).results;
   const nav = page.getByRole("navigation", { name: "Primary" });
@@ -216,7 +217,7 @@ test("try-on: a Try on button per shade; the try-on's Add to cart opens that sha
 });
 
 test("about: short, with the catalogue's real numbers and one way on; accessible", async ({ page }) => {
-  const api = "http://localhost:8000/api/v1/store";
+  const api = `${API}/api/v1/store`;
   const filters = await (await page.request.get(`${api}/filters?category=coloured-lenses`)).json();
   const families = filters.attributes.find(
     (a: { attribute_code: string }) => a.attribute_code === "color_family",

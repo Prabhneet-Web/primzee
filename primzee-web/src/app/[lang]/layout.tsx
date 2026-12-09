@@ -12,6 +12,7 @@ import { Visit } from "@/components/Track";
 import { TryOn } from "@/components/TryOn";
 import { tryOnTarget } from "@/lib/attributes";
 import { getAppConfig, getBanners, getFilters, getPages, getProducts, getYear } from "@/lib/catalog";
+import { t, whatsappLink } from "@/lib/format";
 import { siteLinks } from "@/lib/links";
 
 import "../globals.css";
@@ -114,6 +115,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
                 links={siteLinks(lang, config.header_links)}
                 linksEnd={siteLinks(lang, config.header_links_end)}
                 tryOn={tryOnTarget(lang, featured.results)}
+                whatsapp={whatsappLink(config.support_whatsapp, t(d.common.whatsappHello))}
               />
               <main id="main" tabIndex={-1}>
                 {children}
@@ -126,6 +128,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
                 links={siteLinks(lang, config.footer_links)}
                 pages={pages}
                 licence={config.licence_number}
+                company={config.company}
                 year={year}
               />
             </div>

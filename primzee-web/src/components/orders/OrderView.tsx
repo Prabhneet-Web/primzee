@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
+import { SuccessMark } from "@/components/SuccessMark";
 import { LensSvg } from "@/components/illustrations";
 import { useShop } from "@/components/providers";
 import { SignIn, useSignInWays } from "@/components/SignIn";
 import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
-import { client, messageOf, type Order } from "@/lib/client";
+import { client, messageOf, type ApiError, type Order } from "@/lib/client";
 import { money, power, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
@@ -41,13 +43,20 @@ export function OrderView({
   lang,
   d,
   number,
+  whatsapp = "",
+  codUpTo = null,
   confirmation = false,
 }: {
   lang: Locale;
   d: OrderStrings;
   number: string;
+  /** Support's WhatsApp number from Settings; without one, help goes to the Contact page. */
+  whatsapp?: string;
+  /** The cash on delivery limit when Settings offer it (null: not offered): a failed card payment can switch. */
+  codUpTo?: number | null;
   confirmation?: boolean;
 }) {
+  const router = useRouter();
   const { add, me } = useCommerce();
   const ways = useSignInWays(d.account, lang);
   const { toast } = useShop();
@@ -56,12 +65,15 @@ export function OrderView({
   const [returning, setReturning] = useState(false);
   const [refundTo, setRefundTo] = useState<"original" | "wallet">("original");
   const [returnError, setReturnError] = useState("");
+  const [bankErrors, setBankErrors] = useState<Record<string, string>>({});
   // Still unpaid once the wait for the gateway is over: the payment page was most likely closed (offer to pay).
   const [unpaid, setUnpaid] = useState(false);
   const [paying, setPaying] = useState(false);
   const o = d.order;
   const locale = lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB"; // day first, Latin digits: as Qatar reads dates
-  const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  // "5 Dec 2026, 21:44" in both languages: a 24-hour clock in Arabic too.
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", hourCycle: "h23" });
 
   const load = useCallback(async () => {
     const token = new URLSearchParams(location.search).get("token") || orderTokens.get(number);
@@ -192,21 +204,35 @@ export function OrderView({
         reason: String(f.get("reason") ?? ""),
         unopened: f.get("unopened") === "on",
         refund_to: refundTo,
+        refund_account_name: String(f.get("refund_account_name") ?? ""),
+        refund_iban: String(f.get("refund_iban") ?? ""),
       },
     });
     if (data) {
       setReturning(false);
+      setBankErrors({});
       toast(t(o.returnSent, { n: data.return_number }));
-    } else toast(messageOf(error, d.bag.failed));
+    } else {
+      setBankErrors((error as ApiError | undefined)?.error?.field_messages ?? {});
+      toast(messageOf(error, d.bag.failed));
+    }
   };
 
   return (
     <>
       {confirmation && (
         <section className="confirm wrap">
-          <div className="confirm__mark">
-            <Icon name={order.order_status === "payment_failed" ? "close" : "check"} size={34} />
-          </div>
+          {/* The success mark once the order is really in (cash on delivery, or the card confirmed); a clock while a
+              card is still confirming; a cross if it was refused. Never a tick before it's true. */}
+          {order.order_status === "payment_failed" || order.order_status === "pending_payment" ? (
+            <div className="confirm__mark">
+              <Icon name={order.order_status === "payment_failed" ? "close" : "clock"} size={34} />
+            </div>
+          ) : (
+            <div className="okscreen" style={{ padding: 0 }}>
+              <SuccessMark label={d.common.paymentSuccess} size={96} />
+            </div>
+          )}
           <p className="eyebrow">{o.confirmed}</p>
           <h1 className="h-lg">{t(o.thanks, { name: "" })}</h1>
           <p className="lede" aria-live="polite">
@@ -219,7 +245,7 @@ export function OrderView({
           <div className="ref">
             <span>{o.reference}</span>
             <b>{order.order_number}</b>
-            <span>{new Date(order.placed_at).toLocaleDateString(locale)}</span>
+            <span>{new Date(order.placed_at).toLocaleDateString(locale, { dateStyle: "medium" })}</span>
           </div>
         </section>
       )}
@@ -303,6 +329,29 @@ export function OrderView({
           )}
         </div>
         <aside className="panel">
+          {/* The day it should arrive, promised at checkout: so the shopper can tell whether it's late. */}
+          {order.promised_by && ["pending_payment", "processing", "packed", "shipped"].includes(order.order_status) && (
+            <p className="notice" role="status">
+              {t(o.arrivesBy, {
+                date: new Date(`${order.promised_by}T12:00:00`).toLocaleDateString(locale, {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                }),
+              })}
+            </p>
+          )}
+          {order.collect_on && (
+            <p className="notice" role="status">
+              {t(o.collectOn, {
+                date: new Date(`${order.collect_on}T12:00:00`).toLocaleDateString(locale, {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                }),
+              })}
+            </p>
+          )}
           <h2>{o.summary}</h2>
           <div className="sumrow">
             <span>{d.bag.subtotal}</span>
@@ -324,8 +373,18 @@ export function OrderView({
             <span>
               {d.checkout.shipping} · {order.shipping_method_name}
             </span>
-            <span className="price">{Number(order.shipping) ? money(order.shipping, lang) : d.checkout.free}</span>
+            <span className="price">
+              {Number(order.shipping) - Number(order.cod_fee)
+                ? money(Number(order.shipping) - Number(order.cod_fee), lang)
+                : d.checkout.free}
+            </span>
           </div>
+          {Number(order.cod_fee) > 0 && (
+            <div className="sumrow">
+              <span>{d.checkout.codFee}</span>
+              <span className="price">{money(order.cod_fee, lang)}</span>
+            </div>
+          )}
           <div className="sumrow sumrow--total">
             <span>{d.checkout.total}</span>
             <span className="price">{money(order.total, lang)}</span>
@@ -418,6 +477,20 @@ export function OrderView({
             </p>
           )}
           <div className="stack">
+            {/* The card was refused: many here would rather pay the courier. The same boxes go back in the bag and
+                checkout opens with cash on delivery chosen (the order total must be within the limit). */}
+            {order.order_status === "payment_failed" && codUpTo != null && Number(order.total) <= codUpTo && (
+              <button
+                type="button"
+                className="btn btn--block"
+                onClick={async () => {
+                  if (await add(order.items.map((i) => ({ sku_code: i.sku_code, quantity: i.quantity }))))
+                    router.push(`/${lang}/checkout?pay=cash_on_delivery`);
+                }}
+              >
+                {o.payOnDelivery}
+              </button>
+            )}
             <button
               type="button"
               className="btn btn--block"
@@ -429,7 +502,12 @@ export function OrderView({
               {o.print}
             </button>
             {me && (order.can_return || (order.can_cancel && order.payment_status === "paid")) && (
-              <RefundChoice d={d} value={refundTo} onChange={setRefundTo} />
+              <RefundChoice
+                d={d}
+                value={refundTo}
+                onChange={setRefundTo}
+                cash={order.payment_method === "cash_on_delivery"}
+              />
             )}
             {order.can_cancel && (
               <button type="button" className="textbtn textbtn--danger" onClick={cancel}>
@@ -491,6 +569,30 @@ export function OrderView({
                 <label htmlFor="reason">{o.returnDetails}</label>
                 <input id="reason" name="reason" maxLength={255} />
               </div>
+              {order.payment_method === "cash_on_delivery" && refundTo === "original" && (
+                <>
+                  <p className="note">{o.bankNote}</p>
+                  <Field
+                    id="refund_account_name"
+                    label={o.bankName}
+                    required
+                    autoComplete="name"
+                    maxLength={120}
+                    error={bankErrors.refund_account_name}
+                  />
+                  <Field
+                    id="refund_iban"
+                    label={o.iban}
+                    required
+                    autoComplete="off"
+                    spellCheck={false}
+                    dir="ltr"
+                    placeholder="QA58 DOHB 0000 1234 5678 90AB CDEF G"
+                    maxLength={40}
+                    error={bankErrors.refund_iban}
+                  />
+                </>
+              )}
               <label className="check">
                 <input type="checkbox" name="unopened" required /> <span>{o.returnUnopened}</span>
               </label>
@@ -500,7 +602,11 @@ export function OrderView({
             </form>
           )}
           <p className="note" style={{ marginTop: 16 }}>
-            {o.help}
+            {whatsapp.replace(/\D/g, "") ? (
+              <a href={`https://wa.me/${whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(number)}`}>{o.help}</a>
+            ) : (
+              <Link href={`/${lang}/contact`}>{o.helpContact}</Link>
+            )}
           </p>
         </aside>
       </div>
@@ -582,17 +688,19 @@ function RefundChoice({
   d,
   value,
   onChange,
+  cash,
 }: {
   d: OrderStrings;
   value: "original" | "wallet";
   onChange: (v: "original" | "wallet") => void;
+  cash: boolean; // paid in cash: "how I paid" means nothing, so it reads as a bank transfer
 }) {
   return (
     <fieldset className="refund-to">
       <legend className="opt__label">{d.order.refundTo}</legend>
       <label className="check">
         <input type="radio" name="refund_to" checked={value === "original"} onChange={() => onChange("original")} />
-        <span>{d.order.refundOriginal}</span>
+        <span>{cash ? d.order.refundBank : d.order.refundOriginal}</span>
       </label>
       <label className="check">
         <input type="radio" name="refund_to" checked={value === "wallet"} onChange={() => onChange("wallet")} />

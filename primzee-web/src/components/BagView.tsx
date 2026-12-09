@@ -17,10 +17,13 @@ export function BagView({
   lang,
   d,
   crumbs,
+  offerCode = "",
 }: {
   lang: Locale;
   d: Pick<Dictionary, "bag" | "pdp" | "home" | "checkout">;
   crumbs: ReactNode;
+  /** The home page's welcome-offer code (Settings), suggested while no code is on the bag. */
+  offerCode?: string;
 }) {
   const { me, bag, update, remove } = useCommerce();
   const b = d.bag;
@@ -111,9 +114,9 @@ export function BagView({
                 <Icon name="shield" /> {t(d.pdp.secure, { methods: paymentList(d, lang, bag.payment_methods) })}
               </li>
             </ul>
-            {!bag.coupon_code && (
+            {!bag.coupon_code && offerCode && (
               <p className="note" style={{ marginTop: 18 }}>
-                {d.home.codeUse}
+                {t(d.home.codeUse, { code: offerCode })}
               </p>
             )}
           </aside>

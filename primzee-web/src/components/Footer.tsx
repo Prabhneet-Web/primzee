@@ -15,6 +15,7 @@ export function Footer({
   links,
   pages,
   licence,
+  company,
   year,
 }: {
   lang: Locale;
@@ -24,6 +25,7 @@ export function Footer({
   links: { label: string; href: string }[]; // staff-edited "PRIMZEE" column
   pages: { slug: string; title: string; footer_group: string }[];
   licence: string;
+  company: Record<string, string>; // the seller (name, cr, address, phone), as Qatar's e-commerce rules ask
   year: number;
 }) {
   const base = `/${lang}`,
@@ -76,6 +78,14 @@ export function Footer({
           <span>
             {t(f.rights, { year })}
             {licence ? ` · ${t(f.licence, { n: licence })}` : ""}
+            {[company.name, company.cr && t(f.cr, { n: company.cr }), company.address, company.phone]
+              .filter(Boolean)
+              .map((part) => (
+                <span key={part}>
+                  {" · "}
+                  <bdi>{part}</bdi>
+                </span>
+              ))}
           </span>
           <span>{f.medical}</span>
         </div>

@@ -12,8 +12,8 @@ import { Crumbs, Reveal } from "@/components/ui";
 import type { ProductDetail } from "@/lib/api";
 import { familyOf } from "@/lib/attributes";
 import { getAppConfig, getProduct, getProducts, getQuestions, getReviews } from "@/lib/catalog";
-import { deliveryLine, hasSameDay, paymentList } from "@/lib/delivery";
-import { money, power, t } from "@/lib/format";
+import { deliveryLine, hasSameDay, paymentList, sameDayPrice } from "@/lib/delivery";
+import { money, power, t, whatsappLink } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 export async function generateStaticParams() {
@@ -235,10 +235,28 @@ async function Product({ slug }: { slug: string }) {
   const delivery = deliveryLine(d, lang, config.delivery_options);
   const assure = [
     ...(hasSameDay(config.delivery_options)
-      ? [{ icon: "truck" as const, text: t(d.pdp.sameDay, { time: config.same_day_cutoff }) }]
+      ? [
+          {
+            icon: "truck" as const,
+            text: t(d.pdp.sameDay, {
+              time: config.same_day_cutoff,
+              price: sameDayPrice(d, lang, config.delivery_options),
+            }),
+          },
+        ]
       : []),
     ...(delivery ? [{ icon: "truck" as const, text: delivery }] : []),
     { icon: "shield" as const, text: t(d.pdp.secure, { methods: paymentList(d, lang, config.payment_methods) }) },
+    // "Which shade on dark brown eyes?": asked on WhatsApp, the way shoppers here ask (shown once a number is set).
+    ...(config.support_whatsapp
+      ? [
+          {
+            icon: "chat" as const,
+            text: d.info.whatsapp,
+            href: whatsappLink(config.support_whatsapp, t(d.common.whatsappAbout, { about: product.product_name })),
+          },
+        ]
+      : []),
   ];
   const view = { lang, d, product, assure, details };
 

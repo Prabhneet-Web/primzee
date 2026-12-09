@@ -26,6 +26,15 @@ export function deliveryLine(d: Words, lang: Locale, options: Option[], freeFrom
 /** A same-day option is on (Admin › Delivery options). */
 export const hasSameDay = (options: Option[]) => delivered(options).some((o) => o.days_max === 0);
 
+/** What same-day costs ("QAR 35", or free), so its promise never hides the price. */
+export function sameDayPrice(d: Words, lang: Locale, options: Option[]) {
+  const prices = delivered(options)
+    .filter((o) => o.days_max === 0)
+    .map((o) => Number(o.amount));
+  const cheapest = Math.min(...prices);
+  return cheapest ? money(cheapest, lang) : d.checkout.free;
+}
+
 /** "card, Apple Pay or cash on delivery": the payment methods switched on, in the shopper's language. */
 export function paymentList(d: Words, lang: Locale, methods: string[]) {
   const lower = (name: string) => (lang === "en" ? name.toLowerCase() : name); // mid-sentence; brands keep case

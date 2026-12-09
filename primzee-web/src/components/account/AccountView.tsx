@@ -7,6 +7,7 @@ import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { useShop } from "@/components/providers";
+import { BoughtGiftCards } from "@/components/account/BoughtGiftCards";
 import { Prescriptions } from "@/components/account/Prescriptions";
 import { Reminders } from "@/components/account/Reminders";
 import { Rewards } from "@/components/account/Rewards";
@@ -20,13 +21,23 @@ import { client, messageOf, type Order } from "@/lib/client";
 import { money, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
-type Strings = Pick<Dictionary, "account" | "order" | "bag" | "checkout" | "common" | "pdp" | "error">;
+type Strings = Pick<Dictionary, "account" | "order" | "bag" | "checkout" | "common" | "pdp" | "error" | "gift">;
 type Tab =
-  "orders" | "wallet" | "rewards" | "addresses" | "prescriptions" | "reorders" | "reminders" | "profile" | "privacy";
+  | "orders"
+  | "wallet"
+  | "rewards"
+  | "gift-cards"
+  | "addresses"
+  | "prescriptions"
+  | "reorders"
+  | "reminders"
+  | "profile"
+  | "privacy";
 const TABS: Tab[] = [
   "orders",
   "wallet",
   "rewards",
+  "gift-cards",
   "addresses",
   "prescriptions",
   "reorders",
@@ -141,6 +152,7 @@ export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
     ["orders", a.orders],
     ["wallet", a.wallet],
     ["rewards", a.rewards],
+    ["gift-cards", a.giftCards],
     ["addresses", a.addresses],
     ["prescriptions", a.prescriptions],
     ["reorders", a.reorders],
@@ -201,6 +213,7 @@ export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
         {tab === "orders" && <Orders lang={lang} d={d} />}
         {tab === "wallet" && <Wallet lang={lang} d={d} />}
         {tab === "rewards" && <Rewards lang={lang} d={d} />}
+        {tab === "gift-cards" && <BoughtGiftCards lang={lang} d={d} />}
         {tab === "addresses" && <Addresses d={d} />}
         {tab === "prescriptions" && <Prescriptions d={d} />}
         {tab === "reorders" && <Reorders lang={lang} d={d} />}
@@ -299,6 +312,7 @@ const ADDRESS_FIELDS = [
 
 function Addresses({ d }: { d: Strings }) {
   const { toast } = useShop();
+  const { me } = useCommerce(); // a new address starts as the shopper's own name and mobile
   const [list, setList] = useState<Address[] | null>(null);
   const [editing, setEditing] = useState<Address | null>(null);
   const [error, setError] = useState("");
@@ -411,7 +425,7 @@ function Addresses({ d }: { d: Strings }) {
           label={c.recipient}
           required
           autoComplete="name"
-          defaultValue={editing?.recipient_name}
+          defaultValue={editing ? editing.recipient_name : [me?.first_name, me?.last_name].filter(Boolean).join(" ")}
         />
         <Field
           id="phone_number"
@@ -420,7 +434,7 @@ function Addresses({ d }: { d: Strings }) {
           required
           inputMode="tel"
           autoComplete="tel"
-          defaultValue={editing?.phone_number}
+          defaultValue={editing ? editing.phone_number : (me?.phone_number ?? "")}
         />
         <div className="grid2">
           <Field id="zone_number" label={c.zone} inputMode="numeric" defaultValue={editing?.zone_number} />
@@ -471,6 +485,7 @@ function Profile({ lang, d }: { lang: Locale; d: Strings }) {
               email: String(f.get("email")) || null,
               preferred_language: String(f.get("preferred_language")),
               marketing_opt_in: f.get("marketing") === "on",
+              whatsapp_offers: f.get("whatsapp_offers") === "on",
             },
           });
           if (error) return toast(messageOf(error, d.bag.failed));
@@ -492,6 +507,10 @@ function Profile({ lang, d }: { lang: Locale; d: Strings }) {
         </Field>
         <label className="check">
           <input type="checkbox" name="marketing" defaultChecked={me.marketing_opt_in} /> <span>{a.marketing}</span>
+        </label>
+        <label className="check">
+          <input type="checkbox" name="whatsapp_offers" defaultChecked={me.whatsapp_offers} />{" "}
+          <span>{a.whatsappOffers}</span>
         </label>
         <button className="btn btn--block" type="submit">
           {a.save}

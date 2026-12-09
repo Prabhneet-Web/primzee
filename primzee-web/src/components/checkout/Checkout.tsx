@@ -15,10 +15,10 @@ import { EmptyState, Icon, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { cartToken, client, messageOf, referral, type ApiError, type Me } from "@/lib/client";
-import { money, power, t } from "@/lib/format";
+import { money, onThisDevice, power, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
-type Strings = Pick<Dictionary, "checkout" | "bag" | "account" | "common">;
+type Strings = Pick<Dictionary, "checkout" | "bag" | "account" | "common" | "info">;
 type Quote = components["schemas"]["CheckoutQuote"];
 type Address = components["schemas"]["SavedAddress"];
 type Payment = components["schemas"]["PaymentMethodEnum"];
@@ -85,21 +85,39 @@ const draft = {
   },
 };
 
-/** `verifyPhone`: every order's mobile is confirmed by a WhatsApp code first (Admin › Settings; cash on delivery always). */
-export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; verifyPhone: boolean }) {
+/** `verifyPhone`: every order's mobile is confirmed by a WhatsApp code first (Admin › Settings; cash on delivery always).
+ * `whatsapp`: a chat with the store for a question before ordering ("" when Settings has no number). */
+export function Checkout({
+  lang,
+  d,
+  verifyPhone,
+  whatsapp,
+}: {
+  lang: Locale;
+  d: Strings;
+  verifyPhone: boolean;
+  whatsapp: string;
+}) {
   const c = d.checkout;
   const router = useRouter();
   const { me, bag, reloadBag, setCoupon, reloadWallet } = useCommerce();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quotedFor, setQuotedFor] = useState(""); // the method the current quote answers
   const [method, setMethod] = useState("standard");
-  const [payment, setPayment] = useState<Payment>("card");
+  // ?pay=cash_on_delivery (from "Pay on delivery instead" after a refused card) starts with it chosen. Read in the
+  // browser only; the payment rows render there too, once the quote is in.
+  const [payment, setPayment] = useState<Payment>(() =>
+    typeof window !== "undefined" && new URLSearchParams(location.search).get("pay") === "cash_on_delivery"
+      ? "cash_on_delivery"
+      : "card",
+  );
   const [values, setValues] = useState<Values>(() => ({
     city: "Doha",
     ...(typeof window === "undefined" ? {} : draft.get()),
   }));
   const [errors, setErrors] = useState<Values>({});
   const [summary, setSummary] = useState("");
+  const [requote, setRequote] = useState(0); // bumped after a refused order: totals, stock and options fresh again
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
   const [usePoints, setUsePoints] = useState(0); // 0: off; else as many as allowed (the API caps it)
@@ -147,7 +165,7 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
     return () => {
       alive = false;
     };
-  }, [method, payment, bag, usePoints, giftCode, walletAmount, me]); // me: a WhatsApp check just done
+  }, [method, payment, bag, usePoints, giftCode, walletAmount, me, requote]); // me: a WhatsApp check just done
 
   useEffect(() => count("checkout"), []); // once per checkout opened (anonymous)
   useEffect(() => draft.set(me === null ? values : null), [me, values]); // guests only (undefined: still loading)
@@ -175,7 +193,8 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
 
   if (!quote) return <Skeleton shape="bag" lang={lang} />;
   // The chosen method was switched off in PRIMZEE Admin: move to the first one offered (adjusted during render).
-  if (quote.payment_methods.length && !quote.payment_methods.includes(payment)) setPayment(quote.payment_methods[0]);
+  const offered = onThisDevice(quote.payment_methods);
+  if (offered.length && !offered.includes(payment)) setPayment(offered[0]);
   if (!quote.lines.length && !busy)
     return (
       <div className="wrap section-sm">
@@ -198,7 +217,9 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
   // Credit pays first, by itself: all of it, or up to what needs no WhatsApp code. Adjusted during render.
   const offer = quote.wallet && Number(quote.wallet.balance) > 0 ? quote.wallet : null;
   const cap = Number(offer?.step_up_amount ?? 0);
-  const autoWallet = offer ? String(cap > 0 ? Math.min(Number(offer.balance), cap) : Number(offer.balance)) : "";
+  const belowMin = offer ? Number(offer.balance) < Number(offer.min_use) : false; // can't pay yet: shown, off
+  const autoWallet =
+    offer && !belowMin ? String(cap > 0 ? Math.min(Number(offer.balance), cap) : Number(offer.balance)) : "";
   if (walletAuto && autoWallet && walletAmount !== autoWallet) setWalletAmount(autoWallet);
   const cod = payment === "cash_on_delivery" && !covered;
   const fresh = quotedFor === method; // false while the quote for a new choice is on its way
@@ -209,7 +230,11 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
   if (slotId && !shownDay?.slots.some((w) => w.slot_id === slotId && w.available)) setSlotId(null);
   const powerOf = (p?: string) => (!p || p === "0" ? d.bag.noPower : power(p));
   const powered = quote.lines.some((l) => (l.attributes.lens_power ?? "0") !== "0");
-  const verified = Boolean(me?.phone_verified && me.phone_number === e164(values.phone_number ?? ""));
+  const typedPhone = e164(values.phone_number ?? "");
+  // The account's own verified mobile, or another one (a sister's) confirmed at checkout for orders only.
+  const verified = Boolean(
+    me && ((me.phone_verified && me.phone_number === typedPhone) || me.order_phones.includes(typedPhone)),
+  );
   const needsVerification = (cod || verifyPhone) && !verified;
   const names: Values = { phone_number: c.phone, recipient_name: c.recipient, city: c.city };
 
@@ -262,6 +287,7 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
         phone_number: values.phone_number ?? "",
         email: values.email ?? "",
         recipient_name: values.recipient_name ?? "",
+        recipient_phone: pickup ? "" : (values.recipient_phone ?? ""),
         city: values.city ?? "",
         ...(pickup ? { pickup_point_id: pickupId } : pin),
         ...(days.length && slotId && shownDay ? { delivery_date: shownDay.date, delivery_slot_id: slotId } : {}),
@@ -273,14 +299,19 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
         gift_card_code: giftCode,
         use_wallet: walletAmount || "0",
         accept_terms: true,
+        expected_amount_due: quote.amount_due, // the total on the button: a changed bag or price is refused (409)
         ...arrival(), // where they came from, only with analytics consent
       },
     });
     if (!order) {
       idempotency.current = "";
       setBusy(false);
-      const fields = (error as ApiError | undefined)?.error?.field_messages ?? {};
-      return fail(fields, messageOf(error, d.bag.failed));
+      const refusal = (error as ApiError | undefined)?.error;
+      setRequote((n) => n + 1); // sold out, cut-off passed, total changed: show what's true now
+      void reloadBag();
+      // Signed out in another tab: the bag here belongs to the account, so the API sees an empty guest bag.
+      if (refusal?.code === "empty_cart" && me) return fail({}, c.signedOutAgain);
+      return fail(refusal?.field_messages ?? {}, messageOf(error, d.bag.failed));
     }
     orderTokens.set(order.order_number, order.order_token);
     draft.set(null);
@@ -326,7 +357,7 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
     cash_on_delivery: c.cod,
   };
   // Which methods appear, and in what order, is set in PRIMZEE Admin.
-  const payments = quote.payment_methods.map((m): [Payment, string] => [m, methodNames[m]]);
+  const payments = offered.map((m): [Payment, string] => [m, methodNames[m]]);
 
   const lines = (
     <>
@@ -353,6 +384,7 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
       ))}
     </>
   );
+  const shippingOnly = Number(quote.shipping) - Number(quote.cod_fee); // the COD fee has its own line
   const totals = (
     <div className="totals">
       <div className="sumrow">
@@ -373,8 +405,14 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
       )}
       <div className="sumrow">
         <span>{c.shipping}</span>
-        <span className="price">{Number(quote.shipping) ? money(quote.shipping, lang) : c.free}</span>
+        <span className="price">{shippingOnly ? money(shippingOnly, lang) : c.free}</span>
       </div>
+      {Number(quote.cod_fee) > 0 && (
+        <div className="sumrow">
+          <span>{c.codFee}</span>
+          <span className="price">{money(quote.cod_fee, lang)}</span>
+        </div>
+      )}
       <div className={`sumrow${stored > 0 ? "" : " sumrow--total"}`}>
         <span>{c.total}</span>
         <span className="price">{money(quote.total, lang)}</span>
@@ -421,9 +459,6 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
           {lines}
           {totals}
         </details>
-        <p className="notice notice--error" role="alert">
-          {summary}
-        </p>
         <fieldset className="fs">
           <legend>
             <span>1</span>
@@ -625,6 +660,15 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
                 autoComplete="name"
                 {...field("recipient_name")}
               />
+              <Field
+                id="recipient_phone"
+                label={c.recipientPhone}
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                help={c.recipientPhoneHelp}
+                {...field("recipient_phone")}
+              />
               {addresses.length > 1 && (
                 <Field id="saved" label={c.savedAddress}>
                   <select
@@ -657,9 +701,22 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
                 className="textbtn"
                 onClick={() =>
                   navigator.geolocation?.getCurrentPosition(
-                    ({ coords }) => {
+                    async ({ coords }) => {
                       setPin({ latitude: coords.latitude.toFixed(6), longitude: coords.longitude.toFixed(6) });
-                      setPinNote(c.locationSaved);
+                      setPinNote(c.locationLooking);
+                      const { data, error } = await client.GET("/api/v1/store/address-from-location", {
+                        params: { query: { latitude: coords.latitude, longitude: coords.longitude } },
+                      });
+                      if (!data) {
+                        if ((error as ApiError | undefined)?.error?.code === "outside_qatar") setPin(null);
+                        return setPinNote(messageOf(error, c.locationSaved));
+                      }
+                      setValues((v) => ({
+                        ...v,
+                        ...(data.city && { city: data.city }),
+                        ...(data.address_line && { address_line: data.address_line }),
+                      }));
+                      setPinNote(c.locationFilled);
                     },
                     () => setPinNote(c.locationFailed),
                     { timeout: 10000 },
@@ -686,6 +743,7 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
                 <input
                   type="checkbox"
                   checked={Boolean(walletAmount)}
+                  disabled={belowMin}
                   onChange={(e) => {
                     setWalletAuto(false);
                     setWalletAmount(e.target.checked ? autoWallet : "");
@@ -696,12 +754,14 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
                     <Icon name="wallet" size={18} /> {t(c.useWallet, { amount: money(offer.balance, lang) })}
                   </b>
                   <small className="note" aria-live="polite">
-                    {walletAmount
-                      ? t(c.walletUses, {
-                          used: money(quote.wallet_amount, lang),
-                          balance: money(offer.balance, lang),
-                        })
-                      : t(c.walletKept, { amount: money(offer.balance, lang) })}
+                    {belowMin
+                      ? t(c.walletBelowMin, { least: money(offer.min_use, lang) })
+                      : walletAmount
+                        ? t(c.walletUses, {
+                            used: money(quote.wallet_amount, lang),
+                            balance: money(offer.balance, lang),
+                          })
+                        : t(c.walletKept, { amount: money(offer.balance, lang) })}
                   </small>
                 </span>
               </label>
@@ -755,7 +815,7 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
                   />
                   <span>
                     <b>{name}</b>
-                    {off && <small>{c.codUnavailable}</small>}
+                    {off && <small>{quote.cod_unavailable_reason || c.codUnavailable}</small>}
                   </span>
                 </label>
               );
@@ -771,6 +831,7 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
               <PhoneCode
                 d={d.account}
                 mode={me ? "verify" : "signin"}
+                forOrder
                 failed={d.bag.failed}
                 defaultPhone={values.phone_number}
                 onDone={() => setErrors((x) => ({ ...x, phone_number: "" }))}
@@ -934,6 +995,10 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
         <p className="field__err" id="consent-err" role="alert">
           {errors.terms || errors.power}
         </p>
+        {/* Beside the button that was pressed, so a refusal is seen (it used to sit far above the screen). */}
+        <p className="notice notice--error" role="alert">
+          {summary}
+        </p>
         <button
           id="place-order"
           className="btn btn--block"
@@ -954,6 +1019,14 @@ export function Checkout({ lang, d, verifyPhone }: { lang: Locale; d: Strings; v
           <li>
             <Icon name="shield" /> {c.secure}
           </li>
+          {whatsapp && (
+            <li>
+              <Icon name="chat" />{" "}
+              <a className="link" href={whatsapp} target="_blank" rel="noopener noreferrer">
+                {d.info.whatsapp}
+              </a>
+            </li>
+          )}
         </ul>
       </aside>
     </form>

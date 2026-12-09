@@ -75,8 +75,13 @@ test("a delivered order: dates as Qatar reads them, the courier by name, a revie
   const form = page.locator("form:has(input[name=unopened])");
   await form.locator("select").selectOption("colour");
   await form.getByRole("checkbox", { name: /unopened/ }).check();
+  // Paid in cash: the refund is a bank transfer, so the form asks where to (R3-PM-06).
+  if (await form.getByLabel("IBAN").count()) {
+    await form.getByLabel("Name on the bank account").fill("Test Shopper");
+    await form.getByLabel("IBAN").fill("QA58 DOHB 0000 1234 5678 90AB CDEF G");
+  }
   await form.getByRole("button", { name: "Send return request" }).click(); // no boxes chosen yet
-  await expect(form.getByRole("alert")).toHaveText("Choose how many boxes to return.");
+  await expect(form.getByRole("alert").first()).toHaveText("Choose how many boxes to return.");
   await expect(form.locator("input[type=number]")).toBeFocused();
   await expectAccessible(page);
 

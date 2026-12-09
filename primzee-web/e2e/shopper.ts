@@ -20,6 +20,9 @@ export function shopper(wallet = "0", expiring = "0"): Session {
       const m = /^([A-Z_][A-Z0-9_]*)=(.*)$/.exec(line.trim());
       if (m && env[m[1]] === undefined) env[m[1]] = m[2];
     }
+  // On this Mac "primzee" is the owner's own database (CI's is a throwaway): test shoppers only go to the test one.
+  if (!process.env.CI && (env.POSTGRES_DB ?? "primzee") === "primzee")
+    throw new Error("Run browser tests with POSTGRES_DB=primzee_qa: dev_shopper would write to the owner's database.");
   const phone = `+9745${String(Date.now()).slice(-7)}`;
   const args = [
     "run",

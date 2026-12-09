@@ -7,6 +7,7 @@ import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
 import { Reveals } from "@/components/Motion";
 import { ProductGrid } from "@/components/ProductGrid";
 import { CopyCode } from "@/components/home/CopyCode";
+import { CountOnce } from "@/components/Track";
 import { Crumbs, EmptyState, Icon, Rich } from "@/components/ui";
 import { getAppConfig, getBanners, getCategory, getFilters, getProducts } from "@/lib/catalog";
 import { money, t } from "@/lib/format";
@@ -157,16 +158,20 @@ export async function ShopPage({ facet, searchParams }: { facet?: string; search
                   {results.length ? (
                     <ProductGrid products={results} d={d} />
                   ) : (
-                    <EmptyState
-                      eyebrow={d.shop.emptyEyebrow}
-                      title={d.shop.emptyTitle}
-                      text={d.shop.emptyText}
-                      action={
-                        <Link className="btn btn--ghost" href={`/${lang}/shop${view ? `/${view}` : ""}`}>
-                          {d.shop.clear} <Icon name="arrow" size={16} />
-                        </Link>
-                      }
-                    />
+                    <>
+                      {/* A search that found nothing is demand the shop missed (Analytics); not filters alone. */}
+                      {state.q && <CountOnce event="search_empty" />}
+                      <EmptyState
+                        eyebrow={d.shop.emptyEyebrow}
+                        title={d.shop.emptyTitle}
+                        text={d.shop.emptyText}
+                        action={
+                          <Link className="btn btn--ghost" href={`/${lang}/shop${view ? `/${view}` : ""}`}>
+                            {d.shop.clear} <Icon name="arrow" size={16} />
+                          </Link>
+                        }
+                      />
+                    </>
                   )}
                 </div>
               </div>

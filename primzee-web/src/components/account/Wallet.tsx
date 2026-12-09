@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
+import { SuccessMark } from "@/components/SuccessMark";
 import { useShop } from "@/components/providers";
-import { EmptyState, Icon, LoadFailed } from "@/components/ui";
+import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { client, messageOf } from "@/lib/client";
@@ -16,7 +18,7 @@ import { Skeleton } from "@/components/Skeleton";
 type Summary = components["schemas"]["Wallet"];
 type Row = components["schemas"]["WalletRow"];
 type Kind = "" | "added" | "spent" | "refunds" | "top_ups";
-type Strings = Pick<Dictionary, "account" | "bag" | "checkout" | "error">;
+type Strings = Pick<Dictionary, "account" | "bag" | "checkout" | "error" | "common">;
 const TOP_UP_KEY = "primzee-top-up"; // the top-up's token, kept across the payment page
 
 /** Balance, what it's made of, codes, card top-ups (when switched on), history and a CSV statement. */
@@ -32,6 +34,7 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
 
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0); // bumped to reload after a change
+  const [landed, setLanded] = useState(""); // a top-up just paid: its amount, shown as its success moment
   const reload = () => {
     setVersion((v) => v + 1);
     void reloadWallet();
@@ -74,13 +77,14 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
         timer = setTimeout(tick, 2000);
         return;
       }
-      toast(data?.lot_status === "active" ? t(w.topUpDone, { amount: money(data.amount, lang) }) : w.topUpFailed);
+      if (data?.lot_status === "active") setLanded(data.amount);
+      else toast(w.topUpFailed);
       setVersion((v) => v + 1);
       void reloadWallet();
     };
     void tick();
     return () => clearTimeout(timer);
-  }, [lang, toast, w.topUpDone, w.topUpFailed, reloadWallet]);
+  }, [toast, w.topUpFailed, reloadWallet]);
 
   if (failed)
     return (
@@ -95,6 +99,36 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
   if (!summary || rows === null) return <Skeleton shape="rows" lang={lang} />;
   if (!summary.enabled)
     return <EmptyState eyebrow={w.wallet} title={w.walletOff} text={w.walletOffText} action={null} />;
+  // A top-up that landed gets its moment, as in the app: the mark, the news, what changed, then the way on.
+  if (landed)
+    return (
+      <section className="panel okscreen" aria-live="polite">
+        <SuccessMark label={d.common.paymentSuccess} />
+        <p className="eyebrow">{w.wallet}</p>
+        <h2 className="h-lg" tabIndex={-1} ref={(el) => el?.focus()}>
+          <Rich text={w.topUpTitle} />
+        </h2>
+        <p className="lede">{t(w.topUpText, { amount: money(landed, lang) })}</p>
+        <ul className="ledger">
+          <li>
+            <span>{w.topUpAdded}</span>
+            <span className="price">{money(landed, lang)}</span>
+          </li>
+          <li>
+            <span>{w.topUpBalance}</span>
+            <span className="price">{money(summary.balance, lang)}</span>
+          </li>
+        </ul>
+        <div className="okscreen__btns">
+          <button type="button" className="btn btn--block" onClick={() => setLanded("")}>
+            {w.topUpBack}
+          </button>
+          <Link className="link" href={`/${lang}/shop`}>
+            {d.bag.explore}
+          </Link>
+        </div>
+      </section>
+    );
 
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB");
   const sources = Object.entries(summary.by_source).filter(([, v]) => Number(v) > 0);
@@ -128,6 +162,14 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
             </p>
           )}
           <p className="note">{w.walletHow}</p>
+          {Number(summary.min_use) > 0 && (
+            <p className="note">{t(w.walletMinUse, { amount: money(summary.min_use, lang) })}</p>
+          )}
+          {summary.top_ups_enabled && Number(summary.bonus_percent) > 0 && (
+            <p className="note">
+              {t(w.walletBonus, { percent: String(Number(summary.bonus_percent)), days: String(summary.bonus_days) })}
+            </p>
+          )}
         </section>
 
         <form

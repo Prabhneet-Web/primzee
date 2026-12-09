@@ -18,12 +18,13 @@ export type Family = { value: string; label: string; hex: string; image: string 
 
 type Props = {
   lang: Locale;
-  d: Pick<Dictionary, "nav" | "common" | "footer">;
+  d: Pick<Dictionary, "nav" | "common" | "footer" | "info">;
   strip: string[];
   families: Family[]; // the colour families staff keep in Admin › Colours and options: phone menu tiles, search
   links: NavItem[]; // staff-edited, after the colours
   linksEnd: NavItem[]; // staff-edited, before Try on and the icons
   tryOn?: { sku: string; href: string }; // a bestseller shade: the try-on opens there, else its page with a preview
+  whatsapp: string; // a chat with the store, the message ready ("" hides it)
 };
 type NavItem = { label: string; href: string };
 
@@ -65,7 +66,7 @@ function LanguageLink(props: ComponentProps<"a"> & { lang: Locale }) {
   );
 }
 
-export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Props) {
+export function Header({ lang, d, strip, families, links, linksEnd, tryOn, whatsapp }: Props) {
   const router = useRouter();
   const { wishCount } = useShop();
   const { bag, openBag, wallet } = useCommerce();
@@ -182,7 +183,7 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
             >
               <Icon name="menu" size={22} />
             </button>
-            <Link className="logo" href={base} aria-label={d.common.homeLabel}>
+            <Link className="logo" href={base}>
               <span className="logo__w">Primzee</span>
               <span className="logo__s">{d.common.brandTagline}</span>
             </Link>
@@ -376,6 +377,11 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
             <Link href={`${base}/help`}>
               {n.help} <Icon name="arrow" size={14} />
             </Link>
+            {whatsapp && (
+              <a href={whatsapp} target="_blank" rel="noopener noreferrer">
+                {d.info.whatsapp} <Icon name="chat" size={14} />
+              </a>
+            )}
             <LanguageLink lang={other} hrefLang={other}>
               {n.language} <Icon name="globe" size={14} />
             </LanguageLink>

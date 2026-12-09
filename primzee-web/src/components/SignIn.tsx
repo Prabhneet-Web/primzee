@@ -14,7 +14,8 @@ type Strings = Dictionary["account"];
 
 /**
  * A WhatsApp code to a mobile number. `mode="signin"` signs in (or creates) the phone account; `mode="verify"`
- * adds a verified phone to the signed-in shopper (Google/Apple), which cash on delivery needs.
+ * adds a verified phone to the signed-in shopper (Google/Apple), which cash on delivery needs. `forOrder` (checkout):
+ * a number that isn't the account's own (a sister's) is confirmed for orders only, never becoming the account's.
  */
 export function PhoneCode({
   d,
@@ -22,9 +23,11 @@ export function PhoneCode({
   onDone,
   failed,
   defaultPhone = "",
+  forOrder = false,
 }: {
   d: Strings;
   mode: "signin" | "verify";
+  forOrder?: boolean;
   onDone: () => void;
   failed: string;
   defaultPhone?: string;
@@ -54,7 +57,9 @@ export function PhoneCode({
     const { error: err } =
       mode === "signin"
         ? await client.POST("/api/v1/auth/otp/verify", { body: { phone_number: sentTo, code } })
-        : await client.POST("/api/v1/store/me/phone/verify", { body: { phone_number: sentTo, code } });
+        : await client.POST("/api/v1/store/me/phone/verify", {
+            body: { phone_number: sentTo, code, for_order: forOrder },
+          });
     if (err) {
       setBusy(false);
       return setError(messageOf(err, failed));

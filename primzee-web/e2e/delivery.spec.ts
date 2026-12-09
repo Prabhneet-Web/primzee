@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
-const API = "http://localhost:8000/api/v1";
+import { API as API_HOST } from "./shopper";
+
+const API = `${API_HOST}/api/v1`; // the API this run uses (the test stack locally), never a fixed port
 const SECRET =
   process.env.REVALIDATE_SECRET ?? /REVALIDATE_SECRET=(.+)/.exec(readFileSync(".env.local", "utf8"))?.[1] ?? "";
 
@@ -48,15 +50,15 @@ test("delivery and payment promises follow the admin's delivery options and paym
       await page.goto("/en/p/puralenses-velvet-cocoa");
       await expect(promises).toContainText("Secure checkout: card or cash on delivery", { timeout: 1_000 });
     }).toPass({ timeout: 15_000 });
-    await expect(promises).toContainText(/Free delivery on orders over QAR\s?200/);
+    await expect(promises).toContainText(/Free delivery on orders of QAR\s?200 or more/);
     await expect(promises).not.toContainText("same-day");
-    await page.getByText("Delivery and returns").click();
+    await page.getByText("Delivery and returns").first().click(); // the streamed page can hold copies a moment
     await expect(
       page
         .locator(".acc__body li")
         .filter({ hasText: /QAR\s?15/ })
         .first(),
-    ).toContainText(/free over QAR\s?200/);
+    ).toContainText(/free from QAR\s?200/);
   } finally {
     for (const m of methods) await save(m, {});
     await request.put(`${API}/admin/settings/payment_methods`, { headers: admin, data: { value: payments } });

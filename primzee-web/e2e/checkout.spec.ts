@@ -63,6 +63,27 @@ test("checkout: a guest who steps back to the bag finds what they typed still th
   await expect(page.getByLabel("Recipient name")).toHaveValue("Sara Guest");
 });
 
+test("checkout: Use my location pins the spot and fills the city and street from the map", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 25.2949, longitude: 51.531 });
+  let asked = "";
+  // The map lookup is the API's (OpenStreetMap behind it): answered here, so the test sends nothing outside.
+  await page.route("**/api/v1/store/address-from-location?*", (route) => {
+    asked = route.request().url();
+    return route.fulfill({ json: { city: "Doha", address_line: "Al Corniche Street, Al Jasra" } });
+  });
+  await addToBag(page);
+  await page.goto("/en/checkout");
+  await page.getByRole("button", { name: "Use my location" }).click();
+  await expect(page.getByLabel("City")).toHaveValue("Doha");
+  await expect(page.getByLabel("Landmark or directions (optional)")).toHaveValue("Al Corniche Street, Al Jasra");
+  await expect(page.getByText(/Filled from your location\. Check it, then add the zone/)).toBeVisible();
+  expect(asked).toContain("latitude=25.2949");
+});
+
 // QA 2026-12-01: closing the card page left the order "waiting for payment" with no way to pay until it expired.
 test("order: a card order still unpaid after the wait offers Pay now, which opens the payment page again", async ({
   page,
@@ -176,4 +197,33 @@ test("signed-out visitors never call /me or token refresh (no 401s, no refresh t
   await page.goto("/en/account", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   expect(calls).toEqual([]);
+});
+
+// Round 3 (R3-W-02, R3-W-04): the bag changed in another tab after the total was shown. The order is refused with
+// the reason beside the button that was pressed (it used to show far above the screen), and nothing is charged.
+test("checkout: a bag changed in another tab is refused beside the button, and nothing is ordered", async ({
+  page,
+}) => {
+  const s = shopper();
+  await signIn(page, s);
+  await addToBag(page);
+  await page.goto("/en/checkout");
+  await page.getByLabel("Mobile number").fill(s.phone);
+  await page.getByLabel("Recipient name").fill("Test Shopper");
+  await page.getByLabel("Zone").fill("66");
+  await page.getByRole("checkbox", { name: /I accept the terms/ }).check();
+
+  const other = await page.context().newPage(); // the same shopper, another tab
+  await other.goto("/en/bag");
+  const more = other.locator(".line:visible").first().getByRole("button", { name: "Increase" });
+  await live(more);
+  await more.click();
+  await other.waitForLoadState("networkidle");
+
+  const refused = page.waitForResponse((r) => r.url().endsWith("/api/v1/store/orders") && r.status() === 409);
+  await page.getByRole("button", { name: "Continue to payment" }).click();
+  await refused;
+  const notice = page.getByText("Your bag or its prices changed. Check the new total, then place your order.");
+  await expect(notice).toBeInViewport();
+  await expect(page).toHaveURL(/\/en\/checkout/);
 });

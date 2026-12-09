@@ -26,3 +26,20 @@ export function power(value: string): string {
   const fixed = Math.abs(n).toFixed(2);
   return `\u2066${n < 0 ? `−${fixed}` : n > 0 ? `+${fixed}` : fixed}\u2069`;
 }
+
+/** A WhatsApp chat with the store, the message ready to send; "" when Settings has no number (the link hides). */
+export const whatsappLink = (number: string, text: string) => {
+  const digits = number.replace(/\D/g, "");
+  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : "";
+};
+
+/** The payment methods staff switched on that this browser can use: Apple Pay only where Safari offers it, no
+ * Google Pay on an iPhone or iPad. A wallet the device can't use would end on the payment page with nothing to pay
+ * with. Run in the browser (before then, every method). */
+export function onThisDevice<T extends string>(methods: T[]): T[] {
+  if (typeof window === "undefined") return methods;
+  const apple = "ApplePaySession" in window;
+  const ios =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+  return methods.filter((m) => (m === "apple_pay" ? apple : m === "google_pay" ? !ios : true));
+}

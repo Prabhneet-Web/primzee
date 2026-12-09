@@ -6,7 +6,7 @@ import { client } from "@/lib/client";
 
 import { CONSENT_KEY } from "./CookieBanner";
 
-type ShopEvent = "visit" | "product_view" | "checkout" | "tryon_open";
+type ShopEvent = "visit" | "product_view" | "checkout" | "tryon_open" | "search_empty" | "power_sold_out";
 type Arrival = { utm_source: string; utm_medium: string; utm_campaign: string };
 
 export const LANDING_KEY = "primzee-landing";
@@ -40,6 +40,12 @@ function analyticsAllowed(): boolean {
 
 /** Keeps this page's arrival once analytics are allowed (also when that happens after landing, from the cookie
  *  banner), so a reload or a return visit within 30 days still credits the link or site that brought them. */
+/** Counts `event` once when it shows (a server page's "found nothing" state, say). */
+export function CountOnce({ event }: { event: ShopEvent }) {
+  useEffect(() => count(event), [event]);
+  return null;
+}
+
 export function keepArrival() {
   if (!landing || !analyticsAllowed() || kept()) return;
   try {

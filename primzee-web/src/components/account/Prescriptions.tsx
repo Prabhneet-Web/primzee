@@ -181,6 +181,7 @@ export function Prescriptions({ d }: { d: Strings }) {
           error={errors.expires_on}
         />
         <p className="note">{d.pdp.powerAdvice}</p>
+        <p className="note">{a.rxConsent}</p>
         <button className="btn btn--block" type="submit" disabled={busy} aria-busy={busy}>
           {a.rxSave}
         </button>

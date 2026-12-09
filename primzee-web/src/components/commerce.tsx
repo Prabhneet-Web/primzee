@@ -344,7 +344,9 @@ export function WalletNote({ lang, d }: { lang: Locale; d: Dictionary["bag"] }) 
     <p className="walletnote">
       <Icon name="wallet" size={18} />
       <span>
-        {t(d.walletApplied, { amount: money(wallet.balance, lang) })}
+        {Number(wallet.balance) < Number(wallet.min_use)
+          ? t(d.walletBelowMin, { amount: money(wallet.balance, lang), least: money(wallet.min_use, lang) })
+          : t(d.walletApplied, { amount: money(wallet.balance, lang) })}
         {soon && (
           <b>
             {" "}

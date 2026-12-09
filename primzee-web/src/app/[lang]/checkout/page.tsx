@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
 import { getAppConfig } from "@/lib/catalog";
+import { t, whatsappLink } from "@/lib/format";
 import { Checkout } from "@/components/checkout/Checkout";
 import { Crumbs, Icon } from "@/components/ui";
 
@@ -42,7 +43,12 @@ export default async function CheckoutPage() {
           </li>
         </ol>
       </section>
-      <Checkout lang={lang} d={d} verifyPhone={config.verify_phone_for_orders} />
+      <Checkout
+        lang={lang}
+        d={d}
+        verifyPhone={config.verify_phone_for_orders}
+        whatsapp={whatsappLink(config.support_whatsapp, t(d.common.whatsappHello))}
+      />
     </>
   );
 }

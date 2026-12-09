@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -18,6 +19,7 @@ import type { Locale, ProductDetail } from "@/lib/api";
 import { attr } from "@/lib/attributes";
 import { client } from "@/lib/client";
 import { money, power, t } from "@/lib/format";
+import { shopUrl } from "@/components/shop/state";
 import { count } from "@/components/Track";
 
 type View = "lens" | "pack" | "worn" | "spin" | "preview";
@@ -28,7 +30,7 @@ type Props = {
   lang: Locale;
   d: Strings;
   product: ProductDetail;
-  assure: { icon: "truck" | "shield"; text: string }[]; // from the delivery options and payments staff set
+  assure: { icon: "truck" | "shield" | "chat"; text: string; href?: string }[]; // delivery, payments, WhatsApp help
   details: ReactNode; // server-rendered accordions
 };
 
@@ -187,6 +189,9 @@ export function ProductView({
           onChange={(e) => {
             set(e.target.value);
             setRxId("");
+            // A power sold out in this shade can still be chosen, so the shopper learns it and finds it elsewhere;
+            // the pick is counted as demand the shop missed (Analytics).
+            if ((skuFor(e.target.value)?.quantity_available ?? 1) <= 0) count("power_sold_out", product.product_slug);
           }}
         >
           <option value="" disabled>
@@ -195,7 +200,7 @@ export function ProductView({
           {powers.map((s) => {
             const v = s.attributes.lens_power ?? "";
             return (
-              <option key={s.sku_code} value={v} disabled={s.quantity_available <= 0}>
+              <option key={s.sku_code} value={v}>
                 {v === "0" ? d.pdp.noPower : power(v)}
                 {s.quantity_available <= 0 ? ` · ${d.pdp.outOfStock}` : ""}
               </option>
@@ -205,6 +210,14 @@ export function ProductView({
       </span>
       <p className="note" aria-live="polite">
         {stockNote(skuFor(value), d.pdp)}
+        {(skuFor(value)?.quantity_available ?? 1) <= 0 && (
+          <>
+            {" · "}
+            <Link className="link" href={shopUrl(lang, { power: value })}>
+              {t(d.pdp.soldOutInPower, { power: value === "0" ? d.pdp.noPower : power(value) })}
+            </Link>
+          </>
+        )}
       </p>
     </div>
   );
@@ -229,6 +242,7 @@ export function ProductView({
                 sizes="(max-width: 960px) 90vw, 50vw"
                 priority
               />
+              {shown === "worn" && <span className="shot__caption">{d.pdp.wornCaption}</span>}
             </span>
           )}
           {shown === "spin" && (
@@ -293,6 +307,12 @@ export function ProductView({
           </span>
         </div>
         <p className="lede">{product.short_description}</p>
+        {/* "Will it show on my brown eyes?": the top question here, answered for this shade's effect. */}
+        {(() => {
+          const effect = attr(product.attributes, "effect_intensity")?.value as
+            keyof typeof d.pdp.onDarkEyes | undefined;
+          return effect && d.pdp.onDarkEyes[effect] ? <p className="note">{d.pdp.onDarkEyes[effect]}</p> : null;
+        })()}
 
         <div className="opt">
           <div className="opt__head">
@@ -329,6 +349,7 @@ export function ProductView({
               {d.pdp.eachEye}
             </button>
           </div>
+          {eachEye && <p className="note">{d.pdp.eachEyeNote}</p>}
           {saved.length > 0 && (
             <div className="field">
               <label htmlFor="saved-rx" className="opt__label">
@@ -370,7 +391,14 @@ export function ProductView({
         <div className="opt opt--row">
           <span className="opt__label">
             {eachEye ? d.pdp.boxesPerEye : d.pdp.boxes}
-            {perBox ? ` · ${t(d.pdp.lensesPerBox, { n: perBox })}` : ""}
+            {perBox
+              ? ` · ${
+                  // A daily box lasts half as many days as it has lenses (two eyes): say so, not just "10 lenses".
+                  attr(product.attributes, "replacement_schedule")?.value === "daily"
+                    ? t(d.pdp.lensesDaily, { n: perBox, days: Math.floor(Number(perBox) / 2) })
+                    : t(d.pdp.lensesPerBox, { n: perBox })
+                }`
+              : ""}
           </span>
           <div className="stepper">
             <button
@@ -454,7 +482,14 @@ export function ProductView({
         <ul className="assure">
           {assure.map((line) => (
             <li key={line.text}>
-              <Icon name={line.icon} /> {line.text}
+              <Icon name={line.icon} />{" "}
+              {line.href ? (
+                <a className="link" href={line.href} target="_blank" rel="noopener noreferrer">
+                  {line.text}
+                </a>
+              ) : (
+                line.text
+              )}
             </li>
           ))}
         </ul>
