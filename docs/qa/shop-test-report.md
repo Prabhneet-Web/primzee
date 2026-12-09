@@ -41,7 +41,7 @@ All are **before** this work: they already existed on `main`.
 | WEB-09 | Low | Tracking showed the courier's code ("aramex tracking AWB-…"). | **Fixed:** the courier's name, in both languages ("Aramex", "أرامكس"). Test added. |
 | WEB-10 | Low | An expired reorder link's page had no page heading for screen readers. | **Fixed:** the message is the page heading. Test added. |
 | WEB-11 | Low | Unknown addresses inside a known section (`/en/p/not-a-product`, `/en/nope`) answer 200 while showing the "not found" page. | **Won't fix:** this is how the shop streams pages; those pages carry noindex, so search engines don't list them. True unknown paths answer 404. Already documented in `catalog.spec.ts`. |
-| WEB-12 | Low | Adding an address in the account doesn't fill in the shopper's own mobile number. | **Not fixed:** the browser's autofill offers it. Fill it in from the account if shoppers ask. |
+| WEB-12 | Low | Adding an address in the account doesn't fill in the shopper's own mobile number. | **Fixed (6 Dec):** a new address starts with the shopper's own name and mobile, on the website and in the app. |
 
 **Checked, not bugs:** the word "Lenses" flagged on Arabic pages is the brand name "PuraLenses". Pictures and the try-on script failing in the first sweep came from the test setup (picture addresses and the try-on address), not the shop.
 

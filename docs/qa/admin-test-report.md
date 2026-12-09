@@ -51,10 +51,10 @@ Severity:
 | QA-12 | Low | **Regression from PR #3:** with the new 12.5px column titles, table boxes overflowed by 1px. axe then flagged them as scroll areas no keyboard could reach (Reports › Cash). | **Fixed:** tables scroll sideways only. |
 | QA-13 | Low | Options › New colour logged a colour-picker warning: an empty colour was read as transparent. | **Fixed.** |
 | QA-14 | Low | The packing-slip page had no page heading for screen readers. | **Fixed:** a hidden heading "Packing slips". |
-| QA-15 | Low | Accounts › Journal line descriptions ("Wallet credit adjusted by staff"…) are English in Arabic too. | **Open.** They come from the ledger in English. Translate on display if the Arabic team uses the Journal; the accountant's CSV may want English. |
+| QA-15 | Low | Accounts › Journal line descriptions ("Wallet credit adjusted by staff"…) are English in Arabic too. | **Fixed (6 Dec):** the Journal, bank matching and month end show them in the admin's language; the accountant's CSV stays English. Test added. |
 | QA-16 | Cosmetic | A malformed detail link (`/inventory/batches/abc`) makes one API call with "NaN" before showing "not found". | **Won't fix:** the right screen shows. |
 | QA-17 | Content | Some shop content has no Arabic, so the Arabic admin and shop show English: products (Diamond Silver Mist, One Day Colour), colour-family and wear descriptions, three delivery options, reward benefits and the help pages' titles. | **For the owner:** fill the Arabic fields. |
-| QA-18 | Test hygiene | The local database has about 45 staff accounts from test runs (`e2e-…@example.com`, no role) and many "E2E Shopper" orders. | **Open:** clean up and make the tests remove what they add. |
+| QA-18 | Test hygiene | The local database has about 45 staff accounts from test runs (`e2e-…@example.com`, no role) and many "E2E Shopper" orders. | **Partly (6 Dec):** every browser test now uses the test API it's pointed at (the test database locally), never port 8000. The owner's database still holds 43 test accounts and 291 test orders: removing them waits for the owner's OK (`docs/owner-inputs.md`). |
 
 ## What held up (no bugs found)
 
