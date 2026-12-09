@@ -30,7 +30,7 @@ class BagScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final service = CartService.to, c = context.colors;
     return PageScaffold(
-      barTitle: Wordmark(color: c.onBand),
+      barTitle: const Wordmark(),
       title: t('bag.heading'),
       note: () {
         final n = service.cart.value?.itemCount ?? 0;
@@ -79,7 +79,10 @@ class BagScreen extends StatelessWidget {
                     spacing: 8,
                     children: [
                       const Icon(AppIcons.lock, size: 16),
-                      Flexible(child: Text(caps(t('bag.checkout')), overflow: TextOverflow.ellipsis)),
+                      // Shrinks rather than cut with the biggest text.
+                      Flexible(
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(caps(t('bag.checkout')))),
+                      ),
                     ],
                   ),
                 ),
@@ -105,7 +108,8 @@ class BagScreen extends StatelessWidget {
         }
         return [
           if (cart.freeShippingFrom case final from?) ...[
-            FreeDeliveryBar(subtotal: cart.subtotal, freeFrom: from),
+            // Earned by what the goods cost after the code, as checkout counts it (points don't lose it).
+            FreeDeliveryBar(subtotal: '${(num.tryParse(cart.subtotal) ?? 0) - cart.couponDiscount}', freeFrom: from),
             const SizedBox(height: 18),
           ],
           Column(spacing: 12, children: [for (final line in cart.lines) CartLineTile(line, key: ValueKey(line.sku))]),
@@ -132,7 +136,9 @@ class BagScreen extends StatelessWidget {
             const SizedBox(height: 16),
             NoticeBox(
               [
-                t('bag.walletApplied', {'amount': money(w['balance'])}),
+                (num.tryParse('${w['balance']}') ?? 0) < (num.tryParse('${w['min_use']}') ?? 0)
+                    ? t('bag.walletBelowMin', {'amount': money(w['balance']), 'least': money(w['min_use'])})
+                    : t('bag.walletApplied', {'amount': money(w['balance'])}),
                 if ((num.tryParse('${w['expiring_amount']}') ?? 0) > 0 && w['expiring_on'] != null)
                   t('bag.walletExpiring', {'amount': money(w['expiring_amount']), 'date': day('${w['expiring_on']}')}),
               ].join(' '),

@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/presentation/gift_cards/controller/gift_cards_controller.dart';
-import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
+import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_radius.dart';
+import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/delivery.dart';
 import 'package:primzee/utils/formatters.dart';
@@ -14,15 +15,17 @@ import 'package:primzee/widgets/bottom_bar.dart';
 import 'package:primzee/widgets/choice_tile.dart';
 import 'package:primzee/widgets/gift_balance_sheet.dart';
 import 'package:primzee/widgets/gift_card_preview.dart';
+import 'package:primzee/widgets/gift_code_box.dart';
 import 'package:primzee/widgets/labeled_field.dart';
 import 'package:primzee/widgets/link_button.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/section_card.dart';
 import 'package:primzee/widgets/step_section.dart';
+import 'package:primzee/widgets/success_mark.dart';
 
-/// Gift cards as on the website: the card as it will arrive (value, name, message and day update as they're
-/// chosen), the value, who it's for, from you, pay; then the thank-you with the card while the payment lands. Check a
-/// balance opens on its own.
+/// Gift cards as on the website: signed in only (the code then stays in the account), the card as it will arrive
+/// (value, name, message and day update as they're chosen), the value, who it's for, from you, pay; then the
+/// thank-you with the card and its code to pass on. Check a balance opens on its own, signed in or not.
 class GiftCardsScreen extends GetView<GiftCardsController> {
   const GiftCardsScreen({super.key});
 
@@ -119,9 +122,10 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
     return Obx(() {
       final status = controller.status.value;
       if (status != null) return _thanks(context, status);
+      if (!AuthService.to.signedIn) return _signIn(context);
       final methods = [
         for (final m in ConfigService.to.config['payment_methods'] as List? ?? const ['card'])
-          if (m != 'cash_on_delivery') '$m', // a gift card is paid now
+          if (m != 'cash_on_delivery' && onThisDevice('$m')) '$m', // paid now, in a way this phone can
       ];
       return PageScaffold(
         eyebrow: t('gift.metaTitle'),
@@ -165,8 +169,8 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
                   controller.recipientEmail,
                   'recipient_email',
                   t('gift.recipientEmail'),
+                  help: t('gift.recipientEmailHelp'),
                   email: true,
-                  required: true,
                 ),
                 field(
                   controller.message,
@@ -215,7 +219,6 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
                   'purchaser_email',
                   t('gift.yourEmail'),
                   email: true,
-                  required: true,
                   autofill: const [AutofillHints.email],
                 ),
                 // How to pay: the methods switched on in Admin, less cash, as the website.
@@ -245,9 +248,30 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
     });
   }
 
-  /// After paying: the card as it was sent, what happens next in words, and one way on. Paid reads as on its way
-  /// (or the day it goes); still confirming while we look; anything else (void, or unpaid after a minute) didn't go
-  /// through; never heard back says it will be emailed if it was paid, as the website.
+  /// Signed out: the card, why to sign in, and the way to; checking a balance stays open to all.
+  Widget _signIn(BuildContext context) => PageScaffold(
+    eyebrow: t('gift.metaTitle'),
+    title: t('gift.title'),
+    intro: t('gift.lede'),
+    body: () => [
+      GiftCardPreview(amount: controller.amount.value),
+      Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: LinkButton(t('gift.balanceTitle'), onPressed: () => GiftBalanceSheet.open(controller)),
+      ),
+      SectionCard(
+        title: t('gift.signInTitle'),
+        children: [
+          Text(t('gift.signInText'), style: context.text.bodyMedium.copyWith(color: context.colors.textSecondary)),
+          FilledButton(onPressed: () => Get.toNamed(AppRoutes.signIn), child: Text(caps(t('account.signInTitle')))),
+        ],
+      ),
+    ],
+  );
+
+  /// After paying: the card, what happens next in words, its code to pass on, and one way on. Paid reads as ready
+  /// (and emailed, or the day it is, when their email was given); still confirming while we look; anything else
+  /// (void, or unpaid after a minute) didn't go through; never heard back points to the account, as the website.
   Widget _thanks(BuildContext context, Map<String, dynamic> status) {
     final c = context.colors, amount = money(status['amount']);
     final state = switch ('${status['card_status']}') {
@@ -258,14 +282,17 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
     };
     final failed = state == 'failed';
     return PageScaffold(
+      // Paid: the success mark. Still confirming, or never heard back: a quiet clock, never a tick before it's true.
       badge: Align(
         alignment: AlignmentDirectional.centerStart,
-        child: Container(
-          width: 60,
-          height: 60,
-          decoration: BoxDecoration(color: failed ? c.error : c.plum, shape: BoxShape.circle),
-          child: Icon(failed ? AppIcons.x : AppIcons.check, color: failed ? c.onCta : c.onBand, size: 28),
-        ),
+        child: state == 'active'
+            ? const SuccessMark(size: 64)
+            : Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(color: failed ? c.error : c.surface, shape: BoxShape.circle),
+                child: Icon(failed ? AppIcons.x : AppIcons.clock, color: failed ? c.onCta : c.accent, size: 28),
+              ),
       ),
       eyebrow: t('gift.metaTitle'),
       title: failed ? t('gift.thanksFailedTitle') : t('gift.thanksTitle'),
@@ -292,19 +319,25 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
                       'pending' => t('gift.thanksWaiting'),
                       'failed' => t('gift.thanksFailed'),
                       'unknown' => t('gift.thanksUnknown'),
-                      _ =>
-                        status['sent'] == true
-                            ? t('gift.thanksSent', {'amount': amount, 'name': '${status['recipient_name']}'})
-                            : t('gift.thanksScheduled', {
-                                'amount': amount,
-                                'name': '${status['recipient_name']}',
-                                'date': day('${status['send_on']}'),
-                              }),
+                      _ => [
+                        t('gift.thanksReady', {'amount': amount, 'name': '${status['recipient_name']}'}),
+                        if ('${status['recipient_email'] ?? ''}' case final email when email.isNotEmpty)
+                          status['sent'] == true
+                              ? t('gift.thanksEmailed', {'email': email})
+                              : t('gift.thanksScheduled', {'email': email, 'date': day('${status['send_on']}')}),
+                        t('gift.thanksKept'),
+                      ].join(' '),
                     }, style: context.text.bodyLarge),
                   ),
                 ),
               ],
             ),
+            if (state == 'active' && status['code'] != null)
+              GiftCodeBox(
+                code: '${status['code']}',
+                amount: status['amount'],
+                expiresOn: status['expires_on'] as String?,
+              ),
           ],
         ),
         const SizedBox(height: 20),
@@ -312,11 +345,8 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
           FilledButton(onPressed: () => controller.status.value = null, child: Text(caps(t('gift.tryAgain'))))
         else if (state != 'pending')
           OutlinedButton(
-            onPressed: () {
-              Get.until((route) => route.isFirst);
-              MainNavigationController.to.tab.value = MainNavigationController.shop;
-            },
-            child: Text(caps(t('bag.explore'))),
+            onPressed: () => Get.offNamed(AppRoutes.boughtGiftCards),
+            child: Text(caps(t('app.giftCardsBought'))),
           ),
       ],
     );

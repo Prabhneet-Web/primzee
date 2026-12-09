@@ -39,23 +39,42 @@ class PaymentScreen extends StatelessWidget {
     }
   }
 
+  /// Whether the payment page has sent the shopper back to [back]. Compared as addresses, not text: the web view
+  /// writes the host in lower case ("prabhneets-mac-mini.local"), so a text match missed it and the website opened
+  /// inside the app.
+  static bool isBack(String url, String back) {
+    final to = Uri.tryParse(url), want = Uri.parse(back);
+    return to != null &&
+        to.scheme == want.scheme &&
+        to.host.toLowerCase() == want.host.toLowerCase() &&
+        to.port == want.port &&
+        to.path.startsWith(want.path);
+  }
+
   /// Shows the payment page at [url] until it sends the shopper to [back] (or they close it). Gift cards use it too.
   static Future<void> open(String url, String back) async {
     final loading = true.obs;
     var closed = false;
+    // Closed once: a page that sends the shopper back twice must not close the order page under it too.
+    void close() {
+      if (closed) return;
+      closed = true;
+      Get.back();
+    }
+
     final web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageFinished: (_) => loading.value = false,
           onNavigationRequest: (request) {
-            if (!request.url.startsWith(back)) return NavigationDecision.navigate;
-            // Closed once: a page that sends the shopper back twice must not close the order page under it too.
-            if (!closed) {
-              closed = true;
-              Get.back();
-            }
+            if (!isBack(request.url, back)) return NavigationDecision.navigate;
+            close();
             return NavigationDecision.prevent;
+          },
+          // A redirect the step above didn't see (the gateway's 302 after Pay): close as soon as the address is ours.
+          onUrlChange: (change) {
+            if (change.url != null && isBack(change.url!, back)) close();
           },
         ),
       )

@@ -35,12 +35,10 @@ class ContactController extends GetxController {
   Future<void> send() async {
     // The required fields checked here first, in plain words, as the website's form does in the browser.
     final found = <String, String>{
-      for (final (key, field, label) in [
-        ('name', name, 'info.name'),
-        ('email', email, 'info.email'),
-        ('message', message, 'info.message'),
-      ])
+      for (final (key, field, label) in [('name', name, 'info.name'), ('message', message, 'info.message')])
         if (field.text.trim().isEmpty) key: t('checkout.required', {'field': t(label).toLowerCase()}),
+      // An email or a mobile: many shoppers here would rather be answered on WhatsApp.
+      if (email.text.trim().isEmpty && phone.text.trim().isEmpty) 'email': t('info.emailOrPhone'),
       if (email.text.trim().isNotEmpty && !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.text.trim()))
         'email': t('checkout.invalidEmail'),
       if ((topic.value ?? '').isEmpty) 'topic': t('checkout.required', {'field': t('info.topic').toLowerCase()}),

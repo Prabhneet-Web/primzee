@@ -9,10 +9,12 @@ import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/delivery.dart';
 import 'package:primzee/utils/formatters.dart';
 
-/// Gift cards: buy one (a value staff offer, who it's for, a message, the day to send it, who it's from), pay on the
-/// payment page, then wait for the payment to land; or check a card's balance.
+/// Gift cards: signed in, buy one (a value staff offer, who it's for, their email if it's to be emailed, a message,
+/// the day, who it's from), pay on the payment page, then wait for the payment to land and show the code to pass on;
+/// or check a card's balance.
 class GiftCardsController extends GetxController {
   final amount = RxnInt();
   final recipientName = TextEditingController();
@@ -44,20 +46,27 @@ class GiftCardsController extends GetxController {
     for (final a in ConfigService.to.config['gift_card_amounts'] as List? ?? const []) (a as num).toInt(),
   ];
 
+  late final Worker _signedIn;
+
   @override
   void onInit() {
     super.onInit();
     amount.value = amounts.firstOrNull;
-    final me = AuthService.to.me.value ?? const {};
     // The first method switched on (card unless staff turned it off), as the website.
     method.value =
-        '${(ConfigService.to.config['payment_methods'] as List? ?? const []).firstWhere((m) => m != 'cash_on_delivery', orElse: () => 'card')}';
-    fromName.text = '${me['first_name'] ?? ''} ${me['last_name'] ?? ''}'.trim();
-    fromEmail.text = '${me['email'] ?? ''}';
+        '${(ConfigService.to.config['payment_methods'] as List? ?? const []).firstWhere((m) => m != 'cash_on_delivery' && onThisDevice('$m'), orElse: () => 'card')}';
+    _fromMe(AuthService.to.me.value);
+    _signedIn = ever(AuthService.to.me, _fromMe); // signed in from this screen: who it's from, filled in
+  }
+
+  void _fromMe(Map<String, dynamic>? me) {
+    if (me == null) return;
+    if (fromName.text.isEmpty) fromName.text = '${me['first_name'] ?? ''} ${me['last_name'] ?? ''}'.trim();
+    if (fromEmail.text.isEmpty) fromEmail.text = '${me['email'] ?? ''}';
   }
 
   Future<void> buy() async {
-    // What the website's form checks in the browser first: the names and emails, emails that look like one.
+    // What the website's form checks in the browser first: the two names, and emails (optional) that look like one.
     final email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
     errors.assignAll({
       for (final (name, field) in [
@@ -66,9 +75,9 @@ class GiftCardsController extends GetxController {
         ('purchaser_name', fromName),
         ('purchaser_email', fromEmail),
       ])
-        if (field.text.trim().isEmpty)
+        if (!name.endsWith('email') && field.text.trim().isEmpty)
           name: t('gift.required')
-        else if (name.endsWith('email') && !email.hasMatch(field.text.trim()))
+        else if (name.endsWith('email') && field.text.trim().isNotEmpty && !email.hasMatch(field.text.trim()))
           name: t('checkout.invalidEmail'),
     });
     if (errors.isNotEmpty) return _showFirstProblem();
@@ -90,7 +99,9 @@ class GiftCardsController extends GetxController {
       await _watch('${purchase['purchase_token']}');
     } on ApiError catch (e) {
       errors.assignAll(e.fields);
-      if (e.fields.isEmpty) errors['form'] = e.message.isEmpty ? t('bag.failed') : e.message;
+      // Always said under the form, as the website does: a refused value, day or payment method has no text field
+      // of its own here, so its message would otherwise vanish.
+      errors['form'] = e.message.isEmpty ? t('bag.failed') : e.message;
       _showFirstProblem();
     } catch (_) {
       errors['form'] = t('bag.failed');
@@ -147,6 +158,7 @@ class GiftCardsController extends GetxController {
 
   @override
   void onClose() {
+    _signedIn.dispose();
     for (final field in [recipientName, recipientEmail, message, fromName, fromEmail, code]) {
       field.dispose();
     }

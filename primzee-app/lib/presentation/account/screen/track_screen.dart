@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:primzee/presentation/account/controller/track_controller.dart';
 import 'package:primzee/services/words_service.dart';
@@ -12,6 +13,7 @@ import 'package:primzee/widgets/notice_box.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/section_card.dart';
 import 'package:primzee/utils/latin_digits.dart';
+import 'package:primzee/utils/whatsapp.dart';
 
 /// Track your order without an account: the order number and the mobile number used, on one card, then where to
 /// find the number.
@@ -58,7 +60,11 @@ class TrackScreen extends GetView<TrackController> {
         icon: AppIcons.chat,
         title: t('track.helpTitle'),
         subtitle: t('track.helpText'),
-        onTap: () => Get.toNamed(AppRoutes.contact),
+        // WhatsApp once Settings has a number: where shoppers here ask "where's my order?".
+        onTap: () => switch (whatsappChat(t('common.whatsappHello'))) {
+          final chat? => launchUrl(chat, mode: LaunchMode.externalApplication),
+          null => Get.toNamed(AppRoutes.contact),
+        },
       ),
     ],
   );

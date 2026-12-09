@@ -4,18 +4,22 @@ import 'package:get/get.dart';
 import 'package:primzee/presentation/home/model/shop_banner.dart';
 import 'package:primzee/presentation/product/model/product.dart';
 import 'package:primzee/services/api_service.dart';
+import 'package:primzee/services/events.dart' as events;
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 
 /// A shop page: every shade (the Shop tab) or one facet, as the website's /shop/{facet}: a colour family, a wear,
 /// "bestsellers" or "offers". Filters, search and sort reload the results as they change.
 class ShopController extends GetxController {
-  ShopController([this.facet]);
+  ShopController([this.facet, this.inPower]);
 
   static const tabTag = 'tab';
   static const views = ['bestsellers', 'offers'];
 
   final String? facet;
+
+  /// Opened for one power ("shades in stock in −3.00", from a sold-out power on a product page).
+  final String? inPower;
 
   final family = RxnString();
   final wear = RxnString();
@@ -48,6 +52,7 @@ class ShopController extends GetxController {
       wears.contains(facet) ? wear.value = facet : family.value = facet;
     }
     if (view == 'bestsellers') sort.value = 'bestselling';
+    power.value = inPower;
     everAll([family, wear, effect, power, dark, maxPrice, sort], (_) => load());
     debounce(query, (_) => load(), time: const Duration(milliseconds: 400));
     ever(WordsService.to.locale, (_) => _refresh());
@@ -64,6 +69,13 @@ class ShopController extends GetxController {
     load();
     final banners = await ShopBanner.fetch('category_top'); // Admin › Banners › "Shop: header"
     banner.value = banners.firstOrNull;
+  }
+
+  /// The shopper pressed Search: a search that found nothing is demand the shop missed (Analytics), as the website
+  /// counts its search page. Typing alone counts nothing.
+  Future<void> searched() async {
+    await load();
+    if (results.isEmpty && query.value.trim().isNotEmpty) events.count('search_empty');
   }
 
   Future<void> load() async {

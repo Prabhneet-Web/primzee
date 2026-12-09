@@ -8,8 +8,10 @@ import 'package:primzee/presentation/payment/screen/payment_screen.dart';
 import 'package:primzee/services/api_error.dart';
 import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/cart_service.dart';
+import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/order_tokens.dart';
 import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/widgets/feedback.dart';
 
 /// One order: its state (waiting for the payment to land after the gateway), what's in it, where it goes, and what
@@ -35,6 +37,11 @@ class OrderController extends GetxController {
   final details = TextEditingController();
   final unopened = false.obs;
   final refundTo = 'original'.obs;
+  // Paid in cash, refunded "the way I paid": a bank transfer, so where to.
+  final bankName = TextEditingController();
+  final iban = TextEditingController();
+
+  bool get paidCash => order.value?['payment_method'] == 'cash_on_delivery';
 
   // The review form.
   final rating = 0.obs;
@@ -56,6 +63,8 @@ class OrderController extends GetxController {
   void onClose() {
     _poll?.cancel();
     details.dispose();
+    bankName.dispose();
+    iban.dispose();
     reviewTitle.dispose();
     reviewBody.dispose();
     super.onClose();
@@ -97,6 +106,22 @@ class OrderController extends GetxController {
     await load();
   }
 
+  /// The card was refused and cash on delivery is offered for this total: the same boxes back in the bag, then
+  /// checkout with it chosen (as the website's "Pay on delivery instead").
+  bool get canPayCash {
+    final config = ConfigService.to.config;
+    final limit = num.tryParse('${config['cod_max_order_amount']}') ?? 0;
+    return (config['payment_methods'] as List? ?? const []).contains('cash_on_delivery') &&
+        (num.tryParse('${order.value?['total']}') ?? 0) <= limit;
+  }
+
+  Future<void> payCashInstead() async {
+    await buyAgain();
+    if (CartService.to.cart.value?.lines.isNotEmpty ?? false) {
+      Get.toNamed(AppRoutes.checkout, arguments: 'cash_on_delivery');
+    }
+  }
+
   Future<void> buyAgain() async {
     if (CartService.to.busy.value) return; // a double tap would put everything in the bag twice
     final items = [
@@ -129,6 +154,8 @@ class OrderController extends GetxController {
         'reason': details.text.trim(),
         'unopened': unopened.value,
         'refund_to': refundTo.value,
+        'refund_account_name': bankName.text.trim(),
+        'refund_iban': iban.text.trim(),
       }, _token);
       Get.back();
       showToast(t('order.returnSent', {'n': '${(sent as Map)['return_number'] ?? ''}'}));

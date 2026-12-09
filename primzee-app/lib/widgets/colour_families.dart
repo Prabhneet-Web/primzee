@@ -67,7 +67,11 @@ class ColourFamilies extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(f.label, style: context.text.headlineMedium, textAlign: TextAlign.center),
+                        // One line in its 236-high row, shrunk with the biggest text sizes (it overflowed by 15).
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(f.label, style: context.text.headlineMedium, maxLines: 1),
+                        ),
                         // "2 styles · 3 tones" ("1 style", "1 tone"), on one line however narrow the tile.
                         if (shades.where((s) => s.family == f.value).length case final tones)
                           FittedBox(

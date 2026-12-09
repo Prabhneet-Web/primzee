@@ -150,4 +150,44 @@ void main() {
     await walk(tester, slug: 'diamond-silver-mist');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('R3-A-14: Arabic with the biggest text on an iPhone SE: nothing overlaps or is cut', (tester) async {
+    fakePlatform();
+    tester.view.physicalSize = const Size(375 * 2, 667 * 2);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 3.1; // iOS Larger Text at its maximum
+    addTearDown(() {
+      tester.view.reset();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    final line = {
+      'sku_code': 'PRZ-1',
+      'quantity': 1,
+      'unit_price': '135.000',
+      'line_total': '135.000',
+      'quantity_available': 9,
+      'product_slug': 'diamond-silver-mist',
+      'product_name': 'Diamond Silver Mist',
+      'brand_name': 'PuraLenses',
+      'variant_code': 'SILVER',
+      'variant_name': 'Silver Gray',
+      'color_hex': '#839298',
+      'attributes': {'lens_power': '-2.25'},
+    };
+    await boot(tester, {
+      ...shop(),
+      ...catalogue(),
+      '/api/v1/store/cart': {
+        'lines': [line],
+        'item_count': 1,
+        'subtotal': '135.000',
+        'discount': '0',
+        'total': '135.000',
+      },
+    });
+    await tester.runAsync(() => WordsService.to.use('ar'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await walk(tester, slug: 'diamond-silver-mist');
+    expect(tester.takeException(), isNull);
+  });
 }

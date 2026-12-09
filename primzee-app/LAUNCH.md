@@ -8,7 +8,7 @@ App ID (final, never changes): `com.primzee.app` on both stores.
 
 ## 1 · What only you can provide (you)
 
-- [ ] **App icon:** a 1024 × 1024 PNG with no transparency, plus the splash artwork (the PRIMZEE wordmark on white is enough).
+- [ ] **App icon:** a 1024 × 1024 PNG with no transparency. The wordmark launch screen is already in place.
 - [ ] **Apple Developer account** (paid) and **App Store Connect**: create the app record with bundle ID `com.primzee.app`.
 - [ ] **Google Play Console**: create the app `com.primzee.app`.
 - [ ] **Codemagic** access to the GitHub repo.
@@ -18,7 +18,8 @@ App ID (final, never changes): `com.primzee.app` on both stores.
 
 ## 2 · App icon, splash and sign-in buttons (Claude)
 
-- [ ] Icon and splash from your artwork, for both platforms.
+- [ ] Icon from your artwork, for both platforms. The launch screen already shows the PRIMZEE wordmark (white by day,
+  black at night); it changes only if you send splash artwork.
 - [ ] Google and Apple buttons on Sign in and in Profile ("Connect"), with the IDs from step 1.
 
 ## 3 · Android upload key (you, once; keep it safe forever)
@@ -53,7 +54,11 @@ keyPassword=…
   - Collected for orders: name, phone, email, address and purchases.
   - Anonymous product views for analytics.
   - Nothing is used for tracking.
-- [ ] **Google Play data safety:** the same answers.
+- [ ] **Google Play data safety:** the same answers. Both include **health** (the prescriptions shoppers save) and
+  **user content** (reviews and product questions), linked to the account, for the app to work.
+  - **Precise location**, only when the shopper taps Use my location at checkout: it fills the address (looked up
+    through our API on OpenStreetMap) and goes with the order as the driver's pin. Linked to the order, never for
+    tracking.
   - The camera feed never leaves the phone (the try-on runs on the device).
   - Data is encrypted in transit.
   - Shoppers can delete their account in the app (Profile › Privacy).

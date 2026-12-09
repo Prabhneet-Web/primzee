@@ -57,7 +57,7 @@ class TryOnIntroScreen extends StatelessWidget {
               onPressed: () => Get.toNamed(AppRoutes.tryOn, arguments: pick?.$2.code),
               style: FilledButton.styleFrom(
                 backgroundColor: c.onBand,
-                foregroundColor: c.onCta,
+                foregroundColor: c.band,
                 minimumSize: const Size.fromHeight(56),
               ),
               child: Row(

@@ -84,6 +84,12 @@ class ProfileScreen extends GetView<ProfileController> {
                 value: controller.marketing.value,
                 onChanged: (on) => controller.marketing.value = on,
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(t('account.whatsappOffers'), style: context.text.bodyMedium),
+                value: controller.whatsappOffers.value,
+                onChanged: (on) => controller.whatsappOffers.value = on,
+              ),
               FilledButton(
                 onPressed: controller.busy.value ? null : controller.save,
                 child: Text(caps(t('account.save'))),

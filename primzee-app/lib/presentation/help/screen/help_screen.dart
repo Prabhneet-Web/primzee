@@ -59,14 +59,29 @@ class HelpScreen extends GetView<HelpController> {
               ),
               const SizedBox(height: 24),
             ],
-        // Qatar's e-commerce rules: the store's licence, shown wherever it sells (the website's footer).
-        if ('${ConfigService.to.config['licence_number'] ?? ''}' case final licence when licence.isNotEmpty)
+        // Qatar's e-commerce rules: the seller and its licence, shown wherever it sells (the website's footer).
+        if (_seller() case final seller when seller.isNotEmpty)
           Text(
-            t('footer.licence', {'n': licence}),
+            seller,
             textAlign: TextAlign.center,
             style: context.text.bodySmall.copyWith(color: context.colors.muted),
           ),
       ],
     );
+  }
+
+  /// The company's name, CR, address and phone, then the licence: whichever staff have filled in.
+  String _seller() {
+    final config = ConfigService.to.config, company = config['company'] as Map? ?? const {};
+    String of(String key) => '${company[key] ?? ''}';
+    final licence = '${config['licence_number'] ?? ''}';
+    return [
+      of('name'),
+      if (of('cr').isNotEmpty) t('footer.cr', {'n': of('cr')}),
+      of('address'),
+      // Kept left to right inside Arabic, so "+974" never jumps to the end.
+      if (of('phone').isNotEmpty) '\u2066${of('phone')}\u2069',
+      if (licence.isNotEmpty) t('footer.licence', {'n': licence}),
+    ].where((part) => part.isNotEmpty).join(' · ');
   }
 }

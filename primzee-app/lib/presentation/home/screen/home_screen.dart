@@ -10,6 +10,7 @@ import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/scaling_utility.dart';
 
+import 'package:primzee/widgets/announcement_strip.dart';
 import 'package:primzee/widgets/home_hero.dart';
 import 'package:primzee/widgets/shade_ticker.dart';
 import 'package:primzee/widgets/colour_families.dart';
@@ -32,7 +33,8 @@ class HomeScreen extends GetView<HomeController> {
   @override
   Widget build(BuildContext context) {
     final shop = ShopService.to, c = context.colors;
-    final sections = List<String>.from(
+    // Read inside each Obx below, so staff reordering sections in Admin shows as soon as the app catches up.
+    List<String> sections() => List<String>.from(
       ConfigService.to.config['home_sections'] as List? ??
           const ['hero', 'ticker', 'families', 'bestsellers', 'tryon', 'offer', 'recent'],
     );
@@ -42,7 +44,10 @@ class HomeScreen extends GetView<HomeController> {
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(kToolbarHeight),
         child: Obx(() {
-          final over = sections.firstOrNull == 'hero' && !controller.solid.value && shop.products.isNotEmpty;
+          // Every value read first: with another section first the hero test stopped early and the bar read none,
+          // which GetX refuses (the bar broke for every shopper).
+          final solid = controller.solid.value, loaded = shop.products.isNotEmpty;
+          final over = sections().firstOrNull == 'hero' && !solid && loaded;
           return AppBar(
             backgroundColor: Colors.transparent,
             flexibleSpace: over
@@ -53,7 +58,8 @@ class HomeScreen extends GetView<HomeController> {
                   ),
             foregroundColor: over ? c.onBand : c.text,
             shape: const Border(),
-            systemOverlayStyle: SystemUiOverlayStyle.light,
+            // Light icons on the hero's photo and at night; dark ones on the white page by day.
+            systemOverlayStyle: over || !c.isDay ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
             leading: const SearchButton(),
             title: Wordmark(color: over ? c.onBand : null),
             actions: const [WishlistButton(), SizedBox(width: 4)],
@@ -74,6 +80,7 @@ class HomeScreen extends GetView<HomeController> {
                   children: [GridSkeleton(label: t('shop.loading'))],
                 );
         }
+        final order = sections(), strip = controller.strip;
         final built = {
           'hero': () => const HomeHero(),
           'ticker': () => ShadeTicker(shades: shadesOf(shop.products)),
@@ -87,11 +94,16 @@ class HomeScreen extends GetView<HomeController> {
           onRefresh: controller.refresh,
           child: ListView(
             controller: controller.scroll,
-            padding: sections.firstOrNull == 'hero'
+            padding: order.firstOrNull == 'hero'
                 ? EdgeInsets.zero
                 : EdgeInsets.only(top: MediaQuery.paddingOf(context).top + kToolbarHeight),
             children: [
-              for (final key in sections) ?built[key]?.call(),
+              // The announcement strip sits at the top, or just under the full-screen hero photo.
+              if (order.firstOrNull != 'hero' && strip.isNotEmpty) AnnouncementStrip(strip),
+              for (final (i, key) in order.indexed) ...[
+                ?built[key]?.call(),
+                if (i == 0 && key == 'hero' && strip.isNotEmpty) AnnouncementStrip(strip),
+              ],
               SizedBox(height: AppSpace.xxl.h + MediaQuery.paddingOf(context).bottom),
             ],
           ),

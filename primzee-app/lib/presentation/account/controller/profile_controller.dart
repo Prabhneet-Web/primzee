@@ -17,6 +17,7 @@ class ProfileController extends GetxController {
   final last = TextEditingController();
   final email = TextEditingController();
   final marketing = false.obs;
+  final whatsappOffers = false.obs;
   final busy = false.obs;
 
   @override
@@ -27,6 +28,7 @@ class ProfileController extends GetxController {
     last.text = '${me['last_name'] ?? ''}';
     email.text = '${me['email'] ?? ''}';
     marketing.value = me['marketing_opt_in'] == true;
+    whatsappOffers.value = me['whatsapp_offers'] == true;
   }
 
   Future<void> save() => _try(() async {
@@ -36,6 +38,7 @@ class ProfileController extends GetxController {
         'last_name': last.text.trim(),
         'email': email.text.trim(),
         'marketing_opt_in': marketing.value,
+        'whatsapp_offers': whatsappOffers.value,
         'preferred_language': WordsService.to.locale.value.languageCode,
       }) as Map,
     );

@@ -50,7 +50,7 @@ class CartLineTile extends StatelessWidget {
                 width: 84,
                 height: 100,
                 clipBehavior: Clip.antiAlias,
-                decoration: aura(line.hex, radius: BorderRadius.circular(AppRadius.md)),
+                decoration: aura(line.hex, radius: BorderRadius.circular(AppRadius.md), day: context.colors.isDay),
                 child: line.image.isEmpty
                     ? Padding(padding: const EdgeInsets.all(16), child: LensArt(line.hex))
                     : NetImage(line.image, label: '${line.name}, ${line.shade}'),
@@ -119,9 +119,9 @@ class CartLineTile extends StatelessWidget {
                               children: [
                                 IrisDot(line.hex, size: 14),
                                 Flexible(
+                                  // Wraps, never cut: the power is what the shopper checks here.
                                   child: Text(
                                     '${line.shade} · $powerText',
-                                    overflow: TextOverflow.ellipsis,
                                     style: context.text.bodySmall.copyWith(color: c.textSecondary),
                                   ),
                                 ),

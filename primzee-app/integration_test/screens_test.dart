@@ -13,6 +13,7 @@ import 'package:primzee/services/cart_service.dart';
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
+import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/sheet.dart';
 import 'package:primzee/widgets/shop_filters_sheet.dart';
 
@@ -36,6 +37,8 @@ void main() {
 
   testWidgets('every main screen, photographed', (tester) async {
     await start();
+    // SHOT_APPEARANCE=light or dark photographs that look; by default the app follows the phone.
+    await AppTheme.use(const String.fromEnvironment('SHOT_APPEARANCE', defaultValue: 'system'));
     if (AuthService.to.signedIn || _access.isNotEmpty) await AuthService.to.signOut();
     runApp(const PrimzeeApp());
     await wait(tester, 6);

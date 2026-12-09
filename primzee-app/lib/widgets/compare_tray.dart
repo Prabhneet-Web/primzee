@@ -56,7 +56,7 @@ class CompareTray extends StatelessWidget {
                     onPressed: () => Get.toNamed(AppRoutes.compare),
                     style: FilledButton.styleFrom(
                       backgroundColor: c.onBand,
-                      foregroundColor: c.onCta,
+                      foregroundColor: c.band,
                       minimumSize: const Size(44, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 18),
                     ),

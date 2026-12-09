@@ -93,7 +93,13 @@ class ReturnSheet extends StatelessWidget {
                 Text(caps(t('order.refundTo')), style: context.text.labelMedium),
                 const SizedBox(height: 8),
                 for (final (value, label) in [
-                  ('original', t('order.refundOriginal')),
+                  // Paid in cash: "how I paid" means nothing, so it reads as a bank transfer (as the website).
+                  (
+                    'original',
+                    controller.order.value?['payment_method'] == 'cash_on_delivery'
+                        ? t('order.refundBank')
+                        : t('order.refundOriginal'),
+                  ),
                   ('wallet', t('order.refundWallet')),
                 ])
                   Padding(
@@ -104,6 +110,32 @@ class ReturnSheet extends StatelessWidget {
                       onTap: () => controller.refundTo.value = value,
                     ),
                   ),
+              ],
+              if (controller.paidCash && controller.refundTo.value == 'original') ...[
+                const SizedBox(height: 8),
+                Text(t('order.bankNote'), style: context.text.bodySmall.copyWith(color: context.colors.muted)),
+                const SizedBox(height: 8),
+                LabeledField(
+                  label: t('order.bankName'),
+                  required: true,
+                  child: TextField(
+                    controller: controller.bankName,
+                    textCapitalization: TextCapitalization.words,
+                    autofillHints: const [AutofillHints.name],
+                    decoration: const InputDecoration(),
+                  ),
+                ),
+                LabeledField(
+                  label: t('order.iban'),
+                  required: true,
+                  child: TextField(
+                    controller: controller.iban,
+                    textCapitalization: TextCapitalization.characters,
+                    autocorrect: false,
+                    textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(hintText: 'QA58 DOHB 0000 1234 5678 90AB CDEF G'),
+                  ),
+                ),
               ],
               const SizedBox(height: 12),
               FilledButton(

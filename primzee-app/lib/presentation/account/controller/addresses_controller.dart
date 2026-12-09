@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import 'package:primzee/presentation/account/controller/list_controller.dart';
 import 'package:primzee/services/api_service.dart';
+import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/phone.dart';
 import 'package:primzee/widgets/address_sheet.dart';
@@ -31,8 +32,14 @@ class AddressesController extends ListController {
 
   void edit([Map<String, dynamic>? address]) {
     _editing = address?['id'] as int?;
+    // A new address starts as the shopper's own name and mobile, as the website's form.
+    final me = AuthService.to.me.value ?? const {};
+    final own = {
+      'recipient_name': '${me['first_name'] ?? ''} ${me['last_name'] ?? ''}'.trim(),
+      'phone_number': '${me['phone_number'] ?? ''}',
+    };
     for (final name in names) {
-      form[name]!.text = '${address?[name] ?? ''}';
+      form[name]!.text = '${address?[name] ?? (address == null ? own[name] ?? '' : '')}';
     }
     asDefault.value = address?['is_default_shipping'] == true || items.isEmpty;
     AddressSheet.open(this, editing: _editing != null);

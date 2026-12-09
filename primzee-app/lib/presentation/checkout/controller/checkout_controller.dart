@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/presentation/bag/model/cart.dart';
@@ -24,6 +25,7 @@ class CheckoutController extends GetxController {
     'phone_number',
     'email',
     'recipient_name',
+    'recipient_phone', // someone else receives it: the courier calls them
     'city',
     'zone_number',
     'street_number',
@@ -56,6 +58,11 @@ class CheckoutController extends GetxController {
   final marketing = false.obs;
   final errors = <String, String>{}.obs;
   final summary = ''.obs;
+
+  /// Use my location: the spot pinned for the driver (it goes with the order), and what finding it said.
+  ({String latitude, String longitude})? pin;
+  final locationNote = ''.obs;
+  final locating = false.obs;
   String _attempt = '';
 
   final couponInput = TextEditingController();
@@ -75,6 +82,7 @@ class CheckoutController extends GetxController {
       _draft.forEach((name, text) => fields[name]?.text = text);
     }
     if (AuthService.to.signedIn) unawaited(_loadAddresses());
+    if (Get.arguments == 'cash_on_delivery') payment.value = 'cash_on_delivery'; // "Pay on delivery instead"
     count('checkout');
     everAll([method, payment, usePoints, useWallet, giftCode], (_) => requote());
     requote();
@@ -112,9 +120,14 @@ class CheckoutController extends GetxController {
     if (fields['phone_number']!.text.isEmpty) fields['phone_number']!.text = '${address['phone_number'] ?? ''}';
   }
 
-  /// The WhatsApp code screen with the order's number filled in; true once it's confirmed.
+  /// The WhatsApp code screen with the order's number filled in; true once it's confirmed. Signed in, a number that
+  /// isn't the account's own (a sister's) is confirmed for orders only: it never becomes the account's number.
   Future<bool> _confirmPhone() async {
-    final done = await Get.toNamed(AppRoutes.signIn, arguments: fields['phone_number']!.text);
+    final done = await Get.toNamed(
+      AppRoutes.signIn,
+      arguments: fields['phone_number']!.text,
+      parameters: {'for': 'order', if (cod) 'cod': '1'},
+    );
     return done == true && verified;
   }
 
@@ -139,8 +152,10 @@ class CheckoutController extends GetxController {
   /// delivery, for every order while Admin's switch is on (so a mistyped number can't place one).
   bool get needsCode => (cod || ConfigService.to.config['verify_phone_for_orders'] == true) && !verified;
   bool get verified {
-    final me = AuthService.to.me.value;
-    return me != null && me['phone_verified'] == true && me['phone_number'] == e164(fields['phone_number']!.text);
+    final me = AuthService.to.me.value, typed = e164(fields['phone_number']!.text);
+    return me != null &&
+        ((me['phone_verified'] == true && me['phone_number'] == typed) ||
+            (me['order_phones'] as List? ?? const []).contains(typed));
   }
 
   /// The points to use: as many as the shopper has, up to the share of the order staff allow.
@@ -155,11 +170,50 @@ class CheckoutController extends GetxController {
     return points >= ((r['min_redeem'] as num?)?.toInt() ?? 0) ? points : 0;
   }
 
+  /// As the website: the phone's position is pinned for the driver, then the city and the street and area come from
+  /// the map (through the API). The zone, street and building numbers stay the shopper's, from the blue plate.
+  Future<void> useMyLocation() async {
+    locating.value = true;
+    try {
+      var allowed = await Geolocator.checkPermission();
+      if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
+      if (allowed != LocationPermission.whileInUse && allowed != LocationPermission.always) {
+        locationNote.value = t('checkout.locationFailed');
+        return;
+      }
+      final spot = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(timeLimit: Duration(seconds: 10)),
+      );
+      pin = (latitude: spot.latitude.toStringAsFixed(6), longitude: spot.longitude.toStringAsFixed(6));
+      locationNote.value = t('checkout.locationLooking');
+      final found = await ApiService.to.get(
+        '/api/v1/store/address-from-location',
+        query: {'latitude': '${spot.latitude}', 'longitude': '${spot.longitude}'},
+      );
+      for (final name in ['city', 'address_line']) {
+        if ('${(found as Map)[name] ?? ''}'.isNotEmpty) fields[name]!.text = '${found[name]}';
+      }
+      locationNote.value = t('checkout.locationFilled');
+    } on ApiError catch (e) {
+      if (e.code == 'outside_qatar') pin = null; // no use to the driver
+      locationNote.value = e.message.isEmpty ? t('checkout.locationSaved') : e.message;
+    } catch (_) {
+      // Location off or too slow: nothing pinned. Pinned but the lookup didn't answer: the pin still helps.
+      locationNote.value = pin == null ? t('checkout.locationFailed') : t('checkout.locationSaved');
+    } finally {
+      locating.value = false;
+    }
+  }
+
+  /// Under the staff's minimum (Settings › Wallet) the wallet can't pay yet: shown, switched off, saying why.
+  bool get walletBelowMin =>
+      (num.tryParse('${q?.wallet?['balance']}') ?? 0) < (num.tryParse('${q?.wallet?['min_use']}') ?? 0);
+
   /// Wallet credit pays first, by itself: all of it, or up to what needs no WhatsApp code.
   String get walletToUse {
     final w = q?.wallet;
     final balance = num.tryParse('${w?['balance']}') ?? 0, cap = num.tryParse('${w?['step_up_amount']}') ?? 0;
-    if (!useWallet.value || balance <= 0) return '0';
+    if (!useWallet.value || balance <= 0 || walletBelowMin) return '0';
     return '${cap > 0 ? min(balance, cap) : balance}';
   }
 
@@ -244,25 +298,22 @@ class CheckoutController extends GetxController {
     }
     final text = {for (final e in fields.entries) e.key: e.value.text.trim()};
     try {
-      final order = Map<String, dynamic>.from(
-        await ApiService.to.post(
-          '/api/v1/store/orders',
-          {
-            ...text,
-            'phone_number': e164(text['phone_number']!),
-            'shipping_method_code': q?.shippingMethod ?? method.value,
-            if (pickupMode) 'pickup_point_id': pickup.value,
-            if (!pickupMode && slot.value != null) ...{'delivery_date': day.value, 'delivery_slot_id': slot.value},
-            'payment_method': payment.value,
-            'marketing_opt_in': marketing.value,
-            'use_points': usePoints.value ? pointsToUse : 0,
-            'gift_card_code': giftCode.value,
-            'use_wallet': walletToUse,
-            'accept_terms': true,
-          },
-          {'Idempotency-Key': _attempt},
-        ) as Map,
-      );
+      final order = await _send({
+        ...text,
+        'phone_number': e164(text['phone_number']!),
+        'recipient_phone': pickupMode || text['recipient_phone']!.isEmpty ? '' : e164(text['recipient_phone']!),
+        'shipping_method_code': q?.shippingMethod ?? method.value,
+        if (pickupMode) 'pickup_point_id': pickup.value,
+        if (!pickupMode && slot.value != null) ...{'delivery_date': day.value, 'delivery_slot_id': slot.value},
+        'payment_method': payment.value,
+        'marketing_opt_in': marketing.value,
+        'use_points': usePoints.value ? pointsToUse : 0,
+        'gift_card_code': giftCode.value,
+        'use_wallet': walletToUse,
+        if (pin case final p? when !pickupMode) ...{'latitude': p.latitude, 'longitude': p.longitude},
+        'accept_terms': true,
+        'expected_amount_due': ?q?.amountDue, // the total on the button: a changed bag or price is refused (409)
+      });
       final number = '${order['order_number']}', token = '${order['order_token']}';
       keepOrderToken(number, token);
       CartService.to.placed();
@@ -275,14 +326,35 @@ class CheckoutController extends GetxController {
       _attempt = '';
       errors.assignAll(e.fields);
       summary.value = e.message.isEmpty ? t('bag.failed') : e.message;
+      // Sold out, a cut-off passed, the total changed: the page shows what's true now.
+      unawaited(requote());
+      unawaited(CartService.to.load());
       // Admin turned the check on since this page opened: confirm the number now; the next tap places the order.
       if (e.code == 'phone_not_verified') unawaited(_confirmPhone());
     } catch (_) {
-      // No answer (the connection dropped): the order may have been placed, so the next tap sends the same key
-      // and the API hands back that order instead of placing a second one.
-      summary.value = t('bag.failed');
+      // Still no answer after asking again with the same key: the order may exist. The key stays, so the next tap
+      // finds that order instead of placing a second one; the bag reloads to show if it went through.
+      summary.value = t('app.orderUnsure');
+      unawaited(CartService.to.load());
     } finally {
       busy.value = false;
+    }
+  }
+
+  /// Places the order with this attempt's key. A slow or dropped answer is asked again with the same key (the API
+  /// hands back the order if the first try placed it), and "still being placed" is waited out, so a shopper is never
+  /// told it failed while the order goes through.
+  Future<Map<String, dynamic>> _send(Map<String, Object?> body) async {
+    for (var tries = 0; ; tries++) {
+      try {
+        final order = await ApiService.to.post('/api/v1/store/orders', body, {'Idempotency-Key': _attempt});
+        return Map<String, dynamic>.from(order as Map);
+      } on ApiError catch (e) {
+        if (e.code != 'order_in_progress' || tries >= 10) rethrow;
+        await Future<void>.delayed(const Duration(seconds: 2));
+      } catch (_) {
+        if (tries >= 1) rethrow;
+      }
     }
   }
 

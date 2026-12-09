@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:primzee/presentation/account/controller/orders_controller.dart';
 import 'package:primzee/presentation/account/screen/orders_screen.dart';
@@ -10,7 +13,9 @@ import 'package:primzee/presentation/account/controller/addresses_controller.dar
 import 'package:primzee/presentation/account/screen/addresses_screen.dart';
 import 'package:primzee/presentation/account/controller/prescriptions_controller.dart';
 import 'package:primzee/presentation/account/screen/prescriptions_screen.dart';
+import 'package:primzee/presentation/account/controller/bought_gift_cards_controller.dart';
 import 'package:primzee/presentation/account/controller/reminders_controller.dart';
+import 'package:primzee/presentation/account/screen/bought_gift_cards_screen.dart';
 import 'package:primzee/presentation/account/screen/reminders_screen.dart';
 import 'package:primzee/presentation/account/controller/reorders_controller.dart';
 import 'package:primzee/presentation/account/screen/reorders_screen.dart';
@@ -38,6 +43,8 @@ import 'package:primzee/presentation/main_navigation/binding/main_navigation_bin
 import 'package:primzee/presentation/main_navigation/screen/main_navigation_screen.dart';
 import 'package:primzee/presentation/order/controller/order_controller.dart';
 import 'package:primzee/presentation/order/screen/order_screen.dart';
+import 'package:primzee/presentation/payment/screen/payment_screen.dart';
+import 'package:primzee/presentation/success/screen/success_screen.dart';
 import 'package:primzee/presentation/product/controller/product_controller.dart';
 import 'package:primzee/presentation/product/screen/product_screen.dart';
 import 'package:primzee/presentation/shop/controller/shop_controller.dart';
@@ -45,17 +52,20 @@ import 'package:primzee/presentation/shop/screen/shop_screen.dart';
 import 'package:primzee/presentation/sign_in/controller/sign_in_controller.dart';
 import 'package:primzee/presentation/sign_in/screen/sign_in_screen.dart';
 import 'package:primzee/presentation/update/screen/update_screen.dart';
+import 'package:primzee/presentation/welcome/controller/welcome_controller.dart';
+import 'package:primzee/presentation/welcome/screen/welcome_screen.dart';
 import 'package:primzee/presentation/wishlist/screen/wishlist_screen.dart';
 
 /// What a product or shop page opens with. Each opening gets its own controller (`tag`), so a product opened from
 /// another product's "More shades" keeps both on the way back.
 typedef ProductArgs = ({String slug, String? shade, String tag, bool pickPower});
-typedef ShopArgs = ({String facet, String tag});
+typedef ShopArgs = ({String? facet, String tag, String? power});
 typedef OrderArgs = ({String number, bool fresh});
 
 abstract final class AppRoutes {
   static const home = '/home';
   static const update = '/update';
+  static const welcome = '/welcome';
   static const product = '/product';
   static const shop = '/shop';
   static const wishlist = '/wishlist';
@@ -76,6 +86,8 @@ abstract final class AppRoutes {
   static const contact = '/contact';
   static const about = '/about';
   static const giftCards = '/gift-cards';
+  static const boughtGiftCards = '/my-gift-cards';
+  static const success = '/success';
   static const tryOn = '/try-on';
   static const page = '/page';
 
@@ -88,20 +100,52 @@ abstract final class AppRoutes {
     preventDuplicates: false,
   );
 
-  /// A shop page for one facet: a colour family, a wear, "bestsellers" or "offers" (the website's /shop/{facet}).
-  static Future<void>? openShop(String facet) =>
-      Get.toNamed(shop, arguments: (facet: facet, tag: 's${_opened++}'), preventDuplicates: false);
+  /// A shop page for one facet: a colour family, a wear, "bestsellers" or "offers" (the website's /shop/{facet});
+  /// no facet is every shade. `power`: only shades in stock in that power (the website's ?power=).
+  static Future<void>? openShop(String? facet, {String? power}) =>
+      Get.toNamed(shop, arguments: (facet: facet, tag: 's${_opened++}', power: power), preventDuplicates: false);
 
-  /// A link staff set on a banner ("/p/{slug}", "/shop/{facet}"). Other links wait for their screens.
+  /// A link staff set on a banner or menu, as the website reads it: "/p/{slug}", "/shop[/{facet}]", the pages the
+  /// app has a screen for, and any other single word as a help page ("/returns"). "/en/…" and "/ar/…" too.
   static void openLink(String link) {
-    final parts = Uri.parse(link).pathSegments;
-    if (parts.length == 2 && parts[0] == 'p') openProduct(parts[1]);
-    if (parts.length == 2 && parts[0] == 'shop') openShop(parts[1]);
+    final uri = Uri.parse(link);
+    // Another site (Instagram, a partner): the phone's browser, never inside the app as if it were ours.
+    if (uri.hasAuthority && uri.host.toLowerCase() != Uri.parse(PaymentScreen.site).host.toLowerCase()) {
+      unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+      return;
+    }
+    final parts = [...uri.pathSegments.where((p) => p.isNotEmpty)];
+    if (parts.isNotEmpty && (parts.first == 'en' || parts.first == 'ar')) parts.removeAt(0);
+    final power = uri.queryParameters['power'];
+    switch (parts) {
+      case ['p', final slug]:
+        openProduct(slug);
+      case ['shop', final facet]:
+        openShop(facet, power: power);
+      case ['shop']:
+        uri.queryParameters['sort'] == 'bestselling' ? openShop('bestsellers') : openShop(null, power: power);
+      case [] when uri.fragment == 'offers':
+        openShop('offers');
+      case ['account', 'orders', final number]:
+        Get.toNamed(order, arguments: (number: number, fresh: false));
+      case [final one]:
+        final screen = const {
+          'gift-cards': giftCards,
+          'about': about,
+          'track': track,
+          'contact': contact,
+          'help': help,
+          'wishlist': wishlist,
+          'compare': compare,
+        }[one];
+        screen != null ? Get.toNamed(screen) : Get.toNamed(page, arguments: one);
+    }
   }
 
   static final pages = [
     GetPage(name: home, page: () => const MainNavigationScreen(), binding: MainNavigationBinding()),
     GetPage(name: update, page: () => const UpdateScreen()),
+    GetPage(name: welcome, page: () => const WelcomeScreen(), binding: BindingsBuilder.put(WelcomeController.new)),
     GetPage(
       name: product,
       page: () => ProductScreen(tag: (Get.arguments as ProductArgs).tag),
@@ -115,10 +159,11 @@ abstract final class AppRoutes {
       page: () => ShopScreen(tag: (Get.arguments as ShopArgs).tag),
       binding: BindingsBuilder(() {
         final a = Get.arguments as ShopArgs;
-        Get.put(ShopController(a.facet), tag: a.tag);
+        Get.put(ShopController(a.facet, a.power), tag: a.tag);
       }),
     ),
     GetPage(name: wishlist, page: () => const WishlistScreen()),
+    GetPage(name: success, page: () => const SuccessScreen()),
     GetPage(name: compare, page: () => const CompareScreen(), binding: BindingsBuilder.put(CompareController.new)),
     GetPage(name: checkout, page: () => const CheckoutScreen(), binding: BindingsBuilder.put(CheckoutController.new)),
     GetPage(
@@ -140,6 +185,11 @@ abstract final class AppRoutes {
     GetPage(name: orders, page: () => const OrdersScreen(), binding: BindingsBuilder.put(OrdersController.new)),
     GetPage(name: wallet, page: () => const WalletScreen(), binding: BindingsBuilder.put(WalletController.new)),
     GetPage(name: rewards, page: () => const RewardsScreen(), binding: BindingsBuilder.put(RewardsController.new)),
+    GetPage(
+      name: boughtGiftCards,
+      page: () => const BoughtGiftCardsScreen(),
+      binding: BindingsBuilder.put(BoughtGiftCardsController.new),
+    ),
     GetPage(
       name: addresses,
       page: () => const AddressesScreen(),

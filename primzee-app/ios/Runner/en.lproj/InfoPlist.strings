@@ -2,3 +2,4 @@
 "NSLocalNetworkUsageDescription" = "Used only while testing, to reach the PRIMZEE test server on this network.";
 "NSCalendarsUsageDescription" = "PRIMZEE adds your lens reminder to your calendar when you ask it to. It never reads your other events.";
 "NSContactsUsageDescription" = "Only Apple's calendar screen uses this, if you add people or a place to a lens reminder. PRIMZEE never reads your contacts.";
+"NSLocationWhenInUseUsageDescription" = "PRIMZEE uses your location only when you tap Use my location at checkout, to fill in your address and pin it for the driver.";

@@ -20,6 +20,9 @@ class SignInController extends GetxController {
 
   bool get verifyOnly => AuthService.to.signedIn;
 
+  /// Opened from checkout: the number is confirmed for this order (it may be someone else's), not the account's.
+  bool get forOrder => Get.parameters['for'] == 'order';
+
   Future<void> send() async {
     if (!validPhone(phone.text)) {
       error.value = t('checkout.invalidPhone');
@@ -43,7 +46,11 @@ class SignInController extends GetxController {
       final number = e164(phone.text), typed = code.text.trim();
       if (verifyOnly) {
         AuthService.to.me.value = Map<String, dynamic>.from(
-          await ApiService.to.post('/api/v1/store/me/phone/verify', {'phone_number': number, 'code': typed}) as Map,
+          await ApiService.to.post('/api/v1/store/me/phone/verify', {
+            'phone_number': number,
+            'code': typed,
+            'for_order': forOrder,
+          }) as Map,
         );
       } else {
         await AuthService.to.verifyCode(number, typed);

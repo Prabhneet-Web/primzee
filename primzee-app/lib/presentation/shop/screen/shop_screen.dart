@@ -72,7 +72,7 @@ class ShopScreen extends GetView<ShopController> {
       ),
     );
     return PageScaffold(
-      barTitle: Wordmark(color: c.onBand),
+      barTitle: const Wordmark(),
       actions: const [WishlistButton(), SizedBox(width: 4)],
       eyebrow: t('common.shop'),
       title: controller.title,
@@ -89,6 +89,7 @@ class ShopScreen extends GetView<ShopController> {
             controller: controller.search,
             focusNode: isTab ? MainNavigationController.to.searchFocus : null,
             onChanged: (value) => controller.query.value = value,
+            onSubmitted: (_) => controller.searched(),
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: t('nav.searchPlaceholder'),

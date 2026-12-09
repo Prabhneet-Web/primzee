@@ -3,6 +3,9 @@
     <!-- The try-on, asked only when it opens -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- Use my location at checkout, asked only when tapped -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <application
         android:label="PRIMZEE"
         android:name="${applicationName}"

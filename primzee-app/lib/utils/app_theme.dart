@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 
 import 'package:primzee/utils/app_colors.dart';
 import 'package:primzee/utils/app_fonts.dart';
@@ -9,11 +11,27 @@ import 'package:primzee/utils/app_text.dart';
 import 'package:primzee/utils/scaling_utility.dart';
 
 /// PRIMZEE at night: Playfair Display headings with pale plum italics, Manrope text, white pill buttons, frosted
-/// glass fields and chips on the plum-black pages, hairline light edges, no shadows.
+/// glass fields and chips on the plum-black pages, hairline light edges, no shadows. By day the same, in the
+/// website's light colours: black pill buttons and deep plum italics on white.
 abstract final class AppTheme {
   /// Arabic drops the letter-spacing: tracking breaks the joins between Arabic letters.
-  static ThemeData night({bool arabic = false}) {
-    const c = AppColors.night;
+  static ThemeData night({bool arabic = false}) => _build(AppColors.night, arabic);
+  static ThemeData day({bool arabic = false}) => _build(AppColors.day, arabic);
+
+  /// Light, dark, or as the phone is (the first time: as the phone is), kept on this phone. The app redraws in it
+  /// at once: the app's root reads [mode] inside its Obx.
+  static final appearance = RxString(GetStorage().read<String>('appearance') ?? 'system');
+  static ThemeMode get mode => switch (appearance.value) {
+    'light' => ThemeMode.light,
+    'dark' => ThemeMode.dark,
+    _ => ThemeMode.system,
+  };
+  static Future<void> use(String choice) async {
+    appearance.value = choice;
+    await GetStorage().write('appearance', choice);
+  }
+
+  static ThemeData _build(AppColors c, bool arabic) {
     double track(double em, double size) => arabic ? 0 : em * size;
     TextStyle heading(double size, [double height = 1.06]) => TextStyle(
       fontFamily: AppFonts.heading,
@@ -67,8 +85,8 @@ abstract final class AppTheme {
       scaffoldBackgroundColor: c.background,
       splashFactory: InkRipple.splashFactory,
       highlightColor: c.hover,
-      brightness: Brightness.dark,
-      colorScheme: ColorScheme.dark(
+      brightness: c.brightness,
+      colorScheme: (c.isDay ? ColorScheme.light : ColorScheme.dark)(
         primary: c.cta,
         onPrimary: c.onCta,
         secondary: c.accent,
@@ -90,7 +108,7 @@ abstract final class AppTheme {
         scrolledUnderElevation: 0,
         centerTitle: true,
         titleTextStyle: text.titleMedium,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+        systemOverlayStyle: c.isDay ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
         shape: Border(bottom: BorderSide(color: c.line)),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -191,7 +209,7 @@ abstract final class AppTheme {
         behavior: SnackBarBehavior.floating,
         backgroundColor: c.text,
         contentTextStyle: body(14, FontWeight.w500).copyWith(color: c.onCta),
-        actionTextColor: c.plum, // on the white toast: 9:1 (the pale plum was 1.4:1)
+        actionTextColor: c.isDay ? c.bandAccent : c.plum, // on the toast (black by day, white at night): 9:1
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
       ),
       expansionTileTheme: ExpansionTileThemeData(
@@ -230,7 +248,7 @@ abstract final class AppTheme {
         textStyle: body(10, FontWeight.w700, 1),
       ),
       dividerTheme: DividerThemeData(color: c.line, space: 1),
-      extensions: const [c],
+      extensions: [c],
     );
   }
 }

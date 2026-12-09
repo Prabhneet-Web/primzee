@@ -76,7 +76,9 @@ class AppTabBar extends StatelessWidget {
                         ),
                         Positioned(
                           bottom: 8,
-                          child: Text(name, style: label.copyWith(color: c.text)),
+                          left: 2,
+                          right: 2,
+                          child: _fit(Text(name, style: label.copyWith(color: c.text))),
                         ),
                       ],
                     )
@@ -89,7 +91,7 @@ class AppTabBar extends StatelessWidget {
                           label: Text('${badges[i]}'),
                           child: Icon(on ? chosen : icon, size: 24, color: on ? c.text : c.muted),
                         ),
-                        Text(name, style: label.copyWith(color: on ? c.text : c.muted)),
+                        _fit(Text(name, style: label.copyWith(color: on ? c.text : c.muted))),
                       ],
                     ),
             ),
@@ -118,4 +120,7 @@ class AppTabBar extends StatelessWidget {
       ],
     );
   }
+
+  /// A tab name on one line, shrunk to its slot with the biggest text sizes (in Arabic they ran into each other).
+  static Widget _fit(Text text) => FittedBox(fit: BoxFit.scaleDown, child: text);
 }

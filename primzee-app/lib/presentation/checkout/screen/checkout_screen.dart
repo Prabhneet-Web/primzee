@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:primzee/utils/phone.dart';
 import 'package:primzee/presentation/bag/model/cart_line.dart';
@@ -28,6 +29,7 @@ import 'package:primzee/widgets/notice_box.dart';
 import 'package:primzee/widgets/rich_words.dart';
 import 'package:primzee/widgets/summary_row.dart';
 import 'package:primzee/utils/latin_digits.dart';
+import 'package:primzee/utils/whatsapp.dart';
 
 /// The website's checkout on a phone: numbered sections (contact, address or pickup, delivery, payment), codes,
 /// the summary and the agreements, with "Place order" always at the bottom.
@@ -148,7 +150,7 @@ class CheckoutScreen extends GetView<CheckoutController> {
                     width: 48,
                     height: 48,
                     clipBehavior: Clip.antiAlias,
-                    decoration: aura(line.hex, radius: BorderRadius.circular(12)),
+                    decoration: aura(line.hex, radius: BorderRadius.circular(12), day: context.colors.isDay),
                     child: line.image.isEmpty
                         ? Padding(padding: const EdgeInsets.all(10), child: LensArt(line.hex))
                         : NetImage(line.image, label: '${line.name}, ${line.shade}'),
@@ -293,6 +295,13 @@ class CheckoutScreen extends GetView<CheckoutController> {
                 autofill: [AutofillHints.name],
                 required: true,
               ),
+              if (!controller.pickupMode)
+                field(
+                  'recipient_phone',
+                  t('checkout.recipientPhone'),
+                  keyboard: TextInputType.phone,
+                  helper: t('checkout.recipientPhoneHelp'),
+                ),
               if (!controller.pickupMode && controller.addresses.length > 1)
                 LabeledField(
                   label: t('checkout.savedAddress'),
@@ -336,6 +345,22 @@ class CheckoutScreen extends GetView<CheckoutController> {
                   ],
                 ),
                 field('address_line', t('checkout.addressLine'), autofill: [AutofillHints.fullStreetAddress]),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: controller.locating.value ? null : controller.useMyLocation,
+                    icon: const Icon(AppIcons.mapPin, size: 16),
+                    label: Text(caps(t('checkout.useLocation'))),
+                  ),
+                ),
+                if (controller.locationNote.value.isNotEmpty)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      controller.locationNote.value,
+                      style: context.text.bodySmall.copyWith(color: c.textSecondary),
+                    ),
+                  ),
               ],
             ],
           ),
@@ -420,7 +445,11 @@ class CheckoutScreen extends GetView<CheckoutController> {
                     selected: controller.payment.value == m,
                     title: names[m] ?? m,
                     subtitle: m == 'cash_on_delivery'
-                        ? (q.codAvailable ? t('checkout.codNote') : t('checkout.codUnavailable'))
+                        ? (q.codAvailable
+                              ? t('checkout.codNote')
+                              : (q.codUnavailableReason.isEmpty
+                                    ? t('checkout.codUnavailable')
+                                    : q.codUnavailableReason))
                         : t('checkout.cardNote'),
                     onTap: m == 'cash_on_delivery' && !q.codAvailable ? null : () => controller.payment.value = m,
                   ),
@@ -439,15 +468,27 @@ class CheckoutScreen extends GetView<CheckoutController> {
                       'value': money(controller.pointsToUse * (num.tryParse('${q.rewards?['point_value']}') ?? 0)),
                     }),
                   ),
+                  // Why the points can't be used (as the website shows it), before Place order says so.
+                  subtitle: controller.usePoints.value && q.pointsError.isNotEmpty
+                      ? Text(q.pointsError, style: context.text.bodySmall.copyWith(color: c.error))
+                      : null,
                 ),
               if ((num.tryParse('${q.wallet?['balance']}') ?? 0) > 0)
                 CheckboxListTile(
-                  value: controller.useWallet.value,
-                  onChanged: (on) => controller.useWallet.value = on ?? false,
+                  value: controller.useWallet.value && !controller.walletBelowMin,
+                  onChanged: controller.walletBelowMin ? null : (on) => controller.useWallet.value = on ?? false,
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   activeColor: c.text,
                   title: Text(t('checkout.useWallet', {'amount': money(q.wallet?['balance'])})),
+                  subtitle: controller.walletBelowMin
+                      ? Text(
+                          t('checkout.walletBelowMin', {'least': money(q.wallet?['min_use'])}),
+                          style: context.text.bodySmall.copyWith(color: c.muted),
+                        )
+                      : controller.useWallet.value && q.walletError.isNotEmpty
+                      ? Text(q.walletError, style: context.text.bodySmall.copyWith(color: c.error))
+                      : null,
                 ),
               CheckoutCodes(controller: controller),
             ],
@@ -467,10 +508,10 @@ class CheckoutScreen extends GetView<CheckoutController> {
                       '−${money(q.pointsDiscount)}',
                       accent: true,
                     ),
-                  SummaryRow(
-                    t('checkout.shipping'),
-                    (num.tryParse(q.shipping) ?? 0) == 0 ? t('checkout.free') : money(q.shipping),
-                  ),
+                  // The cash-on-delivery fee has its own line; Delivery is what's left of `shipping`.
+                  if ((num.tryParse(q.shipping) ?? 0) - (num.tryParse(q.codFee) ?? 0) case final delivery)
+                    SummaryRow(t('checkout.shipping'), delivery == 0 ? t('checkout.free') : money(delivery)),
+                  if ((num.tryParse(q.codFee) ?? 0) > 0) SummaryRow(t('checkout.codFee'), money(q.codFee)),
                   const Divider(height: 20),
                   SummaryRow(t('checkout.total'), money(q.total), total: true),
                   if ((num.tryParse(q.giftCardAmount) ?? 0) > 0)
@@ -509,6 +550,16 @@ class CheckoutScreen extends GetView<CheckoutController> {
                     child: Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: Text(controller.summary.value, style: context.text.bodyMedium.copyWith(color: c.error)),
+                    ),
+                  ),
+                // A question before ordering: WhatsApp, once Settings has a number (as the website).
+                if (whatsappChat(t('common.whatsappHello')) case final chat?)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => launchUrl(chat, mode: LaunchMode.externalApplication),
+                      icon: const Icon(AppIcons.chat, size: 18),
+                      label: Text(t('info.whatsapp')),
                     ),
                   ),
               ],

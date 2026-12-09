@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:primzee/presentation/payment/screen/payment_screen.dart';
 import 'package:get/get.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
@@ -62,7 +64,7 @@ void main() {
     expect(money('-50.000'), 'QAR\u00a0−50');
     expect(money('-0.001'), 'QAR\u00a00');
     words.locale.value = const Locale('ar');
-    expect(money('129.000'), '129\u00a0ر.ق.');
+    expect(money('129.000'), '129\u00a0ر.\u2060ق.');
     Get.reset();
   });
 
@@ -101,5 +103,18 @@ void main() {
     expect(e164('0044 7700 900123'), '+447700900123');
     expect(validPhone('5555 1234'), isTrue);
     expect(validPhone('1234'), isFalse);
+  });
+
+  test('the payment page closes when it sends the shopper back, however the web view writes the address', () {
+    const back = 'http://Prabhneets-Mac-mini.local:3000/en/order/PRZ-26-ABC';
+    // What the phone's web view reported: the host in lower case, which a text match missed.
+    expect(PaymentScreen.isBack('http://prabhneets-mac-mini.local:3000/en/order/PRZ-26-ABC', back), isTrue);
+    expect(PaymentScreen.isBack('http://prabhneets-mac-mini.local:3000/en/order/PRZ-26-ABC?paid=1', back), isTrue);
+    expect(
+      PaymentScreen.isBack('http://prabhneets-mac-mini.local:8000/api/v1/webhooks/payments/fake/checkout', back),
+      isFalse,
+    );
+    expect(PaymentScreen.isBack('http://prabhneets-mac-mini.local:3000/en/shop', back), isFalse);
+    expect(PaymentScreen.isBack('https://evil.example/en/order/PRZ-26-ABC', back), isFalse);
   });
 }

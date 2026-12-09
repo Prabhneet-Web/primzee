@@ -8,6 +8,7 @@ import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/widgets/appearance_sheet.dart';
 import 'package:primzee/widgets/menu_panel.dart';
 import 'package:primzee/widgets/menu_row.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
@@ -25,7 +26,7 @@ class AccountScreen extends GetView<AccountController> {
   Widget build(BuildContext context) {
     final c = context.colors, auth = AuthService.to, words = WordsService.to;
     return PageScaffold(
-      barTitle: Wordmark(color: c.onBand),
+      barTitle: const Wordmark(),
       eyebrow: t('account.eyebrow'),
       title: t('account.title'),
       note: () {
@@ -43,6 +44,12 @@ class AccountScreen extends GetView<AccountController> {
             style: context.text.bodyMedium.copyWith(color: c.accent, fontWeight: FontWeight.w600),
           ),
           onTap: () => words.use(words.isArabic ? 'en' : 'ar'),
+        );
+        final appearance = MenuRow(
+          icon: AppIcons.circleHalf,
+          title: t('app.appearance'),
+          subtitle: t('app.appearances.${AppTheme.appearance.value}'), // under the title: wraps at any text size
+          onTap: AppearanceSheet.open,
         );
         // The website's footer keeps these under PRIMZEE, not Help.
         final primzee = MenuPanel(
@@ -95,6 +102,7 @@ class AccountScreen extends GetView<AccountController> {
                 ),
                 MenuRow(icon: AppIcons.question, title: t('nav.help'), onTap: () => Get.toNamed(AppRoutes.help)),
                 language,
+                appearance,
               ],
             ),
             const SizedBox(height: 24),
@@ -156,6 +164,7 @@ class AccountScreen extends GetView<AccountController> {
                 (AppIcons.heart, t('account.wishlist'), AppRoutes.wishlist),
                 (AppIcons.wallet, t('account.wallet'), AppRoutes.wallet),
                 (AppIcons.star, t('account.rewards'), AppRoutes.rewards),
+                (AppIcons.gift, t('app.giftCardsBought'), AppRoutes.boughtGiftCards),
                 (AppIcons.mapPin, t('account.addresses'), AppRoutes.addresses),
                 (AppIcons.idCard, t('account.prescriptions'), AppRoutes.prescriptions),
                 (AppIcons.repeat, t('account.reorders'), AppRoutes.reorders),
@@ -165,6 +174,7 @@ class AccountScreen extends GetView<AccountController> {
               ])
                 MenuRow(icon: icon, title: title, onTap: () => Get.toNamed(route)),
               language,
+              appearance,
             ],
           ),
           const SizedBox(height: 24),

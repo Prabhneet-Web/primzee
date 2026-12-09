@@ -10,7 +10,8 @@ import 'package:primzee/widgets/rich_words.dart';
 
 /// A page in the home screen's language, at night: the eyebrow and the Playfair title in white with its italic word
 /// in pale plum, then the page's frosted glass panels, all on the home's plum-black with a still plum glow behind
-/// (no white sheet: owner, 2026-11-30). Once scrolled, the bar turns to frosted glass with the title small in it.
+/// (no white sheet: owner, 2026-11-30). By day the same in the website's light colours, on white with a faint plum
+/// wash at the top. Once scrolled, the bar turns to frosted glass with the title small in it.
 /// The page's main action can stay pinned at the bottom, the page scrolling on under it.
 class PageScaffold extends StatelessWidget {
   const PageScaffold({
@@ -59,9 +60,18 @@ class PageScaffold extends StatelessWidget {
     stops: [0, .58, 1],
   );
 
+  /// By day: a faint plum wash from the same corner, into the white page.
+  static const wash = RadialGradient(
+    center: AlignmentDirectional.topEnd,
+    radius: 1.5,
+    colors: [Color(0x295A2D4E), Color(0x0D5A2D4E), Color(0x005A2D4E)],
+    stops: [0, .58, 1],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final c = context.colors, top = MediaQuery.paddingOf(context).top + kToolbarHeight;
+    final c = context.colors, top = MediaQuery.paddingOf(context).top + kToolbarHeight, night = !c.isDay;
+    final lede = night ? c.bandText : c.textSecondary;
     final header = Padding(
       padding: EdgeInsets.fromLTRB(AppSpace.screen, top + 6, AppSpace.screen, 28),
       child: Column(
@@ -69,14 +79,18 @@ class PageScaffold extends StatelessWidget {
         children: [
           ?badge,
           if (badge != null) const SizedBox(height: 18),
-          if (eyebrow != null) ...[Eyebrow(eyebrow!, dark: true), const SizedBox(height: 10)],
+          if (eyebrow != null) ...[Eyebrow(eyebrow!, dark: night), const SizedBox(height: 10)],
           Semantics(
             header: true,
-            child: RichWords(title, dark: true, style: context.text.displaySmall.copyWith(color: c.onBand)),
+            child: RichWords(
+              title,
+              dark: night,
+              style: context.text.displaySmall.copyWith(color: c.text),
+            ),
           ),
           if (intro != null) ...[
             const SizedBox(height: 10),
-            Text(intro!, style: context.text.bodyLarge.copyWith(color: c.bandText, height: 1.6)),
+            Text(intro!, style: context.text.bodyLarge.copyWith(color: lede, height: 1.6)),
           ],
           if (note != null)
             Obx(() {
@@ -85,7 +99,7 @@ class PageScaffold extends StatelessWidget {
                   ? const SizedBox.shrink()
                   : Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(words, style: context.text.bodyLarge.copyWith(color: c.bandText)),
+                      child: Text(words, style: context.text.bodyLarge.copyWith(color: lede)),
                     );
             }),
         ],
@@ -122,10 +136,10 @@ class PageScaffold extends StatelessWidget {
                   child: const SizedBox.expand(),
                 )
               : null,
-          foregroundColor: c.onBand,
-          systemOverlayStyle: SystemUiOverlayStyle.light,
+          foregroundColor: c.text,
+          systemOverlayStyle: night ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
           shape: const Border(),
-          titleTextStyle: context.text.titleMedium.copyWith(color: c.onBand),
+          titleTextStyle: context.text.titleMedium.copyWith(color: c.text),
           actions: actions,
           title:
               barTitle ??
@@ -145,17 +159,17 @@ class PageScaffold extends StatelessWidget {
               left: 0,
               right: 0,
               height: MediaQuery.sizeOf(context).height * .55,
-              child: const RepaintBoundary(
+              child: RepaintBoundary(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(gradient: band),
+                  decoration: BoxDecoration(gradient: night ? band : wash),
                   position: DecorationPosition.background,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x000B0B0C), Color(0xFF0B0B0C)],
-                        stops: [.45, 1],
+                        colors: [c.background.withValues(alpha: 0), c.background],
+                        stops: const [.45, 1],
                       ),
                     ),
                   ),

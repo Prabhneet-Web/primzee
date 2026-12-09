@@ -70,7 +70,6 @@ class ContactScreen extends GetView<ContactController> {
               keyboard: TextInputType.emailAddress,
               autofill: [AutofillHints.email],
               hint: 'name@example.com',
-              required: true,
             ),
             field(
               controller.phone,

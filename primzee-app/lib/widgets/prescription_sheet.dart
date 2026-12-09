@@ -8,6 +8,7 @@ import 'package:primzee/presentation/account/controller/prescriptions_controller
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
+import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/form_sheet.dart';
 
@@ -71,6 +72,8 @@ class PrescriptionSheet extends StatelessWidget {
                   : t('account.rxExpires', {'date': day(controller.expires.value)}),
             ),
           ),
+          // Health data (PDPPL): what it's kept for, before it's saved.
+          Text(t('account.rxConsent'), style: context.text.bodySmall.copyWith(color: context.colors.muted)),
           FilledButton(
             onPressed: controller.busy.value ? null : controller.save,
             child: Text(caps(t('account.rxSave'))),

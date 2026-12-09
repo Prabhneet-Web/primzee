@@ -32,7 +32,9 @@ class SignInScreen extends GetView<SignInController> {
           children: [
             Text(
               controller.verifyOnly
-                  ? t('checkout.codVerify')
+                  ? (controller.forOrder && Get.parameters['cod'] != '1'
+                        ? t('checkout.orderVerify') // a card order: nothing is paid on delivery
+                        : t('checkout.codVerify'))
                   : t('account.signInLede', {'ways': t('account.signInPhone')}),
               style: context.text.bodyMedium.copyWith(color: c.textSecondary),
             ),

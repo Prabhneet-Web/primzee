@@ -68,7 +68,7 @@ class OfferCard extends StatelessWidget {
                   await Clipboard.setData(ClipboardData(text: code));
                   showToast(t('home.codeCopied', {'code': code}));
                 },
-                style: FilledButton.styleFrom(backgroundColor: c.onBand, foregroundColor: c.onCta),
+                style: FilledButton.styleFrom(backgroundColor: c.onBand, foregroundColor: c.band),
                 child: Text(caps(t('home.copyCode'))),
               ),
               if (!compact) LinkButton(t('home.shopNow'), dark: true, onPressed: () => AppRoutes.openShop('offers')),

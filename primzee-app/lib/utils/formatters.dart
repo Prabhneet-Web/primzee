@@ -14,7 +14,8 @@ String money(Object? amount) {
   final whole = '${cents ~/ 100}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
   final fraction = '${cents % 100}'.padLeft(2, '0');
   final number = '${value < 0 && cents > 0 ? '−' : ''}$whole${fraction == '00' ? '' : '.$fraction'}';
-  return WordsService.to.isArabic ? '$number\u00a0ر.ق.' : 'QAR\u00a0$number';
+  // Word joiners keep "ر.ق." whole: with big text it broke after its first dot onto two lines.
+  return WordsService.to.isArabic ? '$number\u00a0ر.\u2060ق.' : 'QAR\u00a0$number';
 }
 
 /// 1250 → "1,250": points and counts grouped as the website writes them, Latin digits in both languages.

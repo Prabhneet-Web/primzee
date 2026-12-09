@@ -30,7 +30,7 @@ class EmptyState extends StatelessWidget {
               width: 120,
               height: 120,
               padding: const EdgeInsets.all(22),
-              decoration: aura(hex, radius: BorderRadius.circular(60)),
+              decoration: aura(hex, radius: BorderRadius.circular(60), day: context.colors.isDay),
               child: LensArt(hex),
             ),
           ),

@@ -1,4 +1,5 @@
 import 'package:primzee/presentation/bag/model/cart_line.dart';
+import 'package:primzee/utils/delivery.dart';
 
 typedef DeliveryChoice = ({
   String code,
@@ -43,10 +44,21 @@ class Cart {
   String get giftCardError => _s('gift_card_error');
   String get walletAmount => _s('wallet_amount');
   String get walletError => _s('wallet_error');
+
+  /// Cash on delivery fee, already inside `shipping`: shown on its own line.
+  String get codFee => _s('cod_fee');
   String? get freeShippingFrom => json['free_shipping_from'] as String?;
   String? get shippingMethod => json['shipping_method_code'] as String?;
   bool get codAvailable => json['cod_available'] == true;
-  List<String> get paymentMethods => [for (final m in json['payment_methods'] as List? ?? const []) '$m'];
+
+  /// Why cash on delivery isn't offered (over the limit, earlier refused deliveries), in the API's words.
+  String get codUnavailableReason => '${json['cod_unavailable_reason'] ?? ''}';
+
+  /// The methods staff switched on that this phone can use (no Apple Pay on Android).
+  List<String> get paymentMethods => [
+    for (final m in json['payment_methods'] as List? ?? const [])
+      if (onThisDevice('$m')) '$m',
+  ];
 
   /// Signed-in shoppers: points to spend and wallet credit, with their limits.
   Map<String, dynamic>? get rewards => json['rewards'] as Map<String, dynamic>?;

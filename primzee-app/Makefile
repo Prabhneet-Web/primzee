@@ -51,7 +51,8 @@ SIM ?= booted
 shots:
 	flutter drive --driver=test_driver/integration_test.dart --target=integration_test/screens_test.dart \
 		-d $(shell xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1) --dart-define=API_URL=http://localhost:8001 \
-		--dart-define=SHOT_ACCESS=$(SHOT_ACCESS) --dart-define=SHOT_REFRESH=$(SHOT_REFRESH)
+		--dart-define=SHOT_ACCESS=$(SHOT_ACCESS) --dart-define=SHOT_REFRESH=$(SHOT_REFRESH) \
+		--dart-define=SHOT_APPEARANCE=$(or $(SHOT_APPEARANCE),system)
 
 # Every screen used as a shopper would (taps, typing, wrong input), against the test API; same session arguments as shots.
 flows:

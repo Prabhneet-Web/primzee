@@ -220,7 +220,7 @@ void main() {
     expect(find.text('Pay QAR 135 on delivery'), findsOneWidget); // 185 less the gift card and the wallet
   });
 
-  testWidgets('a gift card says sent only once it is paid; void or never paid says it did not go through', (
+  testWidgets('a gift card shows its code only once it is paid; void or never paid says it did not go through', (
     tester,
   ) async {
     fakePlatform();
@@ -234,7 +234,14 @@ void main() {
     Get.toNamed(AppRoutes.giftCards);
     await tester.pumpAndSettle();
     final gift = Get.find<GiftCardsController>();
-    final card = {'amount': '100.000', 'recipient_name': 'Sara', 'sent': true, 'send_on': '2026-12-01'};
+    final card = {
+      'amount': '100.000',
+      'recipient_name': 'Sara',
+      'recipient_email': '',
+      'sent': true,
+      'send_on': '2026-12-01',
+      'code': 'PRZG-AAAA-BBBB-CCCC',
+    };
     for (final (status, watching, says) in [
       ('pending_payment', true, 'Confirming your payment…'),
       ('pending_payment', false, 'Nothing was charged. Try again with another card.'),
@@ -242,15 +249,25 @@ void main() {
       (
         'unknown',
         false,
-        "If you completed the payment, the gift card will be emailed as planned. You'll get a confirmation by email.",
+        'If you completed the payment, your gift card and its code will be in Account › Gift cards in a few minutes.',
       ),
-      ('active', false, 'Your QAR 100 gift card is on its way to Sara.'),
+      (
+        'active',
+        false,
+        'Your QAR\u00a0100 gift card for Sara is ready. Send them the code. The code is always in Account › Gift cards.',
+      ),
     ]) {
       gift.watching.value = watching;
       gift.status.value = {...card, 'card_status': status};
       await tester.pump();
       expect(find.text(says), findsOneWidget, reason: '$status, watching: $watching');
+      expect(find.text('PRZG-AAAA-BBBB-CCCC'), status == 'active' ? findsOneWidget : findsNothing, reason: status);
     }
+    // Their email given: the code still shows, and the email is said too.
+    gift.status.value = {...card, 'card_status': 'active', 'recipient_email': 'sara@example.com'};
+    await tester.pump();
+    expect(find.textContaining("We've also emailed it to sara@example.com."), findsOneWidget);
+    expect(find.text('PRZG-AAAA-BBBB-CCCC'), findsOneWidget);
   });
 
   testWidgets('a dropped connection while placing an order keeps its key, so trying again can never order twice', (
@@ -261,7 +278,7 @@ void main() {
     final client = MockClient((req) async {
       if (req.url.path != '/api/v1/store/orders') return http.Response.fromStream(await fakeApi(routes).send(req));
       keys.add(req.headers['Idempotency-Key']);
-      if (keys.length == 1) throw http.ClientException('Connection reset'); // it may have gone through
+      if (keys.length <= 2) throw http.ClientException('Connection reset'); // it may have gone through
       return http.Response(
         jsonEncode({
           'error': {'code': 'x', 'message': 'Refused.'},
@@ -277,10 +294,13 @@ void main() {
     checkout.fields['recipient_name']!.text = 'Sara';
     checkout.fields['city']!.text = 'Doha';
     checkout.terms.value = true;
-    await tester.runAsync(checkout.place);
+    // R3-A-04: no answer is asked again at once with the same key; still none says so and keeps the key.
     await tester.runAsync(checkout.place);
     expect(keys, hasLength(2));
-    expect(keys.last, keys.first);
+    expect(checkout.summary.value, t('app.orderUnsure'));
+    await tester.runAsync(checkout.place); // the next tap: the same key again, so it can't order twice
+    expect(keys, hasLength(3));
+    expect(keys.toSet(), hasLength(1));
     await tester.runAsync(checkout.place); // a refusal is final: the next try is a new order
     expect(keys.last, isNot(keys.first));
   });
@@ -338,7 +358,7 @@ void main() {
     expect(checkout.needsCode, isTrue);
     unawaited(checkout.place());
     await tester.pumpAndSettle();
-    expect(Get.currentRoute, AppRoutes.signIn);
+    expect(Get.currentRoute, startsWith(AppRoutes.signIn));
     expect(seen.where((r) => r.url.path == '/api/v1/store/orders'), isEmpty);
   });
 

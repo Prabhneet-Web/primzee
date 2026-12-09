@@ -6,6 +6,7 @@ import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/utils/latin_digits.dart';
 import 'package:primzee/widgets/account_page.dart';
 import 'package:primzee/widgets/labeled_field.dart';
 import 'package:primzee/widgets/ledger_row.dart';
@@ -55,6 +56,20 @@ class WalletScreen extends GetView<WalletController> {
               ),
             if (w['enabled'] == false) NoticeBox('${t('account.walletOff')} ${t('account.walletOffText')}'),
             Text(t('account.walletHow'), style: context.text.bodyMedium.copyWith(color: c.textSecondary)),
+            if ((num.tryParse('${w['min_use']}') ?? 0) > 0)
+              Text(
+                t('account.walletMinUse', {'amount': money(w['min_use'])}),
+                style: context.text.bodyMedium.copyWith(color: c.textSecondary),
+              ),
+            // The bonus on money added by card, as the website words it (only while top-ups are on).
+            if (w['top_ups_enabled'] == true && (num.tryParse('${w['bonus_percent']}') ?? 0) > 0)
+              Text(
+                t('account.walletBonus', {
+                  'percent': '${num.parse('${w['bonus_percent']}')}'.replaceFirst(RegExp(r'\.0$'), ''), // 2, 1.5
+                  'days': '${w['bonus_days']}',
+                }),
+                style: context.text.bodyMedium.copyWith(color: c.textSecondary),
+              ),
             LabeledField(
               label: t('account.walletCode'),
               help: t('account.walletCodeHelp'),
@@ -68,10 +83,49 @@ class WalletScreen extends GetView<WalletController> {
             OutlinedButton(onPressed: controller.redeem, child: Text(caps(t('account.walletAddCodeButton')))),
           ],
         );
+        final presets = [for (final a in w['top_up_amounts'] as List? ?? const []) a as num];
+        // Adding money by card: only while staff have top-ups switched on (Settings › Wallet), as the website.
+        final topUp = SectionCard(
+          title: t('account.topUp'),
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final a in presets)
+                  ChoiceChip(
+                    label: Text(money(a)),
+                    selected: controller.topUpAmount.value == a && controller.otherAmount.text.isEmpty,
+                    onSelected: (_) => controller.pickAmount(a),
+                  ),
+              ],
+            ),
+            LabeledField(
+              label: t('account.topUpOther'),
+              help: t('account.topUpRange', {'min': money(w['top_up_min']), 'max': money(w['top_up_max'])}),
+              error: controller.topUpError.value.isEmpty ? null : controller.topUpError.value,
+              child: TextField(
+                controller: controller.otherAmount,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: const [LatinDigits()],
+                onChanged: (v) => controller.topUpAmount.value = num.tryParse(v) ?? presets.firstOrNull,
+                decoration: const InputDecoration(),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: controller.toppingUp.value || (controller.topUpAmount.value ?? 0) <= 0
+                  ? null
+                  : controller.addMoney,
+              icon: const Icon(AppIcons.lock, size: 18),
+              label: Text(caps(t('account.topUpPay', {'amount': money(controller.topUpAmount.value ?? 0)}))),
+            ),
+          ],
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             card,
+            if (w['top_ups_enabled'] == true) ...[const SizedBox(height: 16), topUp],
             const SizedBox(height: 20),
             // The history's filters and its statement, above the list so they stay when a filter finds nothing.
             SizedBox(
@@ -85,6 +139,7 @@ class WalletScreen extends GetView<WalletController> {
                     ('added', t('account.walletAdded')),
                     ('spent', t('account.walletSpent')),
                     ('refunds', t('account.walletRefunds')),
+                    if (w['top_ups_enabled'] == true) ('top_ups', t('account.walletTopUps')),
                   ])
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 8),

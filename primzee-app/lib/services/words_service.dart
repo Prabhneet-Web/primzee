@@ -18,6 +18,7 @@ class WordsService extends GetxService {
   final locale = const Locale('en').obs;
   Map<String, String> _english = {};
   Map<String, String> _words = {};
+  Map<String, String> _bundledNow = {};
 
   bool get isArabic => locale.value.languageCode == 'ar';
 
@@ -30,7 +31,7 @@ class WordsService extends GetxService {
   /// Switches the whole app's language (and the API's answers) at once.
   Future<void> use(String language) async {
     if (_english.isEmpty) _english = await _bundled('en');
-    final bundled = language == 'en' ? _english : await _bundled(language);
+    final bundled = _bundledNow = language == 'en' ? _english : await _bundled(language);
     _words = applyEdits(bundled, Map<String, String>.from(_box.read<Map>('edits_$language') ?? const {}));
     ApiService.to.language = language;
     locale.value = Locale(language);
@@ -39,6 +40,9 @@ class WordsService extends GetxService {
     await _box.write('language', language);
     unawaited(_fetchEdits(language, bundled));
   }
+
+  /// Staff's latest Site text edits in an app that stayed open (ConfigService.catchUp redraws the screens).
+  Future<void> refreshEdits() => _fetchEdits(locale.value.languageCode, _bundledNow);
 
   Future<void> _fetchEdits(String language, Map<String, String> bundled) async {
     try {

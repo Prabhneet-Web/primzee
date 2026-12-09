@@ -28,13 +28,17 @@ class OptionBlock extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Expanded(child: Text(caps(label), style: context.text.labelMedium)),
+              // Wraps beside the label rather than running off the side with the biggest text.
               if (value != null)
-                Text(
-                  value!,
-                  style: context.text.headlineSmall.copyWith(
-                    fontStyle: FontStyle.italic,
-                    fontWeight: FontWeight.w400,
-                    color: context.colors.accent,
+                Flexible(
+                  child: Text(
+                    value!,
+                    textAlign: TextAlign.end,
+                    style: context.text.headlineSmall.copyWith(
+                      fontStyle: FontStyle.italic,
+                      fontWeight: FontWeight.w400,
+                      color: context.colors.accent,
+                    ),
                   ),
                 ),
             ],

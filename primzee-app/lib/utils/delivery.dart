@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/formatters.dart';
 
@@ -20,6 +22,24 @@ String? deliveryLine(List options, [String? freeFrom]) {
 
 /// A same-day option is on.
 bool hasSameDay(List options) => _delivered(options).any((o) => o['days_max'] == 0);
+
+/// What same-day costs ("QAR 35", or free), so its promise never hides the price (as the website).
+String sameDayPrice(List options) {
+  final prices = [
+    for (final o in _delivered(options))
+      if (o['days_max'] == 0) num.parse('${o['amount']}'),
+  ];
+  final cheapest = prices.isEmpty ? 0 : prices.reduce((a, b) => a < b ? a : b);
+  return cheapest == 0 ? t('checkout.free') : money(cheapest);
+}
+
+/// Whether this phone can pay that way: Apple Pay on an iPhone, Google Pay on Android, the rest anywhere. A wallet
+/// the phone can't use would end on the payment page with nothing to pay with.
+bool onThisDevice(String method) => switch (method) {
+  'apple_pay' => defaultTargetPlatform == TargetPlatform.iOS,
+  'google_pay' => defaultTargetPlatform == TargetPlatform.android,
+  _ => true,
+};
 
 /// A payment method's own name ("Card", "Apple Pay").
 String paymentName(String method) => t(switch (method) {

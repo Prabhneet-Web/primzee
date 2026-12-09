@@ -5,8 +5,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:primzee/presentation/order/controller/order_controller.dart';
 import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/cart_service.dart';
+import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
+import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/iris_dot.dart';
@@ -16,6 +18,7 @@ import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/return_sheet.dart';
 import 'package:primzee/widgets/review_sheet.dart';
 import 'package:primzee/widgets/section_card.dart';
+import 'package:primzee/widgets/success_mark.dart';
 import 'package:primzee/widgets/summary_row.dart';
 
 /// An order: thanks (just placed) or its state, the number and date, points on the way, the boxes, where it goes
@@ -37,15 +40,19 @@ class OrderScreen extends GetView<OrderController> {
       final status = '${controller.order.value?['order_status'] ?? ''}';
       final failed = status == 'payment_failed';
       return PageScaffold(
+        // Just placed: the success mark once the order is really in (cash on delivery, or the card confirmed); a quiet
+        // clock while a card is still confirming; a cross if it was refused.
         badge: controller.fresh
             ? Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(color: failed ? c.error : c.plum, shape: BoxShape.circle),
-                  child: Icon(failed ? AppIcons.x : AppIcons.check, color: failed ? c.onCta : c.onBand, size: 28),
-                ),
+                child: !failed && status != 'pending_payment' && status.isNotEmpty
+                    ? const SuccessMark(size: 64)
+                    : Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(color: failed ? c.error : c.surface, shape: BoxShape.circle),
+                        child: Icon(failed ? AppIcons.x : AppIcons.clock, color: failed ? c.onCta : c.accent, size: 28),
+                      ),
               )
             : null,
         eyebrow: controller.fresh ? t('order.confirmed') : null,
@@ -101,6 +108,17 @@ class OrderScreen extends GetView<OrderController> {
                   address?['city'],
                 ];
           return [
+            // The day it should arrive, promised at checkout: so the shopper can tell whether it's late.
+            if (o['promised_by'] case final String by
+                when const ['pending_payment', 'processing', 'packed', 'shipped'].contains(status)) ...[
+              NoticeBox(t('order.arrivesBy', {'date': day(by)}), icon: AppIcons.truck),
+              const SizedBox(height: 12),
+            ],
+            // An approved return: the day staff collect the boxes, once they set it.
+            if (o['collect_on'] case final String on) ...[
+              NoticeBox(t('order.collectOn', {'date': day(on)}), icon: AppIcons.calendar),
+              const SizedBox(height: 12),
+            ],
             if (status == 'pending_payment' && controller.unpaid.value) ...[
               if (!controller.fresh) NoticeBox(t('order.unpaid'), icon: AppIcons.warning), // fresh: in its intro
               const SizedBox(height: 12),
@@ -130,6 +148,13 @@ class OrderScreen extends GetView<OrderController> {
                 onPressed: controller.busy.value || CartService.to.busy.value ? null : controller.buyAgain,
                 child: Text(caps(t('order.retry'))),
               ),
+              if (controller.canPayCash) ...[
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: controller.busy.value || CartService.to.busy.value ? null : controller.payCashInstead,
+                  child: Text(caps(t('order.payOnDelivery'))),
+                ),
+              ],
               const SizedBox(height: 16),
             ],
             if (points != null && (points['points'] as num? ?? 0) > 0) ...[
@@ -209,8 +234,9 @@ class OrderScreen extends GetView<OrderController> {
                       ),
                     SummaryRow(
                       '${t('checkout.shipping')} · ${o['shipping_method_name'] ?? ''}'.replaceAll(RegExp(r' · $'), ''),
-                      some('shipping') ? amount('shipping') : t('checkout.free'),
+                      less('shipping', 'cod_fee') > 0 ? money(less('shipping', 'cod_fee')) : t('checkout.free'),
                     ),
+                    if (some('cod_fee')) SummaryRow(t('checkout.codFee'), amount('cod_fee')),
                     Divider(height: 24, color: c.line2),
                     SummaryRow(t('checkout.total'), amount('total'), total: true),
                     if (some('gift_card_amount')) SummaryRow(t('order.paidByGiftCard'), amount('gift_card_amount')),
@@ -274,7 +300,10 @@ class OrderScreen extends GetView<OrderController> {
                   _timeline(context, [
                     for (final e in s['events'] as List? ?? const [])
                       (
-                        '${e['description'] ?? e['status']}',
+                        // The courier's words, or ours for its step when it sent none.
+                        '${e['description'] ?? ''}'.isNotEmpty
+                            ? '${e['description']}'
+                            : t('app.tracking.${e['status']}'),
                         [when('${e['at']}'), if ('${e['location'] ?? ''}'.isNotEmpty) '${e['location']}'].join(' · '),
                       ),
                   ]),
@@ -298,6 +327,8 @@ class OrderScreen extends GetView<OrderController> {
                 child: Text(caps(t('order.cancel'))),
               ),
             ],
+            const SizedBox(height: 12),
+            _help(),
           ];
         },
       );
@@ -350,6 +381,22 @@ class OrderScreen extends GetView<OrderController> {
   }
 
   String get number => controller.number;
+
+  /// Help with this order: WhatsApp when staff set a number (Settings), with the order number typed in; otherwise
+  /// the Contact page, as the website.
+  Widget _help() {
+    final whatsapp = '${ConfigService.to.config['support_whatsapp'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+    return TextButton.icon(
+      onPressed: whatsapp.isEmpty
+          ? () => Get.toNamed(AppRoutes.contact)
+          : () => launchUrl(
+              Uri.parse('https://wa.me/$whatsapp?text=${Uri.encodeComponent(number)}'),
+              mode: LaunchMode.externalApplication,
+            ),
+      icon: const Icon(AppIcons.chat, size: 18),
+      label: Text(whatsapp.isEmpty ? t('order.helpContact') : t('order.help')),
+    );
+  }
 
   static String _power(Map i) {
     final p = '${(i['attributes'] as Map?)?['lens_power'] ?? '0'}';

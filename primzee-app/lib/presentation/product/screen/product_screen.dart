@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:primzee/widgets/labeled_field.dart';
 import 'package:primzee/utils/app_icons.dart';
@@ -30,6 +31,7 @@ import 'package:primzee/widgets/qty_stepper.dart';
 import 'package:primzee/widgets/recently_viewed.dart';
 import 'package:primzee/widgets/section_head.dart';
 import 'package:primzee/widgets/swatches.dart';
+import 'package:primzee/utils/whatsapp.dart';
 
 /// The product page: the stage, brand and name, price, shade, power, boxes, the delivery and payment promises,
 /// details, reviews and questions, more shades. Price and "Add to bag" stay at the bottom, always in reach.
@@ -59,7 +61,11 @@ class ProductScreen extends GetView<ProductController> {
       final badge = p.attr('merch_badge')?.label;
       final perBox = (controller.chosen.first ?? v.skus.firstOrNull)?.specs['pack_quantity'];
       final promises = [
-        if (hasSameDay(options)) (AppIcons.lightning, t('pdp.sameDay', {'time': '${config['same_day_cutoff']}'})),
+        if (hasSameDay(options))
+          (
+            AppIcons.lightning,
+            t('pdp.sameDay', {'time': '${config['same_day_cutoff']}', 'price': sameDayPrice(options)}),
+          ),
         if (deliveryLine(options) case final line?) (AppIcons.truck, line),
         (
           AppIcons.shieldCheck,
@@ -207,6 +213,11 @@ class ProductScreen extends GetView<ProductController> {
                         p.shortDescription,
                         style: context.text.bodyLarge.copyWith(color: c.textSecondary, fontWeight: FontWeight.w300),
                       ),
+                      // "Will it show on my brown eyes?": answered for this shade's effect, as the website.
+                      if (p.attr('effect_intensity')?.value case final effect? when effect.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(t('pdp.onDarkEyes.$effect'), style: context.text.bodyMedium.copyWith(color: c.muted)),
+                      ],
                       const SizedBox(height: 6),
                       OptionBlock(
                         label: t('pdp.shade'),
@@ -313,7 +324,12 @@ class ProductScreen extends GetView<ProductController> {
                       OptionBlock(
                         label:
                             (controller.eachEye.value ? t('pdp.boxesPerEye') : t('pdp.boxes')) +
-                            (perBox == null ? '' : ' · ${t('pdp.lensesPerBox', {'n': perBox})}'),
+                            (perBox == null
+                                ? ''
+                                // A daily box lasts half as many days as it has lenses (two eyes), as the website.
+                                : p.attr('replacement_schedule')?.value == 'daily'
+                                ? ' · ${t('pdp.lensesDaily', {'n': perBox, 'days': (num.tryParse(perBox) ?? 0) ~/ 2})}'
+                                : ' · ${t('pdp.lensesPerBox', {'n': perBox})}'),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: QtyStepper(
@@ -376,6 +392,16 @@ class ProductScreen extends GetView<ProductController> {
                                 child: Text(text, style: context.text.bodyMedium.copyWith(color: c.textSecondary)),
                               ),
                             ],
+                          ),
+                        ),
+                      // "Which shade on dark brown eyes?": asked on WhatsApp, as shoppers here do (once a number is set).
+                      if (whatsappChat(t('common.whatsappAbout', {'about': p.name})) case final chat?)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed: () => launchUrl(chat, mode: LaunchMode.externalApplication),
+                            icon: const Icon(AppIcons.chat, size: 18),
+                            label: Text(t('info.whatsapp')),
                           ),
                         ),
                     ],

@@ -87,12 +87,18 @@ class PrimzeeApp extends StatelessWidget {
         title: 'PRIMZEE',
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: rootMessengerKey,
-        theme: AppTheme.night(arabic: WordsService.to.isArabic),
+        theme: AppTheme.day(arabic: WordsService.to.isArabic),
+        darkTheme: AppTheme.night(arabic: WordsService.to.isArabic),
+        themeMode: AppTheme.mode,
         // Arabic turns the whole app right to left.
         locale: WordsService.to.locale.value,
         supportedLocales: const [Locale('en'), Locale('ar')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        initialRoute: ConfigService.to.updateRequired ? AppRoutes.update : AppRoutes.home,
+        initialRoute: ConfigService.to.updateRequired
+            ? AppRoutes.update
+            : ConfigService.to.welcome.isNotEmpty
+            ? AppRoutes.welcome
+            : AppRoutes.home,
         getPages: AppRoutes.pages,
         defaultTransition: Transition.native,
         builder: (context, child) {

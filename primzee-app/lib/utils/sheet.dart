@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import 'package:primzee/utils/app_colors.dart';
 import 'package:primzee/utils/app_radius.dart';
+import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/widgets/glass.dart';
 
 /// Every bottom sheet opens through here: frosted glass with round top corners and its grab handle, tinted near
@@ -12,7 +12,7 @@ import 'package:primzee/widgets/glass.dart';
 Future<T?> openSheet<T>(Widget child) => Get.bottomSheet<T>(
   Glass(
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg))),
-    tint: AppColors.night.raised.withValues(alpha: .92),
+    tint: Get.context!.colors.raised.withValues(alpha: .92),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -22,7 +22,7 @@ Future<T?> openSheet<T>(Widget child) => Get.bottomSheet<T>(
             width: 36,
             height: 4,
             decoration: BoxDecoration(
-              color: AppColors.night.line2,
+              color: Get.context!.colors.line2,
               borderRadius: BorderRadius.circular(AppRadius.pill),
             ),
           ),

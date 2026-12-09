@@ -84,92 +84,97 @@ class HomeHero extends StatelessWidget {
                   left: AppSpace.screen,
                   right: AppSpace.screen,
                   bottom: 28,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: c.onBand.withValues(alpha: .12),
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          border: Border.all(color: c.onBand.withValues(alpha: .16)),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(8, 7, 14, 7),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 8,
-                            children: [
-                              IrisDot(shade.hex, size: 14),
-                              Flexible(
-                                child: Text(
-                                  caps(t('home.heroTag', {'n': shadeCount})),
-                                  style: context.text.labelSmall.copyWith(
-                                    color: c.onBand,
-                                    letterSpacing: arabic ? 0 : 2.2,
+                  // Display text grows less than body text (as iOS large titles), so with the biggest text the block
+                  // never climbs onto the logo.
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.onBand.withValues(alpha: .12),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            border: Border.all(color: c.onBand.withValues(alpha: .16)),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(8, 7, 14, 7),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 8,
+                              children: [
+                                IrisDot(shade.hex, size: 14),
+                                Flexible(
+                                  child: Text(
+                                    caps(t('home.heroTag', {'n': shadeCount})),
+                                    style: context.text.labelSmall.copyWith(
+                                      color: c.onBand,
+                                      letterSpacing: arabic ? 0 : 2.2,
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Semantics(
+                          header: true,
+                          // The italic words sit on their own line, as on the website.
+                          child: RichWords(
+                            t('home.heroTitle').replaceFirst('<em>', '\n<em>').replaceFirst(' \n', '\n'),
+                            dark: true,
+                            style: context.text.displayLarge.copyWith(color: c.onBand, fontSize: 40),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          t('home.heroLede'),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.bodyLarge.copyWith(
+                            color: c.bandText,
+                            fontWeight: FontWeight.w300,
+                            height: 1.55,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        FilledButton(
+                          onPressed: () => nav.tab.value = MainNavigationController.shop,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: c.onBand,
+                            foregroundColor: c.band,
+                            minimumSize: const Size.fromHeight(54),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 10,
+                            children: [
+                              Flexible(child: Text(caps(t('home.shopAll')), overflow: TextOverflow.ellipsis)),
+                              const Icon(AppIcons.arrowForward, size: 16),
                             ],
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 18),
-                      Semantics(
-                        header: true,
-                        // The italic words sit on their own line, as on the website.
-                        child: RichWords(
-                          t('home.heroTitle').replaceFirst('<em>', '\n<em>').replaceFirst(' \n', '\n'),
-                          dark: true,
-                          style: context.text.displayLarge.copyWith(color: c.onBand, fontSize: 40),
+                        const SizedBox(height: 10),
+                        OutlinedButton(
+                          onPressed: () => nav.tab.value = MainNavigationController.tryOn,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: c.onBand,
+                            backgroundColor: c.onBand.withValues(alpha: .08),
+                            side: BorderSide(color: c.onBand.withValues(alpha: .4)),
+                            minimumSize: const Size.fromHeight(54),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 10,
+                            children: [
+                              const Icon(AppIcons.eye, size: 18),
+                              Flexible(child: Text(caps(t('home.tryShade')), overflow: TextOverflow.ellipsis)),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        t('home.heroLede'),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.bodyLarge.copyWith(
-                          color: c.bandText,
-                          fontWeight: FontWeight.w300,
-                          height: 1.55,
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      FilledButton(
-                        onPressed: () => nav.tab.value = MainNavigationController.shop,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: c.onBand,
-                          foregroundColor: c.onCta,
-                          minimumSize: const Size.fromHeight(54),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 10,
-                          children: [
-                            Flexible(child: Text(caps(t('home.shopAll')), overflow: TextOverflow.ellipsis)),
-                            const Icon(AppIcons.arrowForward, size: 16),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton(
-                        onPressed: () => nav.tab.value = MainNavigationController.tryOn,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: c.onBand,
-                          backgroundColor: c.onBand.withValues(alpha: .08),
-                          side: BorderSide(color: c.onBand.withValues(alpha: .4)),
-                          minimumSize: const Size.fromHeight(54),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 10,
-                          children: [
-                            const Icon(AppIcons.eye, size: 18),
-                            Flexible(child: Text(caps(t('home.tryShade')), overflow: TextOverflow.ellipsis)),
-                          ],
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],

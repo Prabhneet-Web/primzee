@@ -21,7 +21,27 @@ class ProductGallery extends StatelessWidget {
     final p = controller.product.value!, v = controller.variant, views = controller.views, c = context.colors;
     final shown = controller.shown, at = views.indexOf(shown);
     Widget visual(String view) => switch (view) {
-      'worn' => NetImage(p.photo('eye_closeup', v.code)!.url, label: p.photo('eye_closeup', v.code)!.alt),
+      // Which eye it's shown on, as the website's caption: dark brown, as most shoppers here.
+      'worn' => Stack(
+        fit: StackFit.expand,
+        children: [
+          NetImage(p.photo('eye_closeup', v.code)!.url, label: p.photo('eye_closeup', v.code)!.alt),
+          PositionedDirectional(
+            end: 12,
+            bottom: 40,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: .62),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Text(t('pdp.wornCaption'), style: context.text.bodySmall.copyWith(color: Colors.white)),
+              ),
+            ),
+          ),
+        ],
+      ),
       'pack' => Padding(
         padding: const EdgeInsets.fromLTRB(56, 110, 56, 70),
         child: NetImage(p.photo('packshot', v.code)!.url, fit: BoxFit.contain, label: p.photo('packshot', v.code)!.alt),
@@ -37,7 +57,7 @@ class ProductGallery extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          DecoratedBox(decoration: aura(v.hex)),
+          DecoratedBox(decoration: aura(v.hex, day: context.colors.isDay)),
           PageView(
             controller: controller.pages,
             onPageChanged: (i) => controller.view.value = views[i],

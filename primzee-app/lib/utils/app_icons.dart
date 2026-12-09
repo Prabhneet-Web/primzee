@@ -32,6 +32,7 @@ abstract final class AppIcons {
   static const eye = IconData(0xe220, fontFamily: _light);
   static const eyeFill = IconData(0xe220, fontFamily: _fill);
   static const globe = IconData(0xe288, fontFamily: _light);
+  static const circleHalf = IconData(0xe18c, fontFamily: _light);
   static const back = IconData(0xe138, fontFamily: _light, matchTextDirection: true);
   static const chevron = IconData(0xe13a, fontFamily: _light, matchTextDirection: true);
   static const check = IconData(0xe182, fontFamily: _light);
