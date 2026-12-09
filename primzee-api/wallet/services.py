@@ -5,14 +5,15 @@ wallet is a Payment (method "wallet") on the order, like a gift card: never a di
 """
 
 import uuid
-from datetime import date, timedelta
-from decimal import Decimal
+from datetime import date, datetime, time, timedelta
+from decimal import ROUND_DOWN, Decimal
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core import signing
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Max, Min, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
@@ -125,6 +126,11 @@ def take(user, amount: Decimal, entry_type: str, sources=SPEND_ORDER, **links) -
         if left <= 0:
             break
     return made
+
+
+def min_use() -> Decimal:
+    """A wallet holding less than this can't pay at checkout yet (Settings > Wallet); 0: any balance."""
+    return _money("wallet_min_use")
 
 
 def step_up_amount() -> Decimal:
@@ -425,3 +431,37 @@ def remind_expiring() -> int:
         }
         message(lot.user, lot.user.email or "", "wallet.expiring", payload)
     return len(lots)
+
+
+def pay_bonuses() -> int:
+    """Nightly: a card top-up kept `wallet_bonus_days` earns `wallet_bonus_percent` of what's left on it, as bonus
+    credit, and again every further period it stays. The bonus itself earns nothing."""
+    rate, days = Decimal(str(store_settings.get("wallet_bonus_percent"))), int(store_settings.get("wallet_bonus_days"))
+    if rate <= 0 or not enabled():
+        return 0
+    # Held since the last bonus, or since the card payment landed; due once that day is `days` days back.
+    cutoff = datetime.combine(today() - timedelta(days=days - 1), time.min, tzinfo=DOHA)
+    due = (
+        usable()
+        .filter(source="top_up")
+        .annotate(since=Coalesce(Max("bonuses__created_at"), Min("transactions__created_at")))
+        .filter(since__lt=cutoff)
+        .values_list("pk", flat=True)
+    )
+    n = 0
+    for lot_id in due:
+        with transaction.atomic():
+            lot = WalletLot.objects.select_related("user").select_for_update(of=("self",)).get(pk=lot_id)
+            if lot.lot_status != "active" or lot.bonuses.filter(created_at__gte=cutoff).exists():
+                continue  # paid back meanwhile, or another run got here first
+            bonus = (lot.balance_amount * rate / 100).quantize(Decimal("0.01"), ROUND_DOWN)
+            if bonus <= 0:
+                continue
+            note = _("Wallet bonus: %(rate)s%% on %(amount)s kept %(days)s days") % {
+                "rate": f"{rate.normalize():f}",
+                "amount": f"QAR {lot.balance_amount:,.2f}",
+                "days": days,
+            }
+            credit(lot.user, "bonus", bonus, note=note, earned_on=lot)
+            n += 1
+    return n

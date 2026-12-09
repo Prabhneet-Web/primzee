@@ -72,6 +72,8 @@ def request_otp(phone: str, purpose: str = OtpChallenge.Purpose.LOGIN) -> None:
     if sent_last_hour >= settings.OTP_MAX_PER_HOUR:
         raise ApiError("otp_rate_limited", _("Too many codes requested. Please try again in an hour."), 429)
     code = f"{secrets.randbelow(10**6):06d}"
+    if settings.DEBUG and not settings.WHATSAPP_TOKEN and settings.DEV_OTP_CODE:
+        code = settings.DEV_OTP_CODE
     OtpChallenge.objects.create(
         destination=phone,
         channel=OtpChallenge.Channel.WHATSAPP,
@@ -79,6 +81,9 @@ def request_otp(phone: str, purpose: str = OtpChallenge.Purpose.LOGIN) -> None:
         code_hash=_code_hash(phone, code),
         expires_at=timezone.now() + settings.OTP_TTL,
     )
+    from engagement.services import count
+
+    count("otp_sent")  # with otp_verified: how many shoppers the WhatsApp step loses (Analytics)
     if settings.WHATSAPP_TOKEN:
         send_whatsapp_code(phone, code)
     elif settings.DEBUG:
@@ -145,6 +150,9 @@ def _consume_code(phone: str, code: str, purpose: str) -> None:
         elif hmac.compare_digest(challenge.code_hash, _code_hash(phone, latin_digits(code))):
             challenge.consumed_at = now
             challenge.save(update_fields=["consumed_at"])
+            from engagement.services import count
+
+            count("otp_verified")
             return
         else:
             challenge.attempt_count += 1  # committed: the raise below is outside the transaction
@@ -166,9 +174,22 @@ def verify_otp(phone: str, code: str) -> User:
     return user
 
 
-def verify_phone_for(user: User, phone: str, code: str) -> User:
-    """A signed-in shopper (e.g. Google / Apple) proves a mobile number, needed for cash on delivery."""
+ORDER_PHONES_TTL = 3600  # ponytail: kept in the cache for an hour, a table if orders need it longer
+
+
+def order_phones(user: User) -> list[str]:
+    """Mobiles this shopper confirmed at checkout for someone else (a sister's, a friend's): an order may use them."""
+    return cache.get(f"order-phones:{user.pk}") or []
+
+
+def verify_phone_for(user: User, phone: str, code: str, *, for_order: bool = False) -> User:
+    """A signed-in shopper proves a mobile number. From checkout (`for_order`) a number that isn't the account's own
+    is confirmed for orders only: the account never takes another person's number, or that person's sign-in would
+    open this account. From Profile it becomes the account's number."""
     _consume_code(phone, code, OtpChallenge.Purpose.VERIFY_CONTACT)
+    if for_order and phone != user.phone_number:
+        cache.set(f"order-phones:{user.pk}", [*order_phones(user), phone][-5:], ORDER_PHONES_TTL)
+        return user
     if User.objects.filter(phone_number=phone).exclude(pk=user.pk).exists():
         raise ApiError(
             "phone_in_use",

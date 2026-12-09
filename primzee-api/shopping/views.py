@@ -153,7 +153,9 @@ class CartCouponView(StoreView):
         data = CouponInput(data=request.data)
         data.is_valid(raise_exception=True)
         cart = self.cart_for_write()
-        services.set_coupon(cart, data.validated_data["coupon_code"])
+        services.set_coupon(
+            cart, data.validated_data["coupon_code"], request.user if request.user.is_authenticated else None
+        )
         return cart_response(request, cart)
 
     @extend_schema(responses=CartSerializer, tags=["cart"])

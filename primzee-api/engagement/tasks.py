@@ -1,9 +1,20 @@
+from datetime import date
+
 from celery import shared_task
 from django.core.mail import send_mail
 from django.utils import timezone, translation
+from django.utils.formats import date_format
 
 from engagement.models import Notification, NotificationTemplate
 from engagement.services import DEFAULTS
+
+
+def readable_day(value):
+    """A day in a message ("2027-12-05") as Qatar reads it, in the message's language: "5 December 2027"."""
+    try:
+        return date_format(date.fromisoformat(value), "j F Y") if isinstance(value, str) and len(value) == 10 else value
+    except ValueError:
+        return value
 
 
 @shared_task(autoretry_for=(OSError,), retry_backoff=True, max_retries=5)
@@ -21,7 +32,8 @@ def send_notification(notification_id: int) -> None:
             if template
             else (str(DEFAULTS[note.template_code][0]), str(DEFAULTS[note.template_code][1]))
         )
-    send_mail(subject.format(**note.payload), body.format(**note.payload), None, [note.recipient])
+        values = {k: readable_day(v) for k, v in note.payload.items()}
+    send_mail(subject.format(**values), body.format(**values), None, [note.recipient])
     note.notification_status, note.sent_at = "sent", timezone.now()
     note.save(update_fields=["notification_status", "sent_at"])
 

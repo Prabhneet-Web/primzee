@@ -225,6 +225,8 @@ class TodoSerializer(serializers.Serializer):
     out_for_delivery = serializers.IntegerField()
     pending_payment = serializers.IntegerField()
     returns = serializers.IntegerField()
+    to_collect = serializers.IntegerField(help_text="Approved returns whose boxes haven't arrived")
+    due_today = serializers.IntegerField(help_text="Orders to pack that were promised for today or earlier")
     refunds = serializers.IntegerField()
     reviews = serializers.IntegerField()
     questions = serializers.IntegerField()
@@ -276,6 +278,8 @@ def _todo(user) -> dict:
         "out_for_delivery": statuses.get("shipped", 0),
         "pending_payment": statuses.get("pending_payment", 0),
         "returns": Return.objects.filter(return_status="requested").count(),
+        "to_collect": Return.objects.filter(return_status="approved").count(),
+        "due_today": Order.objects.filter(order_status="processing", promised_by__lte=timezone.localdate()).count(),
         "refunds": Refund.objects.filter(refund_status__in=["requested", "processing"]).count(),
         "reviews": ProductReview.objects.filter(review_status="pending").count(),
         "questions": ProductQuestion.objects.filter(question_status="pending").count(),

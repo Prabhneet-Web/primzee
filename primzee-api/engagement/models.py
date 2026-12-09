@@ -118,6 +118,7 @@ class Placement(models.TextChoices):
     HOME_HERO = "home_hero"
     HOME_STRIP = "home_strip"
     CATEGORY_TOP = "category_top"
+    APP_WELCOME = "app_welcome"  # the app's first-open slides
 
 
 class Banner(models.Model):
@@ -251,6 +252,12 @@ class ShopEvent(models.TextChoices):
     CHECKOUT = "checkout"  # opened the checkout
     TRYON_OPEN = "tryon_open"  # the try-on opened on a device that can run it
     TRYON_ADD = "tryon_add"  # a shade added to the bag from the try-on
+    OTP_SENT = "otp_sent"  # a WhatsApp code sent (sign-in or confirming a mobile)
+    OTP_VERIFIED = "otp_verified"  # a WhatsApp code typed in right
+    PAYMENT_OPENED = "payment_opened"  # the card page opened for an order
+    PAYMENT_FAILED = "payment_failed"  # a card payment refused
+    SEARCH_EMPTY = "search_empty"  # a search that found nothing
+    POWER_SOLD_OUT = "power_sold_out"  # a shopper chose a power that's sold out in that shade
 
 
 class DailyCount(models.Model):
@@ -260,13 +267,16 @@ class DailyCount(models.Model):
     day = models.DateField()
     event = models.CharField(max_length=20, choices=ShopEvent.choices)
     product = models.ForeignKey("catalog.Product", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    channel = models.CharField(max_length=8, blank=True, default="", db_default="")  # web / app ("" = not known)
     count = models.PositiveIntegerField(default=0, db_default=0)
 
     class Meta:
         db_table = "daily_counts"
         constraints = [
             models.UniqueConstraint(
-                fields=["day", "event", "product"], nulls_distinct=False, name="daily_counts_one_row_per_thing"
+                fields=["day", "event", "product", "channel"],
+                nulls_distinct=False,
+                name="daily_counts_one_row_per_thing",
             ),
             in_choices("daily_counts_event_check", "event", ShopEvent),
         ]

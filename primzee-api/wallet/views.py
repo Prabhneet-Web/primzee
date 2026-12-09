@@ -38,6 +38,13 @@ class WalletSerializer(serializers.Serializer):
     top_up_amounts = serializers.ListField(child=serializers.IntegerField())
     top_up_min = serializers.DecimalField(max_digits=12, decimal_places=3)
     top_up_max = serializers.DecimalField(max_digits=12, decimal_places=3)
+    min_use = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="A balance below this can't pay at checkout yet (0: any)"
+    )
+    bonus_percent = serializers.DecimalField(
+        max_digits=5, decimal_places=2, help_text="Top-ups kept bonus_days earn this share as credit (0: no bonus)"
+    )
+    bonus_days = serializers.IntegerField()
 
 
 class WalletRowSerializer(serializers.Serializer):
@@ -87,6 +94,9 @@ class WalletView(APIView):
                     "top_up_amounts": get("wallet_top_up_amounts"),
                     "top_up_min": Decimal(str(get("wallet_top_up_min"))),
                     "top_up_max": Decimal(str(get("wallet_top_up_max"))),
+                    "min_use": services.min_use(),
+                    "bonus_percent": Decimal(str(get("wallet_bonus_percent"))),
+                    "bonus_days": get("wallet_bonus_days"),
                 }
             ).data
         )

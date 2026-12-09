@@ -72,6 +72,7 @@ class User(AbstractBaseUser, Timestamped):
     email_verified_at = models.DateTimeField(null=True, blank=True)
     phone_verified_at = models.DateTimeField(null=True, blank=True)
     marketing_opt_in_at = models.DateTimeField(null=True, blank=True)  # PDPPL: explicit opt-in, timestamped
+    whatsapp_opt_in_at = models.DateTimeField(null=True, blank=True)  # offers on WhatsApp: its own opt-in
     roles = models.ManyToManyField(Role, db_table="user_roles", blank=True, related_name="users")
 
     objects = UserManager()

@@ -1,4 +1,5 @@
-"""Digital gift cards: bought by card, emailed on the chosen day, spent at checkout until the balance is used up.
+"""Digital gift cards: bought by a signed-in shopper, who always sees the code (to pass on themselves); also emailed
+to the recipient on the chosen day when their email was given. Spent at checkout until the balance is used up.
 
 A card is a liability, not revenue: buying one is a Payment for the card (no order); spending it is a Payment of
 method "gift_card" on the order. Every balance change is a GiftCardTransaction, made under a row lock.
@@ -14,6 +15,7 @@ from django.conf import settings
 from django.core import signing
 from django.db import transaction
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 
 from administration import store_settings
@@ -64,7 +66,7 @@ def usable(code: str, *, lock: bool = False) -> tuple[GiftCard | None, str]:
     if card.card_status == "void":
         return None, _("This gift card has been cancelled. Contact us if you think that's a mistake.")
     if card.expires_on and card.expires_on < today():
-        return None, _("This gift card expired on %(date)s.") % {"date": card.expires_on.isoformat()}
+        return None, _("This gift card expired on %(date)s.") % {"date": date_format(card.expires_on, "j F Y")}
     if card.balance_amount <= 0:
         return None, _("This gift card has been used up.")
     return card, ""
@@ -174,7 +176,7 @@ def activate(card: GiftCard) -> None:
 
 
 def deliver(card_id: int) -> None:
-    """Email the code to the recipient (and tell the buyer); sent once."""
+    """Email the code to the recipient, if their email was given, and to the buyer; sent once."""
     with transaction.atomic():
         card = GiftCard.objects.select_for_update().get(pk=card_id)
         if card.sent_at or card.card_status != "active":
@@ -189,10 +191,12 @@ def deliver(card_id: int) -> None:
         "gift_message": card.gift_message,
         "expires_on": card.expires_on.isoformat() if card.expires_on else "",
         "url": f"{settings.SITE_URL}/{card.language_code}/shop",
+        "account_url": f"{settings.SITE_URL}/{card.language_code}/account?tab=gift-cards",
     }
     lang = card.language_code
+    to_buyer = "gift_card.sent" if card.recipient_email else "gift_card.ready"
     transaction.on_commit(lambda: message(None, card.recipient_email, "gift_card.received", payload, lang))
-    transaction.on_commit(lambda: message(card.purchaser_user, card.purchaser_email, "gift_card.sent", payload, lang))
+    transaction.on_commit(lambda: message(card.purchaser_user, card.purchaser_email, to_buyer, payload, lang))
 
 
 def send_due() -> int:

@@ -672,6 +672,19 @@ class BulkSkusView(StaffView):
                 _("The 'was' price must be higher than the price, or empty."),
                 fields={"compare_at_amount": ["too_low"]},
             )
+        if (
+            price is not None
+            and "compare_at_amount" not in changes
+            and skus.filter(compare_at_amount__lte=price).exists()
+        ):
+            raise ApiError(
+                "price_above_compare_at",
+                _(
+                    "Some of these powers have a 'was' price at or below the new price. "
+                    "Clear the 'was' price too, or set a lower price."
+                ),
+                fields={"price_amount": ["above_compare_at"]},
+            )
         updated = skus.update(**changes)
         audit(
             request,

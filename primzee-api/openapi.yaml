@@ -2720,6 +2720,81 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/admin/message-wording:
+    get:
+      operationId: admin_message_wording_list
+      description: 'Every message, each in English and Arabic: the wording in use
+        now, edited or PRIMZEE''s own.'
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Wording'
+          description: ''
+  /api/v1/admin/message-wording/{code}:
+    put:
+      operationId: admin_message_wording_update
+      description: PUT saves one language's wording; DELETE (?language=) goes back
+        to PRIMZEE's own.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WordingInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wording'
+          description: ''
+    delete:
+      operationId: admin_message_wording_destroy
+      description: PUT saves one language's wording; DELETE (?language=) goes back
+        to PRIMZEE's own.
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: language
+        schema:
+          type: string
+          enum:
+          - ar
+          - en
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wording'
+          description: ''
   /api/v1/admin/messages:
     get:
       operationId: admin_messages_list
@@ -2947,6 +3022,11 @@ paths:
           type: string
           format: date
         description: Orders booked into a window on this day
+      - in: query
+        name: due
+        schema:
+          type: boolean
+        description: Only orders promised for today or earlier
       - in: query
         name: group
         schema:
@@ -4325,7 +4405,8 @@ paths:
   /api/v1/admin/returns/{return_number}/approve:
     post:
       operationId: admin_returns_approve_create
-      description: Tell the customer to send the unopened boxes back.
+      description: Tell the customer the return is accepted, with the day the boxes
+        are collected if it's known.
       parameters:
       - in: path
         name: return_number
@@ -4334,6 +4415,38 @@ paths:
         required: true
       tags:
       - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectInputRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Return'
+          description: ''
+  /api/v1/admin/returns/{return_number}/collect-on:
+    post:
+      operationId: admin_returns_collect_on_create
+      description: Set or change the collection day of an approved return (the shopper
+        sees it on the order).
+      parameters:
+      - in: path
+        name: return_number
+        schema:
+          type: string
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectInputRequest'
       security:
       - jwtAuth: []
       responses:
@@ -5642,6 +5755,7 @@ paths:
         schema:
           type: string
           enum:
+          - bonus
           - gift_card
           - goodwill
           - promo
@@ -5977,6 +6091,38 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/store/address-from-location:
+    get:
+      operationId: store_address_from_location_retrieve
+      parameters:
+      - in: query
+        name: latitude
+        schema:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+        required: true
+      - in: query
+        name: longitude
+        schema:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+        required: true
+      tags:
+      - checkout
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FoundAddress'
+          description: ''
   /api/v1/store/app-config:
     get:
       operationId: store_app_config_retrieve
@@ -6002,6 +6148,7 @@ paths:
         schema:
           type: string
           enum:
+          - app_welcome
           - category_top
           - home_hero
           - home_strip
@@ -6241,8 +6388,9 @@ paths:
   /api/v1/store/gift-cards:
     post:
       operationId: store_gift_cards_create
-      description: Signed in or not; paid by card, Apple Pay or Google Pay (not cash
-        on delivery).
+      description: |-
+        Signed in only, so the code stays in the buyer's account to pass on, whatever happens to an email. Paid by
+        card, Apple Pay or Google Pay (not cash on delivery).
       tags:
       - gift cards
       requestBody:
@@ -6253,7 +6401,6 @@ paths:
         required: true
       security:
       - jwtAuth: []
-      - {}
       responses:
         '201':
           content:
@@ -6440,6 +6587,24 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+          description: ''
+  /api/v1/store/me/gift-cards:
+    get:
+      operationId: store_me_gift_cards_list
+      description: 'The cards this shopper bought, paid ones only, each with its whole
+        code: theirs to pass on.'
+      tags:
+      - gift cards
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BoughtCard'
           description: ''
   /api/v1/store/me/identities:
     post:
@@ -8692,6 +8857,11 @@ components:
           type: string
         licence_number:
           type: string
+        company:
+          type: object
+          additionalProperties:
+            type: string
+          description: 'The seller: name, cr, address, phone (empty when not set)'
         same_day_cutoff:
           type: string
         payment_methods:
@@ -8768,6 +8938,7 @@ components:
             null hides the offer
       required:
       - cod_max_order_amount
+      - company
       - contact_topics
       - delivery_options
       - footer_links
@@ -9394,6 +9565,68 @@ components:
     BlankEnum:
       enum:
       - ''
+    BoughtCard:
+      type: object
+      properties:
+        code:
+          type: string
+          readOnly: true
+        initial_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        balance_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        currency_code:
+          type: string
+          readOnly: true
+        state:
+          type: string
+          readOnly: true
+          description: active, used_up, expired or void
+        recipient_name:
+          type: string
+          readOnly: true
+        recipient_email:
+          type: string
+          format: email
+          readOnly: true
+        gift_message:
+          type: string
+          readOnly: true
+        send_on:
+          type: string
+          format: date
+          readOnly: true
+        sent:
+          type: boolean
+          readOnly: true
+        expires_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - balance_amount
+      - code
+      - created_at
+      - currency_code
+      - expires_on
+      - gift_message
+      - initial_amount
+      - recipient_email
+      - recipient_name
+      - send_on
+      - sent
+      - state
     Brand:
       type: object
       properties:
@@ -9471,10 +9704,14 @@ components:
           minLength: 1
           maxLength: 120
         recipient_email:
-          type: string
-          format: email
-          minLength: 1
-          maxLength: 254
+          description: 'Optional: we email the code too'
+          oneOf:
+          - type: string
+            format: email
+            default: ''
+            maxLength: 254
+          - type: string
+            maxLength: 0
         gift_message:
           type: string
           default: ''
@@ -9482,16 +9719,20 @@ components:
         send_on:
           type: string
           format: date
-          description: Today, or a later day (up to a year ahead)
+          description: 'The day it''s emailed: today, or a later day (up to a year
+            ahead)'
         purchaser_name:
           type: string
           minLength: 1
           maxLength: 120
         purchaser_email:
-          type: string
-          format: email
-          minLength: 1
-          maxLength: 254
+          oneOf:
+          - type: string
+            format: email
+            default: ''
+            maxLength: 254
+          - type: string
+            maxLength: 0
         payment_method:
           $ref: '#/components/schemas/CardPaymentMethodEnum'
         return_url:
@@ -9501,9 +9742,7 @@ components:
       required:
       - amount
       - payment_method
-      - purchaser_email
       - purchaser_name
-      - recipient_email
       - recipient_name
       - return_url
       - send_on
@@ -9635,6 +9874,11 @@ components:
           description: Paid from the wallet
         wallet_error:
           type: string
+        cod_fee:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Cash on delivery fee, already inside `shipping`
         amount_due:
           type: string
           format: decimal
@@ -9651,6 +9895,9 @@ components:
           readOnly: true
         cod_available:
           type: boolean
+        cod_unavailable_reason:
+          type: string
+          description: Why cash on delivery isn't offered, in plain words
         payment_methods:
           type: array
           items:
@@ -9669,6 +9916,8 @@ components:
       - amount_due
       - cart_token
       - cod_available
+      - cod_fee
+      - cod_unavailable_reason
       - coupon_code
       - coupon_error
       - currency_code
@@ -10012,6 +10261,11 @@ components:
           description: Paid from the wallet
         wallet_error:
           type: string
+        cod_fee:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Cash on delivery fee, already inside `shipping`
         amount_due:
           type: string
           format: decimal
@@ -10028,6 +10282,9 @@ components:
           readOnly: true
         cod_available:
           type: boolean
+        cod_unavailable_reason:
+          type: string
+          description: Why cash on delivery isn't offered, in plain words
         payment_methods:
           type: array
           items:
@@ -10065,6 +10322,8 @@ components:
       required:
       - amount_due
       - cod_available
+      - cod_fee
+      - cod_unavailable_reason
       - coupon_code
       - coupon_error
       - currency_code
@@ -10125,8 +10384,14 @@ components:
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
           description: 'Up to this much needs no code: what checkout applies by itself'
+        min_use:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: 'A balance below this can''t pay yet (0: any balance)'
       required:
       - balance
+      - min_use
       - step_up_amount
       - step_up_needed
     CloseInputRequest:
@@ -10159,6 +10424,14 @@ components:
       - back
       - customers
       - month
+    CollectInputRequest:
+      type: object
+      properties:
+        collect_on:
+          type: string
+          format: date
+          nullable: true
+          description: The day staff collect the boxes
     Collection:
       type: object
       properties:
@@ -10244,12 +10517,16 @@ components:
           minLength: 1
           maxLength: 120
         email:
-          type: string
-          format: email
-          minLength: 1
-          maxLength: 254
+          oneOf:
+          - type: string
+            format: email
+            default: ''
+            maxLength: 254
+          - type: string
+            maxLength: 0
         phone_number:
           type: string
+          default: ''
           maxLength: 20
         topic:
           type: string
@@ -10264,7 +10541,6 @@ components:
           minLength: 1
           maxLength: 4000
       required:
-      - email
       - message
       - name
       - topic
@@ -11116,12 +11392,16 @@ components:
       - product_view
       - checkout
       - tryon_open
+      - search_empty
+      - power_sold_out
       type: string
       description: |-
         * `visit` - visit
         * `product_view` - product_view
         * `checkout` - checkout
         * `tryon_open` - tryon_open
+        * `search_empty` - search_empty
+        * `power_sold_out` - power_sold_out
     EventInputRequest:
       type: object
       properties:
@@ -11130,7 +11410,7 @@ components:
         product_slug:
           type: string
           minLength: 1
-          description: With product_view
+          description: With product_view, power_sold_out
           maxLength: 170
           pattern: ^[-a-zA-Z0-9_]+$
       required:
@@ -11363,6 +11643,17 @@ components:
         * `help` - Help
         * `legal` - Legal
         * `` - Not in the footer
+    FoundAddress:
+      type: object
+      properties:
+        city:
+          type: string
+        address_line:
+          type: string
+          description: Street and area; empty when the map has neither
+      required:
+      - address_line
+      - city
     GenerateInputRequest:
       type: object
       properties:
@@ -11463,7 +11754,8 @@ components:
           readOnly: true
         code:
           type: string
-          maxLength: 24
+          readOnly: true
+          description: Last 4 characters only
         initial_amount:
           type: string
           format: decimal
@@ -11574,9 +11866,22 @@ components:
           format: date
         sent:
           type: boolean
+        recipient_email:
+          type: string
+        code:
+          type: string
+          nullable: true
+          description: Only to the buyer, once paid
+        expires_on:
+          type: string
+          format: date
+          nullable: true
       required:
       - amount
       - card_status
+      - code
+      - expires_on
+      - recipient_email
       - recipient_name
       - send_on
       - sent
@@ -11588,7 +11893,8 @@ components:
           readOnly: true
         code:
           type: string
-          maxLength: 24
+          readOnly: true
+          description: Last 4 characters only
         initial_amount:
           type: string
           format: decimal
@@ -12416,6 +12722,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Step'
+        funnel_by_channel:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: '#/components/schemas/Step'
+          description: 'web / app: the same steps apart'
+        checkout_steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/Step'
+        missed:
+          type: object
+          additionalProperties:
+            type: integer
+          description: 'search_empty, power_sold_out: demand the shop couldn''t meet'
         tryon:
           $ref: '#/components/schemas/TryOnUse'
         channels:
@@ -12452,8 +12774,11 @@ components:
       required:
       - campaigns
       - channels
+      - checkout_steps
       - counting_since
       - funnel
+      - funnel_by_channel
+      - missed
       - products
       - sales_per_qar
       - sources
@@ -12493,11 +12818,20 @@ components:
         phone_verified:
           type: boolean
           readOnly: true
+        order_phones:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: Other mobiles confirmed at checkout for orders
         preferred_language:
           type: string
           maxLength: 5
         marketing_opt_in:
           type: boolean
+        whatsapp_offers:
+          type: boolean
+          description: Agreed to offers on WhatsApp (unticked)
         sign_in_methods:
           type: array
           items:
@@ -12511,6 +12845,7 @@ components:
           description: Google / Apple accounts connected, with their email
       required:
       - identities
+      - order_phones
       - phone_number
       - phone_verified
       - sign_in_methods
@@ -13178,6 +13513,11 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        cod_fee:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Part of `shipping`, on its own line.
         total:
           type: string
           format: decimal
@@ -13221,6 +13561,11 @@ components:
           type: string
           format: date
           nullable: true
+        promised_by:
+          type: string
+          format: date
+          nullable: true
+          description: The day it should arrive, promised when placed
         delivery_window:
           type: string
           readOnly: true
@@ -13243,6 +13588,13 @@ components:
         can_return:
           type: boolean
           readOnly: true
+        collect_on:
+          type: string
+          format: date
+          nullable: true
+          readOnly: true
+          description: An approved return's collection day, once staff set it (the
+            soonest)
         points_on_the_way:
           allOf:
           - $ref: '#/components/schemas/PointsComing'
@@ -13253,6 +13605,8 @@ components:
       required:
       - can_cancel
       - can_return
+      - cod_fee
+      - collect_on
       - currency_code
       - customer_email
       - customer_phone
@@ -13271,6 +13625,7 @@ components:
       - points_discount
       - points_on_the_way
       - points_redeemed
+      - promised_by
       - refunds
       - shipments
       - shipping
@@ -13738,6 +14093,9 @@ components:
           maxLength: 5
         marketing_opt_in:
           type: boolean
+        whatsapp_offers:
+          type: boolean
+          description: Agreed to offers on WhatsApp (unticked)
     PatchedMessageUpdateRequest:
       type: object
       properties:
@@ -14025,6 +14383,10 @@ components:
           type: string
           minLength: 1
           pattern: ^\d{6}$
+        for_order:
+          type: boolean
+          description: 'From checkout: confirm this number for orders, keep the account''s
+            own'
       required:
       - code
       - phone_number
@@ -14133,6 +14495,10 @@ components:
           type: string
           minLength: 1
           maxLength: 120
+        recipient_phone:
+          type: string
+          description: 'Someone else receives it: the courier calls them'
+          maxLength: 20
         city:
           type: string
           description: Not needed for pickup.
@@ -14204,6 +14570,13 @@ components:
           default: false
         accept_terms:
           type: boolean
+        expected_amount_due:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: The amount due the shopper saw; a different total now is refused
+            (409 total_changed)
         utm_source:
           type: string
           default: ''
@@ -14258,6 +14631,11 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        cod_fee:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Part of `shipping`, on its own line.
         total:
           type: string
           format: decimal
@@ -14301,6 +14679,11 @@ components:
           type: string
           format: date
           nullable: true
+        promised_by:
+          type: string
+          format: date
+          nullable: true
+          description: The day it should arrive, promised when placed
         delivery_window:
           type: string
           readOnly: true
@@ -14323,6 +14706,13 @@ components:
         can_return:
           type: boolean
           readOnly: true
+        collect_on:
+          type: string
+          format: date
+          nullable: true
+          readOnly: true
+          description: An approved return's collection day, once staff set it (the
+            soonest)
         points_on_the_way:
           allOf:
           - $ref: '#/components/schemas/PointsComing'
@@ -14336,6 +14726,8 @@ components:
       required:
       - can_cancel
       - can_return
+      - cod_fee
+      - collect_on
       - currency_code
       - customer_email
       - customer_phone
@@ -14355,6 +14747,7 @@ components:
       - points_discount
       - points_on_the_way
       - points_redeemed
+      - promised_by
       - refunds
       - shipments
       - shipping
@@ -14368,11 +14761,13 @@ components:
       - home_hero
       - home_strip
       - category_top
+      - app_welcome
       type: string
       description: |-
         * `home_hero` - Home Hero
         * `home_strip` - Home Strip
         * `category_top` - Category Top
+        * `app_welcome` - App Welcome
     PlanPickRequest:
       type: object
       properties:
@@ -15970,6 +16365,9 @@ components:
         whatsapp_url:
           type: string
           description: wa.me link with the refill message ready to send
+        whatsapp_offers:
+          type: boolean
+          description: The customer agreed to offers on WhatsApp
       required:
       - customer
       - days_left
@@ -15979,6 +16377,7 @@ components:
       - phone_number
       - runs_out_on
       - user_id
+      - whatsapp_offers
       - whatsapp_url
     Refills:
       type: object
@@ -16000,6 +16399,12 @@ components:
       properties:
         id:
           type: integer
+        bank:
+          allOf:
+          - $ref: '#/components/schemas/RefundBank'
+          nullable: true
+          readOnly: true
+          description: 'Where a cash order''s refund goes: account name and IBAN'
         order_number:
           type: string
           nullable: true
@@ -16033,6 +16438,7 @@ components:
           format: date-time
           nullable: true
       required:
+      - bank
       - completed_at
       - created_at
       - id
@@ -16043,6 +16449,16 @@ components:
       - refund_reason
       - refund_status
       - refund_to
+    RefundBank:
+      type: object
+      properties:
+        name:
+          type: string
+        iban:
+          type: string
+      required:
+      - iban
+      - name
     RefundToEnum:
       enum:
       - original
@@ -16230,12 +16646,26 @@ components:
           type: string
           format: date-time
           nullable: true
+        collect_on:
+          type: string
+          format: date
+          nullable: true
+          description: The day staff collect the boxes
+        refund_account_name:
+          type: string
+          description: 'A cash order''s refund: the bank account''s name'
+        refund_iban:
+          type: string
+          description: …and its IBAN; erased once the transfer is confirmed
       required:
       - boxes
+      - collect_on
       - customer_phone
       - items
       - order_number
       - reason_code
+      - refund_account_name
+      - refund_iban
       - refunds
       - requested_at
       - resolved_at
@@ -16270,6 +16700,15 @@ components:
 
             * `original` - original
             * `wallet` - wallet
+        refund_account_name:
+          type: string
+          default: ''
+          description: Cash orders refunded to a bank
+          maxLength: 120
+        refund_iban:
+          type: string
+          default: ''
+          maxLength: 40
       required:
       - items
       - unopened
@@ -16968,6 +17407,7 @@ components:
       enum:
       - integer
       - money
+      - percent
       - time
       - text
       - email
@@ -16976,6 +17416,8 @@ components:
       - origins
       - versions
       - weekdays
+      - dates
+      - areas
       - boolean
       - amounts
       - options
@@ -16985,6 +17427,7 @@ components:
       description: |-
         * `integer` - integer
         * `money` - money
+        * `percent` - percent
         * `time` - time
         * `text` - text
         * `email` - email
@@ -16993,6 +17436,8 @@ components:
         * `origins` - origins
         * `versions` - versions
         * `weekdays` - weekdays
+        * `dates` - dates
+        * `areas` - areas
         * `boolean` - boolean
         * `amounts` - amounts
         * `options` - options
@@ -17663,6 +18108,7 @@ components:
       - gift_card
       - refund
       - top_up
+      - bonus
       type: string
       description: |-
         * `promo` - Promo
@@ -17670,6 +18116,7 @@ components:
         * `gift_card` - Gift Card
         * `refund` - Refund
         * `top_up` - Top Up
+        * `bonus` - Bonus
     Speed:
       type: object
       properties:
@@ -17782,11 +18229,16 @@ components:
         by:
           type: string
           nullable: true
+        by_customer:
+          type: boolean
+          readOnly: true
+          description: The shopper did it (e.g. cancelled their own order)
         at:
           type: string
           format: date-time
       required:
       - at
+      - by_customer
       - from_status
       - note
       - to_status
@@ -17884,6 +18336,11 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        cod_fee:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Part of `shipping`, on its own line.
         total:
           type: string
           format: decimal
@@ -17925,6 +18382,11 @@ components:
           type: string
           format: date
           nullable: true
+        promised_by:
+          type: string
+          format: date
+          nullable: true
+          description: The day it should arrive, promised when placed
         delivery_window:
           type: string
           readOnly: true
@@ -17947,6 +18409,13 @@ components:
         can_return:
           type: boolean
           readOnly: true
+        collect_on:
+          type: string
+          format: date
+          nullable: true
+          readOnly: true
+          description: An approved return's collection day, once staff set it (the
+            soonest)
         points_on_the_way:
           allOf:
           - $ref: '#/components/schemas/PointsComing'
@@ -17962,6 +18431,9 @@ components:
           type: string
         cancellation_reason:
           type: string
+        channel:
+          type: string
+          description: web or app
         is_guest:
           type: boolean
           readOnly: true
@@ -17985,7 +18457,10 @@ components:
       - can_cancel
       - can_return
       - cancellation_reason
+      - channel
+      - cod_fee
       - cod_refusals
+      - collect_on
       - currency_code
       - customer_email
       - customer_id
@@ -18008,6 +18483,7 @@ components:
       - points_discount
       - points_on_the_way
       - points_redeemed
+      - promised_by
       - refunds
       - shipments
       - shipping
@@ -18125,6 +18601,9 @@ components:
           type: string
         item_count:
           type: integer
+        channel:
+          type: string
+          description: web or app ('' for orders placed before it was recorded)
         total:
           type: string
           format: decimal
@@ -18145,7 +18624,13 @@ components:
         pickup_point_name:
           type: string
           readOnly: true
+        promised_by:
+          type: string
+          format: date
+          nullable: true
+          description: The day it should arrive
       required:
+      - channel
       - customer_email
       - customer_phone
       - delivery_date
@@ -18157,6 +18642,7 @@ components:
       - payment_status
       - pickup_point_name
       - placed_at
+      - promised_by
       - recipient_name
       - shipping_method_code
       - shipping_method_name
@@ -19133,6 +19619,12 @@ components:
           type: integer
         returns:
           type: integer
+        to_collect:
+          type: integer
+          description: Approved returns whose boxes haven't arrived
+        due_today:
+          type: integer
+          description: Orders to pack that were promised for today or earlier
         refunds:
           type: integer
         reviews:
@@ -19156,6 +19648,7 @@ components:
           type: integer
           description: Stock transfers on the way between warehouses
       required:
+      - due_today
       - expiring_lots
       - follow_ups
       - late_deliveries
@@ -19167,6 +19660,7 @@ components:
       - refunds
       - returns
       - reviews
+      - to_collect
       - to_pack
       - to_ship
       - transfers
@@ -19895,12 +20389,27 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        min_use:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: 'A balance below this can''t pay at checkout yet (0: any)'
+        bonus_percent:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          description: 'Top-ups kept bonus_days earn this share as credit (0: no bonus)'
+        bonus_days:
+          type: integer
       required:
       - balance
+      - bonus_days
+      - bonus_percent
       - by_source
       - enabled
       - expiring_amount
       - expiring_on
+      - min_use
       - top_up_amounts
       - top_up_max
       - top_up_min
@@ -19970,7 +20479,7 @@ components:
         amount:
           type: string
           format: decimal
-          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
           description: Positive adds; negative takes back promo and goodwill credit
         note:
           type: string
@@ -20428,6 +20937,62 @@ components:
           maxItems: 100
       required:
       - variant_codes
+    Wording:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        placeholders:
+          type: array
+          items:
+            type: string
+          description: Filled in when it's sent
+        en:
+          $ref: '#/components/schemas/WordingText'
+        ar:
+          $ref: '#/components/schemas/WordingText'
+      required:
+      - ar
+      - code
+      - en
+      - name
+      - placeholders
+    WordingInputRequest:
+      type: object
+      properties:
+        language:
+          type: string
+          minLength: 1
+          description: en or ar
+          pattern: ^(en|ar)$
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 150
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+      required:
+      - body
+      - language
+      - subject
+    WordingText:
+      type: object
+      properties:
+        subject:
+          type: string
+        body:
+          type: string
+        edited:
+          type: boolean
+          description: Staff changed it (else it's PRIMZEE's own wording)
+      required:
+      - body
+      - edited
+      - subject
   securitySchemes:
     jwtAuth:
       type: http

@@ -203,8 +203,8 @@ class NewsletterView(APIView):
 
 class ContactInput(serializers.Serializer):
     name = serializers.CharField(max_length=120)
-    email = serializers.EmailField(max_length=254)
-    phone_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    email = serializers.EmailField(max_length=254, required=False, allow_blank=True, default="")
+    phone_number = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
     topic = serializers.CharField(max_length=30, help_text="A value from app-config contact_topics.")
     order_number = serializers.CharField(max_length=20, required=False, allow_blank=True)
     message = serializers.CharField(max_length=4000)
@@ -216,6 +216,12 @@ class ContactInput(serializers.Serializer):
             raise serializers.ValidationError(_("Pick a topic from the list."))
         return value
 
+    def validate(self, attrs: dict) -> dict:
+        # Many shoppers here would rather give a mobile (an answer by WhatsApp) than an email: either will do.
+        if not attrs["email"] and not attrs["phone_number"].strip():
+            raise serializers.ValidationError({"email": _("Give an email or a mobile number, so we can answer you.")})
+        return attrs
+
 
 def keep_message(v: dict) -> ContactMessage:
     """Stores a contact message for the admin's inbox, matched to the customer (same email, else same phone) and to
@@ -226,7 +232,7 @@ def keep_message(v: dict) -> ContactMessage:
 
     shoppers = User.objects.filter(is_staff=False)
     phone = normalize_phone(v.get("phone_number") or "") if v.get("phone_number") else ""
-    user = shoppers.filter(email__iexact=v["email"]).first() or (
+    user = (shoppers.filter(email__iexact=v["email"]).first() if v["email"] else None) or (
         shoppers.filter(phone_number=phone).first() if phone else None
     )
     number = (v.get("order_number") or "").strip().upper()
@@ -264,7 +270,7 @@ class ContactView(APIView):
             subject=f"[PRIMZEE {kept.topic_label}] {kept.name}",  # no line breaks in a header
             body=f"{body}\n\n{v['message']}",
             to=[store_settings.get("support_email")],
-            reply_to=[v["email"]],
+            reply_to=[v["email"]] if v["email"] else [],
         ).send()
         return Response(status=202)
 
@@ -361,8 +367,10 @@ class ReminderReplacedView(APIView):
 
 
 class EventInput(serializers.Serializer):
-    event = serializers.ChoiceField(["visit", "product_view", "checkout", "tryon_open"])
-    product_slug = serializers.SlugField(max_length=170, required=False, help_text="With product_view")
+    event = serializers.ChoiceField(
+        ["visit", "product_view", "checkout", "tryon_open", "search_empty", "power_sold_out"]
+    )
+    product_slug = serializers.SlugField(max_length=170, required=False, help_text="With product_view, power_sold_out")
 
 
 BOTS = re.compile(r"bot|crawl|spider|slurp|preview|lighthouse|headless", re.IGNORECASE)
@@ -388,7 +396,7 @@ class EventView(APIView):
         if BOTS.search(request.headers.get("User-Agent", "")):
             return Response(status=204)
         product = None
-        if event == "product_view":
+        if event in ("product_view", "power_sold_out"):
             product = (
                 Product.objects.filter(
                     product_slug=data.validated_data.get("product_slug", ""), product_status="active"

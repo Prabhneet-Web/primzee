@@ -113,8 +113,8 @@ def test_a_friends_first_order_pays_the_referrer_once():
 
     own = client_for(layla)
     token = guest_with_bag(own, 1)
-    own.post("/api/v1/store/cart/coupon", {"coupon_code": code["code"]}, format="json", HTTP_X_CART_TOKEN=token)
-    assert "own referral code" in quote(own, token)["coupon_error"]
+    mine = own.post("/api/v1/store/cart/coupon", {"coupon_code": code["code"]}, format="json", HTTP_X_CART_TOKEN=token)
+    assert mine.status_code == 400 and "own referral code" in mine.json()["error"]["message"]  # never kept on the bag
 
     buyer = User.objects.create_user(phone_number="+97455559999", phone_verified_at=timezone.now())
     client = client_for(buyer)
@@ -135,8 +135,10 @@ def test_a_friends_first_order_pays_the_referrer_once():
 
     # A second order from the same friend gets no referral discount (first orders only).
     token = guest_with_bag(client, 1)
-    client.post("/api/v1/store/cart/coupon", {"coupon_code": code["code"]}, format="json", HTTP_X_CART_TOKEN=token)
-    assert quote(client, token)["coupon_error"]
+    again = client.post(
+        "/api/v1/store/cart/coupon", {"coupon_code": code["code"]}, format="json", HTTP_X_CART_TOKEN=token
+    )
+    assert again.status_code == 400 and again.json()["error"]["message"]  # refused, and not kept on the bag
 
 
 def test_the_nightly_job_never_pays_out_old_orders():

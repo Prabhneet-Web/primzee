@@ -4,6 +4,7 @@ from datetime import date
 
 from django.db.models import Count, OuterRef, Prefetch, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import get_language
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
@@ -36,6 +37,7 @@ class StaffOrderRowSerializer(serializers.Serializer):
     customer_phone = serializers.CharField()
     customer_email = serializers.CharField()
     item_count = serializers.IntegerField()
+    channel = serializers.CharField(help_text="web or app ('' for orders placed before it was recorded)")
     total = serializers.DecimalField(source="total_amount", max_digits=12, decimal_places=3)
     shipping_method_code = serializers.CharField(source="shipping_method.method_code")
     shipping_method_name = serializers.CharField(source="shipping_method.method_name")
@@ -43,6 +45,7 @@ class StaffOrderRowSerializer(serializers.Serializer):
     delivery_date = serializers.DateField(allow_null=True)
     delivery_window = serializers.SerializerMethodField()
     pickup_point_name = serializers.SerializerMethodField()
+    promised_by = serializers.DateField(allow_null=True, help_text="The day it should arrive")
 
     def get_delivery_window(self, order) -> str:
         return order.delivery_slot.slot_label if order.delivery_slot_id else ""
@@ -158,7 +161,11 @@ class StaffHistorySerializer(serializers.Serializer):
     to_status = serializers.CharField()
     note = serializers.CharField()
     by = serializers.CharField(source="changed_by_user.email", allow_null=True, default=None)
+    by_customer = serializers.SerializerMethodField(help_text="The shopper did it (e.g. cancelled their own order)")
     at = serializers.DateTimeField(source="created_at")
+
+    def get_by_customer(self, row) -> bool:
+        return bool(row.changed_by_user_id and not row.changed_by_user.is_staff)
 
 
 class StaffPaymentSerializer(serializers.Serializer):
@@ -187,6 +194,7 @@ class StaffOrderSerializer(OrderSerializer):
     refunds = StaffRefundSerializer(many=True)  # type: ignore[assignment]
     customer_note = serializers.CharField()
     cancellation_reason = serializers.CharField()
+    channel = serializers.CharField(help_text="web or app")
     is_guest = serializers.SerializerMethodField()
     customer_id = serializers.IntegerField(source="user_id", allow_null=True, help_text="Null for a guest")
     actions = serializers.SerializerMethodField(help_text="What this staff member can do next.")
@@ -276,6 +284,7 @@ class StaffOrdersView(StaffView):
             OpenApiParameter("shipping_method", int, description="A delivery option's id"),
             OpenApiParameter("city", str),
             OpenApiParameter("pack_in", int, description="Orders to pack whose boxes are all in this warehouse"),
+            OpenApiParameter("due", bool, description="Only orders promised for today or earlier"),
             OpenApiParameter("page", int),
             OpenApiParameter("page_size", int),
         ],
@@ -313,6 +322,8 @@ class StaffOrdersView(StaffView):
             orders = orders.filter(addresses__address_type="shipping", addresses__city__iexact=city)
         if warehouse := query_int(request, "pack_in", 0, 10**9):
             orders = orders.filter(pk__in=packable_in(warehouse))
+        if p.get("due") in ("1", "true"):  # must leave now: promised for today, or already late
+            orders = orders.filter(promised_by__lte=timezone.localdate())
         ordering = {
             "placed_at": "placed_at",
             "total": "total_amount",

@@ -5,6 +5,7 @@ can't promise a time. Pickup methods (carrier_code "pickup") need at least one a
 """
 
 from collections import Counter
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import TypedDict
 from zoneinfo import ZoneInfo
@@ -42,12 +43,45 @@ def _slots() -> list[DeliverySlot]:
     return list(DeliverySlot.objects.filter(is_active=True).order_by("sort_order", "start_time", "pk"))
 
 
+def days_off() -> Callable[[date], bool]:
+    """Whether a day has no deliveries: a holiday (Settings), or a weekday the drivers don't work. The settings are
+    read once, so checking many days costs one query."""
+    holidays, closed = store_settings.many("delivery_holidays", "delivery_closed_days")
+    return lambda day: day.isoformat() in set(holidays) or WEEKDAYS[day.weekday()] in set(closed)
+
+
+def arrives_by(method: ShippingMethod | None, placed: datetime, chosen_day: date | None = None) -> date | None:
+    """The day an order should arrive, promised when it's placed: the window's day if one was chosen; else the
+    method's longest time in working days (holidays and days off skipped). None for pickup."""
+    if chosen_day:
+        return chosen_day
+    if method is None or is_pickup(method):
+        return None
+    day, left, off = placed.astimezone(DOHA).date(), method.estimated_days_max, days_off()
+    while left > 0:
+        day += timedelta(days=1)
+        left -= not off(day)
+    return day
+
+
+def same_day_reaches(city: str) -> bool:
+    """Same-day reaches this city: no areas set means anywhere; else the city names one (English or Arabic, however
+    it's spelled: "Doha, West Bay", "الدوحة")."""
+    from catalog.services import plain
+
+    areas = store_settings.get("same_day_areas")
+    if not areas:
+        return True
+    typed = " ".join(plain(w) for w in city.split())
+    return any(plain(a[lang]) in typed for a in areas for lang in ("en", "ar") if a.get(lang))
+
+
 def _dates(method: ShippingMethod, today: date) -> list[date]:
-    closed = set(store_settings.get("delivery_closed_days"))
     first = today + timedelta(days=method.estimated_days_min)
     wanted = int(store_settings.get("delivery_days_ahead"))
-    days = (first + timedelta(days=i) for i in range(wanted + 7))  # a week's slack covers closed days
-    return [d for d in days if WEEKDAYS[d.weekday()] not in closed][:wanted]
+    days = (first + timedelta(days=i) for i in range(wanted + 30))  # slack for days off and holidays
+    off = days_off()
+    return [d for d in days if not off(d)][:wanted]
 
 
 def _open(slot: DeliverySlot, day: date, now: datetime, taken: int) -> bool:

@@ -13,6 +13,14 @@ from django.db.models.lookups import Exact
 
 from core.models import Timestamped, in_choices
 
+# Arabic letters written more than one way, made one for search: alef with hamza or madda, taa marbuta, alef
+# maqsura; the tatweel (ـ) is dropped. Used on the stored text and on what the shopper types (catalog.services).
+ARABIC_VARIANTS, ARABIC_PLAIN = "أإآةىـ", "اااهي"
+
+
+def plain_arabic(expression) -> Func:
+    return Func(expression, models.Value(ARABIC_VARIANTS), models.Value(ARABIC_PLAIN), function="translate")
+
 
 class Category(Timestamped):
     """A self-parented tree: a subcategory is a category with a parent."""
@@ -151,8 +159,13 @@ class Product(Timestamped):
     )
     requires_prescription = models.BooleanField(default=False, db_default=False)
     search_vector = models.GeneratedField(
+        # Arabic is indexed with its common spellings made one (see ARABIC_VARIANTS), as phones type it.
         expression=SearchVector(
-            "product_name", "short_description", "product_name_ar", "short_description_ar", config="simple"
+            "product_name",
+            "short_description",
+            plain_arabic(F("product_name_ar")),
+            plain_arabic(F("short_description_ar")),
+            config="simple",
         ),
         output_field=SearchVectorField(),
         db_persist=True,

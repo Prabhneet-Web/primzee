@@ -12,6 +12,7 @@ from django.utils.translation import gettext as _
 
 from administration import store_settings
 from core.errors import ApiError
+from core.i18n import localized
 from engagement.services import notify
 from inventory import services as stock
 from orders.models import CouponRedemption, Order, OrderAddress, OrderItem, OrderStatusHistory
@@ -31,6 +32,22 @@ ALLOWED: dict[str, set[str]] = {
     "partially_returned": {"returned"},
 }
 CANCELLABLE = {"pending_payment", "paid", "processing"}  # by the shopper: before packing
+
+
+def not_cancellable(order: Order) -> ApiError:
+    """Why a shopper can't cancel, in words that fit where the order is."""
+    status = order.order_status
+    if status in ("cancelled", "payment_failed"):
+        message = _("This order is already cancelled.")
+    elif status == "shipped":
+        message = _("This order is already on its way. Contact us to change it.")
+    elif status in ("delivered", "partially_returned", "returned"):
+        message = _("This order has been delivered. Contact us if something isn't right.")
+    else:
+        message = _("This order is already being packed. Contact us to change it.")
+    return ApiError("not_cancellable", message, 409)
+
+
 _ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"  # no 0/O/1/I: read over the phone
 
 
@@ -100,12 +117,26 @@ def place_order(
     use_wallet: Decimal = Decimal(0),
     channel: str = "",
     utm: tuple[str, str, str] = ("", "", ""),
+    expected_amount_due: Decimal | None = None,
 ) -> Order:
+    from identity.services import order_phones
+    from shopping.pricing import money
+    from shopping.services import sellable
+
     with transaction.atomic():
         cart = Cart.objects.select_for_update().get(pk=cart.pk)
         items = list(cart_items(cart))
         if not items:
             raise ApiError("empty_cart", _("Your bag is empty. Add a shade to continue."))
+        gone = next((i for i in items if not sellable(i.sku)), None)
+        if gone:  # switched off or archived by staff since it went in the bag
+            raise ApiError(
+                "sku_unavailable",
+                _("%(name)s is no longer available. Remove it from your bag to continue.")
+                % {"name": localized(gone.sku.variant, "variant_name")},
+                409,
+                fields={"sku_code": ["unavailable"]},
+            )
         if use_points and user:  # one order at a time spends this shopper's points
             type(user).objects.select_for_update().filter(pk=user.pk).first()
         priced = quote(
@@ -125,12 +156,11 @@ def place_order(
             raise ApiError("gift_card_unavailable", priced.gift_card_error, fields={"gift_card_code": ["unavailable"]})
         if use_points and priced.points_error:
             raise ApiError("points_unavailable", priced.points_error, fields={"use_points": ["unavailable"]})
-        if cart.coupon_id and priced.coupon_error:
-            raise ApiError("coupon_invalid", priced.coupon_error, fields={"coupon_code": ["invalid"]})
         if not priced.method or priced.method.method_code != method_code:
+            asked = next((o for o in priced.options if o.method.method_code == method_code), None)
             raise ApiError(
                 "shipping_unavailable",
-                _("That delivery option isn't available. Choose another."),
+                (asked and asked.note) or _("That delivery option isn't available. Choose another."),
                 fields={"shipping_method_code": ["unavailable"]},
             )
         if payment_method not in priced.payment_methods:
@@ -142,15 +172,31 @@ def place_order(
         stored = priced.gift_card_amount + priced.wallet_amount  # paid from a gift card and/or the wallet
         due = priced.total - stored  # what's left for the card or cash
         covered = stored > 0 and due == 0  # nothing else to pay
+        as_shown = expected_amount_due is not None and money(due, priced.currency) == money(
+            expected_amount_due, priced.currency
+        )
+        # A code on the bag that doesn't apply: refused with its reason when the shopper was counting on it, but left
+        # out when the total they saw already had no discount for it (it can't block every order).
+        if cart.coupon_id and priced.coupon_error and not as_shown:
+            raise ApiError("coupon_invalid", priced.coupon_error, fields={"coupon_code": ["invalid"]})
+        if expected_amount_due is not None and not as_shown:
+            # The bag changed in another tab or on another device, or a price changed, since the total was shown.
+            raise ApiError(
+                "total_changed",
+                _("Your bag or its prices changed. Check the new total, then place your order."),
+                409,
+            )
         cod = payment_method == "cash_on_delivery" and due > 0
         if cod and not priced.cod_available:
             raise ApiError(
-                "cod_unavailable", _("Cash on delivery isn't available for this order. Pay by card instead.")
+                "cod_unavailable",
+                priced.cod_unavailable_reason
+                or _("Cash on delivery isn't available for this order. Pay by card instead."),
             )
         # A mistyped number can't place an order: its mobile is confirmed by a WhatsApp code first (always for cash on
         # delivery; for every order while the store setting is on).
         if (cod or store_settings.get("verify_phone_for_orders")) and not (
-            user and user.phone_number == phone and user.phone_verified_at
+            user and ((user.phone_number == phone and user.phone_verified_at) or phone in order_phones(user))
         ):
             raise ApiError(
                 "phone_not_verified",
@@ -161,18 +207,30 @@ def place_order(
                 fields={"phone_number": ["not_verified"]},
             )
         point, slot, address = _where(priced.method, address, pickup_point_id, delivery_date, delivery_slot_id)
+        from shipping.delivery import arrives_by, same_day_reaches
+
+        if priced.method and priced.method.estimated_days_max == 0 and not same_day_reaches(address.get("city", "")):
+            areas = ", ".join(a["en"] for a in store_settings.get("same_day_areas"))
+            raise ApiError(
+                "same_day_area",
+                _("Same-day delivery reaches %(areas)s. Choose another delivery option, or check the city.")
+                % {"areas": areas},
+                fields={"city": ["outside_area"]},
+            )
 
         order = Order.objects.create(
             order_number=new_order_number(),
             user=user,
             customer_email=email,
             customer_phone=phone,
+            promised_by=arrives_by(priced.method, timezone.now(), delivery_date if slot else None),
             order_status="processing" if cod else "pending_payment",
             payment_status="unpaid",
             currency_code=priced.currency,
             subtotal_amount=priced.subtotal,
             discount_amount=priced.discount,
             shipping_amount=priced.shipping,
+            cod_fee_amount=priced.cod_fee,
             tax_amount=Decimal("0"),
             total_amount=priced.total,
             coupon=priced.coupon,
@@ -305,7 +363,7 @@ def cancel(order: Order, *, by=None, reason: str = "", refund_to: str = "origina
     from payments.models import Refund
 
     if by is not None and not by.is_staff and order.order_status not in CANCELLABLE:
-        raise ApiError("not_cancellable", _("This order is already being packed. Contact us to change it."), 409)
+        raise not_cancellable(order)
     with transaction.atomic():
         stock.release(order)
         if order.order_status in ("packed", "shipped"):  # staff only: refused or returned to sender
@@ -365,8 +423,10 @@ def request_return(
     user=None,
     refund_to: str = "original",
     reason_code: str = "other",
+    bank: tuple[str, str] = ("", ""),
 ):
-    """A return request for unopened boxes; staff approve and receive it, finance refunds (PRIMZEE Admin)."""
+    """A return request for unopened boxes; staff approve and receive it, finance refunds (PRIMZEE Admin). `bank`:
+    the account name and IBAN a cash order's refund goes to."""
     from django.db.models import Sum
 
     from shipping.models import Return, ReturnItem
@@ -380,6 +440,8 @@ def request_return(
             reason_code=reason_code,
             return_reason=reason[:255],
             refund_to="wallet" if refund_to == "wallet" and order.user_id else "original",
+            refund_account_name=bank[0][:120],
+            refund_iban=bank[1],
         )
         for code, quantity in lines:
             item = items.get(code)

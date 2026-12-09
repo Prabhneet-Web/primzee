@@ -32,6 +32,7 @@ class RefillRow(serializers.Serializer):
     runs_out_on = serializers.DateField()
     days_left = serializers.IntegerField(help_text="Negative: already out")
     whatsapp_url = serializers.CharField(help_text="wa.me link with the refill message ready to send")
+    whatsapp_offers = serializers.BooleanField(help_text="The customer agreed to offers on WhatsApp")
 
 
 class Refills(serializers.Serializer):
@@ -129,6 +130,8 @@ def _row(order, delivered_on: date, runs_out: date, today: date) -> dict:
         "runs_out_on": runs_out,
         "days_left": (runs_out - today).days,
         "whatsapp_url": f"https://wa.me/{digits}?text={quote(text)}",
+        # PDPPL: if a refill message counts as marketing (owner and lawyer to decide), only these may get one.
+        "whatsapp_offers": bool(user and user.whatsapp_opt_in_at),
     }
 
 

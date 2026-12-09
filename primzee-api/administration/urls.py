@@ -28,6 +28,7 @@ from administration import (
     tryon,
     wallet,
     warehouses,
+    wording,
 )
 from administration.staff import StaffMeView, StaffPasswordChangeView, TwoStepOffView, TwoStepView
 from content import views as content
@@ -111,6 +112,7 @@ urlpatterns = [
     path("returns/counts", returns.ReturnCounts.as_view()),
     path("returns/<str:return_number>", returns.ReturnView.as_view()),
     path("returns/<str:return_number>/approve", returns.ApproveView.as_view()),
+    path("returns/<str:return_number>/collect-on", returns.CollectOnView.as_view()),
     path("returns/<str:return_number>/reject", returns.RejectView.as_view()),
     path("returns/<str:return_number>/receive", returns.ReceiveView.as_view()),
     path("returns/<str:return_number>/refund", returns.RefundView.as_view()),
@@ -205,6 +207,8 @@ urlpatterns = [
     path("gift-cards/<int:card_id>/resend", giftcards.ResendView.as_view()),
     path("gift-cards/<int:card_id>/void", giftcards.VoidView.as_view()),
     path("site-text", content.AdminSiteTextsView.as_view()),
+    path("message-wording", wording.WordingsView.as_view()),
+    path("message-wording/<str:code>", wording.WordingView.as_view()),
     path("site-text/<str:text_key>", content.AdminSiteTextView.as_view()),
     path("pages", content.AdminPagesView.as_view()),
     path("pages/<slug:slug>", content.AdminPageView.as_view()),

@@ -42,7 +42,17 @@ DEFAULTS = {
     ),
     "gift_card.sent": (
         _("Your gift card for {recipient_name} is on its way"),
-        _("We've emailed your {amount} PRIMZEE gift card to {recipient_name}. Thank you."),
+        _(
+            "We've emailed your {amount} PRIMZEE gift card to {recipient_name}. Thank you.\n\nThe code, in case they "
+            "need it: {code}\nValid until {expires_on}.\n\nYour gift cards: {account_url}"
+        ),
+    ),
+    "gift_card.ready": (
+        _("Your gift card for {recipient_name} is ready"),
+        _(
+            "Your {amount} PRIMZEE gift card for {recipient_name} is ready. Thank you.\n\nCode: {code}\n"
+            "Valid until {expires_on}.\n\nSend them the code. It's always in your account too: {account_url}"
+        ),
     ),
     "wallet.credited": (
         _("{amount} added to your PRIMZEE wallet"),
@@ -111,16 +121,22 @@ def send_due_reminders() -> int:
     return sent
 
 
-def count(event: str, product_id: int | None = None) -> None:
-    """One more `event` today (per product where it has one), after the request's changes are saved: one statement,
-    so any number of shoppers at once can't lose a count, and nothing is counted for a request that failed."""
+def count(event: str, product_id: int | None = None, channel: str | None = None) -> None:
+    """One more `event` today (per product where it has one, per channel), after the request's changes are saved:
+    one statement, so any number of shoppers at once can't lose a count, and nothing is counted for a request that
+    failed. The channel is the request's (website or app) unless given, e.g. the order's for a gateway's webhook."""
+    from core.middleware import client
+
+    if channel is None:
+        name = client.get()
+        channel = "app" if name.startswith("primzee-app") else "web" if name.startswith("primzee-web") else ""
 
     def bump():
         with connection.cursor() as c:
             c.execute(
-                "INSERT INTO daily_counts (day, event, product_id, count) VALUES (%s, %s, %s, 1) "
-                "ON CONFLICT (day, event, product_id) DO UPDATE SET count = daily_counts.count + 1",
-                [timezone.localdate(), event, product_id],
+                "INSERT INTO daily_counts (day, event, product_id, channel, count) VALUES (%s, %s, %s, %s, 1) "
+                "ON CONFLICT (day, event, product_id, channel) DO UPDATE SET count = daily_counts.count + 1",
+                [timezone.localdate(), event, product_id, channel],
             )
 
     transaction.on_commit(bump)

@@ -9,8 +9,9 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Min, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -286,7 +287,8 @@ def _checks(today_totals: dict, start: date, end: date) -> list[dict]:
         add(
             "refunds_waiting",
             "warn",
-            _("%(n)s refunds are waiting to be paid") % {"n": waiting["n"]},
+            ngettext("%(n)s refund is waiting to be paid", "%(n)s refunds are waiting to be paid", waiting["n"])
+            % {"n": waiting["n"]},
             _("Customers are owed this money. Issue them in Refunds."),
             amount=waiting["total"],
             count=waiting["n"],
@@ -434,8 +436,12 @@ class JournalView(StaffView):
         account = request.query_params.get("account", "")
         if account and account not in books.ACCOUNTS:
             raise ApiError("unknown_account", _("There's no account %(code)s.") % {"code": account})
-        entries = [e for e in books.journal(start, end) if not account or any(a == account for a, _d, _c in e.lines)]
-        if request.query_params.get("export") == "csv":
+        csv = request.query_params.get("export") == "csv"
+        with translation.override("en" if csv else translation.get_language()):  # the accountant's file stays English
+            entries = [
+                e for e in books.journal(start, end) if not account or any(a == account for a, _d, _c in e.lines)
+            ]
+        if csv:
             rows = [
                 [e.on.isoformat(), e.key, e.kind, e.ref, e.memo, a, books.ACCOUNTS[a][0], d or "", c or ""]
                 for e in entries

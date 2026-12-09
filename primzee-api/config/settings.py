@@ -134,6 +134,7 @@ REST_FRAMEWORK = {
         "contact": "10/hour",
         "gift_card": "20/hour",
         "wallet_top_up": "10/hour",  # balance checks: codes can't be found by guessing
+        "geo": "60/hour",  # Use my location: OpenStreetMap's free lookup is shared by the whole shop
         "events": "1200/hour",  # anonymous shop counts; generous, as many phones share one mobile-network address
     },
 }
@@ -189,6 +190,9 @@ VTO_DEPLOY_TOKEN = env("VTO_DEPLOY_TOKEN", "")
 APPLE_CLIENT_IDS = [c for c in env("APPLE_CLIENT_IDS", "").split(",") if c]  # Services ID (web) and bundle id (app)
 OTP_MAX_ATTEMPTS = 5
 OTP_MAX_PER_HOUR = 5
+# Local testing only: every WhatsApp sign-in code is this (e.g. 123456). Ignored unless DEBUG is on and WhatsApp
+# isn't connected, so a live server can never use it.
+DEV_OTP_CODE = env("DEV_OTP_CODE", "")
 
 CORS_ALLOWED_ORIGINS = [o for o in env("CORS_ALLOWED_ORIGINS", "").split(",") if o]
 CORS_ALLOW_CREDENTIALS = True
@@ -214,6 +218,8 @@ CELERY_TASK_ACKS_LATE = True
 
 APP_ENV = env("APP_ENV", "development")  # development | staging | production
 SITE_URL = env("SITE_URL", "http://localhost:3000")  # PRIMZEE Web, for payment return links
+# OpenStreetMap asks every app to name itself on each address lookup (Use my location).
+GEOCODER_USER_AGENT = env("GEOCODER_USER_AGENT", f"PRIMZEE shop (+{SITE_URL})")
 ADMIN_URL = env("ADMIN_URL", "http://localhost:5173")  # PRIMZEE Admin, for staff invite and reset links
 # This API's own public address: links to uploaded images made outside a request (seed, imports). Not needed when
 # MEDIA_URL is already a full address (a CDN).

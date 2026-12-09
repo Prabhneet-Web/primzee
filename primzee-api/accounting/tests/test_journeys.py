@@ -15,6 +15,7 @@ from administration.tests.test_admin_returns import ADMIN, ask_return, delivered
 from inventory.models import InventoryLot
 from orders import services
 from orders.models import Order
+from orders.tests.test_checkout_edges import member
 from orders.tests.test_orders import SKU, guest_with_bag, place, webhook
 from payments.models import GiftCard, Payment
 from wallet.tests.test_wallet import shopper
@@ -36,7 +37,8 @@ def test_gift_card_bought_spent_and_voided(api):
         "payment_method": "card",
         "return_url": "http://localhost:3000/en/gift-cards/thanks",
     }
-    assert api.post("/api/v1/store/gift-cards", body, format="json").status_code == 201
+    _, buyer = member("+97455571004")  # only a signed-in shopper buys one
+    assert buyer.post("/api/v1/store/gift-cards", body, format="json").status_code == 201
     card = GiftCard.objects.get(recipient_email="huda@example.com")
     before = books_now()
     assert webhook(api, card.purchase_payments.get(), "captured").status_code == 200

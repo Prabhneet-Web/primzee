@@ -48,6 +48,9 @@ def start_payment(order: Order, method: str, return_url: str, api_base: str) -> 
     session = start(payment, safe_return_url(return_url), api_base)
     payment.provider_payment_reference = session.reference
     payment.save(update_fields=["provider_payment_reference", "updated_at"])
+    from engagement.services import count
+
+    count("payment_opened")  # with payment_failed and orders: where card checkouts are lost (Analytics)
     return session.redirect_url
 
 
@@ -110,6 +113,9 @@ def handle_event(provider: str, event: Event) -> None:
         elif event.event_type == "failed" and payment.payment_status == "initiated":
             payment.payment_status, payment.failure_code = "failed", str(event.payload.get("reason", ""))[:50]
             payment.save(update_fields=["payment_status", "failure_code", "updated_at"])
+            from engagement.services import count
+
+            count("payment_failed", channel=order.channel)  # the gateway calls, not the shopper: the order's channel
             if order.order_status == "pending_payment":
                 orders.mark_payment_failed(order)
         record.processed_at = timezone.now()

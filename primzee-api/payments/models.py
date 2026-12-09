@@ -166,7 +166,8 @@ class GiftCardStatus(models.TextChoices):
 
 
 class GiftCard(Timestamped):
-    """A digital gift card: bought by card, emailed to the recipient on send_on, spent at checkout until empty."""
+    """A digital gift card: bought by card, the code shown to the buyer, emailed to the recipient on send_on when
+    their email was given; spent at checkout until empty."""
 
     code = models.CharField(max_length=24, unique=True)  # PRZG-XXXX-XXXX-XXXX
     initial_amount = models.DecimalField(max_digits=12, decimal_places=3)
@@ -184,7 +185,7 @@ class GiftCard(Timestamped):
     purchaser_name = models.CharField(max_length=120)
     purchaser_email = models.EmailField(max_length=254)
     recipient_name = models.CharField(max_length=120)
-    recipient_email = models.EmailField(max_length=254)
+    recipient_email = models.EmailField(max_length=254)  # "" when the buyer passes the code on themselves
     gift_message = models.CharField(max_length=300, blank=True, default="", db_default="")
     language_code = models.CharField(max_length=5, default="en", db_default="en")  # of the email to the recipient
     send_on = models.DateField()

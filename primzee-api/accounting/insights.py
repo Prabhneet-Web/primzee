@@ -124,6 +124,11 @@ class ProductInterest(serializers.Serializer):
 class Marketing(serializers.Serializer):
     counting_since = serializers.DateField(allow_null=True, help_text="First day the shop counted visits")
     funnel = Step(many=True)
+    funnel_by_channel = serializers.DictField(child=Step(many=True), help_text="web / app: the same steps apart")
+    checkout_steps = Step(many=True)
+    missed = serializers.DictField(
+        child=serializers.IntegerField(), help_text="search_empty, power_sold_out: demand the shop couldn't meet"
+    )
     tryon = TryOnUse()
     channels = Source(many=True)
     sources = Source(many=True)
@@ -162,6 +167,21 @@ def marketing(start: date, end: date) -> dict:
     events = dict(counts.values_list("event").annotate(n=Sum("count")))
     funnel = [{"key": k, "count": events.get(k, 0)} for k in ("visit", "product_view", "bag_add", "checkout")] + [
         {"key": "order", "count": taken.count()}
+    ]
+    # The same steps for the website and the app apart: an app "visit" is each time it opens, so compare each with
+    # itself rather than with the other.
+    per_channel: dict[tuple[str, str], int] = {
+        (e, c): n for e, c, n in counts.values_list("event", "channel").annotate(n=Sum("count"))
+    }
+    orders_by = dict(taken.values_list("channel").annotate(n=Count("pk")))
+    funnel_by_channel = {
+        ch: [{"key": k, "count": per_channel.get((k, ch), 0)} for k in ("visit", "product_view", "bag_add", "checkout")]
+        + [{"key": "order", "count": orders_by.get(ch, 0)}]
+        for ch in ("web", "app")
+    }
+    checkout_steps = [
+        {"key": k, "count": events.get(k, 0)}
+        for k in ("checkout", "otp_sent", "otp_verified", "payment_opened", "payment_failed")
     ]
 
     lines = OrderItem.objects.filter(order__in=taken.values("pk"))
@@ -231,6 +251,9 @@ def marketing(start: date, end: date) -> dict:
     return {
         "counting_since": DailyCount.objects.aggregate(d=Min("day"))["d"],
         "funnel": funnel,
+        "funnel_by_channel": funnel_by_channel,
+        "checkout_steps": checkout_steps,
+        "missed": {"search_empty": events.get("search_empty", 0), "power_sold_out": events.get("power_sold_out", 0)},
         "tryon": tryon,
         "channels": _ranked(by_channel, firsts["channel"]),
         "sources": _ranked(dict(by_source), firsts["source"]),

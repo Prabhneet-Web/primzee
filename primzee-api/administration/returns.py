@@ -3,7 +3,7 @@
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field, inline_serializer
 from rest_framework import serializers
 from rest_framework.response import Response
 
@@ -47,6 +47,7 @@ class ReturnItemSerializer(serializers.Serializer):
 
 class RefundSerializer(serializers.Serializer):
     id = serializers.IntegerField()
+    bank = serializers.SerializerMethodField(help_text="Where a cash order's refund goes: account name and IBAN")
     order_number = serializers.CharField(source="order.order_number", allow_null=True, default=None)
     return_number = serializers.CharField(source="return_request.return_number", allow_null=True, default=None)
     refund_to = serializers.CharField(help_text="original | wallet")
@@ -59,6 +60,15 @@ class RefundSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
     completed_at = serializers.DateTimeField(allow_null=True)
 
+    @extend_schema_field(
+        inline_serializer(
+            "RefundBank", {"name": serializers.CharField(), "iban": serializers.CharField()}, allow_null=True
+        )
+    )
+    def get_bank(self, refund) -> dict | None:
+        ret = refund.return_request
+        return {"name": ret.refund_account_name, "iban": ret.refund_iban} if ret and ret.refund_iban else None
+
     def get_paid_back(self, refund) -> bool:
         return refund.paid_back_from_id is not None or refund.payment.wallet_lot_id is not None
 
@@ -67,6 +77,9 @@ class ReturnSerializer(ReturnRowSerializer):
     items = ReturnItemSerializer(many=True)
     refunds = RefundSerializer(many=True)
     resolved_at = serializers.DateTimeField(allow_null=True)
+    collect_on = serializers.DateField(allow_null=True, help_text="The day staff collect the boxes")
+    refund_account_name = serializers.CharField(help_text="A cash order's refund: the bank account's name")
+    refund_iban = serializers.CharField(help_text="…and its IBAN; erased once the transfer is confirmed")
 
 
 def _detail(number: str) -> Response:
@@ -131,6 +144,10 @@ class ReceiveInput(serializers.Serializer):
     items = serializers.ListField(child=ConditionInput(), min_length=1, max_length=100)
 
 
+class CollectInput(serializers.Serializer):
+    collect_on = serializers.DateField(required=False, allow_null=True, help_text="The day staff collect the boxes")
+
+
 class RejectInput(serializers.Serializer):
     reason = serializers.CharField(max_length=255, help_text="Kept in the audit log; the customer gets an email")
 
@@ -149,7 +166,9 @@ class _ReturnAction(StaffView):
             parsed.is_valid(raise_exception=True)
             data = parsed.validated_data
         if self.action == "approve":
-            returns.approve(ret)
+            returns.approve(ret, data.get("collect_on"))
+        elif self.action == "collect":
+            returns.collect_on(ret, data.get("collect_on"))
         elif self.action == "reject":
             returns.reject(ret)
         elif self.action == "receive":
@@ -162,11 +181,21 @@ class _ReturnAction(StaffView):
 
 
 class ApproveView(_ReturnAction):
-    """Tell the customer to send the unopened boxes back."""
+    """Tell the customer the return is accepted, with the day the boxes are collected if it's known."""
 
-    permissions, action = {"POST": "returns.update"}, "approve"
+    permissions, action, form = {"POST": "returns.update"}, "approve", CollectInput
 
-    @extend_schema(request=None, responses=ReturnSerializer, tags=["admin"])
+    @extend_schema(request=CollectInput, responses=ReturnSerializer, tags=["admin"])
+    def post(self, request, return_number: str):
+        return super().post(request, return_number)
+
+
+class CollectOnView(_ReturnAction):
+    """Set or change the collection day of an approved return (the shopper sees it on the order)."""
+
+    permissions, action, form = {"POST": "returns.update"}, "collect", CollectInput
+
+    @extend_schema(request=CollectInput, responses=ReturnSerializer, tags=["admin"])
     def post(self, request, return_number: str):
         return super().post(request, return_number)
 
@@ -236,6 +265,9 @@ class RefundActionView(StaffView):
             data = ConfirmInput(data=request.data)
             data.is_valid(raise_exception=True)
             payments.confirm_refund(refund, data.validated_data["provider_refund_reference"])
+            if (ret := refund.return_request) and ret.refund_iban:  # paid: the bank details aren't kept
+                ret.refund_account_name = ret.refund_iban = ""
+                ret.save(update_fields=["refund_account_name", "refund_iban"])
         audit(request, f"refund.{self.action}", refund, request.data or None)
         return Response(RefundSerializer(refund).data)
 

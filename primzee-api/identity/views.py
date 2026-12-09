@@ -87,8 +87,10 @@ def _session_response(request, access: str, refresh: str, body: dict, status_cod
         return Response({**body, "access": access, "refresh": refresh}, status=status_code)
     response = Response(body, status=status_code)
     access_cookie, refresh_cookie = cookie_names(request)
-    _set_cookie(response, access_cookie, access, int(settings.ACCESS_TOKEN_LIFETIME.total_seconds()))
     lifetime = int(settings.REFRESH_TOKEN_LIFETIME.total_seconds())
+    # The access cookie outlives its 15-minute token on purpose: an expired token is still sent, gets a 401 and is
+    # renewed. A cookie that vanished at 15 minutes made bag and checkout calls look like a guest's (an empty bag).
+    _set_cookie(response, access_cookie, access, lifetime)
     _set_cookie(response, refresh_cookie, refresh, lifetime, "/api/v1/auth/")
     _set_cookie(response, SESSION_HINT[client_platform(request)], "1", lifetime, httponly=False)
     return response

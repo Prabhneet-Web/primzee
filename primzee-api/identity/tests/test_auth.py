@@ -324,3 +324,19 @@ def test_forged_expired_and_unsigned_tokens_are_refused():
     staff.is_active = False  # removed staff: likewise
     staff.save()
     assert APIClient(HTTP_AUTHORIZATION=f"Bearer {good}").get("/api/v1/admin/me").status_code == 401
+
+
+def test_a_fixed_dev_code_works_only_locally(settings):
+    settings.DEV_OTP_CODE = "123456"
+    settings.WHATSAPP_TOKEN = ""
+    api = APIClient()
+
+    settings.DEBUG = True
+    api.post("/api/v1/auth/otp/request", PHONE, format="json")
+    signed_in = api.post("/api/v1/auth/otp/verify", {**PHONE, "code": "123456"}, format="json")
+    assert signed_in.status_code == 200
+
+    settings.DEBUG = False  # a live server never takes it (nor with WhatsApp connected)
+    assert api.post("/api/v1/auth/otp/request", {"phone_number": "+974 5555 0000"}, format="json").status_code == 503
+    challenge = OtpChallenge.objects.filter(destination="+97455550000").get()
+    assert challenge.code_hash != services._code_hash("+97455550000", "123456")

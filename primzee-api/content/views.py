@@ -69,14 +69,41 @@ class PageSerializer(PageLinkSerializer):
     @extend_schema_field(PageSectionSerializer(many=True))
     def get_sections(self, page) -> list[dict]:
         ar = get_language() == "ar"
+        facts = page_facts(ar)
         return [
             {
-                "heading": (ar and s.get("heading_ar")) or s["heading"],
-                "body": (ar and s.get("body_ar")) or s["body"],
+                "heading": fill_facts((ar and s.get("heading_ar")) or s["heading"], facts),
+                "body": fill_facts((ar and s.get("body_ar")) or s["body"], facts),
                 "anchor": s.get("anchor", ""),
             }
             for s in page.sections
         ]
+
+
+def page_facts(ar: bool) -> dict[str, str]:
+    """What a page may quote from Settings, so Help and Delivery never drift from what checkout charges:
+    {return_days}, {same_day_price}, {same_day_cutoff}, {cod_fee}, {cod_limit}."""
+    from administration import store_settings
+    from shipping.models import ShippingMethod
+
+    def qar(amount) -> str:
+        n = f"{float(amount):,.2f}".removesuffix(".00")
+        return f"{n} ر.ق." if ar else f"QAR {n}"
+
+    same_day = ShippingMethod.objects.filter(is_active=True, estimated_days_max=0).order_by("base_rate_amount").first()
+    return {
+        "return_days": str(store_settings.get("return_window_days")),
+        "same_day_cutoff": str(store_settings.get("same_day_cutoff")),
+        "same_day_price": qar(same_day.base_rate_amount) if same_day else "",
+        "cod_fee": qar(store_settings.get("cod_fee_amount")),
+        "cod_limit": qar(store_settings.get("cod_max_order_amount")),
+    }
+
+
+def fill_facts(text: str, facts: dict[str, str]) -> str:
+    for key, value in facts.items():
+        text = text.replace("{" + key + "}", value)
+    return text
 
 
 @public_cache

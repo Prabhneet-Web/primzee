@@ -59,6 +59,7 @@ class SettingSerializer(serializers.Serializer):
         [
             "integer",
             "money",
+            "percent",
             "time",
             "text",
             "email",
@@ -67,6 +68,8 @@ class SettingSerializer(serializers.Serializer):
             "origins",
             "versions",
             "weekdays",
+            "dates",
+            "areas",
             "boolean",
             "amounts",
             "options",

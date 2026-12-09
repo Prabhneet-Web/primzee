@@ -4,15 +4,17 @@ import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, time
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 
 from administration import store_settings
+from administration.store_settings import WEEKDAYS
 from shipping.models import PickupPoint, ShippingMethod
 from shopping.models import Cart, CartItem, Coupon
 
@@ -21,8 +23,8 @@ MINOR_UNITS = {"QAR": 2, "KWD": 3, "BHD": 3, "OMR": 3}  # shoppers are charged i
 ZERO = Decimal("0")
 
 
-def money(amount: Decimal, currency: str = "QAR") -> Decimal:
-    return amount.quantize(Decimal(1).scaleb(-MINOR_UNITS.get(currency, 2)), rounding=ROUND_HALF_UP)
+def money(amount: Decimal, currency: str = "QAR", rounding: str = ROUND_HALF_UP) -> Decimal:
+    return amount.quantize(Decimal(1).scaleb(-MINOR_UNITS.get(currency, 2)), rounding=rounding)
 
 
 @dataclass
@@ -69,7 +71,9 @@ class Quote:
     gift_card_error: str = ""
     wallet_amount: Decimal = ZERO  # paid from the shopper's wallet (a payment, like the gift card)
     wallet_error: str = ""
+    cod_fee: Decimal = ZERO  # inside `shipping`; named on its own line so the shopper sees what it is
     cod_available: bool = False
+    cod_unavailable_reason: str = ""  # why not, in the shopper's words ("" when it is offered or switched off)
     payment_methods: list[str] = field(default_factory=list)
     free_shipping_from: Decimal | None = None
     cart_token: uuid.UUID | None = None
@@ -205,7 +209,18 @@ def quote(
     _allocate(lines, discount, currency)
     free_shipping = bool(coupon and coupon.promotion.promotion_type == "free_shipping")
 
-    open_today = same_day_open()
+    holidays, closed, areas = store_settings.many("delivery_holidays", "delivery_closed_days", "same_day_areas")
+    today = timezone.now().astimezone(DOHA).date()
+    day_off = today.isoformat() in holidays or WEEKDAYS[today.weekday()] in closed  # a holiday or the drivers' day off
+    open_today = same_day_open() and not day_off
+    lang = "ar" if (get_language() or "").startswith("ar") else "en"
+    reaches = (
+        _("Reaches %(areas)s.") % {"areas": "، ".join(a[lang] or a["en"] for a in areas)}
+        if areas and lang == "ar"
+        else _("Reaches %(areas)s.") % {"areas": ", ".join(a["en"] for a in areas)}
+        if areas
+        else ""
+    )
     methods = ShippingMethod.objects.filter(is_active=True, currency_code=currency).order_by("base_rate_amount", "pk")
     if not PickupPoint.objects.filter(is_active=True).exists():
         methods = methods.exclude(carrier_code="pickup")  # nowhere to collect from: don't offer it
@@ -221,8 +236,10 @@ def quote(
                 method=method,
                 amount=ZERO if free_shipping or over else method.base_rate_amount,
                 available=open_today or not same_day,
-                note=""
+                note=(reaches if same_day else "")
                 if open_today or not same_day
+                else _("No same-day delivery today. Choose another option.")
+                if day_off
                 else _("Same-day delivery is closed for today. Order before %(time)s.")
                 % {"time": store_settings.get("same_day_cutoff")},
             )
@@ -232,37 +249,65 @@ def quote(
         chosen = next((o for o in options if o.available), None)
     shipping = chosen.amount if chosen else ZERO
 
-    pre_cod_total = subtotal - discount + shipping
+    # The limit is on what the courier would carry, so its fee counts too.
+    pre_cod_total = subtotal - discount + shipping + Decimal(str(store_settings.get("cod_fee_amount")))
     payment_methods = store_settings.get("payment_methods")
-    cod_available = (
-        "cash_on_delivery" in payment_methods
-        and pre_cod_total <= Decimal(str(store_settings.get("cod_max_order_amount")))
-        and not cod_refused_too_often(phone or (user.phone_number if user else ""))
+    limit = Decimal(str(store_settings.get("cod_max_order_amount")))
+    over_limit = pre_cod_total > limit
+    refused = not over_limit and cod_refused_too_often(phone or (user.phone_number if user else ""))
+    cod_available = "cash_on_delivery" in payment_methods and not over_limit and not refused
+    cod_unavailable_reason = (
+        ""
+        if cod_available or "cash_on_delivery" not in payment_methods
+        else _("Cash on delivery is for orders up to QAR %(limit)s, delivery included. Pay by card instead.")
+        % {"limit": f"{limit:,.0f}"}
+        if over_limit
+        else _("Cash on delivery isn't offered to this mobile after earlier refused deliveries. Pay by card instead.")
     )
-    if payment_method == "cash_on_delivery":
-        shipping += Decimal(str(store_settings.get("cod_fee_amount")))  # a COD fee is part of delivery
     shipping = money(shipping, currency)
 
+    # No "spend more for free delivery" while a delivery option already costs nothing.
+    already_free = any(o.available and o.amount == 0 for o in options)
     thresholds = [
-        m.free_shipping_threshold for m in ShippingMethod.objects.filter(is_active=True) if m.free_shipping_threshold
+        m.free_shipping_threshold
+        for m in ShippingMethod.objects.filter(is_active=True)
+        if m.free_shipping_threshold and not already_free
     ]
     total = subtotal - discount + shipping
-    card_code, card_amount, card_error = "", ZERO, ""
+    card, card_code, card_error = None, "", ""
     if gift_card.strip():
         from payments.giftcards import usable
 
         card, card_error = usable(gift_card)
-        if card:
-            card_code, card_amount = card.code, min(card.balance_amount, total)
-    wallet_amount, wallet_error = ZERO, ""
+        card_code = card.code if card else ""
+    wallet_error, wallet_balance = "", ZERO
     if use_wallet > 0:
-        from wallet.services import balance
+        from wallet.services import balance, min_use
         from wallet.services import enabled as wallet_enabled
 
         if user is None or not wallet_enabled():
             wallet_error = _("Sign in to pay with your wallet.")
+        elif (held := balance(user)) < (least := min_use()):
+            wallet_error = _("Your wallet can pay once it holds %(least)s. It holds %(held)s.") % {
+                "least": f"QAR {least:,.2f}",
+                "held": f"QAR {held:,.2f}",
+            }
         else:
-            wallet_amount = min(use_wallet, balance(user), total - card_amount)
+            wallet_balance = min(use_wallet, held)
+
+    def paid_before_delivery(total: Decimal) -> tuple[Decimal, Decimal]:
+        """The gift card and wallet parts, in whole dirhams (a card gateway takes nothing smaller), never above what
+        the card or wallet holds: rounded down."""
+        on_card = money(min(card.balance_amount, total), currency, ROUND_DOWN) if card else ZERO
+        return on_card, money(min(wallet_balance, total - on_card), currency, ROUND_DOWN)
+
+    card_amount, wallet_amount = paid_before_delivery(total)
+    cod_fee = ZERO
+    if payment_method == "cash_on_delivery" and total - card_amount - wallet_amount > 0:
+        # Only when the courier has something to collect: no fee on an order the wallet or a gift card pays.
+        cod_fee = money(Decimal(str(store_settings.get("cod_fee_amount"))), currency)
+        shipping, total = shipping + cod_fee, total + cod_fee
+        card_amount, wallet_amount = paid_before_delivery(total)
     return Quote(
         currency=currency,
         lines=lines,
@@ -284,7 +329,9 @@ def quote(
         gift_card_error=card_error,
         wallet_amount=wallet_amount,
         wallet_error=wallet_error,
+        cod_fee=cod_fee,
         cod_available=cod_available,
+        cod_unavailable_reason=cod_unavailable_reason,
         payment_methods=payment_methods,
         free_shipping_from=min(thresholds) if thresholds else None,
     )

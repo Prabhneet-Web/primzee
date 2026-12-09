@@ -12,6 +12,7 @@ from administration.tests.test_admin_returns import ADMIN, ask_return, delivered
 from identity.models import User
 from orders import services
 from orders.models import Order
+from orders.tests.test_checkout_edges import member
 from orders.tests.test_orders import guest_with_bag, place, webhook
 from payments.giftcards import today
 from payments.models import GiftCard, Payment
@@ -35,7 +36,19 @@ def active_card(amount=500) -> GiftCard:
     return card
 
 
+BODY = {
+    "amount": 200,
+    "recipient_name": "Huda",
+    "recipient_email": "",
+    "send_on": str(today()),
+    "purchaser_name": "Sara",
+    "payment_method": "card",
+    "return_url": "http://localhost:3000/en/gift-cards/thanks",
+}
+
+
 def test_a_card_is_bought_activated_by_the_webhook_and_emailed(api, mailoutbox, django_capture_on_commit_callbacks):
+    _, buyer = member("+97455571001")
     body = {
         "amount": 200,
         "recipient_name": "Huda",
@@ -47,10 +60,10 @@ def test_a_card_is_bought_activated_by_the_webhook_and_emailed(api, mailoutbox, 
         "payment_method": "card",
         "return_url": "http://localhost:3000/en/gift-cards/thanks",
     }
-    assert api.post("/api/v1/store/gift-cards", {**body, "amount": 150}, format="json").status_code == 400
-    bought = api.post("/api/v1/store/gift-cards", body, format="json")
+    assert buyer.post("/api/v1/store/gift-cards", {**body, "amount": 150}, format="json").status_code == 400
+    bought = buyer.post("/api/v1/store/gift-cards", body, format="json")
     assert bought.status_code == 201, bought.json()
-    status = lambda: api.get(f"/api/v1/store/gift-cards/purchases/{bought.json()['purchase_token']}").json()  # noqa: E731
+    status = lambda: buyer.get(f"/api/v1/store/gift-cards/purchases/{bought.json()['purchase_token']}").json()  # noqa: E731
     assert status()["card_status"] == "pending_payment"
     card = GiftCard.objects.get()
     assert (
@@ -66,6 +79,7 @@ def test_a_card_is_bought_activated_by_the_webhook_and_emailed(api, mailoutbox, 
     assert {m.to[0] for m in mailoutbox} == {"huda@example.com", "sara@example.com"}
     gift = next(m for m in mailoutbox if m.to == ["huda@example.com"])
     assert card.code in gift.body and "Happy birthday!" in gift.body
+    assert status()["code"] == card.code  # the buyer sees it too
     checked = api.post("/api/v1/store/gift-cards/balance", {"code": card.code.lower().replace("-", " ")}, format="json")
     assert checked.status_code == 200 and checked.json()["balance"] == "200.000"
 
@@ -144,3 +158,40 @@ def test_finance_voids_a_card(api):
     assert listed.status_code == 403 or listed.json()["outstanding"] == "0.000"
     gone = api.post("/api/v1/store/gift-cards/balance", {"code": card.code}, format="json")
     assert gone.status_code == 400 and "cancelled" in gone.json()["error"]["message"]
+
+
+def test_only_a_signed_in_shopper_buys_a_card(api):
+    refused = api.post("/api/v1/store/gift-cards", BODY, format="json")
+    assert refused.status_code == 401 and not GiftCard.objects.exists()
+
+
+def test_without_their_email_the_buyer_gets_the_code_to_pass_on(api, mailoutbox, django_capture_on_commit_callbacks):
+    user, buyer = member("+97455571002")
+    user.email = "sara@example.com"
+    user.save(update_fields=["email"])
+    later = str(today() + timedelta(days=30))
+    token = buyer.post("/api/v1/store/gift-cards", {**BODY, "send_on": later}, format="json").json()["purchase_token"]
+    card = GiftCard.objects.get()
+    assert card.send_on == today() and card.purchaser_email == "sara@example.com"  # nothing waits for a day
+    with django_capture_on_commit_callbacks(execute=True):
+        webhook(api, card.purchase_payments.get(), "captured")
+    assert buyer.get(f"/api/v1/store/gift-cards/purchases/{token}").json()["code"] == card.code
+    _, other = member("+97455571003")
+    for stranger in (api, other):  # the token alone never shows the code
+        assert stranger.get(f"/api/v1/store/gift-cards/purchases/{token}").json()["code"] is None
+    [ready] = mailoutbox
+    assert ready.to == ["sara@example.com"] and card.code in ready.body and "tab=gift-cards" in ready.body
+    [mine] = buyer.get("/api/v1/store/me/gift-cards").json()
+    assert mine["code"] == card.code and mine["state"] == "active" and mine["balance_amount"] == "200.000"
+    assert other.get("/api/v1/store/me/gift-cards").json() == []
+    assert api.get("/api/v1/store/me/gift-cards").status_code == 401
+    card.balance_amount = 0
+    card.save(update_fields=["balance_amount"])
+    assert buyer.get("/api/v1/store/me/gift-cards").json()[0]["state"] == "used_up"
+
+
+def test_staff_cant_email_a_card_that_has_no_recipient_email():
+    card = active_card()
+    GiftCard.objects.filter(pk=card.pk).update(recipient_email="")
+    refused = staff("super_admin").post(f"/api/v1/admin/gift-cards/{card.pk}/resend")
+    assert refused.status_code == 400 and refused.json()["error"]["code"] == "no_recipient_email"

@@ -160,9 +160,12 @@ def test_gift_cards_and_promo_codes_become_credit(api):
     assert other.post("/api/v1/store/me/wallet/redeem", {"code": "RAMADAN25"}, format="json").status_code == 400
     # A wallet-credit code isn't a checkout discount.
     token = guest_with_bag(client, 1)
-    client.post("/api/v1/store/cart/coupon", {"coupon_code": "RAMADAN25"}, format="json", HTTP_X_CART_TOKEN=token)
+    added = client.post(
+        "/api/v1/store/cart/coupon", {"coupon_code": "RAMADAN25"}, format="json", HTTP_X_CART_TOKEN=token
+    )
+    assert added.status_code == 400 and "wallet" in added.json()["error"]["message"]  # never kept on the bag
     quote = client.post("/api/v1/store/checkout/quote", {}, format="json", HTTP_X_CART_TOKEN=token).json()
-    assert "wallet" in quote["coupon_error"] and quote["discount"] == "0.000"
+    assert quote["coupon_code"] is None and quote["discount"] == "0.000"
     statement = client.get("/api/v1/store/me/wallet/statement.csv")
     assert statement.status_code == 200 and b"RAMADAN" not in statement.content and b"gift_card" in statement.content
 
@@ -347,3 +350,61 @@ def test_credit_primzee_gave_is_never_paid_out_as_money():
         assert refused.status_code == 409 and refused.json()["error"]["code"] == "cannot_pay_back"
     lots = finance.get(f"/api/v1/admin/customers/{user.pk}/wallet").json()["lots"]
     assert not any(x["can_pay_back"] for x in lots) and wallet.balance(user) == 40
+
+
+def test_a_wallet_below_the_minimum_cannot_pay_until_it_reaches_it(api):
+    StoreSetting.objects.create(setting_key="wallet_min_use", setting_value=20)
+    user, client = shopper()
+    wallet.credit(user, "refund", Decimal(10))
+    token = guest_with_bag(client)  # QAR 270
+    quote = client.post(
+        "/api/v1/store/checkout/quote", {"use_wallet": "10"}, format="json", HTTP_X_CART_TOKEN=token
+    ).json()
+    assert quote["wallet"]["min_use"] == "20.000" and quote["wallet_amount"] == "0.000"
+    assert "QAR 20.00" in quote["wallet_error"] and "QAR 10.00" in quote["wallet_error"]
+    refused = place(client, token, use_wallet="10", phone_number="5555 0202")
+    assert refused.status_code == 400 and refused.json()["error"]["code"] == "wallet_unavailable"
+    assert client.get("/api/v1/store/me/wallet").json()["min_use"] == "20.000"
+
+    wallet.credit(user, "goodwill", Decimal(10))  # now exactly the minimum: all of it can pay
+    quote = client.post(
+        "/api/v1/store/checkout/quote", {"use_wallet": "20"}, format="json", HTTP_X_CART_TOKEN=token
+    ).json()
+    assert quote["wallet_amount"] == "20.000" and quote["wallet_error"] == ""
+
+
+def test_top_ups_kept_long_enough_earn_the_wallet_bonus_and_again_each_period():
+    from accounting.ledger import journal
+
+    user, _client = shopper()
+    top_up = wallet.credit(user, "top_up", Decimal(200))
+    wallet.credit(user, "refund", Decimal(100))  # only money added by card earns the bonus
+    wallet.credit(user, "promo", Decimal(50), expires_on=wallet.today() + timedelta(days=90))
+    assert wallet.pay_bonuses() == 0  # off (0%) by default
+
+    StoreSetting.objects.create(setting_key="wallet_bonus_percent", setting_value=1.5)
+    StoreSetting.objects.create(setting_key="wallet_bonus_days", setting_value=30)
+
+    def held(days: int) -> None:
+        WalletTransaction.objects.filter(lot=top_up).update(created_at=timezone.now() - timedelta(days=days))
+
+    held(29)
+    assert wallet.pay_bonuses() == 0  # not 30 days yet
+    held(30)
+    assert wallet.pay_bonuses() == 1
+    bonus = WalletLot.objects.get(user=user, source="bonus")
+    assert bonus.balance_amount == Decimal("3.00") and bonus.earned_on == top_up and bonus.expires_on is None
+    assert wallet.pay_bonuses() == 0  # once per period, however often the job runs
+
+    # A month later, again on what's still there; the bonus itself earns nothing.
+    wallet.take(user, Decimal("306.33"), "spent")  # promo, bonus, refund first: 46.67 left on the top-up
+    assert not bonus.bonuses.exists()
+    WalletLot.objects.filter(pk=bonus.pk).update(created_at=timezone.now() - timedelta(days=30))
+    assert wallet.pay_bonuses() == 1
+    second = WalletLot.objects.filter(user=user, source="bonus").latest("pk")
+    assert second.balance_amount == Decimal("0.70")  # 1.5% of 46.67, rounded down to the dirham
+    assert "1.5%" in second.note
+
+    memos = [e.memo for e in journal(None, wallet.today()) if e.kind == "store_credit"]
+    assert memos.count("Store credit given (wallet bonus)") == 2
+    books_balance()

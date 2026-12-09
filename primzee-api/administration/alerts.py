@@ -75,6 +75,32 @@ def alerts(perms: set[str], user=None) -> list[dict]:
                 _("Pack them"),
                 count=n,
             )
+    if "settings.update" in perms:
+        # WhatsApp is the one way to sign in and (with the setting on) to order: a sudden drop in codes confirmed
+        # usually means its sending is down, and shoppers are stuck at the code step.
+        from engagement.models import DailyCount
+
+        today = dict(
+            DailyCount.objects.filter(day=timezone.localdate(), event__in=("otp_sent", "otp_verified"))
+            .values_list("event")
+            .annotate(n=Sum("count"))
+        )
+        sent, confirmed = today.get("otp_sent", 0), today.get("otp_verified", 0)
+        if sent >= 10 and confirmed < sent / 2:
+            add(
+                "critical",
+                "whatsapp_codes",
+                _("Only %(confirmed)s of %(sent)s WhatsApp codes were confirmed today")
+                % {"confirmed": confirmed, "sent": sent},
+                _(
+                    "WhatsApp sending may be down, so shoppers can't sign in or order. Until it's back, switch off "
+                    '"Confirm the mobile number by WhatsApp before every order" in Settings, under Payments: card '
+                    "orders go through, cash on delivery still asks for the code."
+                ),
+                "/settings?section=payments",
+                _("Open Settings"),
+                count=sent - confirmed,
+            )
     if "orders.refund" in perms:
         owed = Refund.objects.filter(refund_status__in=["requested", "processing"], created_at__lt=now - timedelta(2))
         if n := owed.count():

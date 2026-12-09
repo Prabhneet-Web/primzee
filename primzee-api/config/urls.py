@@ -13,6 +13,7 @@ from identity import account
 from orders import views as orders
 from payments import store as gift_cards
 from payments import views as payments
+from shipping.geo import AddressFromLocationView
 from shopping import views as shopping
 from tryon import views as tryon
 from wallet import views as wallet
@@ -46,6 +47,7 @@ store = [
     path("me/identities", account.IdentitiesView.as_view()),
     path("me/identities/<str:provider>", account.IdentityView.as_view()),
     path("me/addresses", account.AddressesView.as_view()),
+    path("address-from-location", AddressFromLocationView.as_view()),
     path("me/addresses/<int:address_id>", account.AddressView.as_view()),
     path("me/prescriptions", account.PrescriptionsView.as_view()),
     path("me/reorders", shopping.ReorderPlansView.as_view()),
@@ -59,6 +61,7 @@ store = [
     path("me/wallet/redeem", wallet.RedeemView.as_view()),
     path("me/wallet/top-ups", wallet.TopUpsView.as_view()),
     path("me/wallet/top-ups/<str:token>", wallet.TopUpView.as_view()),
+    path("me/gift-cards", gift_cards.BoughtCardsView.as_view()),
     path("me/reminders", engagement.RemindersView.as_view()),
     path("me/reminders/<int:reminder_id>", engagement.ReminderView.as_view()),
     path("me/reminders/<int:reminder_id>/replaced", engagement.ReminderReplacedView.as_view()),

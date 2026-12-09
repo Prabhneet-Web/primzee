@@ -182,6 +182,10 @@ class Return(models.Model):
     )
     return_reason = models.CharField(max_length=255, blank=True)  # the shopper's own words, optional
     refund_to = models.CharField(max_length=10, default="original", db_default="original")  # or "wallet"
+    collect_on = models.DateField(null=True, blank=True)  # the day staff collect the boxes; the shopper sees it
+    # A cash order refunded "the way I paid" goes by bank transfer: where to. Erased once the transfer is confirmed.
+    refund_account_name = models.CharField(max_length=120, blank=True, default="", db_default="")
+    refund_iban = models.CharField(max_length=34, blank=True, default="", db_default="")
     requested_at = models.DateTimeField(auto_now_add=True, db_default=Now())
     resolved_at = models.DateTimeField(null=True, blank=True)
 

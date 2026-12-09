@@ -11,6 +11,7 @@ from accounting.analytics import year_before
 from accounting.models import Expense, Supplier
 from accounting.tests.test_analytics import ACC, cod, deliver
 from administration.tests.test_admin_orders import client_for, staff
+from administration.tests.test_admin_returns import BANK
 from identity.models import User
 from inventory.models import InventoryItem, InventoryLot
 from orders import services
@@ -78,7 +79,7 @@ def test_operations_time_deliveries_and_count_returns_areas_and_left_bags(api):
     Order.objects.filter(pk__in=[slow.pk, waiting.pk]).update(placed_at=timezone.now() - timedelta(days=8))
     asked = api.post(
         f"/api/v1/store/orders/{order.order_number}/returns",
-        {"items": [{"sku_code": SKU, "quantity": 1}], "reason_code": "comfort", "unopened": True},
+        {"items": [{"sku_code": SKU, "quantity": 1}], "reason_code": "comfort", "unopened": True, **BANK},
         format="json",
         HTTP_X_ORDER_TOKEN=services.order_token(order),
     )

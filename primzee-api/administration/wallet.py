@@ -115,8 +115,8 @@ def _wallet(user) -> dict:
 
 
 class WalletAdjustInput(serializers.Serializer):
-    amount = serializers.DecimalField(
-        max_digits=12, decimal_places=3, help_text="Positive adds; negative takes back promo and goodwill credit"
+    amount = serializers.DecimalField(  # whole dirhams: a card gateway can't refund or charge less
+        max_digits=12, decimal_places=2, help_text="Positive adds; negative takes back promo and goodwill credit"
     )
     note = serializers.CharField(max_length=255, help_text="Why: the customer sees it.")
     expires_on = serializers.DateField(required=False, allow_null=True, help_text="Added credit only")

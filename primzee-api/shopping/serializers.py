@@ -48,7 +48,10 @@ class CartLineSerializer(serializers.Serializer):
     image_url = serializers.SerializerMethodField()
 
     def get_quantity_available(self, line) -> int:
-        return max(0, min(line.item.available, AVAILABILITY_CAP))
+        from shopping.services import sellable
+
+        # Switched off or archived by staff since it went in the bag: shown as sold out, and checkout refuses it.
+        return max(0, min(line.item.available, AVAILABILITY_CAP)) if sellable(line.item.sku) else 0
 
     def get_product_name(self, line) -> str:
         return localized(line.item.sku.variant.product, "product_name")
@@ -108,10 +111,14 @@ class QuoteSerializer(serializers.Serializer):
     gift_card_error = serializers.CharField()
     wallet_amount = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="Paid from the wallet")
     wallet_error = serializers.CharField()
+    cod_fee = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="Cash on delivery fee, already inside `shipping`"
+    )
     amount_due = serializers.SerializerMethodField(help_text="Left to pay after the gift card and the wallet")
     shipping_options = ShippingOptionSerializer(source="options", many=True)
     shipping_method_code = serializers.SerializerMethodField()
     cod_available = serializers.BooleanField()
+    cod_unavailable_reason = serializers.CharField(help_text="Why cash on delivery isn't offered, in plain words")
     payment_methods = serializers.ListField(
         child=serializers.ChoiceField(["card", "apple_pay", "google_pay", "cash_on_delivery"]),
         help_text="Offered at checkout, in order (set in PRIMZEE Admin)",
@@ -182,6 +189,9 @@ class CheckoutWalletSerializer(serializers.Serializer):
     step_up_amount = serializers.DecimalField(
         max_digits=12, decimal_places=3, help_text="Up to this much needs no code: what checkout applies by itself"
     )
+    min_use = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="A balance below this can't pay yet (0: any balance)"
+    )
 
 
 class CheckoutQuoteSerializer(QuoteSerializer):
@@ -211,6 +221,7 @@ class CheckoutQuoteSerializer(QuoteSerializer):
             "balance": f"{wallet.balance(user):.3f}",
             "step_up_needed": wallet.needs_step_up(user, quote.wallet_amount),
             "step_up_amount": f"{wallet.step_up_amount():.3f}",
+            "min_use": f"{wallet.min_use():.3f}",
         }
 
     @extend_schema_field(CheckoutRewardsSerializer(allow_null=True))

@@ -51,6 +51,8 @@ class Order(Timestamped):
     subtotal_amount = models.DecimalField(max_digits=12, decimal_places=3)
     discount_amount = models.DecimalField(max_digits=12, decimal_places=3, default=0, db_default=0)
     shipping_amount = models.DecimalField(max_digits=12, decimal_places=3, default=0, db_default=0)
+    # Part of shipping_amount, named on its own line: the fee for paying the courier (0 when nothing is collected).
+    cod_fee_amount = models.DecimalField(max_digits=12, decimal_places=3, default=0, db_default=0)
     tax_amount = models.DecimalField(max_digits=12, decimal_places=3, default=0, db_default=0)
     total_amount = models.DecimalField(max_digits=12, decimal_places=3)
     coupon = models.ForeignKey("shopping.Coupon", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -62,6 +64,7 @@ class Order(Timestamped):
         "shipping.PickupPoint", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )  # collected in person instead of delivered
     delivery_date = models.DateField(null=True, blank=True)  # with delivery_slot: the window the shopper chose
+    promised_by = models.DateField(null=True, blank=True)  # the day it should arrive, promised when it was placed
     delivery_slot = models.ForeignKey(
         "shipping.DeliverySlot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )

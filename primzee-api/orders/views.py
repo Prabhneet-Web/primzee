@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 from django.core.cache import cache
@@ -26,6 +27,9 @@ class PlaceOrderInput(serializers.Serializer):
     phone_number = serializers.CharField(max_length=20)
     email = serializers.EmailField(required=False, allow_blank=True)
     recipient_name = serializers.CharField(max_length=120)
+    recipient_phone = serializers.CharField(
+        max_length=20, required=False, allow_blank=True, help_text="Someone else receives it: the courier calls them"
+    )
     city = serializers.CharField(max_length=80, required=False, allow_blank=True, help_text="Not needed for pickup.")
     zone_number = serializers.CharField(max_length=10, required=False, allow_blank=True)
     street_number = serializers.CharField(max_length=10, required=False, allow_blank=True)
@@ -49,6 +53,13 @@ class PlaceOrderInput(serializers.Serializer):
     )
     marketing_opt_in = serializers.BooleanField(default=False)
     accept_terms = serializers.BooleanField()
+    expected_amount_due = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        required=False,
+        allow_null=True,
+        help_text="The amount due the shopper saw; a different total now is refused (409 total_changed)",
+    )
     # Where the shopper came from: never a reason to refuse an order, so any length is taken and trimmed to 80.
     utm_source = serializers.CharField(required=False, allow_blank=True, default="", help_text="Only with consent")
     utm_medium = serializers.CharField(required=False, allow_blank=True, default="")
@@ -114,9 +125,19 @@ class OrdersView(StoreView):
             if cart is None:
                 raise ApiError("empty_cart", _("Your bag is empty. Add a shade to continue."))
             phone = normalize_phone(v["phone_number"])
+            receiver = phone  # the courier calls the buyer, or the person receiving it when they gave their mobile
+            if v.get("recipient_phone", "").strip():
+                try:
+                    receiver = normalize_phone(v["recipient_phone"])
+                except ApiError:
+                    raise ApiError(
+                        "invalid_phone_number",
+                        _("Enter a valid mobile number, for example +974 5555 1234."),
+                        fields={"recipient_phone": ["invalid"]},
+                    ) from None
             address = {
                 "recipient_name": v["recipient_name"],
-                "phone_number": phone,
+                "phone_number": receiver,
                 "country_code": "QA",
                 "city": v.get("city", ""),
                 **{
@@ -144,6 +165,7 @@ class OrdersView(StoreView):
                 gift_card=v["gift_card_code"],
                 use_wallet=v["use_wallet"],
                 channel=channel_of(request),
+                expected_amount_due=v.get("expected_amount_due"),
                 utm=(
                     v["utm_source"].strip().lower()[:80],
                     v["utm_medium"].strip().lower()[:80],
@@ -227,7 +249,7 @@ class CancelOrderView(APIView):
     def post(self, request, order_number: str):
         order = _owned_order(request, order_number)
         if order.order_status not in services.CANCELLABLE:
-            raise ApiError("not_cancellable", _("This order is already being packed. Contact us to change it."), 409)
+            raise services.not_cancellable(order)
         services.cancel(
             order,
             by=request.user if request.user.is_authenticated else None,
@@ -279,6 +301,19 @@ class ReturnInput(serializers.Serializer):
     refund_to = serializers.ChoiceField(
         ["original", "wallet"], default="original", help_text="wallet: instant store credit (account holders)"
     )
+    refund_account_name = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, default="", help_text="Cash orders refunded to a bank"
+    )
+    refund_iban = serializers.CharField(max_length=40, required=False, allow_blank=True, default="")
+
+
+def valid_iban(value: str) -> str:
+    """An IBAN with its spaces taken out, if its check digits add up (ISO 13616: the number mod 97 is 1); else ""."""
+    iban = "".join(value.split()).upper()
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", iban):
+        return ""
+    digits = "".join(str(int(c, 36)) for c in iban[4:] + iban[:4])
+    return iban if int(digits) % 97 == 1 else ""
 
 
 class ReturnRequestView(APIView):
@@ -306,6 +341,21 @@ class ReturnRequestView(APIView):
                 _("This order can no longer be returned. Contact us if something is wrong."),
                 409,
             )
+        bank = ("", "")
+        cash = order.payments.filter(payment_method="cash_on_delivery", payment_status="captured").exists()
+        if cash and v["refund_to"] == "original":  # paid in cash: the refund is a bank transfer, so where to
+            iban, name = valid_iban(v["refund_iban"]), " ".join(v["refund_account_name"].split())
+            fields = {
+                **({"refund_account_name": [_("Enter the name on the bank account.")]} if not name else {}),
+                **(
+                    {"refund_iban": [_("Enter a valid IBAN, like QA58 DOHB 0000 1234 5678 90AB CDEF G.")]}
+                    if not iban
+                    else {}
+                ),
+            }
+            if fields:
+                raise serializers.ValidationError(fields)
+            bank = (name, iban)
         ret = services.request_return(
             order,
             [(i["sku_code"], i["quantity"]) for i in v["items"]],
@@ -313,6 +363,7 @@ class ReturnRequestView(APIView):
             request.user if request.user.is_authenticated else None,
             refund_to=v["refund_to"],
             reason_code=v["reason_code"],
+            bank=bank,
         )
         return Response({"return_number": ret.return_number}, status=201)
 

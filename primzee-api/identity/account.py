@@ -19,7 +19,9 @@ from identity.models import IdentityProvider, OtpChallenge, Prescription, User, 
 
 class MeSerializer(serializers.ModelSerializer):
     marketing_opt_in = serializers.BooleanField(required=False)
+    whatsapp_offers = serializers.BooleanField(required=False, help_text="Agreed to offers on WhatsApp (unticked)")
     phone_verified = serializers.SerializerMethodField()
+    order_phones = serializers.SerializerMethodField(help_text="Other mobiles confirmed at checkout for orders")
     sign_in_methods = serializers.SerializerMethodField()
     identities = serializers.SerializerMethodField(help_text="Google / Apple accounts connected, with their email")
 
@@ -31,8 +33,10 @@ class MeSerializer(serializers.ModelSerializer):
             "email",
             "phone_number",
             "phone_verified",
+            "order_phones",
             "preferred_language",
             "marketing_opt_in",
+            "whatsapp_offers",
             "sign_in_methods",
             "identities",
         ]
@@ -41,6 +45,9 @@ class MeSerializer(serializers.ModelSerializer):
 
     def get_phone_verified(self, user) -> bool:
         return user.phone_verified_at is not None
+
+    def get_order_phones(self, user) -> list[str]:
+        return services.order_phones(user)
 
     def get_sign_in_methods(self, user) -> list[str]:
         return [*(["whatsapp"] if user.phone_verified_at else []), *user.identities.values_list("provider", flat=True)]
@@ -56,6 +63,7 @@ class MeSerializer(serializers.ModelSerializer):
     def to_representation(self, user):
         data = super().to_representation(user)
         data["marketing_opt_in"] = user.marketing_opt_in_at is not None
+        data["whatsapp_offers"] = user.whatsapp_opt_in_at is not None
         return data
 
     def validate_email(self, value):
@@ -76,6 +84,10 @@ class MeSerializer(serializers.ModelSerializer):
         if "marketing_opt_in" in data:  # PDPPL: explicit, timestamped opt-in; opting out clears it
             user.marketing_opt_in_at = (
                 (user.marketing_opt_in_at or timezone.now()) if data.pop("marketing_opt_in") else None
+            )
+        if "whatsapp_offers" in data:  # the same, for offers on WhatsApp (staff see it on Refills due)
+            user.whatsapp_opt_in_at = (
+                (user.whatsapp_opt_in_at or timezone.now()) if data.pop("whatsapp_offers") else None
             )
         if "email" in data and data["email"] != user.email:
             user.email_verified_at = None
@@ -167,7 +179,10 @@ def export(user: User) -> dict:
         "messages": list(
             user.contact_messages.values("topic_label", "order_number", "message", "message_status", "created_at")
         ),
-        "consents": {"marketing_opt_in_at": user.marketing_opt_in_at},
+        "consents": {
+            "marketing_opt_in_at": user.marketing_opt_in_at,
+            "whatsapp_opt_in_at": user.whatsapp_opt_in_at,
+        },
     }
 
 
@@ -200,7 +215,7 @@ def erase(user: User) -> None:
         )
         user.first_name = user.last_name = ""
         user.email, user.phone_number = f"deleted-{user.pk}@primzee.invalid", None
-        user.email_verified_at = user.phone_verified_at = user.marketing_opt_in_at = None
+        user.email_verified_at = user.phone_verified_at = user.marketing_opt_in_at = user.whatsapp_opt_in_at = None
         user.is_active = False
         user.set_unusable_password()
         user.save()
@@ -208,7 +223,14 @@ def erase(user: User) -> None:
 
 PhoneInput = inline_serializer("PhoneInput", {"phone_number": serializers.CharField(max_length=20)})
 PhoneCodeInput = inline_serializer(
-    "PhoneCodeInput", {"phone_number": serializers.CharField(max_length=20), "code": serializers.RegexField(r"^\d{6}$")}
+    "PhoneCodeInput",
+    {
+        "phone_number": serializers.CharField(max_length=20),
+        "code": serializers.RegexField(r"^\d{6}$"),
+        "for_order": serializers.BooleanField(
+            required=False, help_text="From checkout: confirm this number for orders, keep the account's own"
+        ),
+    },
 )
 
 
@@ -236,7 +258,8 @@ class PhoneVerifyView(APIView):
         if not (len(code) == 6 and code.isdigit()):
             raise ApiError("validation_failed", _("Enter the 6-digit code."), fields={"code": ["invalid"]})
         phone = services.normalize_phone(str(request.data.get("phone_number", "")))
-        return Response(MeSerializer(services.verify_phone_for(request.user, phone, code)).data)
+        user = services.verify_phone_for(request.user, phone, code, for_order=request.data.get("for_order") is True)
+        return Response(MeSerializer(user).data)
 
 
 class SavedAddressSerializer(serializers.ModelSerializer):

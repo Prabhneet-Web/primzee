@@ -652,6 +652,23 @@ class Command(BaseCommand):
                     placement_code="home_strip",
                     sort_order=1,
                 ),
+                # The app's first-open slides (staff replace them with their own pictures and words).
+                *(
+                    Banner(
+                        banner_title=title,
+                        banner_title_ar=title_ar,
+                        placement_code="app_welcome",
+                        image_url=f"/demo/face-{family}.webp",
+                        sort_order=i,
+                    )
+                    for i, (family, title, title_ar) in enumerate(
+                        [
+                            ("hazel", "Colour that looks like you", "لونٌ يشبهكِ"),
+                            ("green", "Try a shade on with your camera", "جرّبي اللون بكاميرا هاتفكِ"),
+                            ("gray", "Pay on delivery, anywhere in Qatar", "ادفعي عند الاستلام في أي مكان في قطر"),
+                        ]
+                    )
+                ),
             ]
         )
         User.objects.create_user(

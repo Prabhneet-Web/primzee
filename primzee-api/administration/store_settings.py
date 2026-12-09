@@ -4,6 +4,7 @@ FIELDS describes each setting for PRIMZEE Admin (label, help, kind) and is what 
 """
 
 import re
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, NamedTuple
 
@@ -28,18 +29,25 @@ DEFAULTS: dict[str, Any] = {
     "delivery_days_ahead": 7,  # how many days of delivery windows checkout offers
     "slot_lead_minutes": 120,  # today's windows close this long before they start
     "delivery_closed_days": [],  # weekdays without own deliveries, e.g. ["fri"]
+    "delivery_holidays": [],  # dates nobody delivers (National Day, the Eids): "2026-12-18"
+    "same_day_areas": [],  # cities same-day reaches ([] = anywhere): {"value", "en", "ar"}
     "payment_methods": PAYMENT_METHODS,  # offered at checkout (web and app)
     "cod_max_order_amount": 1000,
     "verify_phone_for_orders": True,  # every order needs its mobile confirmed by a WhatsApp code (COD always does)
     "refill_message_en": "Hi {name}, it's PRIMZEE. Your {items} should be running low about now. Reply here and we'll "
     "send you a new box.",
-    "refill_message_ar": "مرحبًا {name}، معك PRIMZEE. يُفترض أن عدساتك {items} قاربت على النفاد الآن. ردّ هنا "
-    "ونرسل لك علبة جديدة.",
+    "refill_message_ar": "مرحبًا {name}، معكِ PRIMZEE. يُفترض أن عدساتكِ {items} قاربت على النفاد الآن. ردّي هنا "
+    "ونرسل لكِ علبة جديدة.",
     "cod_max_refusals": 2,  # cash deliveries a phone refused before COD stops being offered to it (0: never)
     "cod_fee_amount": 0,
     "support_whatsapp": "",
     "support_email": "care@primzee.com",
     "licence_number": "",  # MoCI e-commerce licence, shown in the footer
+    # The seller, as Qatar's e-commerce rules ask every shop to show: footer and the app's Help.
+    "company_name": "",
+    "company_cr": "",
+    "company_address": "",
+    "company_phone": "",
     "vto_client_code": "primzee",
     "rewards_enabled": True,
     "points_per_qar": 1,  # points per QAR spent (net of discounts), before the tier multiplier
@@ -62,6 +70,9 @@ DEFAULTS: dict[str, Any] = {
     "wallet_top_up_monthly_limit": 3000,
     "wallet_promo_expiry_days": 30,
     "wallet_step_up_amount": 500,  # wallet spends above this need a fresh WhatsApp code
+    "wallet_min_use": 0,  # a wallet holding less can't pay at checkout yet; 0: any balance
+    "wallet_bonus_percent": 0,  # top-ups kept wallet_bonus_days earn this much as credit; 0: no bonus
+    "wallet_bonus_days": 30,
     "min_app_versions": {"ios": "1.0.0", "android": "1.0.0"},
     # Website: which home page sections show, in what order, and the menu links. Paths are without /en or /ar.
     "home_sections": [{"key": k, "on": True} for k in HOME_SECTIONS],
@@ -106,7 +117,7 @@ class Field(NamedTuple):
     group: str
     label: str | Promise  # translated for the admin's language
     help: str | Promise
-    # integer | money | time | text | email | phone | methods | versions | weekdays | boolean | amounts
+    # integer | money | percent | time | text | email | phone | methods | versions | weekdays | boolean | amounts
     # | options (a list staff name: value + English + Arabic) | links (menu: English + Arabic + path) | sections
     kind: str
     minimum: int = 0
@@ -129,6 +140,15 @@ FIELDS: dict[str, Field] = {
     "licence_number": Field(
         "contact", gettext_lazy("E-commerce licence number"), gettext_lazy("Shown in the footer (MoCI)."), "text"
     ),
+    "company_name": Field(
+        "contact",
+        gettext_lazy("Company name"),
+        gettext_lazy("The legal name, as on the commercial registration. Shown in the footer and the app's Help."),
+        "text",
+    ),
+    "company_cr": Field("contact", gettext_lazy("Commercial registration (CR) number"), "", "text"),
+    "company_address": Field("contact", gettext_lazy("Company address"), "", "text"),
+    "company_phone": Field("contact", gettext_lazy("Company phone"), "", "phone"),
     "weekly_summary": Field(
         "reports",
         gettext_lazy("Weekly summary email"),
@@ -156,7 +176,7 @@ FIELDS: dict[str, Field] = {
     "cod_max_order_amount": Field(
         "payments",
         gettext_lazy("Cash on delivery: order limit (QAR)"),
-        gettext_lazy("Larger orders must pay online."),
+        gettext_lazy("Larger orders must pay online. The cash on delivery fee counts towards it."),
         "money",
         0,
         100_000,
@@ -217,8 +237,29 @@ FIELDS: dict[str, Field] = {
     "delivery_closed_days": Field(
         "delivery",
         gettext_lazy("Delivery windows: closed days"),
-        gettext_lazy("Days PRIMZEE's drivers don't deliver."),
+        gettext_lazy(
+            "Days PRIMZEE's drivers don't deliver: no windows or same-day then, and the day an order should arrive "
+            "skips them."
+        ),
         "weekdays",
+    ),
+    "delivery_holidays": Field(
+        "delivery",
+        gettext_lazy("Holidays: no deliveries"),
+        gettext_lazy(
+            "Same-day isn't offered on these days, and the date an order should arrive skips them, e.g. National Day "
+            "(18 December) and the Eid days."
+        ),
+        "dates",
+    ),
+    "same_day_areas": Field(
+        "delivery",
+        gettext_lazy("Same-day: areas it reaches"),
+        gettext_lazy(
+            "The cities same-day delivery reaches, as shoppers type them (e.g. Doha, Lusail, Al Wakrah). Empty: "
+            "anywhere in Qatar."
+        ),
+        "areas",
     ),
     "return_window_days": Field(
         "orders",
@@ -390,6 +431,34 @@ FIELDS: dict[str, Field] = {
         0,
         100_000,
     ),
+    "wallet_min_use": Field(
+        "wallet",
+        gettext_lazy("Smallest balance that can pay (QAR)"),
+        gettext_lazy("A wallet holding less can't be used at checkout until it reaches this. 0: any balance."),
+        "money",
+        0,
+        10_000,
+    ),
+    "wallet_bonus_percent": Field(
+        "wallet",
+        gettext_lazy("Wallet bonus (%)"),
+        gettext_lazy(
+            "Money customers add by card and keep in their wallet for the days below earns this share of what's "
+            "still there, added as credit, and again for every further period. 0: no bonus. Check with your "
+            "lawyer before switching it on."
+        ),
+        "percent",
+        0,
+        20,
+    ),
+    "wallet_bonus_days": Field(
+        "wallet",
+        gettext_lazy("Wallet bonus after (days)"),
+        gettext_lazy("How long added money must stay in the wallet to earn the bonus."),
+        "integer",
+        1,
+        365,
+    ),
     "min_app_versions": Field(
         "apps",
         gettext_lazy("Minimum app versions"),
@@ -460,6 +529,12 @@ FIELDS: dict[str, Field] = {
 }
 
 
+def many(*keys: str) -> list[Any]:
+    """Several settings in one query, in the order asked."""
+    saved = dict(StoreSetting.objects.filter(setting_key__in=keys).values_list("setting_key", "setting_value"))
+    return [saved.get(k, DEFAULTS[k]) for k in keys]
+
+
 def get(key: str) -> Any:
     row = StoreSetting.objects.filter(setting_key=key).values_list("setting_value", flat=True).first()
     value = DEFAULTS[key] if row is None else row
@@ -484,9 +559,9 @@ def _label(item: dict, *, required: bool) -> tuple[str, str]:
     return en, ar
 
 
-def _options(value: Any) -> list[dict]:
-    if not isinstance(value, list) or not 1 <= len(value) <= 20 or not all(isinstance(v, dict) for v in value):
-        raise ValueError(_("Keep 1 to 20 choices."))
+def _options(value: Any, least: int = 1) -> list[dict]:
+    if not isinstance(value, list) or not least <= len(value) <= 20 or not all(isinstance(v, dict) for v in value):
+        raise ValueError(_("Keep 1 to 20 choices.") if least else _("Keep up to 20."))
     clean, seen = [], set()
     for item in value:
         code = str(item.get("value") or "").strip()
@@ -514,7 +589,7 @@ def _links(value: Any) -> list[dict]:
 def validate(key: str, value: Any) -> Any:
     """The cleaned value, or ValueError with a message staff can act on."""
     f = FIELDS[key]
-    if f.kind in ("integer", "money"):
+    if f.kind in ("integer", "money", "percent"):
         try:
             number = Decimal(str(value))
         except InvalidOperation:
@@ -542,6 +617,16 @@ def validate(key: str, value: Any) -> Any:
         return sorted(set(value))
     if f.kind == "options":
         return _options(value)
+    if f.kind == "areas":
+        return _options(value, least=0)
+    if f.kind == "dates":
+        try:
+            days = sorted({date.fromisoformat(str(v)) for v in value}) if isinstance(value, list) else None
+        except ValueError:
+            days = None
+        if days is None or len(days) > 60:
+            raise ValueError(_("Pick up to 60 dates."))
+        return [d.isoformat() for d in days]
     if f.kind == "links":
         return _links(value)
     if f.kind == "sections":

@@ -12,6 +12,8 @@ from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 
 from catalog.models import (
+    ARABIC_PLAIN,
+    ARABIC_VARIANTS,
     Attribute,
     AttributeOption,
     Category,
@@ -22,6 +24,7 @@ from catalog.models import (
     Sku,
     SkuAttributeValue,
     VariantAttributeValue,
+    plain_arabic,
 )
 from core.errors import ApiError
 from inventory.models import InventoryItem
@@ -86,17 +89,34 @@ def active_products():
     )
 
 
+# Words every shade is ("lenses", "عدسات"): searching "عدسات بنية" means brown ones, so these aren't required.
+GENERIC = {"lens", "lenses", "contact", "contacts", "colour", "colours", "color", "colors", "coloured", "colored"}
+GENERIC_AR = {"عدسه", "عدسات", "لاصقه", "لاصقات", "ملونه", "ملونات", "لون", "الوان"}
+_DIACRITICS = re.compile("[\u064b-\u0652]")
+
+
+def plain(word: str) -> str:
+    """A searched word as the index holds it: Arabic spellings made one; a feminine ending dropped (بنية finds بني)."""
+    n = len(ARABIC_PLAIN)  # as SQL translate(): letters past the replacements are dropped (the tatweel)
+    word = _DIACRITICS.sub("", word.lower()).translate(
+        str.maketrans(ARABIC_VARIANTS[:n], ARABIC_PLAIN, ARABIC_VARIANTS[n:])
+    )
+    return word[:-1] if len(word) > 3 and word.endswith("\u0647") and re.search("[\u0600-\u06ff]", word) else word
+
+
 def _search(products: QuerySet[Product], text: str) -> QuerySet[Product]:
-    words = re.findall(r"\w+", text)[:6]  # word characters only, so the raw tsquery can't be injected
+    words = [plain(w) for w in re.findall(r"\w+", text)[:6]]  # word characters only: no tsquery injection
+    words = [w for w in words if w and w not in GENERIC and w not in GENERIC_AR]
     if not words:
         return products
     prefix = SearchQuery(" & ".join(f"{w}:*" for w in words), search_type="raw", config="simple")
-    colour = Exists(
-        VariantAttributeValue.objects.filter(variant__product=OuterRef("pk")).filter(
-            Q(option__option_label__icontains=text) | Q(option__option_label_ar__icontains=text)
-        )
+    colour = Q()
+    for w in words:  # a colour named in any of the words ("brown", "بنية")
+        colour |= Q(option__option_label__icontains=w) | Q(label_ar__icontains=w)
+    named = VariantAttributeValue.objects.filter(variant__product=OuterRef("pk")).annotate(
+        label_ar=plain_arabic(F("option__option_label_ar"))
     )
-    return products.filter(Q(search_vector=prefix) | colour)
+    return products.filter(Q(search_vector=prefix) | Exists(named.filter(colour)))
 
 
 def _decimals(values: list[str], code: str) -> list[Decimal]:

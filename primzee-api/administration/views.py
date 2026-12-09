@@ -7,7 +7,7 @@ from administration import store_settings
 from administration.store import ListChoiceSerializer, MenuLinkSerializer
 from catalog.views import PublicView, public_cache
 from core.i18n import localized
-from shipping.models import ShippingMethod
+from shipping.models import PickupPoint, ShippingMethod
 
 AppConfigSerializer = inline_serializer(
     "AppConfig",
@@ -16,6 +16,9 @@ AppConfigSerializer = inline_serializer(
         "support_whatsapp": serializers.CharField(),
         "support_email": serializers.CharField(),
         "licence_number": serializers.CharField(),
+        "company": serializers.DictField(
+            child=serializers.CharField(), help_text="The seller: name, cr, address, phone (empty when not set)"
+        ),
         "same_day_cutoff": serializers.CharField(),
         "payment_methods": serializers.ListField(child=serializers.CharField()),
         "cod_max_order_amount": serializers.DecimalField(max_digits=12, decimal_places=3),
@@ -81,6 +84,7 @@ class AppConfigView(PublicView):
                 "support_whatsapp": get("support_whatsapp"),
                 "support_email": get("support_email"),
                 "licence_number": get("licence_number"),
+                "company": {k: get(f"company_{k}") for k in ("name", "cr", "address", "phone")},
                 "same_day_cutoff": get("same_day_cutoff"),
                 "payment_methods": get("payment_methods"),
                 "cod_max_order_amount": str(get("cod_max_order_amount")),
@@ -114,6 +118,8 @@ class AppConfigView(PublicView):
                         "days_max": m.estimated_days_max,
                     }
                     for m in ShippingMethod.objects.filter(is_active=True).order_by("base_rate_amount", "pk")
+                    # Nowhere to collect from: no pickup promise (checkout doesn't offer it either).
+                    if m.carrier_code != "pickup" or PickupPoint.objects.filter(is_active=True).exists()
                 ],
             }
         )

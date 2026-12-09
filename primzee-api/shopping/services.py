@@ -1,6 +1,7 @@
 """Carts: a guest cart is found by its token (X-Cart-Token) and merged into the user's cart at sign-in."""
 
 import uuid
+from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Q
@@ -67,6 +68,17 @@ def sellable_skus():
         variant__variant_status="active",
         variant__product__product_status="active",
         variant__product__deleted_at__isnull=True,
+    )
+
+
+def sellable(sku: Sku) -> bool:
+    """The same rule as sellable_skus(), on a row already loaded with its variant and product."""
+    product = sku.variant.product
+    return (
+        sku.sku_status == "active"
+        and sku.variant.variant_status == "active"
+        and product.product_status == "active"
+        and product.deleted_at is None
     )
 
 
@@ -146,17 +158,31 @@ def remove_item(cart: Cart, code: str) -> None:
     CartItem.objects.filter(cart=cart, sku__sku_code=code).delete()
 
 
-def set_coupon(cart: Cart, code: str | None) -> None:
-    """Attaches a code the quote will validate (and explain if it doesn't apply); None removes it."""
+def set_coupon(cart: Cart, code: str | None, user=None) -> None:
+    """Attaches a code; None removes it. A code that can't apply to this shopper (expired, first order only, used
+    up, a wallet-credit code) is refused and never kept, so it can't sit on the bag blocking the order. A code that
+    needs a bigger bag is kept: the quote says how much more to add."""
+    from shopping.pricing import coupon_problem
+
     if code is None:
         cart.coupon = None
     else:
-        coupon = Coupon.objects.filter(Q(coupon_code=code.strip().upper())).first()
+        coupon = Coupon.objects.select_related("promotion").filter(Q(coupon_code=code.strip().upper())).first()
         if coupon is None:
             raise ApiError(
                 "invalid_coupon",
                 _("That code isn't valid. Check the spelling and try again."),
                 fields={"coupon_code": ["invalid"]},
             )
+        if coupon.promotion.promotion_type == "wallet_credit":
+            problem = _("This code adds credit to your wallet: add it in your account, under Wallet.")
+        else:
+            subtotal = sum((i.sku.price_amount * i.quantity for i in cart.items.select_related("sku")), Decimal(0))
+            minimum = coupon.promotion.minimum_order_amount
+            problem = coupon_problem(coupon, subtotal, user, user.phone_number if user else "")
+            if minimum and subtotal < minimum:
+                problem = ""  # kept: the quote asks for the rest
+        if problem:
+            raise ApiError("invalid_coupon", problem, fields={"coupon_code": ["invalid"]})
         cart.coupon = coupon
     cart.save(update_fields=["coupon", "updated_at"])

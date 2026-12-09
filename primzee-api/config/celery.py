@@ -20,6 +20,8 @@ app.conf.beat_schedule = {
     # Lens replacement and reorder reminders, each morning (Doha 08:00 = 05:00 UTC).
     "send-lens-reminders": {"task": "engagement.tasks.send_due_reminders", "schedule": crontab(hour=5, minute=0)},
     "expire-wallet-credit": {"task": "wallet.tasks.expire_wallet_credit", "schedule": crontab(hour=21, minute=5)},
+    # Top-ups kept long enough earn their wallet bonus (Doha 00:20 = 21:20 UTC), after the expiry run.
+    "pay-wallet-bonuses": {"task": "wallet.tasks.pay_wallet_bonuses", "schedule": crontab(hour=21, minute=20)},
     # Closed months recomputed against their saved balances (Doha 03:30 = 00:30 UTC).
     "check-closed-books": {"task": "accounting.tasks.check_closed_books", "schedule": crontab(hour=0, minute=30)},
     "remind-expiring-wallet-credit": {

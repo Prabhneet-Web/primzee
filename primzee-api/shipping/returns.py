@@ -4,6 +4,7 @@ Unopened boxes go back on the shelf in the lots they were shipped from (recall t
 Opened or damaged boxes are recorded and never re-enter stock.
 """
 
+from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
@@ -28,11 +29,18 @@ def _status(ret: Return, *allowed: str) -> None:
         )
 
 
-def approve(ret: Return) -> None:
+def approve(ret: Return, collect_on: date | None = None) -> None:
     _status(ret, "requested")
-    ret.return_status = "approved"
-    ret.save(update_fields=["return_status"])
+    ret.return_status, ret.collect_on = "approved", collect_on
+    ret.save(update_fields=["return_status", "collect_on"])
     transaction.on_commit(lambda: notify(ret.order, "return.approved"))
+
+
+def collect_on(ret: Return, day: date | None) -> None:
+    """The day staff collect the boxes (or not known yet): the shopper sees it on the order page."""
+    _status(ret, "approved")
+    ret.collect_on = day
+    ret.save(update_fields=["collect_on"])
 
 
 def reject(ret: Return) -> None:

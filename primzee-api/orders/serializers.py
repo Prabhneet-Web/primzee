@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
@@ -105,6 +105,9 @@ class OrderSerializer(serializers.Serializer):
         source="points_discount_amount", max_digits=12, decimal_places=3, help_text="Part of `discount`."
     )
     shipping = serializers.DecimalField(source="shipping_amount", max_digits=12, decimal_places=3)
+    cod_fee = serializers.DecimalField(
+        source="cod_fee_amount", max_digits=12, decimal_places=3, help_text="Part of `shipping`, on its own line."
+    )
     total = serializers.DecimalField(source="total_amount", max_digits=12, decimal_places=3)
     gift_card_amount = serializers.SerializerMethodField(help_text="Paid from a gift card (part of `total`).")
     wallet_amount = serializers.SerializerMethodField(help_text="Paid from the wallet (part of `total`).")
@@ -115,6 +118,7 @@ class OrderSerializer(serializers.Serializer):
     shipping_address = serializers.SerializerMethodField()
     pickup_point = serializers.SerializerMethodField(help_text="Set when the shopper collects the order.")
     delivery_date = serializers.DateField(allow_null=True)
+    promised_by = serializers.DateField(allow_null=True, help_text="The day it should arrive, promised when placed")
     delivery_window = serializers.SerializerMethodField(
         help_text="The time window chosen, e.g. Morning, 9 am to 12 pm."
     )
@@ -123,6 +127,9 @@ class OrderSerializer(serializers.Serializer):
     shipments = ShipmentSerializer(many=True)
     can_cancel = serializers.SerializerMethodField()
     can_return = serializers.SerializerMethodField()
+    collect_on = serializers.SerializerMethodField(
+        help_text="An approved return's collection day, once staff set it (the soonest)"
+    )
     points_on_the_way = serializers.SerializerMethodField(
         help_text="For its shopper: the points this order brings once it can no longer be returned"
     )
@@ -182,6 +189,10 @@ class OrderSerializer(serializers.Serializer):
 
     def get_can_cancel(self, order) -> bool:
         return order.order_status in CANCELLABLE
+
+    def get_collect_on(self, order) -> date | None:
+        days = [r.collect_on for r in order.returns.all() if r.return_status == "approved" and r.collect_on]
+        return min(days) if days else None
 
     def get_can_return(self, order) -> bool:
         delivered = next((s.delivered_at for s in order.shipments.all() if s.delivered_at), None)

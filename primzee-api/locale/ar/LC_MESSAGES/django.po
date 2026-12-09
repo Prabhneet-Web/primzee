@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 11:30+0300\n"
+"POT-Creation-Date: 2026-12-06 16:51+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -159,6 +159,119 @@ msgstr "اختر نهاية شهر قبل الشهر المقفل حالياً."
 #, python-format
 msgid "Download one of: %(list)s."
 msgstr "نزّل أحد هذه: %(list)s."
+
+msgid "Gift card sold"
+msgstr "بيع بطاقة هدية"
+
+msgid "Wallet top-up"
+msgstr "شحن محفظة"
+
+#, python-format
+msgid "Paid: %(method)s"
+msgstr "مدفوع: %(method)s"
+
+msgid "Delivered: sale recognised"
+msgstr "تم التوصيل: تسجيل البيع"
+
+msgid "Gift card purchase refunded"
+msgstr "استرداد ثمن بطاقة هدية"
+
+msgid "Wallet top-up paid back"
+msgstr "إعادة مبلغ شحن المحفظة"
+
+msgid "Wallet credit paid back"
+msgstr "إعادة رصيد المحفظة"
+
+msgid "Return refunded to the wallet"
+msgstr "استرداد إرجاع إلى المحفظة"
+
+msgid "Return refunded"
+msgstr "استرداد إرجاع"
+
+msgid "Cancelled: refunded to the wallet"
+msgstr "إلغاء: استرداد إلى المحفظة"
+
+msgid "Cancelled: refunded"
+msgstr "إلغاء: استرداد"
+
+msgid "Gift card voided: balance kept"
+msgstr "إلغاء بطاقة هدية: الرصيد محتفظ به"
+
+msgid "Gift card moved into a wallet"
+msgstr "نقل بطاقة هدية إلى محفظة"
+
+msgid "Cancelled: back on the gift card"
+msgstr "إلغاء: إعادة إلى بطاقة الهدية"
+
+msgid "Gift card given free"
+msgstr "بطاقة هدية مجانية"
+
+msgid "Gift card expired unused"
+msgstr "انتهاء بطاقة هدية دون استخدام"
+
+msgid "Store credit given (promo code)"
+msgstr "رصيد متجر ممنوح (رمز ترويجي)"
+
+msgid "Store credit given (goodwill)"
+msgstr "رصيد متجر ممنوح (مجاملة)"
+
+msgid "Store credit given (wallet bonus)"
+msgstr "رصيد متجر ممنوح (مكافأة المحفظة)"
+
+msgid "Cancelled: back in the wallet"
+msgstr "إلغاء: إعادة إلى المحفظة"
+
+msgid "Wallet credit expired"
+msgstr "انتهاء رصيد محفظة"
+
+msgid "Wallet credit adjusted by staff"
+msgstr "تعديل رصيد محفظة من الموظفين"
+
+#, python-format
+msgid "(on %(date)s, cost added later)"
+msgstr "(بتاريخ %(date)s، أُضيفت التكلفة لاحقاً)"
+
+msgid "Opening stock (cost added later)"
+msgstr "مخزون افتتاحي (أُضيفت التكلفة لاحقاً)"
+
+#, python-format
+msgid "Stock received from %(supplier)s"
+msgstr "استلام مخزون من %(supplier)s"
+
+msgid "Stock received"
+msgstr "استلام مخزون"
+
+msgid "Shipping and customs spread over the boxes"
+msgstr "توزيع الشحن والجمارك على العلب"
+
+msgid "Boxes shipped: cost of sale"
+msgstr "علب مشحونة: تكلفة البيع"
+
+msgid "Boxes back on the shelf"
+msgstr "علب أُعيدت إلى الرف"
+
+msgid "Stock written off"
+msgstr "شطب مخزون"
+
+msgid "Stock found"
+msgstr "مخزون عُثر عليه"
+
+#, python-format
+msgid "Courier paid over cash %(carrier)s"
+msgstr "تسليم النقد من شركة التوصيل %(carrier)s"
+
+msgid "Card gateway paid out"
+msgstr "تحويل من بوابة الدفع"
+
+msgid "Owner put money in"
+msgstr "إيداع من المالك"
+
+msgid "Owner took money out"
+msgstr "سحب من المالك"
+
+#, python-format
+msgid "Paid %(supplier)s"
+msgstr "دفع إلى %(supplier)s"
 
 #, python-format
 msgid ""
@@ -372,8 +485,14 @@ msgid ""
 msgstr "أقدمها حُصّل قبل %(days)s يوماً. سجّل التحويل عند وصوله إلى البنك."
 
 #, python-format
-msgid "%(n)s refunds are waiting to be paid"
-msgstr "%(n)s مبالغ مستردة بانتظار الدفع"
+msgid "%(n)s refund is waiting to be paid"
+msgid_plural "%(n)s refunds are waiting to be paid"
+msgstr[0] "%(n)s مبالغ مستردة بانتظار الدفع"
+msgstr[1] "%(n)s مبلغ مسترد بانتظار الدفع"
+msgstr[2] "%(n)s مبلغان مستردان بانتظار الدفع"
+msgstr[3] "%(n)s مبالغ مستردة بانتظار الدفع"
+msgstr[4] "%(n)s مبلغاً مسترداً بانتظار الدفع"
+msgstr[5] "%(n)s مبلغ مسترد بانتظار الدفع"
 
 msgid "Customers are owed this money. Issue them in Refunds."
 msgstr "هذا المبلغ مستحق للعملاء. أصدِره من صفحة المبالغ المستردة."
@@ -418,6 +537,23 @@ msgstr "أقدمها %(order)s، قُدّم قبل %(days)s يوم. العملا
 
 msgid "Pack them"
 msgstr "غلّفها"
+
+#, python-format
+msgid "Only %(confirmed)s of %(sent)s WhatsApp codes were confirmed today"
+msgstr "أُكّد %(confirmed)s فقط من %(sent)s رمز واتساب اليوم"
+
+msgid ""
+"WhatsApp sending may be down, so shoppers can't sign in or order. Until it's "
+"back, switch off \"Confirm the mobile number by WhatsApp before every "
+"order\" in Settings, under Payments: card orders go through, cash on "
+"delivery still asks for the code."
+msgstr ""
+"قد يكون إرسال واتساب متوقفاً، فلا يستطيع المتسوقون تسجيل الدخول أو الطلب. حتى "
+"يعود، أوقف «تأكيد رقم الجوال عبر واتساب قبل كل طلب» في الإعدادات ضمن "
+"المدفوعات: تمر طلبات البطاقة، ويبقى الدفع عند الاستلام يطلب الرمز."
+
+msgid "Open Settings"
+msgstr "افتح الإعدادات"
 
 #, python-format
 msgid "%(n)s refunds have waited over 2 days"
@@ -611,6 +747,13 @@ msgstr "يجب أن يكون سعر «قبل الخصم» أعلى من السع
 msgid "Choose a price, a 'was' price or on/off to change."
 msgstr "اختر سعراً أو سعر «قبل الخصم» أو التشغيل/الإيقاف لتغييره."
 
+msgid ""
+"Some of these powers have a 'was' price at or below the new price. Clear the "
+"'was' price too, or set a lower price."
+msgstr ""
+"بعض هذه القوى لها سعر «قبل الخصم» يساوي السعر الجديد أو أقل منه. امسح سعر "
+"«قبل الخصم» أيضاً، أو اختر سعراً أقل."
+
 msgid "No item has this code. Add the power in the product editor first."
 msgstr "لا يوجد منتج بهذا الرمز. أضف القوة في محرر المنتج أولًا."
 
@@ -629,6 +772,13 @@ msgstr "الباركود %(barcode)s مستخدم بالفعل على %(other)s.
 
 msgid "Status is active or inactive."
 msgstr "الحالة active أو inactive."
+
+msgid ""
+"This card has no recipient email: the buyer has the code in their account "
+"and passes it on."
+msgstr ""
+"لا يوجد بريد إلكتروني للمستلم على هذه البطاقة: الرمز في حساب المشتري، وهو من "
+"يرسله."
 
 msgid "This item has no stock record yet. Receive it first."
 msgstr "لا يوجد سجل مخزون لهذا الصنف بعد. استلمه أولاً."
@@ -889,6 +1039,25 @@ msgstr "رقم رخصة التجارة الإلكترونية"
 msgid "Shown in the footer (MoCI)."
 msgstr "يظهر في التذييل (وزارة التجارة والصناعة)."
 
+msgid "Company name"
+msgstr "اسم الشركة"
+
+msgid ""
+"The legal name, as on the commercial registration. Shown in the footer and "
+"the app's Help."
+msgstr ""
+"الاسم القانوني كما في السجل التجاري. يظهر في تذييل الموقع وفي صفحة المساعدة "
+"في التطبيق."
+
+msgid "Commercial registration (CR) number"
+msgstr "رقم السجل التجاري"
+
+msgid "Company address"
+msgstr "عنوان الشركة"
+
+msgid "Company phone"
+msgstr "هاتف الشركة"
+
 msgid "Weekly summary email"
 msgstr "بريد الملخص الأسبوعي"
 
@@ -913,13 +1082,18 @@ msgid ""
 "The shopper types the code we send to their WhatsApp, so a mistyped number "
 "can't place an order. Signs a guest in with their number. Turn off only "
 "while WhatsApp sending is down; cash on delivery always asks."
-msgstr "يُدخل المتسوّق الرمز الذي نرسله إلى واتساب، فلا يمكن إتمام طلب برقم مكتوب خطأً. ويُسجَّل دخول الضيف برقمه. أوقفه فقط أثناء تعطّل إرسال واتساب؛ الدفع عند الاستلام يطلبه دائمًا."
+msgstr ""
+"يُدخل المتسوّق الرمز الذي نرسله إلى واتساب، فلا يمكن إتمام طلب برقم مكتوب خطأً. "
+"ويُسجَّل دخول الضيف برقمه. أوقفه فقط أثناء تعطّل إرسال واتساب؛ الدفع عند "
+"الاستلام يطلبه دائمًا."
 
 msgid "Cash on delivery: order limit (QAR)"
 msgstr "الدفع عند الاستلام: الحد الأقصى للطلب (ريال)"
 
-msgid "Larger orders must pay online."
-msgstr "الطلبات الأكبر يجب دفعها عبر الإنترنت."
+msgid ""
+"Larger orders must pay online. The cash on delivery fee counts towards it."
+msgstr ""
+"الطلبات الأكبر تُدفع عبر الإنترنت. تُحتسب رسوم الدفع عند الاستلام ضمن الحد."
 
 msgid "Refill message (English)"
 msgstr "رسالة إعادة الطلب (بالإنجليزية)"
@@ -975,8 +1149,32 @@ msgstr "يمكن حجز فترة اليوم حتى هذه المدة قبل بد
 msgid "Delivery windows: closed days"
 msgstr "فترات التوصيل: أيام الإغلاق"
 
-msgid "Days PRIMZEE's drivers don't deliver."
-msgstr "الأيام التي لا يوصل فيها سائقو PRIMZEE."
+msgid ""
+"Days PRIMZEE's drivers don't deliver: no windows or same-day then, and the "
+"day an order should arrive skips them."
+msgstr ""
+"أيام لا يوصّل فيها سائقو PRIMZEE: لا مواعيد توصيل ولا توصيل في اليوم نفسه "
+"فيها، ويتجاوزها موعد وصول الطلب."
+
+msgid "Holidays: no deliveries"
+msgstr "العطل: لا توصيل"
+
+msgid ""
+"Same-day isn't offered on these days, and the date an order should arrive "
+"skips them, e.g. National Day (18 December) and the Eid days."
+msgstr ""
+"لا يُعرض التوصيل في اليوم نفسه في هذه الأيام، ويتجاوزها موعد وصول الطلب، مثل "
+"اليوم الوطني (18 ديسمبر) وأيام العيد."
+
+msgid "Same-day: areas it reaches"
+msgstr "التوصيل في اليوم نفسه: المناطق التي يصلها"
+
+msgid ""
+"The cities same-day delivery reaches, as shoppers type them (e.g. Doha, "
+"Lusail, Al Wakrah). Empty: anywhere in Qatar."
+msgstr ""
+"المدن التي يصلها التوصيل في اليوم نفسه كما يكتبها المتسوقون (مثل الدوحة، "
+"لوسيل، الوكرة). فارغة: أي مكان في قطر."
 
 msgid "Return window (days)"
 msgstr "مدة الإرجاع (أيام)"
@@ -1140,6 +1338,32 @@ msgid ""
 msgstr ""
 "مدفوعات المحفظة الأعلى من ذلك تحتاج رمزاً من آخر 10 دقائق. 0 لا يطلب أبداً."
 
+msgid "Smallest balance that can pay (QAR)"
+msgstr "أقل رصيد يمكن الدفع به (ريال)"
+
+msgid ""
+"A wallet holding less can't be used at checkout until it reaches this. 0: "
+"any balance."
+msgstr "لا يمكن الدفع من محفظة رصيدها أقل من هذا المبلغ حتى تبلغه. 0: أي رصيد."
+
+msgid "Wallet bonus (%)"
+msgstr "مكافأة المحفظة (%)"
+
+msgid ""
+"Money customers add by card and keep in their wallet for the days below "
+"earns this share of what's still there, added as credit, and again for every "
+"further period. 0: no bonus. Check with your lawyer before switching it on."
+msgstr ""
+"المبلغ الذي يضيفه العميل بالبطاقة ويبقيه في محفظته للأيام المحددة أدناه يكسب "
+"هذه النسبة مما تبقّى منه، تُضاف رصيدًا، ثم مرة أخرى عن كل فترة تالية. 0: بلا "
+"مكافأة. راجِع محاميك قبل تفعيلها."
+
+msgid "Wallet bonus after (days)"
+msgstr "مكافأة المحفظة بعد (أيام)"
+
+msgid "How long added money must stay in the wallet to earn the bonus."
+msgstr "المدة التي يبقى فيها المبلغ المضاف في المحفظة ليكسب المكافأة."
+
 msgid "Minimum app versions"
 msgstr "أقل إصدارات للتطبيق"
 
@@ -1223,6 +1447,9 @@ msgstr "أعطِ كل سطر اسماً بالإنجليزية (العربية �
 msgid "Keep 1 to 20 choices."
 msgstr "أبقِ من 1 إلى 20 خياراً."
 
+msgid "Keep up to 20."
+msgstr "أبقِ 20 كحد أقصى."
+
 msgid "Each choice needs its own short code: lowercase letters, numbers or _."
 msgstr "كل خيار يحتاج رمزاً قصيراً خاصاً به: أحرف إنجليزية صغيرة أو أرقام أو _."
 
@@ -1252,6 +1479,9 @@ msgstr "أبقِ طريقة دفع واحدة على الأقل مفعّلة."
 #, python-format
 msgid "Give 1 to 8 whole numbers from %(a)s to %(b)s."
 msgstr "أدخل من 1 إلى 8 أرقام صحيحة من %(a)s إلى %(b)s."
+
+msgid "Pick up to 60 dates."
+msgstr "اختر 60 تاريخاً كحد أقصى."
 
 msgid "List every home page section once, each on or off."
 msgstr "اذكر كل قسم من أقسام الصفحة الرئيسية مرة واحدة، مفعّلاً أو متوقفاً."
@@ -1328,6 +1558,64 @@ msgstr "ما زال على الرف %(shelf)s علب. انقلها إلى رف �
 
 msgid "A batch is listed twice. Put all its boxes on one line."
 msgstr "الدفعة مذكورة مرتين. ضع كل علبها في سطر واحد."
+
+msgid "Order received"
+msgstr "استلام الطلب"
+
+msgid "Payment received"
+msgstr "استلام الدفعة"
+
+msgid "Order cancelled"
+msgstr "إلغاء الطلب"
+
+msgid "Order on its way"
+msgstr "الطلب في الطريق"
+
+msgid "Ready to collect"
+msgstr "جاهز للاستلام"
+
+msgid "Order delivered"
+msgstr "توصيل الطلب"
+
+msgid "Return approved"
+msgstr "الموافقة على الإرجاع"
+
+msgid "Return declined"
+msgstr "رفض الإرجاع"
+
+msgid "Time for fresh lenses"
+msgstr "حان وقت عدسات جديدة"
+
+msgid "Time to reorder"
+msgstr "حان وقت إعادة الطلب"
+
+msgid "Gift card, to the person receiving it"
+msgstr "بطاقة الهدية، إلى المُهدى إليه"
+
+msgid "Gift card emailed, to the buyer"
+msgstr "إرسال بطاقة الهدية بالبريد، إلى المشتري"
+
+msgid "Gift card ready, to the buyer"
+msgstr "بطاقة الهدية جاهزة، إلى المشتري"
+
+msgid "Credit added to the wallet"
+msgstr "إضافة رصيد إلى المحفظة"
+
+msgid "Wallet credit expiring"
+msgstr "رصيد محفظة يقترب من الانتهاء"
+
+msgid "Points expiring"
+msgstr "نقاط تقترب من الانتهاء"
+
+msgid "Question answered"
+msgstr "الرد على سؤال"
+
+msgid "There's no such message."
+msgstr "لا توجد رسالة بهذا الاسم."
+
+#, python-format
+msgid "This message can't fill in %(names)s. Use only: %(known)s."
+msgstr "لا تستطيع هذه الرسالة ملء %(names)s. استخدم فقط: %(known)s."
 
 #, python-format
 msgid "“%(code)s” isn't a %(scope)s detail."
@@ -1459,10 +1747,10 @@ msgid "Some text has characters we can't read. Remove them and try again."
 msgstr "يحتوي النص على رموز لا يمكننا قراءتها. احذفها وحاول مرة أخرى."
 
 msgid "Use dates like 2026-11-01."
-msgstr "استخدم تواريخ مثل 2026-11-01."
+msgstr "يجب أن يكون التاريخ مثل 2026-11-01."
 
 msgid "Use a whole number, like 30."
-msgstr "استخدم رقماً صحيحاً، مثل 30."
+msgstr "يجب أن يكون رقماً صحيحاً، مثل 30."
 
 #, python-brace-format
 msgid "Your PRIMZEE order {order_number}"
@@ -1524,7 +1812,7 @@ msgid ""
 "We've approved your return for order {order_number}. We'll contact you to "
 "collect the unopened boxes."
 msgstr ""
-"وافقنا على إرجاع طلبك {order_number}. سنتواصل معك لاستلام العلب غير المفتوحة."
+"وافقنا على إرجاع طلبك {order_number}. سنتواصل معكِ لاستلام العلب غير المفتوحة."
 
 #, python-brace-format
 msgid "Return request for {order_number}"
@@ -1537,9 +1825,6 @@ msgid ""
 msgstr ""
 "لم نتمكن من قبول إرجاع الطلب {order_number}. ردّ على هذا البريد إذا كانت لديك "
 "أسئلة."
-
-msgid "Time for fresh lenses"
-msgstr "حان وقت عدسات جديدة"
 
 #, python-brace-format
 msgid ""
@@ -1583,12 +1868,12 @@ msgid ""
 msgstr ""
 "مرحباً {recipient_name}،\n"
 "\n"
-"أرسل لك {purchaser_name} بطاقة هدية من PRIMZEE بقيمة {amount}.\n"
+"وصلتكِ بطاقة هدية من PRIMZEE بقيمة {amount}، من {purchaser_name}.\n"
 "\n"
 "{gift_message}\n"
 "\n"
-"رمزك: {code}\n"
-"أدخله عند الدفع. صالح حتى {expires_on}.\n"
+"رمزكِ: {code}\n"
+"أدخليه عند الدفع. صالحة حتى {expires_on}.\n"
 "\n"
 "{url}"
 
@@ -1598,10 +1883,41 @@ msgstr "بطاقة الهدية التي أرسلتها إلى {recipient_name} 
 
 #, python-brace-format
 msgid ""
-"We've emailed your {amount} PRIMZEE gift card to {recipient_name}. Thank you."
+"We've emailed your {amount} PRIMZEE gift card to {recipient_name}. Thank "
+"you.\n"
+"\n"
+"The code, in case they need it: {code}\n"
+"Valid until {expires_on}.\n"
+"\n"
+"Your gift cards: {account_url}"
 msgstr ""
 "أرسلنا بطاقة هدية PRIMZEE بقيمة {amount} إلى {recipient_name} بالبريد. شكراً "
-"لك."
+"لك.\n"
+"\n"
+"الرمز عند الحاجة: {code}\n"
+"صالحة حتى {expires_on}.\n"
+"\n"
+"بطاقات الهدايا الخاصة بك: {account_url}"
+
+#, python-brace-format
+msgid "Your gift card for {recipient_name} is ready"
+msgstr "بطاقة الهدية لـ{recipient_name} جاهزة"
+
+#, python-brace-format
+msgid ""
+"Your {amount} PRIMZEE gift card for {recipient_name} is ready. Thank you.\n"
+"\n"
+"Code: {code}\n"
+"Valid until {expires_on}.\n"
+"\n"
+"Send them the code. It's always in your account too: {account_url}"
+msgstr ""
+"بطاقة هدية PRIMZEE بقيمة {amount} لـ{recipient_name} جاهزة. شكراً لك.\n"
+"\n"
+"الرمز: {code}\n"
+"صالحة حتى {expires_on}.\n"
+"\n"
+"أرسلي الرمز إلى {recipient_name}. ستجدينه دائماً في حسابك أيضاً: {account_url}"
 
 #, python-brace-format
 msgid "{amount} added to your PRIMZEE wallet"
@@ -1642,10 +1958,10 @@ msgid ""
 "\n"
 "Your points: {url}"
 msgstr ""
-"تنتهي صلاحية نقاطك البالغة {points} نقطة (بقيمة {value}) بتاريخ {date}. اطلب "
-"قبل ذلك للاحتفاظ بها، واستخدمها عند الدفع.\n"
+"تنتهي صلاحية نقاطكِ البالغة {points} نقطة (بقيمة {value}) بتاريخ {date}. "
+"اطلبي قبل ذلك للاحتفاظ بها، واستخدميها عند الدفع.\n"
 "\n"
-"نقاطك: {url}"
+"نقاطكِ: {url}"
 
 #, python-brace-format
 msgid "Your question about {product_name}"
@@ -1672,13 +1988,16 @@ msgid "Tick the box to agree to receive emails."
 msgstr "ضعي علامة في المربع للموافقة على تلقي الرسائل."
 
 msgid "Pick a topic from the list."
-msgstr "اختر موضوعاً من القائمة."
+msgstr "اختاري موضوعاً من القائمة."
+
+msgid "Give an email or a mobile number, so we can answer you."
+msgstr "أدخلي بريداً إلكترونياً أو رقم جوال، لنتمكن من الرد عليكِ."
 
 msgid "Choose today or a later date."
-msgstr "اختر اليوم أو تاريخاً لاحقاً."
+msgstr "اختاري اليوم أو تاريخاً لاحقاً."
 
 msgid "You can keep up to 10 reminders. Delete one first."
-msgstr "يمكنك الاحتفاظ بـ 10 تذكيرات كحد أقصى. احذف واحداً أولاً."
+msgstr "يمكنكِ الاحتفاظ بـ 10 تذكيرات كحد أقصى. احذفي واحداً أولاً."
 
 msgid "That reminder isn't in your account."
 msgstr "هذا التذكير ليس في حسابك."
@@ -1693,7 +2012,7 @@ msgid ""
 "This account still has refunds or top-ups in its wallet. Spend them, or ask "
 "us to pay them back, first."
 msgstr ""
-"ما زالت في محفظة هذا الحساب مبالغ مستردة أو مشحونة. استخدمها أو اطلب منا "
+"ما زالت في محفظة هذا الحساب مبالغ مستردة أو مشحونة. استخدميها أو اطلبي منا "
 "إعادتها أولاً."
 
 msgid "Enter the 6-digit code."
@@ -1705,10 +2024,10 @@ msgstr "هذا العنوان غير موجود في حسابكِ."
 msgid ""
 "Enter a power from -20.00 to +20.00 in steps of 0.25, as on your "
 "prescription."
-msgstr "أدخل قوة من ‎-20.00 إلى ‎+20.00 بزيادة 0.25، كما في وصفتك."
+msgstr "أدخلي قوة من ‎-20.00 إلى ‎+20.00 بزيادة 0.25، كما في وصفتكِ."
 
 msgid "Enter the power for at least one eye."
-msgstr "أدخل القوة لعين واحدة على الأقل."
+msgstr "أدخلي القوة لعين واحدة على الأقل."
 
 msgid "The expiry date must be after the date it was issued."
 msgstr "يجب أن يكون تاريخ الانتهاء بعد تاريخ الإصدار."
@@ -1716,13 +2035,13 @@ msgstr "يجب أن يكون تاريخ الانتهاء بعد تاريخ ال�
 #, python-format
 msgid ""
 "You can save up to %(n)s prescriptions. Delete one you no longer use first."
-msgstr "يمكنك حفظ %(n)s وصفات كحد أقصى. احذف وصفة لم تعد تستخدمها أولاً."
+msgstr "يمكنكِ حفظ %(n)s وصفات كحد أقصى. احذفي وصفة لم تعودي تستخدمينها أولاً."
 
 msgid "That prescription isn't in your account."
 msgstr "هذه الوصفة ليست في حسابك."
 
 msgid "You've been signed out. Sign in again."
-msgstr "تم تسجيل خروجك. سجّل الدخول مجدداً."
+msgstr "تم تسجيل الخروج. يُرجى تسجيل الدخول مجدداً."
 
 msgid "Enter a valid mobile number, for example +974 5555 1234."
 msgstr "أدخلي رقم جوال صحيحًا، مثل ‎+974 5555 1234."
@@ -1751,7 +2070,9 @@ msgstr "الرمز غير صحيح. تحقّقي منه وحاولي مرة أخ
 msgid ""
 "This number already has a PRIMZEE account. Sign in with it, then connect "
 "Google or Apple in your account, under Profile, so you keep one account."
-msgstr "لهذا الرقم حساب في PRIMZEE بالفعل. سجّلي الدخول به، ثم اربطي Google أو Apple من حسابكِ ضمن الملف الشخصي، ليبقى لكِ حساب واحد."
+msgstr ""
+"لهذا الرقم حساب في PRIMZEE بالفعل. سجّلي الدخول به، ثم اربطي Google أو Apple "
+"من حسابكِ ضمن الملف الشخصي، ليبقى لكِ حساب واحد."
 
 msgid "Too many failed sign-ins. Try again in 15 minutes."
 msgstr "محاولات دخول فاشلة كثيرة. حاولي مرة أخرى بعد 15 دقيقة."
@@ -1796,12 +2117,15 @@ msgstr "لقد ربطتِ حساب %(provider)s بالفعل. افصليه أو�
 msgid ""
 "This %(provider)s account already has its own PRIMZEE account with orders. "
 "Contact us to combine the two accounts."
-msgstr "لحساب %(provider)s هذا حساب PRIMZEE خاص به وفيه طلبات. تواصلي معنا لدمج الحسابين."
+msgstr ""
+"لحساب %(provider)s هذا حساب PRIMZEE خاص به وفيه طلبات. تواصلي معنا لدمج "
+"الحسابين."
 
 msgid ""
 "This is your only way to sign in. Verify a mobile number or connect another "
 "account first."
-msgstr "هذه طريقتكِ الوحيدة لتسجيل الدخول. أكّدي رقم جوال أو اربطي حسابًا آخر أولًا."
+msgstr ""
+"هذه طريقتكِ الوحيدة لتسجيل الدخول. أكّدي رقم جوال أو اربطي حسابًا آخر أولًا."
 
 msgid "Choose products or a warehouse to count."
 msgstr "اختر منتجات أو مستودعاً للجرد."
@@ -2009,6 +2333,18 @@ msgstr "أدخل ما وصل لكل سطر في التحويل."
 msgid "Boxes of batch %(lot)s sent: %(n)d. Enter that many or fewer."
 msgstr "علب الدفعة %(lot)s المرسلة: %(n)d. أدخل هذا العدد أو أقل."
 
+msgid "This order is already cancelled."
+msgstr "هذا الطلب ملغى بالفعل."
+
+msgid "This order is already on its way. Contact us to change it."
+msgstr "هذا الطلب في طريقه إليكِ بالفعل. تواصلي معنا لتعديله."
+
+msgid "This order has been delivered. Contact us if something isn't right."
+msgstr "تم توصيل هذا الطلب. تواصلي معنا إن كان هناك خطأ ما."
+
+msgid "This order is already being packed. Contact us to change it."
+msgstr "يجري تجهيز هذا الطلب بالفعل. تواصلي معنا لتعديله."
+
 #, python-format
 msgid "This order can't be moved from %(from)s to %(to)s."
 msgstr "لا يمكن نقل هذا الطلب من %(from)s إلى %(to)s."
@@ -2016,11 +2352,19 @@ msgstr "لا يمكن نقل هذا الطلب من %(from)s إلى %(to)s."
 msgid "Your bag is empty. Add a shade to continue."
 msgstr "حقيبتكِ فارغة. أضيفي درجة للمتابعة."
 
+#, python-format
+msgid "%(name)s is no longer available. Remove it from your bag to continue."
+msgstr "%(name)s لم يعد متوفراً. احذفيه من حقيبتكِ للمتابعة."
+
 msgid "That delivery option isn't available. Choose another."
 msgstr "خيار التوصيل هذا غير متاح. اختاري خيارًا آخر."
 
 msgid "That payment method isn't available right now. Choose another."
-msgstr "طريقة الدفع هذه غير متاحة حالياً. اختر طريقة أخرى."
+msgstr "طريقة الدفع هذه غير متاحة حالياً. اختاري طريقة أخرى."
+
+msgid ""
+"Your bag or its prices changed. Check the new total, then place your order."
+msgstr "تغيّرت حقيبتكِ أو أسعارها. راجعي الإجمالي الجديد، ثم أتمّي طلبكِ."
 
 msgid "Cash on delivery isn't available for this order. Pay by card instead."
 msgstr "الدفع عند الاستلام غير متاح لهذا الطلب. ادفعي بالبطاقة بدلًا من ذلك."
@@ -2033,20 +2377,25 @@ msgid ""
 "order."
 msgstr "أكّدي رقم جوالكِ بالرمز الذي نرسله عبر واتساب، ثم أتمّي طلبكِ."
 
+#, python-format
+msgid ""
+"Same-day delivery reaches %(areas)s. Choose another delivery option, or "
+"check the city."
+msgstr ""
+"التوصيل في اليوم نفسه يصل إلى %(areas)s. اختاري خيار توصيل آخر، أو تحققي من "
+"المدينة."
+
 msgid "Choose where you'll collect your order."
-msgstr "اختر مكان استلام طلبك."
+msgstr "اختاري مكان استلام طلبكِ."
 
 msgid "Enter your city."
-msgstr "أدخل مدينتك."
+msgstr "أدخلي مدينتكِ."
 
 msgid "Choose a delivery day and time."
-msgstr "اختر يوم ووقت التوصيل."
+msgstr "اختاري يوم ووقت التوصيل."
 
 msgid "That delivery time has just filled up. Choose another."
-msgstr "امتلأ وقت التوصيل هذا للتو. اختر وقتاً آخر."
-
-msgid "This order is already being packed. Contact us to change it."
-msgstr "يجري تجهيز هذا الطلب بالفعل. تواصلي معنا لتعديله."
+msgstr "امتلأ وقت التوصيل هذا للتو. اختاري وقتاً آخر."
 
 msgid "You can't return more boxes than you ordered."
 msgstr "لا يمكنكِ إرجاع علب أكثر مما طلبتِ."
@@ -2077,6 +2426,12 @@ msgstr "لأسباب صحية، لا تُرجع العدسات إلا في عل�
 msgid "This order can no longer be returned. Contact us if something is wrong."
 msgstr "لم يعد بالإمكان إرجاع هذا الطلب. تواصلي معنا إن كانت هناك مشكلة."
 
+msgid "Enter the name on the bank account."
+msgstr "أدخلي الاسم المسجّل على الحساب البنكي."
+
+msgid "Enter a valid IBAN, like QA58 DOHB 0000 1234 5678 90AB CDEF G."
+msgstr "أدخلي رقم آيبان صحيحاً، مثل QA58 DOHB 0000 1234 5678 90AB CDEF G."
+
 msgid "You can review products once your order has been delivered."
 msgstr "يمكنك تقييم المنتجات بعد تسليم طلبك."
 
@@ -2087,11 +2442,11 @@ msgid "You've already reviewed this product. Thank you!"
 msgstr "لقد قيّمت هذا المنتج من قبل. شكراً لك!"
 
 msgid "That gift card code isn't valid. Check it and try again."
-msgstr "رمز بطاقة الهدية غير صالح. تحقق منه وحاول مرة أخرى."
+msgstr "رمز بطاقة الهدية غير صالح. تحققي منه وحاولي مرة أخرى."
 
 msgid ""
 "This gift card has been cancelled. Contact us if you think that's a mistake."
-msgstr "أُلغيت بطاقة الهدية هذه. تواصل معنا إذا كنت تعتقد أن هذا خطأ."
+msgstr "أُلغيت بطاقة الهدية هذه. تواصلي معنا إذا كنتِ تعتقدين أن هذا خطأ."
 
 #, python-format
 msgid "This gift card expired on %(date)s."
@@ -2101,7 +2456,7 @@ msgid "This gift card has been used up."
 msgstr "تم استخدام رصيد بطاقة الهدية بالكامل."
 
 msgid "The gift card balance changed. Check it and try again."
-msgstr "تغيّر رصيد بطاقة الهدية. تحقق منه وحاول مرة أخرى."
+msgstr "تغيّر رصيد بطاقة الهدية. تحققي منه وحاولي مرة أخرى."
 
 msgid "That return address isn't allowed."
 msgstr "عنوان العودة هذا غير مسموح."
@@ -2117,13 +2472,19 @@ msgstr "تم إنجاز هذا الاسترداد من قبل."
 
 #, python-format
 msgid "Choose one of the gift card values: %(v)s."
-msgstr "اختر إحدى قيم بطاقات الهدايا: %(v)s."
+msgstr "اختاري إحدى قيم بطاقات الهدايا: %(v)s."
 
 msgid "Choose today or a day within the next year."
-msgstr "اختر اليوم أو يوماً خلال السنة القادمة."
+msgstr "اختاري اليوم أو يوماً خلال السنة القادمة."
 
 msgid "We couldn't find that gift card purchase."
 msgstr "لم نعثر على عملية شراء بطاقة الهدية هذه."
+
+msgid "That spot is outside Qatar. We deliver in Qatar only."
+msgstr "هذا الموقع خارج قطر. نوصل داخل قطر فقط."
+
+msgid "We couldn't look up that spot. Type the address instead."
+msgstr "تعذّر علينا تحديد هذا الموقع. اكتبي العنوان بدلًا من ذلك."
 
 #, python-format
 msgid "This return is %(status)s, so that isn't possible now."
@@ -2184,11 +2545,38 @@ msgid ""
 msgstr "هذا الرمز يضيف رصيداً إلى محفظتك: أضفه من حسابك ضمن المحفظة."
 
 #, python-format
+msgid "Reaches %(areas)s."
+msgstr "يصل إلى %(areas)s."
+
+msgid "No same-day delivery today. Choose another option."
+msgstr "لا توصيل في اليوم نفسه اليوم. اختاري خياراً آخر."
+
+#, python-format
 msgid "Same-day delivery is closed for today. Order before %(time)s."
 msgstr "انتهى التوصيل في نفس اليوم لهذا اليوم. اطلبي قبل %(time)s."
 
+#, python-format
+msgid ""
+"Cash on delivery is for orders up to QAR %(limit)s, delivery included. Pay "
+"by card instead."
+msgstr ""
+"الدفع عند الاستلام للطلبات حتى %(limit)s ر.ق. شاملة التوصيل. ادفعي بالبطاقة "
+"بدلاً من ذلك."
+
+msgid ""
+"Cash on delivery isn't offered to this mobile after earlier refused "
+"deliveries. Pay by card instead."
+msgstr ""
+"لا يُتاح الدفع عند الاستلام لهذا الرقم بعد رفض توصيلات سابقة. ادفعي بالبطاقة "
+"بدلاً من ذلك."
+
 msgid "Sign in to pay with your wallet."
-msgstr "سجّل الدخول للدفع من محفظتك."
+msgstr "سجّلي الدخول للدفع من محفظتكِ."
+
+#, python-format
+msgid "Your wallet can pay once it holds %(least)s. It holds %(held)s."
+msgstr ""
+"يمكنكِ الدفع من محفظتكِ عندما يبلغ رصيدها %(least)s. رصيدها الآن %(held)s."
 
 #, python-format
 msgid "You need at least %(n)s points to use them."
@@ -2196,7 +2584,7 @@ msgstr "تحتاج إلى %(n)s نقطة على الأقل لاستخدامها.
 
 #, python-format
 msgid "Use at least %(n)s points at a time."
-msgstr "استخدم %(n)s نقطة على الأقل في كل مرة."
+msgstr "استخدمي %(n)s نقطة على الأقل في كل مرة."
 
 #, python-format
 msgid "This order is too small to use %(n)s points."
@@ -2209,19 +2597,19 @@ msgid "That item isn't in your bag any more."
 msgstr "هذا المنتج لم يعد في حقيبتكِ."
 
 msgid "Pick one of the reorder intervals offered."
-msgstr "اختر إحدى فترات إعادة الطلب المتاحة."
+msgstr "اختاري إحدى فترات إعادة الطلب المتاحة."
 
 msgid "That reorder plan isn't in your account."
 msgstr "خطة إعادة الطلب هذه ليست في حسابك."
 
 msgid "This reorder link has expired. Sign in to reorder from your account."
-msgstr "انتهت صلاحية رابط إعادة الطلب. سجّل الدخول لإعادة الطلب من حسابك."
+msgstr "انتهت صلاحية رابط إعادة الطلب. سجّلي الدخول لإعادة الطلب من حسابكِ."
 
 msgid "Enter an amount above zero."
-msgstr "أدخل مبلغاً أكبر من صفر."
+msgstr "يجب أن يكون المبلغ أكبر من صفر."
 
 msgid "Your wallet balance changed. Check the amount and try again."
-msgstr "تغيّر رصيد محفظتك. تحقق من المبلغ وحاول مرة أخرى."
+msgstr "تغيّر رصيد محفظتكِ. تحققي من المبلغ وحاولي مرة أخرى."
 
 #, python-format
 msgid ""
@@ -2242,7 +2630,7 @@ msgid "Gift card added"
 msgstr "أُضيفت بطاقة الهدية"
 
 msgid "That code isn't valid. Check it and try again."
-msgstr "هذا الرمز غير صالح. تحقق منه وحاول مرة أخرى."
+msgstr "هذا الرمز غير صالح. تحققي منه وحاولي مرة أخرى."
 
 msgid "Adding money to the wallet isn't available yet."
 msgstr "إضافة الأموال إلى المحفظة غير متاحة بعد."
@@ -2253,14 +2641,14 @@ msgstr "وثّق رقم جوالك عبر واتساب قبل إضافة أمو�
 
 #, python-format
 msgid "Add between QAR %(a)s and QAR %(b)s at a time."
-msgstr "أضف بين %(a)s ريال و%(b)s ريال في كل مرة."
+msgstr "أضيفي بين %(a)s ريال و%(b)s ريال في كل مرة."
 
 #, python-format
 msgid "A wallet can hold up to QAR %(n)s."
 msgstr "يمكن أن تحتوي المحفظة على %(n)s ريال كحد أقصى."
 
 msgid "That's over today's top-up limit. Try a smaller amount or tomorrow."
-msgstr "هذا يتجاوز حد الشحن اليومي. جرّب مبلغاً أصغر أو حاول غداً."
+msgstr "هذا يتجاوز حد الشحن اليومي. جرّبي مبلغاً أصغر أو حاولي غداً."
 
 msgid "That's over the 30-day top-up limit."
 msgstr "هذا يتجاوز حد الشحن لمدة 30 يوماً."
@@ -2291,17 +2679,15 @@ msgstr ""
 "يمكن خصم %(amount)s فقط: هذا ما تبقّى من رصيد العروض والرصيد من PRIMZEE. "
 "الباقي مال العميل نفسه."
 
+#, python-format
+msgid "Wallet bonus: %(rate)s%% on %(amount)s kept %(days)s days"
+msgstr "مكافأة المحفظة: %(rate)s%% على %(amount)s بقيت %(days)s يومًا"
+
 msgid "The wallet isn't available right now."
 msgstr "المحفظة غير متاحة حالياً."
 
 msgid "Enter the code."
-msgstr "أدخل الرمز."
+msgstr "أدخلي الرمز."
 
 msgid "We couldn't find that top-up."
 msgstr "لم نعثر على عملية الشحن هذه."
-
-#~ msgid ""
-#~ "This number belongs to another PRIMZEE account. Sign in with your phone "
-#~ "number instead."
-#~ msgstr ""
-#~ "هذا الرقم مرتبط بحساب PRIMZEE آخر. سجّلي الدخول برقم جوالكِ بدلًا من ذلك."
