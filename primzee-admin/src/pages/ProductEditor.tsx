@@ -6,6 +6,7 @@ import {
   Breadcrumb,
   Button,
   Card,
+  Checkbox,
   Col,
   Drawer,
   Flex,
@@ -112,7 +113,7 @@ function AttributeItem({
   );
 }
 
-type MediaRow = { media_role: string; media_url: string; alt_text: string; alt_text_ar: string };
+type MediaRow = { media_role: string; media_url: string; alt_text: string; alt_text_ar: string; dark_eyes?: boolean };
 const SPIN_MIN = 8; // fewer frames than this looks like a slideshow, not a turn: the website hides the 360° view
 
 /**
@@ -243,6 +244,15 @@ function MediaList({ name, form, spin = false }: { name: string; form: FormInsta
                         <Input maxLength={200} dir="rtl" lang="ar" />
                       </Form.Item>
                     </Flex>
+                    <Form.Item noStyle shouldUpdate>
+                      {() =>
+                        ["eye_closeup", "model"].includes(form.getFieldValue([name, field.name, "media_role"])) && (
+                          <Form.Item name={[field.name, "dark_eyes"]} valuePropName="checked">
+                            <Checkbox>{t("Shot on dark brown eyes (the shop says so under this photo)")}</Checkbox>
+                          </Form.Item>
+                        )
+                      }
+                    </Form.Item>
                     <Flex gap={8}>
                       <ImageUpload
                         label={t("Upload")}

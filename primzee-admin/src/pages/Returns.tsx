@@ -25,7 +25,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, money, PAYMENT_METHOD, RETURN_REASON, when } from "../format";
+import { day, money, PAYMENT_METHOD, Phone, RETURN_REASON, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { SavedViews } from "../views";
@@ -241,10 +241,15 @@ export function ReturnDetail() {
                 onClick={() =>
                   modal.confirm({
                     title: t("Approve this return?"),
-                    content: t("The customer is emailed to send the unopened boxes back."),
+                    content: t(
+                      "A message asks the customer to send the unopened boxes back, by WhatsApp or email where we have them.",
+                    ),
                     okText: t("Approve"),
                     onOk: () =>
-                      act.mutateAsync({ step: "approve", done: t("Return approved. The customer has been emailed.") }),
+                      act.mutateAsync({
+                        step: "approve",
+                        done: t("Return approved. A message goes to the customer where we can reach them."),
+                      }),
                   })
                 }
               >
@@ -293,7 +298,7 @@ export function ReturnDetail() {
           items={[
             { label: t("Reason"), children: RETURN_REASON[r.reason_code] ?? r.reason_code },
             ...(r.return_reason ? [{ label: t("In their words"), children: r.return_reason }] : []),
-            { label: t("Customer phone"), children: <a href={`tel:${r.customer_phone}`}>{r.customer_phone}</a> },
+            { label: t("Customer phone"), children: <Phone number={r.customer_phone} /> },
             ...(r.return_status === "approved" || r.collect_on
               ? [
                   {
@@ -395,7 +400,11 @@ export function ReturnDetail() {
           layout="vertical"
           preserve={false}
           onFinish={(v: { reason: string }) =>
-            act.mutate({ step: "reject", body: v, done: t("Return rejected. The customer has been emailed.") })
+            act.mutate({
+              step: "reject",
+              body: v,
+              done: t("Return rejected. A message goes to the customer where we can reach them."),
+            })
           }
         >
           <Form.Item

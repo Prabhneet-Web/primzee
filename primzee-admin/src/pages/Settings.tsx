@@ -177,6 +177,9 @@ function SettingsSection({
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["settings"] }),
   });
+  // The wallet bonus as a yearly figure, beside its fields (not compounded): what it costs is plain.
+  const bonus = Number(Form.useWatch("wallet_bonus_percent", form) ?? 0);
+  const bonusDays = Number(Form.useWatch("wallet_bonus_days", form) ?? 0);
   const reset = useMutation({
     mutationFn: (s: Setting) =>
       unwrap(client.DELETE("/api/v1/admin/settings/{key}", { params: { path: { key: s.key } } })).then(() => s),
@@ -235,7 +238,11 @@ function SettingsSection({
                   )}
                 </Flex>
               }
-              extra={s.hint}
+              extra={
+                s.key === "wallet_bonus_percent" && bonus > 0 && bonusDays > 0
+                  ? `${s.hint} ${t("About {n}% a year on money kept in the wallet.", { n: String(Math.round((bonus * 365) / bonusDays)) })}`
+                  : s.hint
+              }
             >
               <SettingInput setting={s} />
             </Form.Item>

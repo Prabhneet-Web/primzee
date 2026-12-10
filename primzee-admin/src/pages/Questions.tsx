@@ -18,7 +18,7 @@ const TABS = [
   { key: "rejected", label: t("Rejected") },
 ] as const;
 
-/** Shoppers' questions from product pages. An answered, published question shows there and is emailed back. */
+/** Shoppers' questions from product pages. An answered, published question shows there and is messaged back. */
 export function Questions() {
   const [params, setParams] = useSearchParams();
   const status = (params.get("status") ?? "pending") as (typeof TABS)[number]["key"];
@@ -35,7 +35,9 @@ export function Questions() {
         {t("Questions")}
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
-        {t("Questions shoppers asked on product pages. Your answer appears on the page and is emailed to them.")}
+        {t(
+          "Questions shoppers asked on product pages. Your answer appears on the page, and a message goes to the shopper where we can reach them.",
+        )}
       </Typography.Paragraph>
       <Tabs
         activeKey={status}
@@ -82,7 +84,7 @@ function QuestionCard({ question: q }: { question: Question }) {
         r.question_status === "published"
           ? q.answered_at
             ? t("Answer updated on the product page.")
-            : t("Published. It's on the product page, and the customer has been emailed the answer.")
+            : t("Published. It's on the product page, and a message goes to the customer where we can reach them.")
           : t("Rejected."),
       );
     },

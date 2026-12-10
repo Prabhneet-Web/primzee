@@ -42,6 +42,7 @@ import {
   CHANNEL,
   PAYMENT_METHOD,
   PAYMENT_STATUS,
+  Phone,
   power,
   SHIPMENT_STATUS,
   StatusTag,
@@ -324,8 +325,8 @@ export function OrderDetail() {
                 size="small"
                 column={1}
                 items={[
-                  { label: t("Name"), children: address.recipient_name ?? "—" },
-                  { label: t("Mobile"), children: <a href={`tel:${o.customer_phone}`}>{o.customer_phone}</a> },
+                  { label: t("Buyer"), children: o.buyer_name || "—" },
+                  { label: t("Mobile"), children: <Phone number={o.customer_phone} /> },
                   {
                     label: t("Email"),
                     children: o.customer_email ? <a href={`mailto:${o.customer_email}`}>{o.customer_email}</a> : "—",
@@ -362,6 +363,8 @@ export function OrderDetail() {
                   ...(o.pickup_point
                     ? [{ label: t("Collected by"), children: `${address.recipient_name} · ${address.phone_number}` }]
                     : [
+                        { label: t("Receiver"), children: address.recipient_name || "—" },
+                        { label: t("Receiver's mobile"), children: <Phone number={address.phone_number} /> },
                         {
                           label: t("Address"),
                           children: [
@@ -375,6 +378,16 @@ export function OrderDetail() {
                             .join(", "),
                         },
                         { label: t("Directions"), children: address.address_line || "—" },
+                        {
+                          label: t("Pin"),
+                          children: o.map_url ? (
+                            <a href={o.map_url} target="_blank" rel="noreferrer">
+                              {t("Open in Maps")}
+                            </a>
+                          ) : (
+                            t("No pin dropped")
+                          ),
+                        },
                       ]),
                   { label: t("Note"), children: o.customer_note || "—" },
                 ]}
@@ -705,7 +718,9 @@ function ShipModal({ open, order, act, onClose }: { open: boolean; order: Order;
           name="tracking_number"
           extra={
             pickup
-              ? t("Pickup: leave empty. The customer is told the order is ready to collect.")
+              ? t(
+                  "Pickup: leave empty. A message tells the customer it's ready to collect, by WhatsApp or email where we have them.",
+                )
               : own
                 ? t("PRIMZEE same-day delivery: leave empty.")
                 : t("The courier's waybill (AWB) number.")

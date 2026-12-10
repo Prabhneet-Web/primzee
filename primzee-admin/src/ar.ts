@@ -280,6 +280,9 @@ export const AR: Record<string, string> = {
   "Add the text or answer.": "أضف النص أو الإجابة.",
   "Heading (Arabic)": "العنوان الفرعي (بالعربية)",
   "Text (Arabic)": "النص (بالعربية)",
+  "About {n}% a year on money kept in the wallet.": "نحو {n}% في السنة على المال المحفوظ في المحفظة.",
+  "App welcome slides need the Arabic headline too: it's the first screen.":
+    "شرائح الترحيب في التطبيق تحتاج العنوان العربي أيضاً: إنها أول شاشة يراها العميل.",
   "Empty: Arabic visitors see the English text.": "إذا تُرك فارغاً: يرى الزوار العرب النص الإنجليزي.",
   "Link name (optional)": "اسم الرابط (اختياري)",
   "Lets other pages link straight to this section, e.g. cookies → /privacy#cookies.":
@@ -429,6 +432,9 @@ export const AR: Record<string, string> = {
   Subject: "العنوان",
   "This message fills nothing in.": "لا تملأ هذه الرسالة أي شيء.",
   "Filled in for each customer: {names}": "تُملأ لكل عميل: {names}",
+  "Each message goes by email, and by WhatsApp once WhatsApp is connected and the customer has a confirmed mobile. The wording here is the email. WhatsApp sends the template Meta approved under the name shown in each message, so a change there goes through Meta.":
+    "تُرسل كل رسالة بالبريد، وعبر واتساب بعد ربط واتساب وتأكيد رقم جوال العميل. النص هنا هو نص البريد. يُرسل واتساب القالب الذي وافقت عليه Meta بالاسم الظاهر في كل رسالة، لذا يمر أي تغيير فيه عبر Meta.",
+  "WhatsApp template: {name}": "قالب واتساب: {name}",
   "Back to our wording.": "عادت إلى صياغتنا.",
   "Saved. The next message uses it.": "حُفظت. ستستخدمها الرسالة التالية.",
   "Subject (English)": "العنوان (بالإنجليزية)",
@@ -636,6 +642,13 @@ export const AR: Record<string, string> = {
   Window: "الفترة",
   "Collects from": "يستلم من",
   "Collected by": "يستلمه",
+  Buyer: "المشتري",
+  Receiver: "المستلم",
+  "Receiver's mobile": "جوال المستلم",
+  Pin: "الموقع على الخريطة",
+  "Open in Maps": "فتح في الخرائط",
+  "No pin dropped": "لم يُحدَّد موقع",
+  "Message on WhatsApp": "مراسلة عبر واتساب",
   Directions: "الاتجاهات",
   Note: "ملاحظة",
   Payment: "الدفع",
@@ -652,8 +665,8 @@ export const AR: Record<string, string> = {
   "Mark ready": "تحديد كجاهز",
   "Mark shipped": "تحديد كمشحون",
   "Tracking number": "رقم التتبع",
-  "Pickup: leave empty. The customer is told the order is ready to collect.":
-    "الاستلام من نقطة: اتركه فارغاً. سيُبلَّغ العميل أن الطلب جاهز للاستلام.",
+  "Pickup: leave empty. A message tells the customer it's ready to collect, by WhatsApp or email where we have them.":
+    "الاستلام من نقطة: اتركه فارغاً. تُرسل رسالة للعميل بأن الطلب جاهز للاستلام، عبر واتساب أو البريد إن توفّرا.",
   "PRIMZEE same-day delivery: leave empty.": "توصيل PRIMZEE في نفس اليوم: اتركه فارغاً.",
   "The courier's waybill (AWB) number.": "رقم بوليصة الشحن (AWB) من شركة الشحن.",
   "Enter the waybill number from the courier label.": "أدخل رقم بوليصة الشحن من ملصق شركة الشحن.",
@@ -780,6 +793,8 @@ export const AR: Record<string, string> = {
   "Upload or paste an image.": "ارفع صورة أو الصق رابطها.",
   "Description (English)": "الوصف (بالإنجليزية)",
   "Description (Arabic)": "الوصف (بالعربية)",
+  "Shot on dark brown eyes (the shop says so under this photo)":
+    "مُصوَّرة على عيون بنية داكنة (يذكر المتجر ذلك تحت الصورة)",
   Upload: "رفع",
   Remove: "إزالة",
   "Add photo": "إضافة صورة",
@@ -851,13 +866,13 @@ export const AR: Record<string, string> = {
   "To answer": "بانتظار الرد",
   Live: "منشور",
   Rejected: "مرفوض",
-  "Questions shoppers asked on product pages. Your answer appears on the page and is emailed to them.":
-    "أسئلة طرحها المتسوقون في صفحات المنتجات. يظهر ردك في الصفحة ويُرسل إليهم بالبريد.",
+  "Questions shoppers asked on product pages. Your answer appears on the page, and a message goes to the shopper where we can reach them.":
+    "أسئلة طرحها المتسوقون في صفحات المنتجات. يظهر ردك في الصفحة، وتُرسل رسالة إلى المتسوق إن أمكن التواصل معه.",
   "Nothing to answer. New questions appear here.": "لا توجد أسئلة بانتظار الرد. تظهر الأسئلة الجديدة هنا.",
   "None yet.": "لا شيء بعد.",
   "Answer updated on the product page.": "تم تحديث الرد في صفحة المنتج.",
-  "Published. It's on the product page, and the customer has been emailed the answer.":
-    "تم النشر. الرد ظاهر في صفحة المنتج وتم إرساله إلى العميل بالبريد.",
+  "Published. It's on the product page, and a message goes to the customer where we can reach them.":
+    "تم النشر. الرد ظاهر في صفحة المنتج، وتُرسل رسالة إلى العميل إن أمكن التواصل معه.",
   "Rejected.": "تم الرفض.",
   "Asked in Arabic": "سُئل بالعربية",
   "Answer (in Arabic: the customer asked in Arabic)": "الرد (بالعربية: سأل العميل بالعربية)",
@@ -901,9 +916,11 @@ export const AR: Record<string, string> = {
   Return: "الإرجاع",
   Asked: "تاريخ الطلب",
   "Approve this return?": "الموافقة على هذا الإرجاع؟",
-  "The customer is emailed to send the unopened boxes back.": "سيُرسل للعميل بريد ليعيد العلب غير المفتوحة.",
+  "A message asks the customer to send the unopened boxes back, by WhatsApp or email where we have them.":
+    "تُرسل رسالة تطلب من العميل إعادة العلب غير المفتوحة، عبر واتساب أو البريد إن توفّرا.",
   Approve: "موافقة",
-  "Return approved. The customer has been emailed.": "تمت الموافقة على الإرجاع وأُبلغ العميل بالبريد.",
+  "Return approved. A message goes to the customer where we can reach them.":
+    "تمت الموافقة على الإرجاع، وتُرسل رسالة إلى العميل إن أمكن التواصل معه.",
   "Boxes arrived": "وصلت العلب",
   "Refund the returned boxes?": "استرداد مبلغ العلب المُرتجعة؟",
   "Card payments go back to the card at once. Cash on delivery waits for your bank transfer.":
@@ -913,7 +930,8 @@ export const AR: Record<string, string> = {
   Condition: "الحالة",
   "Boxes recorded. Unopened ones are back in stock.": "تم تسجيل العلب. غير المفتوحة عادت إلى المخزون.",
   "Reject this return?": "رفض هذا الإرجاع؟",
-  "Return rejected. The customer has been emailed.": "تم رفض الإرجاع وأُبلغ العميل بالبريد.",
+  "Return rejected. A message goes to the customer where we can reach them.":
+    "تم رفض الإرجاع، وتُرسل رسالة إلى العميل إن أمكن التواصل معه.",
   "Why (kept in the history)": "السبب (يُحفظ في السجل)",
   "Say why.": "اذكر السبب.",
   "What came back?": "ما الذي عاد؟",
@@ -2478,6 +2496,10 @@ export const AR: Record<string, string> = {
   Urgent: "عاجل",
   Soon: "قريبًا",
   "Act on these": "تصرّف في هذه",
+  "Ready to open?": "جاهز للافتتاح؟",
+  "Fill these before the shop opens: while blank, the safeguards that need them are off.":
+    "املأ هذه قبل افتتاح المتجر: ما دامت فارغة، تبقى الضمانات التي تعتمد عليها متوقفة.",
+  "Fill in": "املأ",
   "Problems that cost money or customers if left: each one with the step that fixes it.":
     "مشكلات تكلّف مالًا أو عملاء إن تُركت: كل واحدة مع الخطوة التي تحلّها.",
   Counts: "الجرد",

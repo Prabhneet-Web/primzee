@@ -30,6 +30,11 @@ export function MessageWording() {
           "What each message to a customer says, in English and Arabic. Your edit is used from the next message on. Words in {braces} are filled in for each customer.",
         )}
       </Typography.Paragraph>
+      <Typography.Paragraph type="secondary">
+        {t(
+          "Each message goes by email, and by WhatsApp once WhatsApp is connected and the customer has a confirmed mobile. The wording here is the email. WhatsApp sends the template Meta approved under the name shown in each message, so a change there goes through Meta.",
+        )}
+      </Typography.Paragraph>
       {rows.error ? (
         <ErrorState error={rows.error} retry={() => void rows.refetch()} />
       ) : (
@@ -100,6 +105,9 @@ function WordingDrawer({ wording, onClose }: { wording: Wording; onClose: () => 
         {w.placeholders.length
           ? t("Filled in for each customer: {names}", { names: w.placeholders.map((p) => `{${p}}`).join(" ") })
           : t("This message fills nothing in.")}
+      </Typography.Paragraph>
+      <Typography.Paragraph type="secondary">
+        {t("WhatsApp template: {name}", { name: `primzee_${w.code.replaceAll(".", "_")}` })}
       </Typography.Paragraph>
       <Form form={form} layout="vertical" initialValues={{ en: w.en, ar: w.ar }}>
         {(["en", "ar"] as const).map((lang) => (
