@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-// The try-on: the same address as the API's VTO_BASE_URL (vto.primzee.com once that domain is set up).
+// The try-on: the same address as the API's VTO_BASE_URL (tryon.primzee.com once that domain is set up).
 const vtoUrl = process.env.NEXT_PUBLIC_VTO_URL ?? "https://vto.imailcode.workers.dev";
 // Images staff upload in PRIMZEE Admin: linked at the API's public address (the one the browser uses), and allowed
 // at the internal one too (API_URL) in case a link was made from there.
