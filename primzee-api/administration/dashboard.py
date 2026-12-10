@@ -9,7 +9,7 @@ from decimal import Decimal
 from django.db.models import Count, F, Max, Min, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import TruncDate, TruncHour
 from django.utils import timezone
-from django.utils.translation import get_language
+from django.utils.translation import get_language, ngettext
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
@@ -238,6 +238,12 @@ class TodoSerializer(serializers.Serializer):
     transfers = serializers.IntegerField(help_text="Stock transfers on the way between warehouses")
 
 
+class NotReadySerializer(serializers.Serializer):
+    key = serializers.CharField(help_text="A setting key, or draft_pages")
+    label = serializers.CharField()  # type: ignore[assignment]  # a field named label, as the Admin reads it
+    link = serializers.CharField(help_text="Where in Admin to fill it")
+
+
 class DashboardSerializer(serializers.Serializer):
     days = serializers.IntegerField()
     finance = serializers.BooleanField(help_text="Money figures included (reports.finance)")
@@ -251,6 +257,40 @@ class DashboardSerializer(serializers.Serializer):
     stock_alerts = StockAlertSerializer(many=True)
     money_held = MoneyHeldSerializer(allow_null=True)
     todo = TodoSerializer()
+    not_ready = NotReadySerializer(
+        many=True, allow_null=True, help_text="Launch settings still blank (owners only; null for other staff)"
+    )
+
+
+# Blank on opening day, each turns a safeguard off: no WhatsApp help, no seller in the footer, deliveries promised on
+# holidays and days off, same-day anywhere in Qatar (R4-PM-05).
+LAUNCH = (
+    "support_whatsapp",
+    "company_name",
+    "company_cr",
+    "company_address",
+    "company_phone",
+    "licence_number",
+    "delivery_holidays",
+    "delivery_closed_days",
+    "same_day_areas",
+)
+
+
+def _not_ready() -> list[dict]:
+    from content.models import Page
+
+    fields = store_settings.FIELDS
+    rows = [
+        {"key": k, "label": str(fields[k].label), "link": f"/settings?section={fields[k].group}&focus={k}"}
+        for k in LAUNCH
+        if not store_settings.get(k)
+    ]
+    drafts = Page.objects.filter(is_published=True, show_draft_notice=True).count()
+    if drafts:
+        label = ngettext("%(n)d page still says Draft", "%(n)d pages still say Draft", drafts) % {"n": drafts}
+        rows.append({"key": "draft_pages", "label": label, "link": "/content/pages"})
+    return rows
 
 
 def _low_stock():
@@ -461,6 +501,7 @@ class DashboardView(StaffView):
             ],
             "money_held": _money_held() if finance else None,
             "todo": _todo(request.user),
+            "not_ready": _not_ready() if "settings.update" in permission_codes(request.user) else None,
         }
         return Response(DashboardSerializer(data).data)
 

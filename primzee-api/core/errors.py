@@ -9,6 +9,7 @@ from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 from rest_framework import exceptions, status
 from rest_framework.views import exception_handler as drf_exception_handler
+from rest_framework_simplejwt.exceptions import InvalidToken
 
 from core.middleware import request_id
 
@@ -26,6 +27,7 @@ class ApiError(exceptions.APIException):
 _DEFAULT_MESSAGES = {
     "not_authenticated": _("Please sign in to continue."),
     "authentication_failed": _("Your session has expired. Please sign in again."),
+    "token_not_valid": _("You've been signed out. Please sign in again."),
     "permission_denied": _("You don't have access to this. Ask an administrator if you need it."),
     "not_found": _("We couldn't find that. Check the link or go back and try again."),
     "method_not_allowed": _("This action isn't supported here."),
@@ -80,6 +82,8 @@ def exception_handler(exc, context):
             message = str(exc.detail[0])
     else:
         code = exc.get_codes() if isinstance(exc.get_codes(), str) else "error"
+        if isinstance(exc, InvalidToken):  # its detail is a dict of token classes: never shown raw (round 4)
+            code = "token_not_valid"
         message, fields = str(_DEFAULT_MESSAGES.get(code, exc.detail)), {}
 
     response.data = {

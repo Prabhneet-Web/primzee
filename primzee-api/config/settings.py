@@ -125,8 +125,13 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "core.errors.exception_handler",
+    # The proxies in front of the API (load balancer, CDN): limits then count the shopper's own address, which a
+    # faked X-Forwarded-For can't change. Unset (local): the whole header is trusted.
+    "NUM_PROXIES": int(n) if (n := env("NUM_PROXIES")) else None,
     "DEFAULT_THROTTLE_RATES": {
-        "otp_request": "10/hour",
+        # Per internet address: many phones share one carrier or mall address, and each number has its own limit
+        # (OTP_MAX_PER_HOUR), so this only stops floods (round 4: 10 blocked real shoppers).
+        "otp_request": "120/hour",
         "otp_verify": "30/hour",
         "auth": "60/hour",
         "token_refresh": "600/hour",
@@ -211,6 +216,12 @@ CORS_ALLOW_HEADERS = [
 
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "PRIMZEE <no-reply@primzee.com>")
+# The email provider's SMTP, once EMAIL_BACKEND is the SMTP one (docs/owner-inputs.md #2).
+EMAIL_HOST = env("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env("EMAIL_USE_TLS", "1") == "1"
 
 CELERY_BROKER_URL = REDIS_URL
 CELERY_TASK_ALWAYS_EAGER = env("CELERY_TASK_ALWAYS_EAGER") == "1"  # local dev without a worker

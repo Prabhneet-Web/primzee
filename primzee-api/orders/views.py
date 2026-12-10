@@ -60,6 +60,13 @@ class PlaceOrderInput(serializers.Serializer):
         allow_null=True,
         help_text="The amount due the shopper saw; a different total now is refused (409 total_changed)",
     )
+    expected_total = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        required=False,
+        allow_null=True,
+        help_text="The order total the shopper saw, before gift card and wallet; checked like expected_amount_due",
+    )
     # Where the shopper came from: never a reason to refuse an order, so any length is taken and trimmed to 80.
     utm_source = serializers.CharField(required=False, allow_blank=True, default="", help_text="Only with consent")
     utm_medium = serializers.CharField(required=False, allow_blank=True, default="")
@@ -166,6 +173,7 @@ class OrdersView(StoreView):
                 use_wallet=v["use_wallet"],
                 channel=channel_of(request),
                 expected_amount_due=v.get("expected_amount_due"),
+                expected_total=v.get("expected_total"),
                 utm=(
                     v["utm_source"].strip().lower()[:80],
                     v["utm_medium"].strip().lower()[:80],
@@ -308,8 +316,11 @@ class ReturnInput(serializers.Serializer):
 
 
 def valid_iban(value: str) -> str:
-    """An IBAN with its spaces taken out, if its check digits add up (ISO 13616: the number mod 97 is 1); else ""."""
-    iban = "".join(value.split()).upper()
+    """An IBAN without its spaces and dashes (Arabic digits read as 0-9), if its check digits add up (ISO 13616: the
+    number mod 97 is 1); else ""."""
+    from identity.services import latin_digits
+
+    iban = re.sub(r"[\s\-]", "", latin_digits(value)).upper()
     if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", iban):
         return ""
     digits = "".join(str(int(c, 36)) for c in iban[4:] + iban[:4])

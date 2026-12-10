@@ -6950,6 +6950,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/Wallet'
           description: ''
+  /api/v1/store/me/wallet/pay-back:
+    post:
+      operationId: store_me_wallet_pay_back_create
+      description: |-
+        "Ask us to pay it back": refunds and top-ups are the shopper's own money. A request lands in Admin >
+        Messages for staff, who pay it back from the customer's wallet; one open request at a time.
+      tags:
+      - wallet
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayBackRequested'
+          description: ''
   /api/v1/store/me/wallet/redeem:
     post:
       operationId: store_me_wallet_redeem_create
@@ -8872,6 +8889,17 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        cod_fee_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: 'Added when paying on delivery (0: none)'
+        message_channels:
+          type: array
+          items:
+            type: string
+          description: 'How shoppers get messages now (email, whatsapp); empty: none
+            yet, so promise none'
         verify_phone_for_orders:
           type: boolean
           description: Every order needs a WhatsApp-verified mobile
@@ -8937,6 +8965,7 @@ components:
           description: The coupon the home page offers (Admin > Settings > Website);
             null hides the offer
       required:
+      - cod_fee_amount
       - cod_max_order_amount
       - company
       - contact_topics
@@ -8949,6 +8978,7 @@ components:
       - home_offer
       - home_sections
       - licence_number
+      - message_channels
       - min_app_versions
       - payment_methods
       - reminder_intervals
@@ -11170,12 +11200,19 @@ components:
           nullable: true
         todo:
           $ref: '#/components/schemas/Todo'
+        not_ready:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotReady'
+          nullable: true
+          description: Launch settings still blank (owners only; null for other staff)
       required:
       - current
       - days
       - delivery
       - finance
       - money_held
+      - not_ready
       - payments
       - previous
       - recent_orders
@@ -12861,12 +12898,16 @@ components:
         alt_text:
           type: string
           readOnly: true
+        dark_eyes:
+          type: boolean
+          description: 'A worn photo shot on dark brown eyes: say so under it'
         variant_code:
           type: string
           nullable: true
           readOnly: true
       required:
       - alt_text
+      - dark_eyes
       - media_role
       - media_type
       - media_url
@@ -12936,6 +12977,10 @@ components:
           type: string
           default: ''
           maxLength: 200
+        dark_eyes:
+          type: boolean
+          default: false
+          description: 'Shot on dark brown eyes: the shop says so under this photo'
       required:
       - media_role
       - media_url
@@ -12956,6 +13001,10 @@ components:
           type: string
           default: ''
           maxLength: 200
+        dark_eyes:
+          type: boolean
+          default: false
+          description: 'Shot on dark brown eyes: the shop says so under this photo'
       required:
       - media_role
       - media_url
@@ -13383,6 +13432,21 @@ components:
       required:
       - consent
       - email
+    NotReady:
+      type: object
+      properties:
+        key:
+          type: string
+          description: A setting key, or draft_pages
+        label:
+          type: string
+        link:
+          type: string
+          description: Where in Admin to fill it
+      required:
+      - key
+      - label
+      - link
     Note:
       type: object
       properties:
@@ -14239,6 +14303,15 @@ components:
           type: integer
           nullable: true
           description: Change or (null) stop subscribe & reorder.
+    PayBackRequested:
+      type: object
+      properties:
+        amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+      required:
+      - amount
     PaymentMethodEnum:
       enum:
       - card
@@ -14577,6 +14650,13 @@ components:
           nullable: true
           description: The amount due the shopper saw; a different total now is refused
             (409 total_changed)
+        expected_total:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+          description: The order total the shopper saw, before gift card and wallet;
+            checked like expected_amount_due
         utm_source:
           type: string
           default: ''
@@ -18452,8 +18532,18 @@ components:
           readOnly: true
           description: Cash deliveries this phone refused before (orders sent back
             unpaid), this one excluded
+        buyer_name:
+          type: string
+          readOnly: true
+          description: The account holder's name; empty for a guest
+        map_url:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Google Maps at the delivery pin, when they dropped one
       required:
       - actions
+      - buyer_name
       - can_cancel
       - can_return
       - cancellation_reason
@@ -18473,6 +18563,7 @@ components:
       - history
       - is_guest
       - items
+      - map_url
       - order_number
       - order_status
       - payment_method

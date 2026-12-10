@@ -4,7 +4,9 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from django.db.models import Sum
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
@@ -17,7 +19,7 @@ from core.errors import ApiError
 from core.pagination import PagePagination
 from core.parsers import query_date
 from wallet import services
-from wallet.models import WalletLot, WalletTransaction
+from wallet.models import PAID_IN, WalletLot, WalletTransaction
 
 # History filters (shopper words) -> which transactions.
 FILTERS: dict[str, dict[str, Any]] = {
@@ -179,7 +181,12 @@ class RedeemView(APIView):
 
 
 class TopUpInput(serializers.Serializer):
-    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=1)
+    amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=1,
+        error_messages={"max_decimal_places": gettext_lazy("Enter riyals with up to 2 decimals, like 150 or 150.50.")},
+    )
     payment_method = serializers.ChoiceField(["card", "apple_pay", "google_pay"])
     return_url = serializers.URLField()
 
@@ -239,3 +246,38 @@ class TopUpView(APIView):
             raise ApiError("not_found", _("We couldn't find that top-up."), 404)
         failed = lot.top_up_payments.filter(payment_status="failed").exists()
         return Response({"lot_status": lot.lot_status, "amount": f"{lot.initial_amount:.3f}", "failed": failed})
+
+
+class PayBackView(APIView):
+    """ "Ask us to pay it back": refunds and top-ups are the shopper's own money. A request lands in Admin >
+    Messages for staff, who pay it back from the customer's wallet; one open request at a time."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "contact"
+
+    @extend_schema(
+        request=None,
+        responses=inline_serializer("PayBackRequested", {"amount": serializers.DecimalField(12, 3)}),
+        tags=["wallet"],
+    )
+    def post(self, request):
+        from engagement.models import ContactMessage
+
+        user = request.user
+        own = services.usable().filter(user=user, source__in=PAID_IN).aggregate(n=Sum("balance_amount"))["n"] or 0
+        if own <= 0:
+            raise ApiError("nothing_to_pay_back", _("There are no refunds or top-ups in your wallet to pay back."))
+        ContactMessage.objects.get_or_create(
+            user=user,
+            topic="wallet_pay_back",
+            message_status="new",
+            defaults={
+                "name": " ".join(filter(None, [user.first_name, user.last_name])) or (user.phone_number or ""),
+                "email": user.email or "",
+                "phone_number": user.phone_number or "",
+                "topic_label": "Wallet pay-back request",
+                "message": f"Please pay back QAR {own:,.2f} of refunds and top-ups from my wallet.",
+            },
+        )
+        return Response({"amount": own})

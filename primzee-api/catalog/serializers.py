@@ -81,6 +81,7 @@ class MediaSerializer(serializers.Serializer):
     media_type = serializers.CharField()
     media_role = serializers.CharField()
     alt_text = LocalizedField("alt_text")
+    dark_eyes = serializers.BooleanField(help_text="A worn photo shot on dark brown eyes: say so under it")
     variant_code = serializers.SerializerMethodField()
 
     def get_variant_code(self, media) -> str | None:

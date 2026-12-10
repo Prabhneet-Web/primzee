@@ -434,7 +434,9 @@ FIELDS: dict[str, Field] = {
     "wallet_min_use": Field(
         "wallet",
         gettext_lazy("Smallest balance that can pay (QAR)"),
-        gettext_lazy("A wallet holding less can't be used at checkout until it reaches this. 0: any balance."),
+        gettext_lazy(
+            "The minimum balance: a wallet holding less can't pay at checkout until it reaches this. 0: any balance."
+        ),
         "money",
         0,
         10_000,
@@ -454,9 +456,9 @@ FIELDS: dict[str, Field] = {
     "wallet_bonus_days": Field(
         "wallet",
         gettext_lazy("Wallet bonus after (days)"),
-        gettext_lazy("How long added money must stay in the wallet to earn the bonus."),
+        gettext_lazy("How long added money must stay in the wallet to earn the bonus. At least 30 days."),
         "integer",
-        1,
+        30,
         365,
     ),
     "min_app_versions": Field(

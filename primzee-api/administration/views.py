@@ -7,6 +7,7 @@ from administration import store_settings
 from administration.store import ListChoiceSerializer, MenuLinkSerializer
 from catalog.views import PublicView, public_cache
 from core.i18n import localized
+from engagement.services import channels
 from shipping.models import PickupPoint, ShippingMethod
 
 AppConfigSerializer = inline_serializer(
@@ -22,6 +23,13 @@ AppConfigSerializer = inline_serializer(
         "same_day_cutoff": serializers.CharField(),
         "payment_methods": serializers.ListField(child=serializers.CharField()),
         "cod_max_order_amount": serializers.DecimalField(max_digits=12, decimal_places=3),
+        "cod_fee_amount": serializers.DecimalField(
+            max_digits=12, decimal_places=3, help_text="Added when paying on delivery (0: none)"
+        ),
+        "message_channels": serializers.ListField(
+            child=serializers.CharField(),
+            help_text="How shoppers get messages now (email, whatsapp); empty: none yet, so promise none",
+        ),
         "verify_phone_for_orders": serializers.BooleanField(help_text="Every order needs a WhatsApp-verified mobile"),
         "return_window_days": serializers.IntegerField(),
         "gift_card_amounts": serializers.ListField(child=serializers.IntegerField(), help_text="QAR values on sale"),
@@ -88,6 +96,8 @@ class AppConfigView(PublicView):
                 "same_day_cutoff": get("same_day_cutoff"),
                 "payment_methods": get("payment_methods"),
                 "cod_max_order_amount": str(get("cod_max_order_amount")),
+                "cod_fee_amount": str(get("cod_fee_amount")),
+                "message_channels": channels(),
                 "verify_phone_for_orders": get("verify_phone_for_orders"),
                 "return_window_days": get("return_window_days"),
                 "gift_card_amounts": get("gift_card_amounts"),

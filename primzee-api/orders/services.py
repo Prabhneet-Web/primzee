@@ -72,6 +72,10 @@ def order_from_token(token: str) -> str | None:
 
 
 def transition(order: Order, to: str, by=None, note: str = "") -> None:
+    if to == order.order_status:  # two people pressed the same step: the first already did it (round 4)
+        raise ApiError(
+            "already_done", _("This was already done, maybe by someone else. Refresh to see the order now."), 409
+        )
     if to not in ALLOWED.get(order.order_status, set()):
         raise ApiError(
             "invalid_transition",
@@ -118,6 +122,7 @@ def place_order(
     channel: str = "",
     utm: tuple[str, str, str] = ("", "", ""),
     expected_amount_due: Decimal | None = None,
+    expected_total: Decimal | None = None,
 ) -> Order:
     from identity.services import order_phones
     from shopping.pricing import money
@@ -172,8 +177,13 @@ def place_order(
         stored = priced.gift_card_amount + priced.wallet_amount  # paid from a gift card and/or the wallet
         due = priced.total - stored  # what's left for the card or cash
         covered = stored > 0 and due == 0  # nothing else to pay
-        as_shown = expected_amount_due is not None and money(due, priced.currency) == money(
-            expected_amount_due, priced.currency
+        # Both what's left to pay and the total: with the wallet or a gift card paying it all, "0 to pay" hid a
+        # changed price or a dropped code (round 4).
+        same = lambda a, b: money(a, priced.currency) == money(b, priced.currency)  # noqa: E731
+        as_shown = (
+            expected_amount_due is not None
+            and same(due, expected_amount_due)
+            and (expected_total is None or same(priced.total, expected_total))
         )
         # A code on the bag that doesn't apply: refused with its reason when the shopper was counting on it, but left
         # out when the total they saw already had no discount for it (it can't block every order).

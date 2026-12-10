@@ -1,5 +1,8 @@
 """Shopper notifications: a row per message (the audit trail), sent by a Celery task after the transaction commits."""
 
+import string
+
+from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -76,25 +79,57 @@ DEFAULTS = {
 }
 
 
-def message(user, email: str, template_code: str, payload: dict, language: str | None = None) -> None:
-    """Queue one message; `payload` fills the template's {placeholders}. Call it after the data is committed.
+def channels() -> list[str]:
+    """How a message can reach a shopper now: email once a real email service is set (not the console), WhatsApp
+    once the business number is connected. Shops promise "updates" only when this isn't empty."""
+    out = []
+    if settings.EMAIL_BACKEND != "django.core.mail.backends.console.EmailBackend":
+        out.append("email")
+    if settings.WHATSAPP_TOKEN:
+        out.append("whatsapp")
+    return out
+
+
+def whatsapp_template(template_code: str) -> str:
+    """The Meta-approved template a message goes out as: "order.placed" -> "primzee_order_placed"."""
+    return "primzee_" + template_code.replace(".", "_")
+
+
+def placeholders(text: str) -> list[str]:
+    """{names} in a message, in order, once each. A WhatsApp template's named variables are its body's."""
+    names = [name for _lit, name, _spec, _conv in string.Formatter().parse(text) if name]
+    return list(dict.fromkeys(names))
+
+
+def message(
+    user, email: str, template_code: str, payload: dict, language: str | None = None, phone: str | None = None
+) -> None:
+    """Queue one message per channel that reaches this person: email to `email`, WhatsApp to `phone` (default: the
+    account's verified mobile). `payload` fills the template's {placeholders}. Call it after the data is committed.
     `language` is for people without an account here (a gift card's recipient); otherwise the user's own."""
     from engagement.tasks import send_notification
 
-    if not email:
-        return  # ponytail: WhatsApp messages need approved templates (open item); email for now
-    note = Notification.objects.create(
-        user=user,
-        channel="email",
-        template_code=template_code,
-        recipient=email,
-        payload={**payload, "language": language or getattr(user, "preferred_language", "en") or "en"},
-    )
-    send_notification.delay(note.pk)
+    if phone is None:
+        phone = user.phone_number if user is not None and user.phone_verified_at and user.phone_number else ""
+    payload = {**payload, "language": language or getattr(user, "preferred_language", "en") or "en"}
+    to = [("email", email)] + ([("whatsapp", phone)] if settings.WHATSAPP_TOKEN else [])
+    for channel, recipient in to:
+        if recipient:
+            note = Notification.objects.create(
+                user=user, channel=channel, template_code=template_code, recipient=recipient, payload=payload
+            )
+            send_notification.delay(note.pk)
 
 
 def notify(order, template_code: str) -> None:
-    message(order.user, order.customer_email, template_code, {"order_number": order.order_number})
+    """An order's step to its buyer: by email when given, and by WhatsApp to the order's mobile."""
+    message(
+        order.user,
+        order.customer_email,
+        template_code,
+        {"order_number": order.order_number},
+        phone=order.customer_phone or "",
+    )
 
 
 def send_due_reminders() -> int:

@@ -643,7 +643,7 @@ class Command(BaseCommand):
             [
                 Banner(
                     banner_title="Code PRIMZEE10 · 10% off your first order",
-                    banner_title_ar="استخدم الرمز PRIMZEE10 · خصم 10% على طلبك الأول",
+                    banner_title_ar="استخدمي الرمز PRIMZEE10 · خصم 10% على طلبكِ الأول",
                     placement_code="home_strip",
                 ),
                 Banner(
@@ -665,7 +665,11 @@ class Command(BaseCommand):
                         [
                             ("hazel", "Colour that looks like you", "لونٌ يشبهكِ"),
                             ("green", "Try a shade on with your camera", "جرّبي اللون بكاميرا هاتفكِ"),
-                            ("gray", "Pay on delivery, anywhere in Qatar", "ادفعي عند الاستلام في أي مكان في قطر"),
+                            (
+                                "gray",
+                                "Genuine PuraLenses, delivered in Qatar",
+                                "عدسات PuraLenses أصلية، توصيل داخل قطر",
+                            ),
                         ]
                     )
                 ),

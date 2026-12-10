@@ -111,6 +111,12 @@ class OtpRequestView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "otp_request"
 
+    def throttled(self, request, wait):
+        from engagement.services import count
+
+        count("otp_throttled")  # beside otp_sent: shoppers the limit per address turned away (Analytics)
+        super().throttled(request, wait)
+
     @extend_schema(
         request=OtpRequestSerializer,
         tags=["auth"],

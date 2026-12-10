@@ -104,19 +104,32 @@ def plain(word: str) -> str:
     return word[:-1] if len(word) > 3 and word.endswith("\u0647") and re.search("[\u0600-\u06ff]", word) else word
 
 
+# Other names shoppers use for a colour: each finds the shop's own word too (round 4: "grey", "هازل").
+SYNONYMS = {"grey": "gray", "gray": "grey", plain("هازل"): plain("عسلي")}
+
+
 def _search(products: QuerySet[Product], text: str) -> QuerySet[Product]:
-    words = [plain(w) for w in re.findall(r"\w+", text)[:6]]  # word characters only: no tsquery injection
+    found = re.findall(r"\w+", text)[:6]  # word characters only: no tsquery injection
+    if not found:
+        return products.none()  # "%" or "'": nothing to look for, so nothing found (round 4: it listed everything)
+    words = [plain(w) for w in found]
     words = [w for w in words if w and w not in GENERIC and w not in GENERIC_AR]
     if not words:
         return products
     prefix = SearchQuery(" & ".join(f"{w}:*" for w in words), search_type="raw", config="simple")
-    colour = Q()
-    for w in words:  # a colour named in any of the words ("brown", "بنية")
-        colour |= Q(option__option_label__icontains=w) | Q(label_ar__icontains=w)
-    named = VariantAttributeValue.objects.filter(variant__product=OuterRef("pk")).annotate(
+    named = Q()
+    for w in words:  # a colour or wear named in any of the words ("brown", "بنية", "daily", "شهري")
+        for alias in {w, SYNONYMS.get(w, w)}:
+            named |= Q(option__option_label__icontains=alias) | Q(label_ar__icontains=alias)
+    on_variant = VariantAttributeValue.objects.filter(variant__product=OuterRef("pk")).annotate(
         label_ar=plain_arabic(F("option__option_label_ar"))
     )
-    return products.filter(Q(search_vector=prefix) | Exists(named.filter(colour)))
+    on_product = ProductAttributeValue.objects.filter(product=OuterRef("pk")).annotate(
+        label_ar=plain_arabic(F("option__option_label_ar"))
+    )
+    return products.filter(
+        Q(search_vector=prefix) | Exists(on_variant.filter(named)) | Exists(on_product.filter(named))
+    )
 
 
 def _decimals(values: list[str], code: str) -> list[Decimal]:
