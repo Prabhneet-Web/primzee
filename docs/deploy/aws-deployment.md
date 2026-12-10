@@ -1,11 +1,12 @@
 # PRIMZEE on AWS: deployment system design at the lowest sensible cost
 
-Version 2, 10 December 2026. A design to build from: nothing here is built yet.
+Version 3, 10 December 2026. The code for it is built (§ 7); nothing is deployed yet. The steps to deploy are in
+`deploy/README.md`.
 
-It covers everything PRIMZEE runs:
+It covers everything PRIMZEE runs, not only the API:
+- the shop website and the admin;
 - the API with its background worker and scheduler;
 - the database and Redis;
-- the website and the admin;
 - uploaded images, email and the try-on.
 
 It was reviewed against the AWS Well-Architected Framework (cost, security, reliability, operations, performance,
@@ -22,6 +23,21 @@ them in the AWS Pricing Calculator before ordering. 1 USD ≈ 3.64 QAR.
 | Data loss limit | About 5 minutes for everyday failures; 1 hour if the whole region is lost. |
 | Back online | Minutes for a server fault, under 1 hour for a zone fault, 4 hours for a region loss. |
 | Owner to provide | An AWS account (Paid plan, MFA), DNS on Cloudflare, the legal answer on hosting in India (§ 2). |
+
+## Where each part runs
+
+| Part | Address | Runs on | Monthly cost |
+|---|---|---|---|
+| Shop website (Next.js) | `primzee.com` | A container on the server, behind Caddy (§ 5) | Inside the server's $16 |
+| Admin (React) | `admin.primzee.com` | Built files in S3, served by CloudFront's free plan (§ 5) | $0 |
+| API, worker, scheduler | `api.primzee.com` | Containers on the same server | Inside the server's $16 |
+| Redis | inside the server | A container on the same server | Inside the server's $16 |
+| Database (PostgreSQL 16) | private | Amazon RDS, managed | $18, with its disk |
+| Uploaded images | `cdn.primzee.com` | S3, served by CloudFront's free plan, copied to Frankfurt | under $1 |
+| Try-on | `tryon.primzee.com` | Cloudflare Workers, as today | $0 |
+| Email | — | Amazon SES | about $0.50 |
+| DNS | — | Cloudflare (DNS only) | $0 |
+| Shopper app | App Store, Google Play | Shoppers' phones; it talks to the API | — |
 
 ## Summary
 
@@ -48,12 +64,12 @@ them in the AWS Pricing Calculator before ordering. 1 USD ≈ 3.64 QAR.
   at this size (§ 3).
 - **Growth:** when the shop outgrows one server, the same images and settings move to the larger design of about
   $200–250 a month, with no code changes (§ 14).
-- **Before the first deploy:** one pull request (§ 7). It fixes three problems found in this review:
-  - **Scheduled jobs:** they would run 3 hours early, so shoppers' reminders would go out at 05:00.
-  - **Sign-in cookies:** they would be sent to the image and try-on hosts.
-  - **Website build:** the live website would be built without the try-on, Google and Apple settings.
+- **Built before the first deploy:** one pull request (§ 7). It fixes three problems found in this review:
+  - **Scheduled jobs:** they would have run 3 hours early, so shoppers' reminders would go out at 05:00.
+  - **Sign-in cookies:** they would have been sent to the image and try-on hosts.
+  - **Website build:** the live website would have been built without the try-on, Google and Apple settings.
 
-  The same pull request adds the server files, backups and the deploy steps.
+  The same pull request adds the server files, backups, release jobs and Terraform. `deploy/README.md` has the steps.
 
 ## Decisions taken
 
@@ -64,7 +80,7 @@ them in the AWS Pricing Calculator before ordering. 1 USD ≈ 3.64 QAR.
 | Database | RDS PostgreSQL 16 `db.t4g.micro`, one zone, 14-day restore | Orders, payments and the wallet need managed backups. A standby copy (Multi-AZ) would double the cost. |
 | Website | A container on the same server | $0. The website's cache refresh (`revalidateTag`) is correct only with one copy, which this gives. Vercel's free plan doesn't allow commercial use. |
 | Website → API calls | `https://api.primzee.com`, resolved inside the server | They keep the real host name and HTTPS, so the API's host and HTTPS checks pass, and they never leave the server. |
-| Admin | S3 + CloudFront free plan at `admin.primzee.com` | $0. A CloudFront Function adds the security headers. |
+| Admin | S3 + CloudFront free plan at `admin.primzee.com` | $0. A CloudFront response headers policy adds the security headers. |
 | Images | S3 + CloudFront free plan at `cdn.primzee.com` | The website already allows only `cdn.primzee.com`. Image addresses are saved in full in the database, so this name can't change later. |
 | DNS | Cloudflare, DNS only (grey cloud) | Free. The try-on's custom domain needs the zone on Cloudflare. DNS only keeps one proxy in front of the API. |
 | Email | Amazon SES over SMTP; incoming mail via Cloudflare Email Routing | $0.10 per 1,000 emails. Incoming mail to `care@` is free. |
@@ -75,6 +91,7 @@ them in the AWS Pricing Calculator before ordering. 1 USD ≈ 3.64 QAR.
 | Staging | The same Terraform with `env=staging`, created for a test day and destroyed after | $1–3 a month. Each build rehearses the rebuild after a region loss. It can stay up for client demos at about $1 a day. |
 | Live database | Start empty | The local database holds test accounts and orders. Help, legal and Privacy pages come from migrations, and the dashboard's "Ready to open?" card lists the settings to fill. |
 | Backups | Restore to any minute for 14 days, plus an hourly copy in Frankfurt that can't be deleted for 14 days (Object Lock) | Covers mistakes, a server or zone failure, a region loss and a stolen key. |
+| Secrets | Generated passwords are written once and never kept in Terraform's state. Outside secrets and the signing keys are set by hand in both regions. | A rebuild in Frankfurt keeps the signing key, so every emailed order, reorder and gift card link keeps working. |
 | `/django-admin` | Closed at the web server | It can edit every model, including the wallet, payments and books, with only a password. The PRIMZEE admin is the real tool. |
 | Logs | App logs kept 30 days; no web-server access log | Fits inside the free 5 GB. The API already logs every request, and the audit trail lives in the database. |
 
@@ -175,9 +192,11 @@ There's no inbound WhatsApp webhook.
   in Unlimited mode.
 - **Expected memory use:** about 1.6 GB of 4 GB.
 - **Clock:** UTC, synced by Amazon Time Sync, which Amazon Linux turns on by default.
-- **Built from code:**
-  - A launch template and start-up script install Docker and the ECR credential helper.
-  - They write `/etc/primzee/{api,web}.env` (root only, mode 600) from Parameter Store, then start Compose.
+- **Built from code** (`deploy/aws/env/server.tf`):
+  - A start-up script installs Docker, Compose, the ECR credential helper and the CloudWatch agent, and turns on
+    daily security updates.
+  - Every release copies `deploy/server` onto it, rewrites `/etc/primzee/{api,web}.env` (root only) from Parameter
+    Store, then restarts what changed.
   - A rebuild takes about 15 minutes, with nothing on the server to restore.
 - **Access:** Systems Manager (Session Manager and Run Command). No SSH keys, no port 22. Instance metadata is IMDSv2
   only.
@@ -185,7 +204,7 @@ There's no inbound WhatsApp webhook.
   - pull from ECR;
   - on the media bucket: `GetObject`, `PutObject`, `DeleteObject` and `ListBucket`;
   - `PutObject` only on the backup bucket;
-  - read `/primzee/prod/*` in Parameter Store;
+  - read its own environment's settings (`/primzee/<env>/*`) in Parameter Store;
   - write to CloudWatch Logs and metrics;
   - Systems Manager.
 
@@ -206,18 +225,21 @@ There's no inbound WhatsApp webhook.
   - the images are rebuilt at least monthly for base-image fixes;
   - `pip-audit` and `npm audit` already run in CI.
 
-**Containers (`deploy/compose.prod.yml`, every service `restart: unless-stopped`):**
+**Containers (`deploy/server/compose.yml`, every service `restart: unless-stopped`):**
 
 | Service | Image and command | Memory cap | Notes |
 |---|---|---|---|
-| caddy | `caddy:2` | 256 MB | TLS for `primzee.com`, `www` and `api`; holds requests up to 30 s while the API restarts. On the internal network it also answers as `api.primzee.com`. |
-| web | `primzee-web:<commit>` | 768 MB | `API_URL=https://api.primzee.com` (through Caddy, inside the server). |
-| api | `primzee-api:<commit>`, `gunicorn config.wsgi -k gthread -w 2 --threads 8 --timeout 30 --graceful-timeout 25 --max-requests 2000 --max-requests-jitter 200` | 1 GB | `stop_grace_period: 30s`. About 16 database connections. |
+| caddy | `caddy:2.10` | 256 MB | TLS for `primzee.com`, `www` and `api`; holds requests up to 30 s while the API restarts. On the internal network it also answers as `api.primzee.com`. |
+| web | `primzee-<env>-web:<commit>` | 768 MB | `API_URL=https://api.primzee.com` (through Caddy, inside the server). |
+| api | `primzee-<env>-api:<commit>`, `gunicorn config.wsgi -k gthread -w 2 --threads 8 --timeout 30 --graceful-timeout 25 --max-requests 2000 --max-requests-jitter 200` | 1 GB | `stop_grace_period: 30s`. About 16 database connections. |
 | worker | same image, `celery -A config worker -c 2` | 768 MB | `stop_grace_period: 120s`, so a task in progress can finish. |
-| beat | same image, `celery -A config beat --schedule /data/celerybeat-schedule` | 256 MB | Exactly one. Its schedule file sits on a volume, so a restart doesn't skip a nightly job. |
-| redis | `redis:7 --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction` | 640 MB | On a volume. The server sets `vm.overcommit_memory=1`. |
+| beat | same image, `celery -A config beat --schedule /home/app/celerybeat-schedule` | 256 MB | Exactly one. Its schedule file sits on a volume, so a restart doesn't skip a nightly job. |
+| redis | `redis:7.4 --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction` | 640 MB | On a volume. The server sets `vm.overcommit_memory=1`. |
 
-**Caddyfile:**
+Caddy, Redis and the backup's `postgres:16` come from AWS's copy of Docker Hub (`public.ecr.aws/docker/library`), so
+Docker Hub's pull limits never stop a release or a backup. A seventh service, `migrate`, runs only during a release.
+
+**Caddyfile** (`deploy/server/caddy/Caddyfile`, with the hosts filled in per environment):
 
 ```
 primzee.com {
@@ -236,130 +258,207 @@ api.primzee.com {
 
 ## 5. Website, admin, images, try-on and email
 
-- **Website:**
-  - A container on the server, behind Caddy.
-  - The release job builds it after the API is live, because the build reads the catalogue from the API. It passes
-    these build settings: `API_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_VTO_URL`,
+### Shop website: `primzee.com`
+
+- **Where:** a container on the server (`web`, Next.js `server.js` on port 3000), behind Caddy. No separate host, so
+  it costs nothing extra.
+- **A page request:**
+  1. Cloudflare DNS sends the browser to the server's fixed address.
+  2. Caddy answers with HTTPS (its own free certificate) and passes the request to the website.
+  3. The website serves the page from its cache, or renders it. It asks the API at `https://api.primzee.com`, which
+     resolves to Caddy inside the server, so these calls never leave it.
+  4. Images on the page load from `cdn.primzee.com`, and the try-on from `tryon.primzee.com`.
+- **Fresh content:** catalogue pages are cached. When staff change a product, a banner or a page, the API's worker
+  tells the website to refresh (`http://web:3000/api/revalidate`, inside the server). Caddy refuses that address from
+  outside.
+- **Why one copy is right:** that refresh reaches the one copy's cache. Two copies would each need it, which is why
+  the website stays a single container until the larger design (§ 10).
+- **Build:**
+  - A GitHub release job builds the image on a native arm64 runner. The build reads the catalogue from the live API,
+    so the API is released first.
+  - It passes these build settings: `API_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_VTO_URL`,
     `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_APPLE_CLIENT_ID` and `DEPLOYMENT_VERSION`.
   - The image keeps the same `DEPLOYMENT_VERSION` at start, so clicks never turn into full page reloads.
-- **Admin:**
-  - Static files in a private S3 bucket, behind CloudFront's free plan at `admin.primzee.com` (Origin Access
-    Control).
-  - **Browser routes:** 403 and 404 answers return `/index.html` with status 200.
-  - **Security headers:** a viewer-response CloudFront Function adds them:
-    - `Strict-Transport-Security`;
-    - `X-Content-Type-Options: nosniff`;
-    - `Referrer-Policy: strict-origin-when-cross-origin`;
-    - a `Content-Security-Policy` with `frame-ancestors 'none'`, `connect-src https://api.primzee.com`,
-      `img-src 'self' data: https://cdn.primzee.com`, and Google Fonts for styles and fonts.
+  - Its settings at run time are only `API_URL` and `REVALIDATE_SECRET`.
+- **Not chosen:**
+  - **Vercel:** its free plan doesn't allow commercial use.
+  - **Amplify or a second server:** they add cost and a second cache to refresh.
+  - **CloudFront in front of the website:** free, and the step to take when traffic grows (§ 14).
 
-    These are the pre-launch security items: they can only be set at hosting.
-- **Images:**
-  - A private S3 bucket behind CloudFront's free plan at `cdn.primzee.com`.
-  - Uploads are saved with `Cache-Control: public, max-age=31536000, immutable`, since their names are never reused.
-  - The free plan includes 1 million requests and 100 GB a month. Going over costs nothing extra, but delivery may be
-    slowed. The Pro plan ($15) is the next step (§ 14).
-- **Try-on:** stays on Cloudflare, moved to `tryon.primzee.com` (never the `workers.dev` address).
-- **Email:**
-  - **Sending:** SES in Mumbai, by SMTP (`email-smtp.ap-south-1.amazonaws.com:587`). The domain is verified with DKIM
-    (three CNAME records in Cloudflare), and production sending is requested, which takes about a day.
-  - **Credentials:** SMTP needs one IAM user limited to `ses:SendRawEmail`. Its SMTP password is the only long-lived
-    secret of its kind, and it lives in Parameter Store.
-  - **Incoming mail** to `care@primzee.com`: Cloudflare Email Routing (free).
+### Admin: `admin.primzee.com`
+
+- **Where:** the built files (`npm run build`) sit in a private S3 bucket, served by CloudFront's free plan through
+  Origin Access Control. No server, so it costs nothing.
+- **Browser routes:** pages such as `/orders/123` aren't files, so S3 answers 403. CloudFront then returns
+  `/index.html` with status 200, and the app shows the page.
+- **Release:**
+  1. The hashed files go up first, cached for a year.
+  2. Then `index.html` goes up, never cached, so staff get the new version on their next page load.
+  3. Old hashed files are kept, for tabs still open on the previous version.
+- **Security headers:** a CloudFront response headers policy adds them. These are the pre-launch security items: they
+  can only be set at hosting.
+  - `Strict-Transport-Security`;
+  - `X-Content-Type-Options: nosniff`;
+  - `X-Frame-Options: DENY`;
+  - `Referrer-Policy: strict-origin-when-cross-origin`;
+  - a `Content-Security-Policy`:
+    - `frame-ancestors 'none'`;
+    - `connect-src` the API;
+    - `img-src` the site, `cdn` and `tryon`, plus `data:` and `blob:` for upload previews;
+    - Google Fonts for styles and fonts;
+    - inline styles, which Ant Design writes at run time.
+- **API calls:** the admin calls `api.primzee.com`, which allows it by name (`CORS_ALLOWED_ORIGINS`).
+
+### Images: `cdn.primzee.com`
+
+- **Where:** a private S3 bucket behind CloudFront's free plan.
+- **Caching:** uploads are saved with `Cache-Control: public, max-age=31536000, immutable`, since their names are
+  never reused.
+- **CORS:** CloudFront adds `Access-Control-Allow-Origin`, because the try-on (another host) draws lens textures from
+  here.
+- **Free plan limits:** 1 million requests and 100 GB a month. Going over costs nothing extra, but delivery may be
+  slowed. The Pro plan ($15) is the next step (§ 14).
+
+### Try-on: `tryon.primzee.com`
+
+- **Where:** it stays on Cloudflare Workers, moved to `tryon.primzee.com`, never the `workers.dev` address.
+- **Publishing:** the API's publish job still updates its catalogue through the try-on repository.
+- **Staging:** it uses the live try-on but never publishes to it.
+
+### Shopper app
+
+- **Where:** shoppers' phones, through the App Store and Google Play. Nothing to host.
+- **How it connects:** it calls `api.primzee.com`, and opens the try-on and the card payment page in a WebView.
+
+### Email
+
+- **Sending:** SES in Mumbai, by SMTP (`email-smtp.ap-south-1.amazonaws.com:587`). The domain is verified with DKIM
+  (three CNAME records in Cloudflare), and production sending is requested, which takes about a day.
+- **Credentials:** SMTP needs one IAM user limited to `ses:SendRawEmail`. The SES console creates it with its SMTP
+  password, which is set by hand in Parameter Store.
+- **Incoming mail** to `care@primzee.com`: Cloudflare Email Routing (free).
 
 ## 6. Production settings
 
-All values live in Parameter Store under `/primzee/prod/`, as SecureString for secrets, and are copied to Frankfurt
-whenever they change. Never put them in an image or in Git.
+All values live in Parameter Store, never in an image or in Git:
+- `/primzee/<env>/api/<NAME>` for the API, worker and scheduler;
+- `/primzee/<env>/web/<NAME>` for the website.
 
-| Setting | Live value |
-|---|---|
-| `DJANGO_DEBUG` | `0` |
-| `APP_ENV`, `SENTRY_ENVIRONMENT` | `production` (this also switches the test payment gateway off) |
-| `DJANGO_SECRET_KEY`, `JWT_SIGNING_KEY` | new long random values (secret) |
-| `DJANGO_ALLOWED_HOSTS` | `api.primzee.com` |
-| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | the RDS endpoint, and the app's own database user (not the RDS master user), with a strong password (secret) |
-| `REDIS_URL` | `redis://redis:6379/0` |
-| `CELERY_TASK_ALWAYS_EAGER` | unset (the worker runs the tasks) |
-| `NUM_PROXIES` | `1` (Caddy) |
-| `CORS_ALLOWED_ORIGINS` | `https://primzee.com,https://admin.primzee.com` |
-| `AUTH_COOKIE_DOMAIN` | `.primzee.com` (only the sign-in hint uses it after the change in § 7) |
-| `SITE_URL`, `ADMIN_URL`, `API_PUBLIC_URL` | `https://primzee.com`, `https://admin.primzee.com`, `https://api.primzee.com` |
-| `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME`, `AWS_S3_CUSTOM_DOMAIN` | `primzee-media`, `ap-south-1`, `cdn.primzee.com` (new, § 7) |
-| `WEB_REVALIDATE_URL`, `REVALIDATE_SECRET` | `http://web:3000/api/revalidate`; the same secret as the website (secret) |
-| `VTO_BASE_URL` | `https://tryon.primzee.com` |
-| `VTO_DEPLOY_REPO`, `VTO_DEPLOY_TOKEN` | as today (token secret) |
-| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_API_VERSION`, `WHATSAPP_OTP_TEMPLATE` | from Meta (token secret) |
-| `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | from the owner (owner inputs 4–5) |
-| `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | SMTP to SES, port 587 with TLS; the send-only user's SMTP credentials (secret) |
-| `PAYMENT_PROVIDER` | the real gateway, once chosen |
-| `SENTRY_DSN` | from the Sentry project (free plan) |
-| `DEV_OTP_CODE` | **unset** |
+Every release rewrites the server's settings files from them. Two kinds:
+- **Set by Terraform** (`deploy/aws/env/settings.tf`), in the live region. A rebuild in Frankfurt writes its own.
+- **Set by hand** with `deploy/put-param.sh`, in Mumbai and Frankfurt at once, so a rebuild keeps them.
 
-## 7. Code changes before the first deploy
+| Setting | Live value | Set by |
+|---|---|---|
+| `DJANGO_DEBUG` | `0` | Terraform |
+| `APP_ENV`, `SENTRY_ENVIRONMENT` | `production` (this also switches the test payment gateway off) | Terraform |
+| `DJANGO_SECRET_KEY`, `JWT_SIGNING_KEY` | new long random values, set once (secret). The first signs the order (90 days), reorder (60), gift card (30) and top-up (7) links, so it never changes, even in a rebuild. | Hand |
+| `DJANGO_ALLOWED_HOSTS` | `api.primzee.com` | Terraform |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER` | the RDS endpoint, and the app's own database user (not the master user) | Terraform |
+| `POSTGRES_PASSWORD` | generated, written once, never kept in Terraform's state (secret) | Terraform |
+| `REDIS_URL` | `redis://redis:6379/0` | Terraform |
+| `CELERY_TASK_ALWAYS_EAGER` | unset (the worker runs the tasks) | — |
+| `NUM_PROXIES` | `1` (Caddy) | Terraform |
+| `CORS_ALLOWED_ORIGINS` | `https://primzee.com,https://admin.primzee.com` | Terraform |
+| `AUTH_COOKIE_DOMAIN` | `.primzee.com` (only the sign-in hint uses it, § 7) | Terraform |
+| `SITE_URL`, `ADMIN_URL`, `API_PUBLIC_URL` | `https://primzee.com`, `https://admin.primzee.com`, `https://api.primzee.com` | Terraform |
+| `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME`, `AWS_S3_CUSTOM_DOMAIN` | the media bucket, `ap-south-1`, `cdn.primzee.com` | Terraform |
+| `WEB_REVALIDATE_URL`, `REVALIDATE_SECRET` | `http://web:3000/api/revalidate`; one generated secret, written for both the API and the website | Terraform |
+| `VTO_BASE_URL` | `https://tryon.primzee.com` | Terraform |
+| `VTO_DEPLOY_REPO`, `VTO_DEPLOY_TOKEN` | as today (token secret); live only | Hand |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | from Meta (token secret) | Hand |
+| `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` | from the owner (owner inputs 4–5) | Hand |
+| `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS` | SMTP to SES in the live region, port 587 with TLS | Terraform |
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | the send-only SMTP credentials from the SES console (secret) | Hand |
+| `PAYMENT_PROVIDER` | the real gateway, once chosen (staging: `fake`) | Hand |
+| `SENTRY_DSN` | from the Sentry project (free plan) | Hand |
+| `DEV_OTP_CODE` | **unset** | — |
+| Website: `API_URL`, `REVALIDATE_SECRET` | `https://api.primzee.com`; the same secret as the API | Terraform |
 
-One pull request, all small.
+The database's master password is generated the same way. It is read only by the one-time script that creates the
+app's user.
+
+## 7. What the pull request built
+
+One pull request, before the first deploy. It fixes three problems found in this review, each with a test, and adds
+everything needed to deploy.
 
 1. **Scheduled jobs in UTC.**
-   - **Problem:** the job times in `config/celery.py` are written in UTC ("Doha 08:00 = 05:00 UTC"), but Celery takes
-     Django's `TIME_ZONE = "Asia/Qatar"`, so every job runs 3 hours early. Lens and points reminders would reach
+   - **Problem:** the job times in `config/celery.py` are written in UTC ("Doha 08:00 = 05:00 UTC"), but Celery took
+     Django's `TIME_ZONE = "Asia/Qatar"`, so every job would run 3 hours early. Lens and points reminders would reach
      shoppers at 05:00, and the books check would run at 00:30.
-   - **Fix:** add `CELERY_TIMEZONE = "UTC"` to `config/settings.py`, plus a test that checks it.
+   - **Fix:** `CELERY_TIMEZONE = "UTC"` in `config/settings.py`. Checked by `core/tests/test_deploy_settings.py`.
 2. **Uploads to S3.**
-   - When `AWS_STORAGE_BUCKET_NAME` is set, use S3 as the default storage, in about 10 lines of `config/settings.py`:
-     - custom domain `cdn.primzee.com`;
-     - `querystring_auth=False`, `file_overwrite=False`;
-     - the long `Cache-Control` on uploads.
-   - Locally nothing changes. `django-storages[s3]` is already installed.
+   - When `AWS_STORAGE_BUCKET_NAME` is set, uploads go to S3 (`config/settings.py`):
+     - addresses on `cdn.primzee.com`;
+     - no signed addresses, and names never overwritten;
+     - the year-long `Cache-Control`.
+   - Locally nothing changes. Checked by the same test file.
 3. **Sign-in cookies only for the API.**
-   - Set the access and refresh cookies without a domain, so only `api.primzee.com` receives them.
-   - Keep `AUTH_COOKIE_DOMAIN` for the `primzee_session` hint, which the website reads.
-   - This is two lines in `identity/views.py`, and it stops the cookies being sent to `cdn` and `tryon`.
-4. **Website build settings.** Add `NEXT_PUBLIC_VTO_URL`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID` and
-   `NEXT_PUBLIC_APPLE_CLIENT_ID` as build arguments in `primzee-web/Dockerfile`. Without them, the live website ships
-   the `workers.dev` try-on address in its security policy and hides Google and Apple sign-in.
-5. **One try-on name.** `tryon.primzee.com` everywhere: `settings.py` and `next.config.ts` still say `vto.`.
-6. **Server files:**
-   - `deploy/compose.prod.yml` and `deploy/Caddyfile` (§ 4);
-   - the backup script and its systemd timer (§ 9);
-   - the start-up script.
-7. **Release jobs** for the API, website and admin (§ 8).
-8. **Terraform** in `deploy/aws/`, with the region and environment as variables. Its state is kept in Frankfurt, so a
-   rebuild elsewhere never depends on Mumbai.
+   - The access and refresh cookies are set without a domain, so only `api.primzee.com` receives them.
+   - Only the `primzee_session` hint, which the website reads, uses `AUTH_COOKIE_DOMAIN`. This stops the cookies being
+     sent to `cdn` and `tryon` (`identity/views.py`, with a test in `identity/tests/test_auth.py`).
+4. **Website build settings.** `primzee-web/Dockerfile` takes `NEXT_PUBLIC_VTO_URL`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID` and
+   `NEXT_PUBLIC_APPLE_CLIENT_ID`. Without them, the live website would ship the `workers.dev` try-on address in its
+   security policy and hide Google and Apple sign-in.
+5. **One try-on name:** `tryon.primzee.com` in the settings comments; the live value comes from `VTO_BASE_URL`.
+6. **Server files** in `deploy/server/`:
+   - `compose.yml` and `caddy/Caddyfile` (§ 4);
+   - `release.sh` and `setup.sh` (§ 8);
+   - `refresh-env.sh` (§ 6);
+   - `backup.sh` with its hourly timer (§ 9);
+   - `imds-block.sh` (§ 4);
+   - `create-db-user.sh`;
+   - the CloudWatch agent's settings.
+7. **Release jobs** in `.github/workflows/{api,web,admin}.yml` (§ 8). They stay off until the repository variable
+   `DEPLOY_ENABLED` is `true`.
+8. **Terraform** with its state in Frankfurt, so a rebuild elsewhere never depends on Mumbai:
+   - `deploy/aws/account/`: once per account. GitHub sign-in, the image registries and their Frankfurt copies, the
+     budget, the email domain.
+   - `deploy/aws/env/`: once per environment (`prod.tfvars`, `staging.tfvars`). Region and zone are variables.
+   - `deploy/README.md` has the steps, from an empty account to the first release, and the recovery commands.
 
 ## 8. Releasing a new version
 
-**Today:** the API workflow already checks format, lint, types, migrations, the schema, tests, `pip-audit`,
-`check --deploy` and the image build. The web and admin workflows run their own checks.
+**Checks:** the API workflow already checks format, lint, types, migrations, the schema, tests, `pip-audit`,
+`check --deploy` and the image build, and now also the server scripts' syntax. The web and admin workflows run their
+own checks.
 
-**On `main`, once green, the release jobs run:**
+**On `main`, once green, each workflow's release job runs.** "Run workflow" in GitHub releases any commit, to staging
+or production.
 
 1. **Approval and sign-in:**
    - A GitHub `production` environment, so only someone allowed can release.
    - Sign-in to AWS by OIDC, so GitHub holds no AWS keys.
 2. **API:**
-   - Build the arm64 image on a native arm64 runner and push it to ECR as `primzee-api:<commit>`.
-   - Through SSM Run Command on the server:
+   - Build the arm64 image on a native arm64 runner and push it to ECR as `primzee-prod-api:<commit>`.
+   - Copy `deploy/server` to the deploy bucket. Then, through SSM Run Command on the server:
      ```
-     /opt/primzee/refresh-env          # rewrites the env files from Parameter Store
-     docker compose pull api worker beat
-     docker compose run --rm api python manage.py migrate --noinput
-     docker compose up -d
+     aws s3 sync s3://<deploy bucket>/server/ /opt/primzee/    # this release's server files
+     sh setup.sh                    # timers, the metadata block, the disk and memory agent
+     ./release.sh api <commit>      # settings from Parameter Store, pull, migrate, restart, reload Caddy
      ```
    - Check `https://api.primzee.com/api/v1/health` over HTTPS. The job fails unless it returns 200 within a minute.
-3. **Website:** build `primzee-web:<commit>` against the live API, then `docker compose up -d web`.
-4. **Admin:** `npm run build`, then `aws s3 sync dist s3://primzee-admin --delete`, then a CloudFront invalidation of
-   `/index.html`. The other files have hashed names.
+3. **Website:** build `primzee-prod-web:<commit>` against the live API, then the same steps with
+   `./release.sh web <commit>`, and check that the home page answers.
+4. **Admin:**
+   - Run `npm run build` with the live API and shop addresses.
+   - Upload the hashed files, then `index.html` (§ 5).
+   - Clear `/index.html` from CloudFront.
 
 **Rules:**
 - **No releases between 00:00 and 03:30 Doha,** while the nightly jobs run.
-- **ECR keeps the last 20 images,** and copies them to Frankfurt.
+- **One release at a time per server:** the API and website jobs queue for each other.
+- **A change to both the API and the website:** the API's release usually lands first, because its checks are
+  shorter. If the website's build ran before the API was live, re-run it.
+- **ECR keeps the last 20 images** of each, and copies the live ones to Frankfurt.
 - **Downtime:** a few seconds while gunicorn restarts. Caddy holds requests meanwhile, so shoppers see a slow answer,
   not an error.
-- **Rolling back:** release the previous commit. Migrations only go forward, so a release that changes the database
-  must still work with the old code: add first, remove a release later.
-- **Changing a secret:** `put-parameter` in both regions, then release. The env files are rewritten on every release.
-- **Staging gets the same jobs,** without the approval step.
+- **Rolling back:** release the previous commit with "Run workflow". Migrations only go forward, so a release that
+  changes the database must still work with the old code: add first, remove a release later.
+- **Changing a secret:** `deploy/put-param.sh` (both regions), then release that part. The settings files are
+  rewritten on every release.
+- **Staging** uses the same jobs, through "Run workflow" with `staging`.
 
 ## 9. Backups and recovery
 
@@ -368,8 +467,8 @@ One pull request, all small.
 | Database: everyday mistakes, a zone failure | RDS point-in-time restore | ~5 minutes | 14 days (free, within the database's size) |
 | Database: region lost, or backups tampered with | Hourly `pg_dump -Fc` (from the `postgres:16` image) to the Frankfurt bucket, with Object Lock (compliance mode, 14 days) | 1 hour | Hourly copies 14 days, daily copies 90 days |
 | Images | S3 replication to Frankfurt | Seconds | As long as the image exists, plus 30 days |
-| Settings, images to run, Terraform state | Parameter Store copied, ECR replicated, state bucket in Frankfurt | — | — |
-| Server | Nothing to back up: rebuilt from the launch template. Caddy re-issues certificates. | — | — |
+| Settings, images to run, Terraform state | Hand-set settings in both regions (`put-param.sh`), live images copied by ECR, state bucket in Frankfurt | — | — |
+| Server | Nothing to back up: rebuilt by Terraform. Caddy re-issues certificates. | — | — |
 | Redis | Not backed up | Queued sends since the last restart, at worst. Messages stay in the database (`Notification`) for a resend. | — |
 
 **After any database restore:**
@@ -378,17 +477,18 @@ One pull request, all small.
 
 **If a zone fails** (target: back within 1 hour, about 5 minutes of data lost):
 1. Restore the database to the latest minute in another zone.
-2. Rebuild the server there (Terraform, subnet variable).
+2. Rebuild the server there (Terraform, the `zone` variable).
 3. Move the Elastic IP to the new server.
 
 **If Mumbai is lost** (target: back within 4 hours, up to 1 hour of data lost):
 1. **Stop the old server acting:** stop it if it can still be reached. Otherwise rotate the payment gateway keys and the
    WhatsApp token, so a Mumbai server that comes back can't charge or message anyone twice.
-2. **Rebuild in Frankfurt:** run `terraform apply` with the region set to Frankfurt. It creates the network, the
-   server, the database and the buckets from the copied settings and images.
-3. **Restore the data:** run `pg_restore` with the latest dump, about 10 minutes at launch size.
-4. **Images:** point the `cdn` distribution at the Frankfurt copy (prepared in advance), and run the admin release job
-   against Frankfurt.
+2. **Rebuild in Frankfurt:** a new Terraform state with the region set to Frankfurt and backups to Ireland. It
+   creates the network, the server, the database and the buckets from the copied settings and images. The commands
+   are in `deploy/README.md`.
+3. **Images:** the Frankfurt copy becomes the media bucket (`terraform import`), so every image is already there.
+   The admin release fills the new admin bucket.
+4. **Restore the data:** run `pg_restore` with the latest dump, about 10 minutes at launch size.
 5. **Switch DNS:** point `primzee.com` and `api` at the new address (TTL 60 s).
 6. **Check:** the health endpoint first, then a test order. Reconcile the last hour of payments from the gateway's
    dashboard.
@@ -417,13 +517,13 @@ A backup nobody has restored isn't a backup.
 | Two CloudFront free plans (images, admin), including their S3 allowance | 0 |
 | Frankfurt: dump and image copies (~15 GB/month moved) and storage | 1.50 |
 | ECR, and its copy in Frankfurt | 0.20 |
-| CloudWatch: logs (~2 GB of the free 5 GB), about 11 alarms, 3 custom metrics | 0.50 |
-| Route 53 HTTPS health check | 1.00 |
+| CloudWatch: logs (~2 GB of the free 5 GB), 10 alarms, 4 custom metrics | 0.50 |
+| Route 53 health check, with HTTPS ($0.50 + $1.00) | 1.50 |
 | SES, ~5,000 emails | 0.50 |
 | DNS and incoming email (Cloudflare) | 0 |
 | Data out to the internet (first 100 GB free) | 0 |
 | Parameter Store, Systems Manager, IAM, Budgets, Cost Anomaly Detection | 0 |
-| **Live total** | **≈ 44.50** |
+| **Live total** | **≈ 45** |
 | Staging, on demand (about $1 a day while it's up) | 1–3 |
 | **Total** | **≈ 46–48 (≈ QAR 170)** |
 
@@ -479,6 +579,8 @@ A backup nobody has restored isn't a backup.
 - **Keys:**
   - No AWS access keys on the server or in GitHub: the server uses its role, and GitHub signs in by OIDC.
   - The one exception is the send-only SES SMTP user.
+  - Generated passwords (database, website refresh) are written once to Parameter Store and never kept in
+    Terraform's state.
 - **Database:**
   - not public, and encrypted at rest;
   - TLS on (enforced by default on RDS PostgreSQL 16);
@@ -511,7 +613,8 @@ A backup nobody has restored isn't a backup.
 **Errors:** Sentry, free plan, with no personal data sent (`send_default_pii=False` already).
 
 **Uptime:** a Route 53 HTTPS check on `https://api.primzee.com/api/v1/health` every 30 seconds. HTTPS matters: a plain
-HTTP check would pass on Caddy's redirect even with the API down.
+HTTP check would pass on Caddy's redirect even with the API down. Its alarm lives in `us-east-1`, so AWS sends two
+subscription emails to confirm.
 
 **CloudWatch alarms,** emailed to the owner and the developer:
 
@@ -572,13 +675,13 @@ fires:
    - the legal answer on hosting in India (§ 2);
    - the payment gateway;
    - Meta's WhatsApp details.
-2. **Code:** the pull request in § 7.
-3. **AWS, through Terraform** (state in Frankfurt):
+2. **Code:** the pull request in § 7 (built).
+3. **AWS, through Terraform** (state in Frankfurt; the commands are in `deploy/README.md`):
    - **Network:** VPC and firewall groups.
    - **Data:** RDS; the S3 buckets with replication and Object Lock.
-   - **Delivery:** CloudFront with its function; ECR with replication.
+   - **Delivery:** CloudFront with its headers policy; ECR with replication.
    - **Access and config:** IAM (the server role, GitHub OIDC, the SES user); Parameter Store with its Frankfurt copy.
-   - **Server:** the launch template and server; SES.
+   - **Server:** the server and its start-up script; SES.
    - **Watching:** the alarms, the budget and the health check.
 4. **Staging:**
    - Run `terraform apply` with `env=staging`, release, then `seed_demo`.
