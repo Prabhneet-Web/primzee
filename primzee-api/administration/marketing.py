@@ -13,6 +13,7 @@ from content.services import published
 from core.errors import ApiError
 from engagement.models import Banner
 from shopping.models import Coupon, Promotion
+from wallet import services as wallet
 
 READ, WRITE = "marketing.view", "marketing.update"
 
@@ -49,6 +50,14 @@ class AdminBannerSerializer(serializers.ModelSerializer):
         return url
 
     def validate(self, data):
+        def now(field: str) -> str:
+            return data.get(field, getattr(self.instance, field, "") if self.instance else "")
+
+        # The app's first screen: an Arabic shopper must not meet English there.
+        if now("placement_code") == "app_welcome" and now("banner_title") and not now("banner_title_ar").strip():
+            raise serializers.ValidationError(
+                {"banner_title_ar": _("App welcome slides need the Arabic headline too: it's the first screen.")}
+            )
         return _when_ok(data)
 
 
@@ -186,6 +195,17 @@ class AdminPromotionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"discount_value": _("A percentage from 1 to 100.")})
         if kind in ("fixed_amount", "wallet_credit") and value <= 0:
             raise serializers.ValidationError({"discount_value": _("Enter the amount off in QAR.")})
+        if kind == "wallet_credit" and value < (least := wallet.min_use()):
+            # Credit she could never spend on its own is a misleading offer (round 4).
+            raise serializers.ValidationError(
+                {
+                    "discount_value": _(
+                        "At least QAR %(least)s: a wallet holding less can't pay (Settings > Wallet > Smallest "
+                        "balance that can pay)."
+                    )
+                    % {"least": f"{least:,.0f}"}
+                }
+            )
         if value is not None and value < 0:  # free delivery: no value, never a negative one
             raise serializers.ValidationError({"discount_value": _("Can't be below zero.")})
         if (least := data.get("minimum_order_amount")) is not None and least < 0:
@@ -278,6 +298,7 @@ class CouponView(StaffView):
         coupon = data.save()
         audit(request, "coupon.update", coupon, {"code": coupon.coupon_code})
         published("settings")  # the home page offer (app-config) may show this code
+        coupon.times_used = coupon.redemptions.count()  # as the list shows it (round 4: always 0 here)
         return Response(AdminCouponSerializer(coupon).data)
 
     @extend_schema(responses={204: None}, tags=["admin"])

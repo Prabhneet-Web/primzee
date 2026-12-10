@@ -7,6 +7,7 @@ import 'package:primzee/presentation/main_navigation/controller/main_navigation_
 import 'package:primzee/presentation/payment/screen/payment_screen.dart';
 import 'package:primzee/services/api_error.dart';
 import 'package:primzee/services/api_service.dart';
+import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/services/cart_service.dart';
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/order_tokens.dart';
@@ -112,7 +113,7 @@ class OrderController extends GetxController {
     final config = ConfigService.to.config;
     final limit = num.tryParse('${config['cod_max_order_amount']}') ?? 0;
     return (config['payment_methods'] as List? ?? const []).contains('cash_on_delivery') &&
-        (num.tryParse('${order.value?['total']}') ?? 0) <= limit;
+        (num.tryParse('${order.value?['total']}') ?? 0) + (num.tryParse('${config['cod_fee_amount']}') ?? 0) <= limit;
   }
 
   Future<void> payCashInstead() async {
@@ -132,6 +133,24 @@ class OrderController extends GetxController {
     Get.until((route) => route.isFirst);
     MainNavigationController.to.tab.value = MainNavigationController.bag;
   }
+
+  /// Refunded to a wallet still under staff's minimum, the money can't pay yet: said beside that choice (as the
+  /// website). Empty when it's fine, or offline (the wallet page says the rule).
+  Future<String> walletMinNote() async {
+    try {
+      final w = await ApiService.to.get('/api/v1/store/me/wallet') as Map;
+      final o = order.value ?? const {};
+      num n(Object? v) => num.tryParse('${v ?? ''}') ?? 0;
+      final elsewise = n(o['total']) - n(o['wallet_amount']) - n(o['gift_card_amount']);
+      return n(w['min_use']) > n(w['balance']) + elsewise
+          ? t('order.refundWalletMin', {'least': money(w['min_use'])})
+          : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  final walletNote = ''.obs;
 
   Future<void> cancel(String to) => _act(() async {
     order.value = Map<String, dynamic>.from(

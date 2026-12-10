@@ -1,7 +1,10 @@
 name: api
 on:
-  push: { branches: [main], paths: ["primzee-api/**", ".github/workflows/api.yml"] }
-  pull_request: { paths: ["primzee-api/**", ".github/workflows/api.yml"] }
+  push: { branches: [main], paths: ["primzee-api/**", "deploy/**", ".github/workflows/api.yml"] }
+  pull_request: { paths: ["primzee-api/**", "deploy/**", ".github/workflows/api.yml"] }
+  workflow_dispatch: # "Run workflow" releases this commit, to staging or production (deploy/README.md)
+    inputs:
+      environment: { type: choice, options: [production, staging], default: production }
 
 defaults:
   run: { working-directory: primzee-api }
@@ -40,3 +43,37 @@ jobs:
       - run: DJANGO_DEBUG=0 DJANGO_ALLOWED_HOSTS=api.primzee.com uv run python manage.py check --deploy --fail-level WARNING
         env: { DJANGO_SECRET_KEY: "${{ github.run_id }}-ci-deploy-check-secret-value-0123456789abcdefghijklmnop" }
       - run: docker build -t primzee-api .
+      - name: Server scripts parse
+        working-directory: .
+        run: for f in deploy/*.sh deploy/server/*.sh; do sh -n "$f"; done
+
+  # After the checks: every push to main is released live; "Run workflow" can choose staging. Off until the
+  # repository variable DEPLOY_ENABLED is true. Settings come from the GitHub environment (deploy/README.md).
+  release:
+    needs: check
+    if: vars.DEPLOY_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04-arm # the server is Graviton: built natively, no emulation
+    environment: ${{ inputs.environment || 'production' }}
+    concurrency: release-${{ inputs.environment || 'production' }} # one release at a time on the server, API and website alike
+    permissions: { id-token: write, contents: read }
+    defaults:
+      run: { working-directory: . }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: { role-to-assume: "${{ vars.AWS_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION }}" }
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push the image
+        run: |
+          image=${{ steps.ecr.outputs.registry }}/primzee-${{ vars.ENV }}-api:${{ github.sha }}
+          docker build -t "$image" primzee-api
+          docker push "$image"
+      - name: Release on the server
+        run: |
+          aws s3 sync deploy/server "s3://${{ vars.DEPLOY_BUCKET }}/server/" --delete --only-show-errors
+          deploy/ssm-run.sh "${{ vars.INSTANCE_ID }}" 'export HOME=/root' 'cd /opt/primzee' \
+            '. ./.env && aws s3 sync "s3://$DEPLOY_BUCKET/server/" . --only-show-errors' \
+            'sh setup.sh' './release.sh api ${{ github.sha }}'
+      - name: The live API answers
+        run: curl -fsS --retry 12 --retry-delay 5 --retry-all-errors "${{ vars.API_URL }}/api/v1/health"

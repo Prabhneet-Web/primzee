@@ -19,6 +19,7 @@ void main() {
     fakePlatform();
     await GetStorage.init();
     await GetStorage().erase();
+    await GetStorage().write('installed', true); // not a fresh install: a kept sign-in is read
   });
 
   test('every call says it is the app and asks in the shopper\'s language', () async {

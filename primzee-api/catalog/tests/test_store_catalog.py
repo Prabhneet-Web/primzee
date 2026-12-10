@@ -110,7 +110,7 @@ def test_categories_banners_and_app_config(api, settings):
     tree = api.get("/api/v1/store/categories").json()
     assert tree[0]["category_slug"] == "contact-lenses" and tree[0]["children"][0]["category_slug"] == "coloured-lenses"
     strip = api.get("/api/v1/store/banners", {"placement": "home_strip"}, HTTP_ACCEPT_LANGUAGE="ar").json()
-    assert strip[0]["banner_title"].startswith("استخدم الرمز PRIMZEE10")
+    assert strip[0]["banner_title"].startswith("استخدمي الرمز PRIMZEE10")
     config = api.get("/api/v1/store/app-config").json()
     assert config["vto"] == {"sdk_url": f"{settings.VTO_BASE_URL}/v1/sdk.js", "client_code": "primzee"}
     assert "cash_on_delivery" in config["payment_methods"] and config["sign_in"]["google"] is False

@@ -201,6 +201,17 @@ class StaffOrderSerializer(OrderSerializer):
     cod_refusals = serializers.SerializerMethodField(
         help_text="Cash deliveries this phone refused before (orders sent back unpaid), this one excluded"
     )
+    buyer_name = serializers.SerializerMethodField(help_text="The account holder's name; empty for a guest")
+    map_url = serializers.SerializerMethodField(help_text="Google Maps at the delivery pin, when they dropped one")
+
+    def get_buyer_name(self, order) -> str:
+        return f"{order.user.first_name} {order.user.last_name}".strip() if order.user_id else ""
+
+    def get_map_url(self, order) -> str | None:
+        a = next((a for a in order.addresses.all() if a.address_type == "shipping"), None)
+        if a is None or a.latitude is None or a.longitude is None:
+            return None
+        return f"https://maps.google.com/?q={a.latitude},{a.longitude}"
 
     def get_cod_refusals(self, order) -> int:
         from shopping.pricing import cod_refusals
@@ -220,15 +231,19 @@ class StaffOrderSerializer(OrderSerializer):
 
 
 def staff_orders():
-    return orders_with_details().prefetch_related(
-        Prefetch(
-            "shipments__items",
-            queryset=ShipmentItem.objects.select_related(
-                "order_item", "inventory_lot__shelf", "inventory_lot__inventory_item__warehouse"
-            ).order_by("pk"),
-        ),
-        "status_history__changed_by_user",
-        "refunds",
+    return (
+        orders_with_details()
+        .select_related("user")
+        .prefetch_related(
+            Prefetch(
+                "shipments__items",
+                queryset=ShipmentItem.objects.select_related(
+                    "order_item", "inventory_lot__shelf", "inventory_lot__inventory_item__warehouse"
+                ).order_by("pk"),
+            ),
+            "status_history__changed_by_user",
+            "refunds",
+        )
     )
 
 

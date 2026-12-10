@@ -85,4 +85,4 @@ keyPassword=…
 - [ ] Push notifications for order updates: needs a Firebase project. The API already has the `UserDevice` model.
 - [ ] Opening the app from links: order messages and reorder links (universal links / app links).
 - [ ] Apple Pay and Google Pay inside the app, after the real gateway.
-- [ ] Card top-ups for the wallet stay off until legal (QCB) sign-off.
+- [ ] Launch settings (card top-ups, wallet bonus and minimum, cash on delivery fee and limit, the WhatsApp check): as listed in `docs/owner-inputs.md` § 8, the one place they are written.

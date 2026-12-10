@@ -39,8 +39,9 @@ class ColourFamilies extends StatelessWidget {
               ),
             ),
           ),
+          // The photo (about 160 with its gaps) and two lines of text that grow with the phone's text size (R4-A-10).
           SizedBox(
-            height: 236,
+            height: 160 + MediaQuery.textScalerOf(context).scale(80),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: scale.getPadding(horizontal: AppSpace.screen),
@@ -67,7 +68,7 @@ class ColourFamilies extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        // One line in its 236-high row, shrunk with the biggest text sizes (it overflowed by 15).
+                        // One line, shrunk to the tile's width with the biggest text sizes.
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(f.label, style: context.text.headlineMedium, maxLines: 1),

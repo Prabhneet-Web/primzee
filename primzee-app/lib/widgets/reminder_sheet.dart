@@ -11,6 +11,7 @@ import 'package:primzee/presentation/account/controller/reminders_controller.dar
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/form_sheet.dart';
+import 'package:primzee/services/config_service.dart';
 
 /// Add a lens reminder: which lenses, how often they're changed, and the first day.
 class ReminderSheet extends StatelessWidget {
@@ -66,7 +67,10 @@ class ReminderSheet extends StatelessWidget {
             ),
           ),
         ),
-        Text(t('account.reminderNote'), style: Theme.of(context).textTheme.bodySmall),
+        Text(
+          t(ConfigService.to.channels.isEmpty ? 'account.reminderNoteCalendar' : 'account.reminderNote'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         FilledButton(
           onPressed: controller.busy.value ? null : controller.save,
           child: Text(caps(t('account.reminderSave'))),

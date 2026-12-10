@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import { client, messageOf } from "@/lib/client";
-import { t } from "@/lib/format";
+import { latinDigits, t } from "@/lib/format";
 
 import { useCommerce } from "./commerce";
 import { Field } from "./Field";
@@ -33,13 +34,17 @@ export function PhoneCode({
   defaultPhone?: string;
 }) {
   const { refreshMe } = useCommerce();
+  const id = useId();
   const [phone, setPhone] = useState(defaultPhone);
+  const [typed, setTyped] = useState(false); // the number follows the Contact field until she edits it here
   const [sentTo, setSentTo] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  if (!typed && phone !== defaultPhone) setPhone(defaultPhone); // adjusted during render
 
   const send = async () => {
+    if (busy || phone.trim().length < 8) return;
     setBusy(true);
     setError("");
     const { data, error: err } =
@@ -52,6 +57,7 @@ export function PhoneCode({
   };
 
   const verify = async () => {
+    if (busy || code.length !== 6) return;
     setBusy(true);
     setError("");
     const { error: err } =
@@ -69,31 +75,39 @@ export function PhoneCode({
     onDone();
   };
 
+  // Not a <form>: at checkout this sits inside the order form, and a nested form is dropped by the browser, so its
+  // button submitted the page instead (round 4). Enter is handled here and never reaches the order form.
+  const onEnter = (run: () => Promise<void>) => (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    void run();
+  };
+
   return sentTo ? (
-    <form
-      className="signin"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void verify();
-      }}
-    >
+    <div className="signin" role="group">
       <p className="note" aria-live="polite">
         {t(d.codeSent, { phone: sentTo })}
       </p>
       <Field
-        id="otp"
+        id={`${id}-otp`}
         label={d.code}
         value={code}
         required
         inputMode="numeric"
         autoComplete="one-time-code"
-        pattern="\d{6}"
         maxLength={6}
         error={error}
-        onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+        onChange={(e) => setCode(latinDigits(e.target.value).replace(/\D/g, ""))}
+        onKeyDown={onEnter(verify)}
         autoFocus
       />
-      <button className="btn btn--block" type="submit" disabled={busy || code.length !== 6} aria-busy={busy}>
+      <button
+        className="btn btn--block"
+        type="button"
+        disabled={busy || code.length !== 6}
+        aria-busy={busy}
+        onClick={() => void verify()}
+      >
         {d.verify}
       </button>
       <button
@@ -106,17 +120,11 @@ export function PhoneCode({
       >
         {d.change}
       </button>
-    </form>
+    </div>
   ) : (
-    <form
-      className="signin"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void send();
-      }}
-    >
+    <div className="signin" role="group">
       <Field
-        id="phone"
+        id={`${id}-phone`}
         label={d.phone}
         type="tel"
         value={phone}
@@ -125,12 +133,22 @@ export function PhoneCode({
         autoComplete="tel"
         placeholder="+974 5555 1234"
         error={error}
-        onChange={(e) => setPhone(e.target.value)}
+        onChange={(e) => {
+          setTyped(true);
+          setPhone(e.target.value);
+        }}
+        onKeyDown={onEnter(send)}
       />
-      <button className="btn btn--block" type="submit" disabled={busy || phone.trim().length < 8} aria-busy={busy}>
+      <button
+        className="btn btn--block"
+        type="button"
+        disabled={busy || phone.trim().length < 8}
+        aria-busy={busy}
+        onClick={() => void send()}
+      >
         {d.sendCode}
       </button>
-    </form>
+    </div>
   );
 }
 
@@ -262,6 +280,21 @@ export function SignIn({ lang, d, failed, onDone }: { lang: Locale; d: Strings; 
           {error}
         </p>
       )}
+      <p className="note">
+        {d.signInAgree.split(/(\{terms\}|\{privacy\})/).map((part, i) =>
+          part === "{terms}" ? (
+            <Link key={i} href={`/${lang}/terms`}>
+              {d.termsLink}
+            </Link>
+          ) : part === "{privacy}" ? (
+            <Link key={i} href={`/${lang}/privacy`}>
+              {d.privacyLink}
+            </Link>
+          ) : (
+            part
+          ),
+        )}
+      </p>
     </div>
   );
 }

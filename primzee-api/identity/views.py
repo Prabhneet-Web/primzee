@@ -58,13 +58,15 @@ SessionSerializer = inline_serializer(
 )
 
 
-def _set_cookie(response: Response, name: str, value: str, max_age: int, path: str = "/", httponly=True) -> None:
+def _set_cookie(
+    response: Response, name: str, value: str, max_age: int, path: str = "/", httponly=True, domain=None
+) -> None:
     response.set_cookie(
         name,
         value,
         max_age=max_age,
         path=path,
-        domain=settings.AUTH_COOKIE_DOMAIN,
+        domain=domain,  # tokens: this host only; the hint: the parent domain (settings.AUTH_COOKIE_DOMAIN)
         secure=settings.AUTH_COOKIE_SECURE,
         httponly=httponly,
         samesite="Lax",
@@ -76,8 +78,8 @@ def _forget(request, response: Response) -> Response:
     if not uses_cookies(request):
         return response
     access_cookie, refresh_cookie = cookie_names(request)
-    response.delete_cookie(access_cookie, domain=settings.AUTH_COOKIE_DOMAIN)
-    response.delete_cookie(refresh_cookie, path="/api/v1/auth/", domain=settings.AUTH_COOKIE_DOMAIN)
+    response.delete_cookie(access_cookie)
+    response.delete_cookie(refresh_cookie, path="/api/v1/auth/")
     response.delete_cookie(SESSION_HINT[client_platform(request)], domain=settings.AUTH_COOKIE_DOMAIN)
     return response
 
@@ -92,7 +94,14 @@ def _session_response(request, access: str, refresh: str, body: dict, status_cod
     # renewed. A cookie that vanished at 15 minutes made bag and checkout calls look like a guest's (an empty bag).
     _set_cookie(response, access_cookie, access, lifetime)
     _set_cookie(response, refresh_cookie, refresh, lifetime, "/api/v1/auth/")
-    _set_cookie(response, SESSION_HINT[client_platform(request)], "1", lifetime, httponly=False)
+    _set_cookie(
+        response,
+        SESSION_HINT[client_platform(request)],
+        "1",
+        lifetime,
+        httponly=False,
+        domain=settings.AUTH_COOKIE_DOMAIN,
+    )
     return response
 
 
@@ -110,6 +119,12 @@ class OtpRequestView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "otp_request"
+
+    def throttled(self, request, wait):
+        from engagement.services import count
+
+        count("otp_throttled")  # beside otp_sent: shoppers the limit per address turned away (Analytics)
+        super().throttled(request, wait)
 
     @extend_schema(
         request=OtpRequestSerializer,

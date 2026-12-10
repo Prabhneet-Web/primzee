@@ -72,7 +72,7 @@ export function ProductView({
   pickPower?: boolean;
 }) {
   const { wished, toggleWish, compare, toggleCompare, toast, viewed } = useShop();
-  const { add, me, reorderDays } = useCommerce();
+  const { add, me, reorderDays, channels } = useCommerce();
   const start = Math.max(
     0,
     product.variants.findIndex((v) => v.variant_code === initialShade),
@@ -242,7 +242,7 @@ export function ProductView({
                 sizes="(max-width: 960px) 90vw, 50vw"
                 priority
               />
-              {shown === "worn" && <span className="shot__caption">{d.pdp.wornCaption}</span>}
+              {shown === "worn" && worn?.dark_eyes && <span className="shot__caption">{d.pdp.wornCaption}</span>}
             </span>
           )}
           {shown === "spin" && (
@@ -421,40 +421,47 @@ export function ProductView({
           </div>
         </div>
 
-        <div className="opt">
-          <div className="opt__head">
-            <span className="opt__label">{d.pdp.purchase}</span>
-          </div>
-          <div className="seg" role="group" aria-label={d.pdp.purchase}>
-            <button type="button" aria-pressed={!reorder} onClick={() => setReorder(null)}>
-              {d.bag.oneTime}
-            </button>
-            <button type="button" aria-pressed={Boolean(reorder)} onClick={() => setReorder(reorder ?? reorderDays[0])}>
-              {d.pdp.subscribe}
-            </button>
-          </div>
-          {reorder && (
-            <div className="field">
-              <label htmlFor="reorder-every" className="sr-only">
-                {d.bag.reorderLabel}
-              </label>
-              <span className="select">
-                <select
-                  id="reorder-every"
-                  value={reorder}
-                  onChange={(e) => setReorder(Number(e.target.value) as Reorder)}
-                >
-                  {reorderDays.map((n) => (
-                    <option key={n} value={n}>
-                      {t(d.bag.reorderEvery, { n })}
-                    </option>
-                  ))}
-                </select>
-              </span>
-              <p className="note">{me ? d.pdp.subscribeNote : d.pdp.subscribeSignIn}</p>
+        {/* A reorder reminder is a message: offered only once one can be sent (round 4). */}
+        {channels.length > 0 && (
+          <div className="opt">
+            <div className="opt__head">
+              <span className="opt__label">{d.pdp.purchase}</span>
             </div>
-          )}
-        </div>
+            <div className="seg" role="group" aria-label={d.pdp.purchase}>
+              <button type="button" aria-pressed={!reorder} onClick={() => setReorder(null)}>
+                {d.bag.oneTime}
+              </button>
+              <button
+                type="button"
+                aria-pressed={Boolean(reorder)}
+                onClick={() => setReorder(reorder ?? reorderDays[0])}
+              >
+                {d.pdp.subscribe}
+              </button>
+            </div>
+            {reorder && (
+              <div className="field">
+                <label htmlFor="reorder-every" className="sr-only">
+                  {d.bag.reorderLabel}
+                </label>
+                <span className="select">
+                  <select
+                    id="reorder-every"
+                    value={reorder}
+                    onChange={(e) => setReorder(Number(e.target.value) as Reorder)}
+                  >
+                    {reorderDays.map((n) => (
+                      <option key={n} value={n}>
+                        {t(d.bag.reorderEvery, { n })}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+                <p className="note">{me ? d.pdp.subscribeNote : d.pdp.subscribeSignIn}</p>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="pdp__buy" ref={buyRef}>
           <button type="button" className="btn" disabled={!ready || busy} aria-busy={busy} onClick={addToBag}>

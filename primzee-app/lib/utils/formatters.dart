@@ -53,3 +53,14 @@ String _format(String? iso, String pattern) {
   final text = DateFormat(pattern, WordsService.to.locale.value.languageCode).format(date);
   return text.replaceAllMapped(RegExp('[٠-٩]'), (m) => '${m[0]!.codeUnitAt(0) - 0x0660}');
 }
+
+/// A Qatar address's numbers with their names, as the website writes them: "Zone 66, Street 850, Building 12".
+String plateText(Map? a) => [
+  for (final (key, word) in [
+    ('zone_number', 'checkout.zone'),
+    ('street_number', 'checkout.street'),
+    ('building_number', 'checkout.building'),
+    ('unit_number', 'checkout.unit'),
+  ])
+    if ('${a?[key] ?? ''}'.isNotEmpty) '${t(word)} ${a![key]}',
+].join(', ');

@@ -97,6 +97,21 @@ void main() {
     expect(e164(LatinDigits.convert('٥٥٥٥ ١٢٣٤')), '+97455551234');
   });
 
+  // R4-A-03: the top-up charged QAR 100 for "٧٥٫٥", "75,5" and "1,000".
+  test('typed amounts: the Arabic decimal sign, a decimal comma and thousands commas', () {
+    expect(LatinDigits.amount('75.5'), 75.5);
+    expect(LatinDigits.amount('٧٥٫٥'), 75.5);
+    expect(LatinDigits.amount('75,5'), 75.5);
+    expect(LatinDigits.amount('75,55'), 75.55);
+    expect(LatinDigits.amount('1,000'), 1000);
+    expect(LatinDigits.amount('١٬٠٠٠'), 1000);
+    expect(LatinDigits.amount('1,000.5'), 1000.5);
+    expect(LatinDigits.amount('٧٥'), 75);
+    expect(LatinDigits.amount('abc'), isNull);
+    expect(LatinDigits.amount('7.5.5'), isNull);
+    expect(LatinDigits.amount(''), isNull);
+  });
+
   test('phones: Qatar numbers without +974, international ones as typed, nonsense refused', () {
     expect(e164('5555 1234'), '+97455551234');
     expect(e164('+974 5555-1234'), '+97455551234');

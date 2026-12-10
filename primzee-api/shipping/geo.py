@@ -18,7 +18,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from administration import store_settings
 from core.errors import ApiError
+from shipping.delivery import same_day_reaches
 
 log = logging.getLogger(__name__)
 NOMINATIM = "https://nominatim.openstreetmap.org/reverse"
@@ -51,8 +53,13 @@ def address_at(latitude: float, longitude: float, lang: str) -> dict:
     if found.get("country_code") != "qa":
         raise _outside()
     area = found.get("suburb") or found.get("neighbourhood") or found.get("quarter") or found.get("city_district")
+    # Inside a municipality OpenStreetMap may name only it (Lusail comes back as "Al-Daayen"): a place name that is
+    # one of the delivery areas wins, so same-day accepts the address (round 4). Then the usual order.
+    keys = ("city", "town", "village", "suburb", "quarter", "neighbourhood", "state")
+    names: list[str] = [str(found[k]) for k in keys if found.get(k)]
+    city = next((n for n in names if same_day_reaches(n) and store_settings.get("same_day_areas")), None)
     result = {
-        "city": (found.get("city") or found.get("town") or found.get("village") or found.get("state") or "")[:80],
+        "city": (city or (names[0] if names else ""))[:80],
         "address_line": ", ".join(part for part in (found.get("road"), area) if part)[:255],
     }
     cache.set(key, result, 60 * 60 * 24 * 30)

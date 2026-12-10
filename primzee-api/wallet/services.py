@@ -276,9 +276,9 @@ def _top_up_problem(user, amount: Decimal) -> str:
         return _("Verify your mobile number by WhatsApp before adding money to your wallet.")
     low, high = _money("wallet_top_up_min"), _money("wallet_top_up_max")
     if not low <= amount <= high:
-        return _("Add between QAR %(a)s and QAR %(b)s at a time.") % {"a": f"{low:.0f}", "b": f"{high:.0f}"}
+        return _("Add between QAR %(a)s and QAR %(b)s at a time.") % {"a": f"{low:,.0f}", "b": f"{high:,.0f}"}
     if balance(user) + amount > _money("wallet_max_balance"):
-        return _("A wallet can hold up to QAR %(n)s.") % {"n": f"{_money('wallet_max_balance'):.0f}"}
+        return _("A wallet can hold up to QAR %(n)s.") % {"n": f"{_money('wallet_max_balance'):,.0f}"}
     paid = WalletLot.objects.filter(user=user, source="top_up").exclude(lot_status="pending")
     day = paid.filter(created_at__gte=timezone.now() - timedelta(days=1)).aggregate(n=Sum("initial_amount"))["n"]
     month = paid.filter(created_at__gte=timezone.now() - timedelta(days=30)).aggregate(n=Sum("initial_amount"))["n"]
@@ -455,6 +455,8 @@ def pay_bonuses() -> int:
             if lot.lot_status != "active" or lot.bonuses.filter(created_at__gte=cutoff).exists():
                 continue  # paid back meanwhile, or another run got here first
             bonus = (lot.balance_amount * rate / 100).quantize(Decimal("0.01"), ROUND_DOWN)
+            # Never past the wallet's maximum, as top-ups aren't (round 4).
+            bonus = min(bonus, _money("wallet_max_balance") - balance(lot.user))
             if bonus <= 0:
                 continue
             note = _("Wallet bonus: %(rate)s%% on %(amount)s kept %(days)s days") % {

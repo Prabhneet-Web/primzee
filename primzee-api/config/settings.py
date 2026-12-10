@@ -105,9 +105,26 @@ TIME_ZONE = "Asia/Qatar"  # the store's days (reports, "today", shelf life); the
 USE_I18N = True
 USE_TZ = True
 
-# Uploads (PRIMZEE Admin media library). Local disk in development; S3 + CloudFront in production (M7).
+# Uploads (PRIMZEE Admin media library, try-on snapshots). Local disk in development; in production an S3 bucket
+# served by CloudFront (docs/deploy/aws-deployment.md). The server's AWS role supplies the credentials. Upload names
+# are random or versioned, so browsers and the CDN may keep them for a year.
 MEDIA_URL = env("MEDIA_URL", "/media/")
 MEDIA_ROOT = BASE_DIR / "media"
+if bucket := env("AWS_STORAGE_BUCKET_NAME"):
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+            "OPTIONS": {
+                "bucket_name": bucket,
+                "region_name": env("AWS_S3_REGION_NAME", "ap-south-1"),
+                "custom_domain": env("AWS_S3_CUSTOM_DOMAIN") or None,  # cdn.primzee.com: the only host the site allows
+                "querystring_auth": False,
+                "file_overwrite": False,
+                "object_parameters": {"CacheControl": "public, max-age=31536000, immutable"},
+            },
+        },
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
 # PRIMZEE Web refreshes its cached content when the admin saves (empty: the one-minute cache catches up).
 WEB_REVALIDATE_URL = env("WEB_REVALIDATE_URL", "")
 REVALIDATE_SECRET = env("REVALIDATE_SECRET", "")
@@ -125,8 +142,13 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "core.errors.exception_handler",
+    # The proxies in front of the API (load balancer, CDN): limits then count the shopper's own address, which a
+    # faked X-Forwarded-For can't change. Unset (local): the whole header is trusted.
+    "NUM_PROXIES": int(n) if (n := env("NUM_PROXIES")) else None,
     "DEFAULT_THROTTLE_RATES": {
-        "otp_request": "10/hour",
+        # Per internet address: many phones share one carrier or mall address, and each number has its own limit
+        # (OTP_MAX_PER_HOUR), so this only stops floods (round 4: 10 blocked real shoppers).
+        "otp_request": "120/hour",
         "otp_verify": "30/hour",
         "auth": "60/hour",
         "token_refresh": "600/hour",
@@ -169,7 +191,8 @@ SIMPLE_JWT = {
     "UPDATE_LAST_LOGIN": False,
 }
 
-# Web keeps tokens in httpOnly cookies on the parent domain; apps send Authorization headers.
+# Web and admin keep tokens in httpOnly cookies on the API's own host, so they never reach cdn. or tryon. Only the
+# readable sign-in hint goes on this parent domain (.primzee.com), where the sites read it. Apps send headers.
 AUTH_COOKIE_DOMAIN = env("AUTH_COOKIE_DOMAIN") or None
 AUTH_COOKIE_SECURE = not DEBUG
 OTP_TTL = timedelta(minutes=5)
@@ -181,7 +204,7 @@ WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", "")
 WHATSAPP_OTP_TEMPLATE = env("WHATSAPP_OTP_TEMPLATE", "primzee_login_code")
 WHATSAPP_API_VERSION = env("WHATSAPP_API_VERSION", "v24.0")
 GOOGLE_CLIENT_IDS = [c for c in env("GOOGLE_CLIENT_IDS", "").split(",") if c]  # web, iOS and Android client ids
-VTO_BASE_URL = env("VTO_BASE_URL", "https://vto.imailcode.workers.dev")  # vto.primzee.com once its domain is set up
+VTO_BASE_URL = env("VTO_BASE_URL", "https://vto.imailcode.workers.dev")  # tryon.primzee.com once its domain is set up
 # Publish in PRIMZEE Admin starts the VTO's Publish catalogue workflow (GitHub Actions) with the published list; it
 # checks every lens and deploys the try-on. Token: fine-grained, that one repository, Actions read and write only.
 # Empty: Publish only saves the snapshot (a VTO built on a laptop can read it), and the admin says so.
@@ -211,10 +234,19 @@ CORS_ALLOW_HEADERS = [
 
 EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "PRIMZEE <no-reply@primzee.com>")
+# The email provider's SMTP, once EMAIL_BACKEND is the SMTP one (docs/owner-inputs.md #2).
+EMAIL_HOST = env("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env("EMAIL_USE_TLS", "1") == "1"
 
 CELERY_BROKER_URL = REDIS_URL
 CELERY_TASK_ALWAYS_EAGER = env("CELERY_TASK_ALWAYS_EAGER") == "1"  # local dev without a worker
 CELERY_TASK_ACKS_LATE = True
+# The beat hours in config/celery.py are UTC. Without this Celery takes TIME_ZONE (Doha) and runs every job 3 hours
+# early: 08:00 reminders at 05:00.
+CELERY_TIMEZONE = "UTC"
 
 APP_ENV = env("APP_ENV", "development")  # development | staging | production
 SITE_URL = env("SITE_URL", "http://localhost:3000")  # PRIMZEE Web, for payment return links

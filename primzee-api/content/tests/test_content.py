@@ -51,7 +51,7 @@ def test_pages_publish_in_both_languages_and_keep_off_shop_routes():
     launch = shop().get("/api/v1/store/pages").json()
     assert [p["slug"] for p in launch] == ["help", "lens-care", "delivery", "returns", "terms", "privacy"]
     privacy = shop("ar").get("/api/v1/store/pages/privacy").json()
-    assert privacy["title"] == "سياسة الخصوصية" and privacy["sections"][-1]["anchor"] == "cookies"
+    assert privacy["title"] == "سياسة الخصوصية" and "cookies" in [s["anchor"] for s in privacy["sections"]]
 
     page = {
         "slug": "shop",

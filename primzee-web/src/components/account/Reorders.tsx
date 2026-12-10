@@ -19,7 +19,7 @@ type Strings = Pick<Dictionary, "account" | "bag" | "error">;
 
 /** Subscribe & reorder plans: when they're next due, change the interval, pause, stop, or reorder now. */
 export function Reorders({ lang, d }: { lang: Locale; d: Strings }) {
-  const { reloadBag, reorderDays } = useCommerce();
+  const { reloadBag, reorderDays, channels } = useCommerce();
   const { toast } = useShop();
   const router = useRouter();
   const a = d.account;
@@ -64,7 +64,7 @@ export function Reorders({ lang, d }: { lang: Locale; d: Strings }) {
       <EmptyState
         eyebrow={a.reorders}
         title={a.reorderEmpty}
-        text={a.reorderEmptyText}
+        text={channels.length ? a.reorderEmptyText : a.reorderEmptyPlain}
         action={
           <Link className="btn btn--ghost" href={`/${lang}/shop`}>
             {d.bag.explore}

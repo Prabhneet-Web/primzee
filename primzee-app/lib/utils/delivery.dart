@@ -59,7 +59,10 @@ String paymentList(List methods) {
     'google_pay': t('checkout.googlePay'),
     'cash_on_delivery': lower(t('checkout.cod')),
   };
-  final listed = [for (final m in methods) ?names[m]];
+  final listed = [
+    for (final m in methods)
+      if (onThisDevice('$m')) ?names[m],
+  ];
   if (arabic) return listed.join(' أو ');
   if (listed.length < 3) return listed.join(' or ');
   return '${listed.sublist(0, listed.length - 1).join(', ')} or ${listed.last}';

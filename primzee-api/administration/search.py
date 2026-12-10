@@ -4,6 +4,8 @@ Each group is searched only when the staff member's role can open it, and return
 turns `kind` + `key` into a screen; settings, admin screens and website text are matched in the admin itself.
 """
 
+import re
+
 from django.db.models import Q
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -16,6 +18,7 @@ from content.models import Page
 from core.i18n import localized
 from engagement.models import Banner
 from identity.models import User
+from identity.services import latin_digits
 from orders.models import Order
 from payments.models import GiftCard
 from shipping.models import DeliverySlot, PickupPoint, Return, ShippingMethod
@@ -37,13 +40,16 @@ def _name(user) -> str:
 
 def _hits(q: str, can: set[str]) -> list[dict]:
     hits: list[dict] = []
+    # A mobile as said on a call or written on a slip: "5540 0642", "+974 5540-0642", "٥٥٤٠٠٦٤٢" (round 4).
+    digits = re.sub(r"[\s\-()+]", "", latin_digits(q))
+    phone = digits if digits.isdigit() and len(digits) >= 4 else q
 
     def add(kind: str, key, title: str, subtitle: str = "") -> None:
         hits.append({"kind": kind, "key": str(key), "title": title, "subtitle": subtitle})
 
     if "orders.view" in can:
         for order in Order.objects.filter(
-            Q(order_number__icontains=q) | Q(customer_phone__contains=q) | Q(customer_email__icontains=q)
+            Q(order_number__icontains=q) | Q(customer_phone__contains=phone) | Q(customer_email__icontains=q)
         ).order_by("-placed_at")[:PER_GROUP]:
             add(
                 "order",
@@ -53,7 +59,10 @@ def _hits(q: str, can: set[str]) -> list[dict]:
             )
     if "customers.view" in can:
         people = User.objects.filter(is_staff=False).filter(
-            Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(email__icontains=q) | Q(phone_number__contains=q)
+            Q(first_name__icontains=q)
+            | Q(last_name__icontains=q)
+            | Q(email__icontains=q)
+            | Q(phone_number__contains=phone)
         )
         for u in people.order_by("-created_at")[:PER_GROUP]:
             add("customer", u.pk, _name(u), " · ".join(filter(None, [u.email, u.phone_number])))
@@ -81,7 +90,9 @@ def _hits(q: str, can: set[str]) -> list[dict]:
             )
     if "returns.view" in can:
         returns = Return.objects.select_related("order").filter(
-            Q(return_number__icontains=q) | Q(order__order_number__icontains=q) | Q(order__customer_phone__contains=q)
+            Q(return_number__icontains=q)
+            | Q(order__order_number__icontains=q)
+            | Q(order__customer_phone__contains=phone)
         )
         for r in returns.order_by("-pk")[:PER_GROUP]:
             add("return", r.return_number, r.return_number, r.order.order_number)

@@ -21,25 +21,27 @@ class ProductGallery extends StatelessWidget {
     final p = controller.product.value!, v = controller.variant, views = controller.views, c = context.colors;
     final shown = controller.shown, at = views.indexOf(shown);
     Widget visual(String view) => switch (view) {
-      // Which eye it's shown on, as the website's caption: dark brown, as most shoppers here.
+      // Which eye it's shown on, as the website's caption: only where staff ticked "Shot on dark brown eyes".
       'worn' => Stack(
         fit: StackFit.expand,
         children: [
           NetImage(p.photo('eye_closeup', v.code)!.url, label: p.photo('eye_closeup', v.code)!.alt),
-          PositionedDirectional(
-            end: 12,
-            bottom: 40,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: .62),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                child: Text(t('pdp.wornCaption'), style: context.text.bodySmall.copyWith(color: Colors.white)),
+          if (p.photo('eye_closeup', v.code)!.darkEyes)
+            // Above the row with the view's name, the dots and the badge, so it never sits on them (R4-A-07).
+            PositionedDirectional(
+              end: 12,
+              bottom: 76,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: .62),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: Text(t('pdp.wornCaption'), style: context.text.bodySmall.copyWith(color: Colors.white)),
+                ),
               ),
             ),
-          ),
         ],
       ),
       'pack' => Padding(

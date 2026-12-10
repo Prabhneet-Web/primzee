@@ -34,21 +34,24 @@ class LabeledField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Read once, with the field: "City, text field, Doha" (R4-A-04).
         if (label.isNotEmpty)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 2, bottom: 8),
-            child: Text.rich(
-              TextSpan(
-                text: label,
-                children: [
-                  if (required)
-                    TextSpan(
-                      text: ' *',
-                      style: TextStyle(color: c.accent),
-                    ),
-                ],
+          ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 2, bottom: 8),
+              child: Text.rich(
+                TextSpan(
+                  text: label,
+                  children: [
+                    if (required)
+                      TextSpan(
+                        text: ' *',
+                        style: TextStyle(color: c.accent),
+                      ),
+                  ],
+                ),
+                style: context.text.titleSmall.copyWith(fontWeight: FontWeight.w600),
               ),
-              style: context.text.titleSmall.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
         ObxValue<RxBool>(
@@ -65,7 +68,11 @@ class LabeledField extends StatelessWidget {
                     BoxShadow(color: (problem ? c.error : c.accent).withValues(alpha: .16), spreadRadius: 3),
                 ],
               ),
-              child: child,
+              child: label.isEmpty
+                  ? child
+                  : MergeSemantics(
+                      child: Semantics(label: label, child: child),
+                    ),
             ),
           ),
           false.obs,

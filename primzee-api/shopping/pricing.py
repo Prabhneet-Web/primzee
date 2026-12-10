@@ -250,7 +250,8 @@ def quote(
     shipping = chosen.amount if chosen else ZERO
 
     # The limit is on what the courier would carry, so its fee counts too.
-    pre_cod_total = subtotal - discount + shipping + Decimal(str(store_settings.get("cod_fee_amount")))
+    fee = Decimal(str(store_settings.get("cod_fee_amount")))
+    pre_cod_total = subtotal - discount + shipping + fee
     payment_methods = store_settings.get("payment_methods")
     limit = Decimal(str(store_settings.get("cod_max_order_amount")))
     over_limit = pre_cod_total > limit
@@ -259,8 +260,15 @@ def quote(
     cod_unavailable_reason = (
         ""
         if cod_available or "cash_on_delivery" not in payment_methods
-        else _("Cash on delivery is for orders up to QAR %(limit)s, delivery included. Pay by card instead.")
-        % {"limit": f"{limit:,.0f}"}
+        else (
+            _(
+                "Cash on delivery is for orders up to QAR %(limit)s, delivery and its QAR %(fee)s fee included. "
+                "Pay by card instead."
+            )
+            if fee
+            else _("Cash on delivery is for orders up to QAR %(limit)s, delivery included. Pay by card instead.")
+        )
+        % {"limit": f"{limit:,.0f}", "fee": f"{fee:,.0f}"}
         if over_limit
         else _("Cash on delivery isn't offered to this mobile after earlier refused deliveries. Pay by card instead.")
     )

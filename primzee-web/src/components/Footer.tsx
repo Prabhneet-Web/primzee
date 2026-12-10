@@ -15,6 +15,7 @@ export function Footer({
   links,
   pages,
   licence,
+  newsletter,
   company,
   year,
 }: {
@@ -25,6 +26,7 @@ export function Footer({
   links: { label: string; href: string }[]; // staff-edited "PRIMZEE" column
   pages: { slug: string; title: string; footer_group: string }[];
   licence: string;
+  newsletter: boolean; // only once emails can be sent
   company: Record<string, string>; // the seller (name, cr, address, phone), as Qatar's e-commerce rules ask
   year: number;
 }) {
@@ -55,7 +57,7 @@ export function Footer({
               <span className="logo__s">{d.common.brandTagline}</span>
             </p>
             <p className="footer__blurb">{f.blurb}</p>
-            <NewsletterForm lang={lang} d={f} />
+            {newsletter && <NewsletterForm lang={lang} d={f} />}
           </div>
           {column(f.shop, [
             [d.nav.allShades, `${base}/shop`],

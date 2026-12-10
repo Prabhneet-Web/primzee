@@ -12,8 +12,9 @@ import {
   RollbackOutlined,
   SendOutlined,
   StopOutlined,
+  WhatsAppOutlined,
 } from "@ant-design/icons";
-import { App, Button, Tag } from "antd";
+import { App, Button, Flex, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
@@ -178,6 +179,22 @@ export const customerName = (c: {
 }) => [c.first_name, c.last_name].filter(Boolean).join(" ") || c.phone_number || c.email || `#${c.id ?? c.user_id}`;
 
 /** Why boxes come back (the shopper picks one; their own words, if any, are shown beside it). */
+/** wa.me wants the number in digits only. */
+export const whatsapp = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
+
+/** A mobile to call, plus a WhatsApp chat with it. */
+export function Phone({ number }: { number: string | null | undefined }) {
+  if (!number) return <>—</>;
+  return (
+    <Flex gap={12} wrap align="center">
+      <a href={`tel:${number}`}>{number}</a>
+      <a href={whatsapp(number)} target="_blank" rel="noreferrer">
+        <WhatsAppOutlined aria-hidden /> {t("Message on WhatsApp")}
+      </a>
+    </Flex>
+  );
+}
+
 export const RETURN_REASON: Record<string, string> = {
   colour: t("Colour not as expected"),
   comfort: t("Not comfortable"),

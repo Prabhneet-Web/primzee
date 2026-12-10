@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
@@ -97,6 +98,9 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
           )}
           {r.expires_on && <p className="note">{t(a.pointsExpire, { date: day(r.expires_on) })}</p>}
           <p className="note">{t(a.pointsHow, { min: n(r.min_redeem) })}</p>
+          <p className="note">
+            <Link href={`/${lang}/terms`}>{a.walletTerms}</Link>
+          </p>
           {r.pending.length > 0 && (
             <>
               <h3 className="panel__sub">{a.pointsComing}</h3>

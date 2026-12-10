@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
@@ -35,9 +35,21 @@ export const orderTokens = {
       /* private mode */
     }
   },
+  /** The order this tab sent to the card page: the empty bag offers to pay it until it's no longer waiting. */
+  unpaid: (n?: string, done = false) => {
+    try {
+      if (done && sessionStorage.getItem("primzee-unpaid") === n) sessionStorage.removeItem("primzee-unpaid");
+      else if (n && !done) sessionStorage.setItem("primzee-unpaid", n);
+      return sessionStorage.getItem("primzee-unpaid") ?? "";
+    } catch {
+      return "";
+    }
+  },
 };
 
 const STEPS = ["processing", "packed", "shipped", "delivered"] as const;
+// "10 Dec 2026" / "10 ديسمبر 2026": the month by name in both languages (Arabic's medium style is all numbers).
+const DAY = { day: "numeric", month: "short", year: "numeric" } as const;
 
 export function OrderView({
   lang,
@@ -57,7 +69,8 @@ export function OrderView({
   confirmation?: boolean;
 }) {
   const router = useRouter();
-  const { add, me } = useCommerce();
+  const { add, me, wallet } = useCommerce();
+  const cancelDialog = useRef<HTMLDialogElement>(null);
   const ways = useSignInWays(d.account, lang);
   const { toast } = useShop();
   // undefined: loading; null: no such order (or not yours); "failed": the server or the network let us down
@@ -65,15 +78,17 @@ export function OrderView({
   const [returning, setReturning] = useState(false);
   const [refundTo, setRefundTo] = useState<"original" | "wallet">("original");
   const [returnError, setReturnError] = useState("");
+  const [reason, setReason] = useState(""); // damaged or wrong: a photo to staff instead of a return
   const [bankErrors, setBankErrors] = useState<Record<string, string>>({});
   // Still unpaid once the wait for the gateway is over: the payment page was most likely closed (offer to pay).
   const [unpaid, setUnpaid] = useState(false);
   const [paying, setPaying] = useState(false);
   const o = d.order;
+  const chat = whatsapp.replace(/\D/g, ""); // the store's WhatsApp number, if Settings has one
   const locale = lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB"; // day first, Latin digits: as Qatar reads dates
   // "5 Dec 2026, 21:44" in both languages: a 24-hour clock in Arabic too.
   const when = (iso: string) =>
-    new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", hourCycle: "h23" });
+    new Date(iso).toLocaleString(locale, { ...DAY, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
   const load = useCallback(async () => {
     const token = new URLSearchParams(location.search).get("token") || orderTokens.get(number);
@@ -97,13 +112,14 @@ export function OrderView({
       timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       const data = await load();
+      if (data && data.order_status !== "pending_payment") orderTokens.unpaid(number, true);
       if (data?.order_status !== "pending_payment") return;
       if (tries++ < 15) timer = setTimeout(tick, 2000);
       else setUnpaid(true);
     };
     void tick();
     return () => clearTimeout(timer);
-  }, [load, me]);
+  }, [load, me, number]);
 
   if (order === undefined) return <Skeleton shape="order" lang={lang} />;
   if (order === "failed")
@@ -150,6 +166,8 @@ export function OrderView({
     );
 
   const status = o.status[order.order_status as keyof typeof o.status] ?? order.order_status;
+  // Paid by card or cash (not the wallet or a gift card): the only part a refund choice is about.
+  const paidElsewise = Number(order.total) - Number(order.wallet_amount) - Number(order.gift_card_amount);
   const reached = STEPS.indexOf(order.order_status as (typeof STEPS)[number]);
   const tracking = order.shipments.find((s) => s.tracking_number);
   const headers = { "X-Order-Token": orderTokens.get(number) };
@@ -171,8 +189,9 @@ export function OrderView({
     void load(); // e.g. it ran out of time: show the order as it is now
   };
 
+  // Asked in the page with plain answers: the browser's own box said "Cancel" for keeping the order (round 4).
   const cancel = async () => {
-    if (!confirm(o.cancelConfirm)) return;
+    cancelDialog.current?.close();
     const { data, error } = await client.POST("/api/v1/store/orders/{order_number}/cancel", {
       params: { path: { order_number: number } },
       body: { refund_to: refundTo },
@@ -224,7 +243,8 @@ export function OrderView({
         <section className="confirm wrap">
           {/* The success mark once the order is really in (cash on delivery, or the card confirmed); a clock while a
               card is still confirming; a cross if it was refused. Never a tick before it's true. */}
-          {order.order_status === "payment_failed" || order.order_status === "pending_payment" ? (
+          {order.order_status === "cancelled" ? null : order.order_status === "payment_failed" ||
+            order.order_status === "pending_payment" ? (
             <div className="confirm__mark">
               <Icon name={order.order_status === "payment_failed" ? "close" : "clock"} size={34} />
             </div>
@@ -233,19 +253,34 @@ export function OrderView({
               <SuccessMark label={d.common.paymentSuccess} size={96} />
             </div>
           )}
-          <p className="eyebrow">{o.confirmed}</p>
-          <h1 className="h-lg">{t(o.thanks, { name: "" })}</h1>
+          {/* Only a paid or cash order is "confirmed" (round 4: it sat above a refused card). */}
+          {order.order_status === "payment_failed" ? (
+            <h1 className="h-lg">{o.notPaid}</h1>
+          ) : (
+            <>
+              <p className="eyebrow">
+                {order.order_status === "pending_payment"
+                  ? o.waitingPayment
+                  : order.order_status === "cancelled"
+                    ? status
+                    : o.confirmed}
+              </p>
+              <h1 className="h-lg">{t(o.thanks, { name: "" })}</h1>
+            </>
+          )}
           <p className="lede" aria-live="polite">
             {order.order_status === "pending_payment"
               ? o.awaiting
               : order.order_status === "payment_failed"
                 ? o.failed
-                : o.lede}
+                : order.order_status === "cancelled"
+                  ? o.cancelled
+                  : o.lede}
           </p>
           <div className="ref">
             <span>{o.reference}</span>
             <b>{order.order_number}</b>
-            <span>{new Date(order.placed_at).toLocaleDateString(locale, { dateStyle: "medium" })}</span>
+            <span>{new Date(order.placed_at).toLocaleDateString(locale, DAY)}</span>
           </div>
         </section>
       )}
@@ -414,6 +449,13 @@ export function OrderView({
               })}
             </p>
           ))}
+          {/* Wallet and gift card money comes straight back when an order is cancelled: no refund to wait for. */}
+          {["cancelled", "payment_failed"].includes(order.order_status) && Number(order.wallet_amount) > 0 && (
+            <p className="note">{t(o.walletBack, { amount: money(order.wallet_amount, lang) })}</p>
+          )}
+          {["cancelled", "payment_failed"].includes(order.order_status) && Number(order.gift_card_amount) > 0 && (
+            <p className="note">{t(o.giftCardBack, { amount: money(order.gift_card_amount, lang) })}</p>
+          )}
           {order.points_on_the_way && (
             <p className="note">
               {order.points_on_the_way.on
@@ -501,18 +543,46 @@ export function OrderView({
             <button type="button" className="btn btn--ghost btn--block" onClick={() => print()}>
               {o.print}
             </button>
-            {me && (order.can_return || (order.can_cancel && order.payment_status === "paid")) && (
+            {/* Only money paid by card or cash has a choice: wallet and gift card parts always go straight back. */}
+            {me && paidElsewise > 0 && (order.can_return || (order.can_cancel && order.payment_status === "paid")) && (
               <RefundChoice
                 d={d}
                 value={refundTo}
                 onChange={setRefundTo}
                 cash={order.payment_method === "cash_on_delivery"}
+                // Under the wallet's minimum it can't pay yet: said before she picks it (round 4).
+                walletNote={
+                  wallet && Number(wallet.min_use) > Number(wallet.balance) + paidElsewise
+                    ? t(o.refundWalletMin, { least: money(wallet.min_use, lang) })
+                    : ""
+                }
               />
             )}
             {order.can_cancel && (
-              <button type="button" className="textbtn textbtn--danger" onClick={cancel}>
-                {o.cancel}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="textbtn textbtn--danger"
+                  onClick={() => cancelDialog.current?.showModal()}
+                >
+                  {o.cancel}
+                </button>
+                <dialog ref={cancelDialog} className="confirm-dialog" aria-labelledby="cancel-q">
+                  <p id="cancel-q">{o.cancelConfirm}</p>
+                  <div className="stack">
+                    <button type="button" className="btn btn--block btn--danger" onClick={() => void cancel()}>
+                      {o.cancelYes}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--block"
+                      onClick={() => cancelDialog.current?.close()}
+                    >
+                      {o.cancelKeep}
+                    </button>
+                  </div>
+                </dialog>
+              </>
             )}
             {order.can_return && !returning && (
               <button type="button" className="textbtn" onClick={() => setReturning(true)}>
@@ -554,7 +624,13 @@ export function OrderView({
                     *
                   </span>
                 </label>
-                <select id="reason_code" name="reason_code" required defaultValue="">
+                <select
+                  id="reason_code"
+                  name="reason_code"
+                  required
+                  defaultValue=""
+                  onChange={(e) => setReason(e.target.value)}
+                >
                   <option value="" disabled>
                     {o.returnChoose}
                   </option>
@@ -565,45 +641,63 @@ export function OrderView({
                   ))}
                 </select>
               </div>
-              <div className="field">
-                <label htmlFor="reason">{o.returnDetails}</label>
-                <input id="reason" name="reason" maxLength={255} />
-              </div>
-              {order.payment_method === "cash_on_delivery" && refundTo === "original" && (
+              {(reason === "colour" || reason === "comfort") && <p className="notice">{o.returnOpened}</p>}
+              {reason === "damaged" || reason === "wrong_item" ? (
+                <div className="notice" role="status">
+                  <p>{o.returnPhoto}</p>
+                  {chat ? (
+                    <a className="btn btn--ghost" href={`https://wa.me/${chat}?text=${encodeURIComponent(number)}`}>
+                      {o.returnPhotoWhatsapp}
+                    </a>
+                  ) : (
+                    <Link className="btn btn--ghost" href={`/${lang}/contact`}>
+                      {o.returnPhotoContact}
+                    </Link>
+                  )}
+                </div>
+              ) : (
                 <>
-                  <p className="note">{o.bankNote}</p>
-                  <Field
-                    id="refund_account_name"
-                    label={o.bankName}
-                    required
-                    autoComplete="name"
-                    maxLength={120}
-                    error={bankErrors.refund_account_name}
-                  />
-                  <Field
-                    id="refund_iban"
-                    label={o.iban}
-                    required
-                    autoComplete="off"
-                    spellCheck={false}
-                    dir="ltr"
-                    placeholder="QA58 DOHB 0000 1234 5678 90AB CDEF G"
-                    maxLength={40}
-                    error={bankErrors.refund_iban}
-                  />
+                  <div className="field">
+                    <label htmlFor="reason">{o.returnDetails}</label>
+                    <input id="reason" name="reason" maxLength={255} />
+                  </div>
+                  {order.payment_method === "cash_on_delivery" && refundTo === "original" && (
+                    <>
+                      <p className="note">{o.bankNote}</p>
+                      <Field
+                        id="refund_account_name"
+                        label={o.bankName}
+                        required
+                        autoComplete="name"
+                        maxLength={120}
+                        error={bankErrors.refund_account_name}
+                      />
+                      <Field
+                        id="refund_iban"
+                        label={o.iban}
+                        required
+                        autoComplete="off"
+                        spellCheck={false}
+                        dir="ltr"
+                        placeholder="QA58 DOHB 0000 1234 5678 90AB CDEF G"
+                        maxLength={40}
+                        error={bankErrors.refund_iban}
+                      />
+                    </>
+                  )}
+                  <label className="check">
+                    <input type="checkbox" name="unopened" required /> <span>{o.returnUnopened}</span>
+                  </label>
+                  <button className="btn" type="submit">
+                    {o.returnSend}
+                  </button>
                 </>
               )}
-              <label className="check">
-                <input type="checkbox" name="unopened" required /> <span>{o.returnUnopened}</span>
-              </label>
-              <button className="btn" type="submit">
-                {o.returnSend}
-              </button>
             </form>
           )}
           <p className="note" style={{ marginTop: 16 }}>
-            {whatsapp.replace(/\D/g, "") ? (
-              <a href={`https://wa.me/${whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(number)}`}>{o.help}</a>
+            {chat ? (
+              <a href={`https://wa.me/${chat}?text=${encodeURIComponent(number)}`}>{o.help}</a>
             ) : (
               <Link href={`/${lang}/contact`}>{o.helpContact}</Link>
             )}
@@ -689,11 +783,13 @@ function RefundChoice({
   value,
   onChange,
   cash,
+  walletNote,
 }: {
   d: OrderStrings;
   value: "original" | "wallet";
   onChange: (v: "original" | "wallet") => void;
   cash: boolean; // paid in cash: "how I paid" means nothing, so it reads as a bank transfer
+  walletNote: string;
 }) {
   return (
     <fieldset className="refund-to">
@@ -704,7 +800,10 @@ function RefundChoice({
       </label>
       <label className="check">
         <input type="radio" name="refund_to" checked={value === "wallet"} onChange={() => onChange("wallet")} />
-        <span>{d.order.refundWallet}</span>
+        <span>
+          {d.order.refundWallet}
+          {walletNote && <small className="note"> {walletNote}</small>}
+        </span>
       </label>
     </fieldset>
   );

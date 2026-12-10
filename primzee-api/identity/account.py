@@ -188,6 +188,7 @@ def export(user: User) -> dict:
 
 def erase(user: User) -> None:
     """PDPPL erasure: personal data goes; orders stay (accounting law) under an anonymous record."""
+    from orders.models import OrderAddress
     from wallet.models import PAID_IN, WalletLot
 
     owed = WalletLot.objects.filter(user=user, source__in=PAID_IN, lot_status="active", balance_amount__gt=0)
@@ -210,6 +211,9 @@ def erase(user: User) -> None:
         user.devices.all().delete()
         user.carts.all().delete()
         user.orders.update(customer_email="")
+        # The exact map pin and the delivery mobile go too (round 4); name, address and the order's mobile stay on
+        # past orders for the books, and the confirmation says so.
+        OrderAddress.objects.filter(order__user=user).update(phone_number="", latitude=None, longitude=None)
         user.contact_messages.update(  # kept as a record that a message came, without who or what
             name="", email=f"deleted-{user.pk}@primzee.invalid", phone_number="", message="", user=None
         )

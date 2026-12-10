@@ -1,0 +1,8 @@
+[Unit]
+Description=PRIMZEE hourly database copy to the backup region
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/primzee/backup.sh

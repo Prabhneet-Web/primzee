@@ -103,6 +103,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
               apple: config.sign_in.apple && Boolean(process.env.NEXT_PUBLIC_APPLE_CLIENT_ID),
               whatsapp: config.sign_in.whatsapp,
             }}
+            channels={config.message_channels}
             reorderDays={config.reorder_intervals}
             reminderDays={config.reminder_intervals}
           >
@@ -128,6 +129,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
                 links={siteLinks(lang, config.footer_links)}
                 pages={pages}
                 licence={config.licence_number}
+                newsletter={config.message_channels.includes("email")}
                 company={config.company}
                 year={year}
               />

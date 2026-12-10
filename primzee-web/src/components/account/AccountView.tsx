@@ -346,7 +346,13 @@ function Addresses({ d }: { d: Strings }) {
               <h2>{ad.recipient_name}</h2>
             </div>
             <p className="muted">
-              {[ad.zone_number, ad.street_number, ad.building_number, ad.unit_number, ad.city]
+              {[
+                ad.zone_number && `${c.zone} ${ad.zone_number}`,
+                ad.street_number && `${c.street} ${ad.street_number}`,
+                ad.building_number && `${c.building} ${ad.building_number}`,
+                ad.unit_number && `${c.unit} ${ad.unit_number}`,
+                ad.city,
+              ]
                 .filter(Boolean)
                 .join(" · ")}{" "}
               · {ad.phone_number}
@@ -639,7 +645,8 @@ function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
           type="button"
           className="btn btn--ghost"
           onClick={async () => {
-            const { data } = await client.POST("/api/v1/store/me/data-export");
+            const { data, error } = await client.POST("/api/v1/store/me/data-export");
+            if (!data) return toast(messageOf(error, d.bag.failed));
             const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
             Object.assign(document.createElement("a"), { href: url, download: "primzee-my-data.json" }).click();
             URL.revokeObjectURL(url);
@@ -652,7 +659,9 @@ function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
           className="textbtn textbtn--danger"
           onClick={async () => {
             if (!confirm(a.deleteConfirm)) return;
-            await client.DELETE("/api/v1/store/me");
+            // Refused (money of hers still in the wallet): she stays signed in and reads why (round 4).
+            const { error } = await client.DELETE("/api/v1/store/me");
+            if (error) return toast(messageOf(error, d.bag.failed));
             await signOut();
             toast(a.deleted);
           }}

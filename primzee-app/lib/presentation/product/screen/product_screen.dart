@@ -339,7 +339,9 @@ class ProductScreen extends GetView<ProductController> {
                           ),
                         ),
                       ),
-                      if ((config['reorder_intervals'] as List? ?? const []).isNotEmpty)
+                      // A reorder reminder is a message: offered only once one can be sent.
+                      if ((config['reorder_intervals'] as List? ?? const []).isNotEmpty &&
+                          ConfigService.to.channels.isNotEmpty)
                         OptionBlock(
                           label: t('pdp.purchase'),
                           child: Column(

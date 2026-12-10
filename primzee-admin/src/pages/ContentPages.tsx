@@ -286,7 +286,8 @@ export function ContentPageEditor() {
                             label={t("Text (English)")}
                             rules={[{ required: true, message: t("Add the text or answer.") }]}
                             extra={t("Write {codes} to show today's setting, so the page never drifts from checkout.", {
-                              codes: "{return_days} {same_day_price} {same_day_cutoff} {cod_fee} {cod_limit}",
+                              codes:
+                                "{return_days} {same_day_price} {same_day_cutoff} {cod_fee} {cod_limit} {promo_days} {wallet_min} {gift_card_months} {point_value} {points_expiry_months}",
                             })}
                           >
                             <Input.TextArea autoSize={{ minRows: 3 }} maxLength={10000} />

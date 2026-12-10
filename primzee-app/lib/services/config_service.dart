@@ -25,16 +25,31 @@ class ConfigService extends GetxService {
   /// The first time the app opens: the slides staff set in Admin › Banners (App: welcome slides), with a picture.
   List<ShopBanner> welcome = const [];
 
+  /// How messages reach shoppers ("email", "whatsapp"): empty until staff connect one, and then nothing on screen
+  /// promises a message (as the website).
+  List get channels => config['message_channels'] as List? ?? const [];
+
   String _version = '';
   DateTime _fetchedAt = DateTime(2000);
   AppLifecycleListener? _lifecycle;
 
   Future<ConfigService> init() async {
     config.value = Map<String, dynamic>.from(_box.read<Map>('config') ?? const {});
-    await Future.wait([refresh(), _firstOpen()]);
-    ever(WordsService.to.locale, (_) => refresh());
     _version = (await PackageInfo.fromPlatform()).version;
+    // A slow or stalled API never holds the launch screen: after 4 s the app opens on the last copy, and the answer
+    // is applied when it lands (the Update screen included).
+    final fresh = Future.wait([refresh(), _firstOpen()]);
+    var slow = false;
+    await fresh.timeout(
+      const Duration(seconds: 4),
+      onTimeout: () {
+        slow = true;
+        return const [];
+      },
+    );
     updateRequired = _tooOld;
+    if (slow) unawaited(fresh.then((_) => _apply()));
+    ever(WordsService.to.locale, (_) => refresh());
     _lifecycle = AppLifecycleListener(onResume: () => unawaited(catchUp()));
     return this;
   }
@@ -80,6 +95,10 @@ class ConfigService extends GetxService {
   Future<void> catchUp({bool force = false}) async {
     if (!force && DateTime.now().difference(_fetchedAt) < const Duration(minutes: 1)) return;
     await Future.wait([refresh(), WordsService.to.refreshEdits()]);
+    _apply();
+  }
+
+  void _apply() {
     if (_tooOld != updateRequired) {
       updateRequired = _tooOld;
       unawaited(Get.offAllNamed(updateRequired ? AppRoutes.update : AppRoutes.home));

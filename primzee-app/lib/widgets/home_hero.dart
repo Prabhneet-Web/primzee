@@ -139,38 +139,45 @@ class HomeHero extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 22),
-                        FilledButton(
-                          onPressed: () => nav.tab.value = MainNavigationController.shop,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: c.onBand,
-                            foregroundColor: c.band,
-                            minimumSize: const Size.fromHeight(54),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 10,
-                            children: [
-                              Flexible(child: Text(caps(t('home.shopAll')), overflow: TextOverflow.ellipsis)),
-                              const Icon(AppIcons.arrowForward, size: 16),
-                            ],
+                        // Each button its own stop for a screen reader, never folded into the hero (R4-A-21).
+                        Semantics(
+                          container: true,
+                          child: FilledButton(
+                            onPressed: () => nav.tab.value = MainNavigationController.shop,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: c.onBand,
+                              foregroundColor: c.band,
+                              minimumSize: const Size.fromHeight(54),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 10,
+                              children: [
+                                Flexible(child: Text(caps(t('home.shopAll')), overflow: TextOverflow.ellipsis)),
+                                const Icon(AppIcons.arrowForward, size: 16),
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 10),
-                        OutlinedButton(
-                          onPressed: () => nav.tab.value = MainNavigationController.tryOn,
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: c.onBand,
-                            backgroundColor: c.onBand.withValues(alpha: .08),
-                            side: BorderSide(color: c.onBand.withValues(alpha: .4)),
-                            minimumSize: const Size.fromHeight(54),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 10,
-                            children: [
-                              const Icon(AppIcons.eye, size: 18),
-                              Flexible(child: Text(caps(t('home.tryShade')), overflow: TextOverflow.ellipsis)),
-                            ],
+                        Semantics(
+                          container: true,
+                          child: OutlinedButton(
+                            onPressed: () => nav.tab.value = MainNavigationController.tryOn,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: c.onBand,
+                              backgroundColor: c.onBand.withValues(alpha: .08),
+                              side: BorderSide(color: c.onBand.withValues(alpha: .4)),
+                              minimumSize: const Size.fromHeight(54),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 10,
+                              children: [
+                                const Icon(AppIcons.eye, size: 18),
+                                Flexible(child: Text(caps(t('home.tryShade')), overflow: TextOverflow.ellipsis)),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -185,30 +192,34 @@ class HomeHero extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: c.bandLine)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 22),
-                    child: Row(
-                      children: [
-                        for (final (value, label) in [
-                          ('$shadeCount', t('home.factShades')),
-                          ('${shop.options('color_family').length}', t('home.factFamilies')),
-                          (prices.isEmpty ? '' : money(prices.reduce(min)), t('home.factPrice')),
-                        ])
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 4,
-                              children: [
-                                Text(value, style: context.text.headlineMedium.copyWith(color: c.onBand)),
-                                Text(label, style: context.text.bodySmall.copyWith(color: c.bandMuted, height: 1.35)),
-                              ],
+                // The three facts read as one short line.
+                Semantics(
+                  container: true,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: c.bandLine)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 22),
+                      child: Row(
+                        children: [
+                          for (final (value, label) in [
+                            ('$shadeCount', t('home.factShades')),
+                            ('${shop.options('color_family').length}', t('home.factFamilies')),
+                            (prices.isEmpty ? '' : money(prices.reduce(min)), t('home.factPrice')),
+                          ])
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: 4,
+                                children: [
+                                  Text(value, style: context.text.headlineMedium.copyWith(color: c.onBand)),
+                                  Text(label, style: context.text.bodySmall.copyWith(color: c.bandMuted, height: 1.35)),
+                                ],
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

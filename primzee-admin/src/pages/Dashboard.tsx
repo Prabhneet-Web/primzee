@@ -623,6 +623,33 @@ function ActOnThese() {
   );
 }
 
+/** Launch settings still blank, owners only: each one switches a safeguard off on opening day. Gone once filled. */
+function ReadyToOpen({ rows }: { rows: Schemas["NotReady"][] }) {
+  return (
+    <Card
+      title={
+        <CardTitle
+          title={t("Ready to open?")}
+          help={t("Fill these before the shop opens: while blank, the safeguards that need them are off.")}
+        />
+      }
+    >
+      <Flex vertical>
+        {rows.map((r) => (
+          <Flex key={r.key} className="alert-row" gap={12} align="center" wrap>
+            <WarningFilled style={{ color: WARN, fontSize: 20 }} aria-label={t("Soon")} />
+            <strong style={{ flex: "1 1 260px", minWidth: 0 }}>{r.label}</strong>
+            <Link to={r.link} className="alert-action">
+              {t("Fill in")}
+              <ArrowRightOutlined aria-hidden className="flip" />
+            </Link>
+          </Flex>
+        ))}
+      </Flex>
+    </Card>
+  );
+}
+
 function Overview({
   board,
   days,
@@ -710,6 +737,7 @@ function Overview({
 
   return (
     <Flex vertical gap={16}>
+      {board.not_ready && board.not_ready.length > 0 && <ReadyToOpen rows={board.not_ready} />}
       <ActOnThese />
       <Row gutter={[16, 16]}>
         {tiles.map(({ key, ...tile }) => (

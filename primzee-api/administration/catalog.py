@@ -291,6 +291,9 @@ class MediaInput(serializers.Serializer):
     media_url = serializers.CharField(max_length=500, validators=[_check_url])
     alt_text = serializers.CharField(max_length=200, allow_blank=True, required=False, default="")
     alt_text_ar = serializers.CharField(max_length=200, allow_blank=True, required=False, default="")
+    dark_eyes = serializers.BooleanField(
+        required=False, default=False, help_text="Shot on dark brown eyes: the shop says so under this photo"
+    )
 
 
 class AdminVariantSerializer(serializers.Serializer):
@@ -356,7 +359,13 @@ _FIELDS = [
 
 def _media(rows) -> list[dict]:
     return [
-        {"media_role": m.media_role, "media_url": m.media_url, "alt_text": m.alt_text, "alt_text_ar": m.alt_text_ar}
+        {
+            "media_role": m.media_role,
+            "media_url": m.media_url,
+            "alt_text": m.alt_text,
+            "alt_text_ar": m.alt_text_ar,
+            "dark_eyes": m.dark_eyes,
+        }
         for m in sorted(rows, key=lambda m: (m.sort_order, m.pk))
     ]
 

@@ -27,7 +27,7 @@ import { Link, useParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, money, power, when } from "../format";
+import { day, money, power, when, whatsapp } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
@@ -50,9 +50,6 @@ function stage(key: string, recalled: boolean): [string, string] {
 
 const boxes = (n: number) => (n === 1 ? t("1 box") : t("{n} boxes", { n }));
 const markDownLabel = (n: number) => (n === 1 ? t("Mark down 1 item") : t("Mark down {n} items", { n }));
-
-/** wa.me wants the number in digits only. */
-const whatsapp = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
 
 // ------------------------------------------------------------------ Stock > Sell before expiry
 

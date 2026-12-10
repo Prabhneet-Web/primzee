@@ -94,29 +94,30 @@ def request_otp(phone: str, purpose: str = OtpChallenge.Purpose.LOGIN) -> None:
         )
 
 
-def send_whatsapp_code(phone: str, code: str) -> None:
-    """WhatsApp Cloud API authentication template with a copy-code button (the code goes in body and button)."""
+def _whatsapp(phone: str, template: dict) -> None:
+    """One template message by the WhatsApp Cloud API (Meta). Raises OSError when Meta can't be reached."""
     url = f"https://graph.facebook.com/{settings.WHATSAPP_API_VERSION}/{settings.WHATSAPP_PHONE_NUMBER_ID}/messages"
-    payload = {
-        "messaging_product": "whatsapp",
-        "to": phone.lstrip("+"),
-        "type": "template",
-        "template": {
-            "name": settings.WHATSAPP_OTP_TEMPLATE,
-            "language": {"code": "ar" if get_language() == "ar" else "en"},
-            "components": [
-                {"type": "body", "parameters": [{"type": "text", "text": code}]},
-                {"type": "button", "sub_type": "url", "index": "0", "parameters": [{"type": "text", "text": code}]},
-            ],
-        },
-    }
+    payload = {"messaging_product": "whatsapp", "to": phone.lstrip("+"), "type": "template", "template": template}
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {settings.WHATSAPP_TOKEN}", "Content-Type": "application/json"},
     )
+    urllib.request.urlopen(request, timeout=10).close()  # noqa: S310 (fixed https URL)
+
+
+def send_whatsapp_code(phone: str, code: str) -> None:
+    """WhatsApp Cloud API authentication template with a copy-code button (the code goes in body and button)."""
+    template = {
+        "name": settings.WHATSAPP_OTP_TEMPLATE,
+        "language": {"code": "ar" if get_language() == "ar" else "en"},
+        "components": [
+            {"type": "body", "parameters": [{"type": "text", "text": code}]},
+            {"type": "button", "sub_type": "url", "index": "0", "parameters": [{"type": "text", "text": code}]},
+        ],
+    }
     try:
-        urllib.request.urlopen(request, timeout=10).close()  # noqa: S310 (fixed https URL)
+        _whatsapp(phone, template)
     except (urllib.error.URLError, TimeoutError):
         log.exception("whatsapp otp send failed")
         raise ApiError(
@@ -124,6 +125,30 @@ def send_whatsapp_code(phone: str, code: str) -> None:
             _("We couldn't send the WhatsApp code. Check the number has WhatsApp and try again."),
             502,
         ) from None
+
+
+def send_whatsapp_template(phone: str, name: str, language: str, params: dict[str, str]) -> None:
+    """A message (order step, reminder...) as its Meta-approved utility template, by named variables. Meta refusing
+    it (not approved yet, no WhatsApp on the number) raises ValueError: retrying can't help. Unreachable: OSError."""
+    text = {k: " ".join(str(v).split()) or "-" for k, v in params.items()}  # no new lines or empty values in a variable
+    template = {
+        "name": name,
+        "language": {"code": "ar" if language == "ar" else "en"},
+        "components": [
+            {
+                "type": "body",
+                "parameters": [{"type": "text", "parameter_name": k, "text": v} for k, v in text.items()],
+            }
+        ]
+        if text
+        else [],
+    }
+    try:
+        _whatsapp(phone, template)
+    except urllib.error.HTTPError as e:
+        if e.code < 500:
+            raise ValueError(f"whatsapp refused {name}: {e.code}") from None
+        raise
 
 
 _VERIFY_ERRORS = {  # lazy: translated per request, not frozen at import

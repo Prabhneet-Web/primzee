@@ -29,7 +29,7 @@ class ReordersScreen extends GetView<ReordersController> {
       list: controller,
       intro: t('account.reorderNote'),
       emptyTitle: t('account.reorderEmpty'),
-      emptyText: t('account.reorderEmptyText'),
+      emptyText: t(ConfigService.to.channels.isEmpty ? 'account.reorderEmptyPlain' : 'account.reorderEmptyText'),
       row: (plan) {
         final status = '${plan['plan_status']}', days = (plan['interval_days'] as num?)?.toInt();
         final items = plan['items'] as List? ?? const [];

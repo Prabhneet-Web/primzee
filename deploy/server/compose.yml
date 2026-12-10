@@ -1,0 +1,82 @@
+# The PRIMZEE server (docs/deploy/aws-deployment.md § 4). Lives in /opt/primzee with:
+#   .env               ENV, AWS_REGION, REGISTRY, SITE_HOST, API_HOST, ... (start-up script); API_TAG, WEB_TAG (release.sh)
+#   /etc/primzee/*.env the apps' settings, written from Parameter Store by refresh-env.sh
+x-logs: &logs
+  driver: awslogs
+  options:
+    awslogs-region: ${AWS_REGION}
+    awslogs-group: /primzee/${ENV}
+    tag: "{{.Name}}"
+    mode: non-blocking # a slow CloudWatch must never stall the API
+    max-buffer-size: 4m
+
+x-api: &api
+  image: ${REGISTRY}/primzee-${ENV}-api:${API_TAG}
+  env_file: /etc/primzee/api.env
+  restart: unless-stopped
+  depends_on: [redis]
+  logging: *logs
+
+services:
+  caddy:
+    image: public.ecr.aws/docker/library/caddy:2.10 # Docker Hub images through AWS: no pull limits
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { SITE_HOST: "${SITE_HOST}", API_HOST: "${API_HOST}" }
+    volumes: ["./caddy:/etc/caddy:ro", "caddy_data:/data", "caddy_config:/config"] # a folder, so a new Caddyfile shows
+    networks:
+      default:
+        aliases: ["${API_HOST}"] # the website's server-side calls reach the API here, with its real name and HTTPS
+    mem_limit: 256m
+    logging: *logs
+
+  web:
+    image: ${REGISTRY}/primzee-${ENV}-web:${WEB_TAG}
+    env_file: /etc/primzee/web.env
+    restart: unless-stopped
+    mem_limit: 768m
+    logging: *logs
+
+  api:
+    <<: *api
+    command: >-
+      gunicorn config.wsgi --bind 0.0.0.0:8000 -k gthread -w 2 --threads 8 --timeout 30 --graceful-timeout 25
+      --max-requests 2000 --max-requests-jitter 200 --access-logfile -
+    stop_grace_period: 30s
+    mem_limit: 1g
+    networks: { default: { ipv4_address: 172.30.0.10 } } # may reach the server's AWS role (imds-block.sh)
+
+  worker:
+    <<: *api
+    command: celery -A config worker -c 2
+    stop_grace_period: 120s # a task in progress finishes; a killed one would only rerun an hour later
+    mem_limit: 768m
+    networks: { default: { ipv4_address: 172.30.0.11 } } # may reach the server's AWS role
+
+  beat:
+    <<: *api
+    command: celery -A config beat --schedule /home/app/celerybeat-schedule # exactly one copy, ever
+    volumes: ["beat:/home/app"] # kept across restarts, so a restart never skips a nightly job
+    mem_limit: 256m
+
+  migrate: # release.sh runs it before the new API starts; no fixed address, so it can run beside the live API
+    <<: *api
+    command: python manage.py migrate --noinput
+    restart: "no"
+    profiles: [release]
+
+  redis:
+    image: public.ecr.aws/docker/library/redis:7.4
+    # Queue, cache, rate limits, the duplicate-order guard and staff lockouts: never evict on its own.
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction
+    restart: unless-stopped
+    volumes: ["redis:/data"]
+    mem_limit: 640m
+    logging: *logs
+
+networks:
+  default:
+    # Fixed addresses .10 and .11 sit outside the range handed out to the other containers.
+    ipam: { config: [{ subnet: 172.30.0.0/24, ip_range: 172.30.0.128/25 }] }
+
+volumes: { caddy_data: {}, caddy_config: {}, beat: {}, redis: {} }

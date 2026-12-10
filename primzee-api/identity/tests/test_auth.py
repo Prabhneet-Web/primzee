@@ -92,6 +92,21 @@ def test_web_client_gets_httponly_cookies_not_body_tokens(whatsapp):
     assert failed.cookies["primzee_session"]["max-age"] == 0 and failed.cookies["primzee_refresh"]["max-age"] == 0
 
 
+def test_tokens_stay_on_the_api_host_and_only_the_hint_is_shared(settings, whatsapp):
+    # Live, the sites are on primzee.com and admin.primzee.com, images on cdn. and the try-on on tryon.: the tokens must
+    # reach only api.primzee.com, while the readable hint goes on .primzee.com for the sites to read.
+    settings.AUTH_COOKIE_DOMAIN = ".primzee.com"
+    web = APIClient(HTTP_X_CLIENT="primzee-web/1.0.0")
+    web.post("/api/v1/auth/otp/request", PHONE, format="json")
+    response = web.post("/api/v1/auth/otp/verify", {**PHONE, "code": whatsapp[-1][1]}, format="json")
+    assert response.cookies["primzee_access"]["domain"] == "" and response.cookies["primzee_refresh"]["domain"] == ""
+    assert response.cookies["primzee_session"]["domain"] == ".primzee.com"
+
+    origin = settings.CORS_ALLOWED_ORIGINS[0]
+    out = web.post("/api/v1/auth/logout", HTTP_ORIGIN=origin)
+    assert out.cookies["primzee_access"]["domain"] == "" and out.cookies["primzee_session"]["domain"] == ".primzee.com"
+
+
 def test_arabic_indic_digits_in_the_number_and_the_code_work_and_are_stored_latin(api, whatsapp):
     # A phone set to Arabic types Arabic-Indic digits on its number pad: the number and the code must still work.
     arabic = str.maketrans("0123456789", "".join(chr(0x0660 + n) for n in range(10)))

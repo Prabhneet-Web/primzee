@@ -15,7 +15,7 @@ import { EmptyState, Icon, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { cartToken, client, messageOf, referral, type ApiError, type Me } from "@/lib/client";
-import { money, onThisDevice, power, t } from "@/lib/format";
+import { latinDigits, money, onThisDevice, power, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 type Strings = Pick<Dictionary, "checkout" | "bag" | "account" | "common" | "info">;
@@ -25,12 +25,12 @@ type Payment = components["schemas"]["PaymentMethodEnum"];
 type Values = Record<string, string>;
 
 const ADDRESS = ["recipient_name", "zone_number", "street_number", "building_number", "unit_number", "address_line"];
+const PINNED = ["city", "zone_number", "street_number", "building_number"]; // typing another address drops the pin
 const REQUIRED = ["phone_number", "recipient_name", "city"];
 
 /** +974 for 8-digit Qatar numbers, as the API does, so "5555 1234" matches a verified "+97455551234". */
 const e164 = (raw: string) => {
-  // Arabic-Indic and Persian digits (an Arabic keyboard) as 0-9, as the API reads them.
-  const n = raw.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) & 0xf)).replace(/[\s()-]/g, "");
+  const n = latinDigits(raw).replace(/[\s()-]/g, "");
   return /^\d{8}$/.test(n) ? `+974${n}` : n.startsWith("00") ? `+${n.slice(2)}` : n;
 };
 const PHONE = /^\+[1-9]\d{7,14}$/; // the API's own rule (identity/services.normalize_phone)
@@ -64,8 +64,8 @@ function dayLabel(iso: string, lang: Locale, c: Strings["checkout"]): string {
   });
 }
 
-/** A guest's typed contact and address for this tab: stepping back to the bag and returning no longer empties the
- * form, as in the app. Signed in, the account fills it; removed once an order is placed. Storage can be off. */
+/** The typed contact and address for this tab: stepping back to the bag, or switching language, no longer empties the
+ * form, as in the app. Kept over the saved address once typed; removed once an order is placed. Storage can be off. */
 const draft = {
   key: "primzee_checkout_draft",
   get(): Values {
@@ -92,15 +92,17 @@ export function Checkout({
   d,
   verifyPhone,
   whatsapp,
+  codFee,
 }: {
   lang: Locale;
   d: Strings;
   verifyPhone: boolean;
   whatsapp: string;
+  codFee: string;
 }) {
   const c = d.checkout;
   const router = useRouter();
-  const { me, bag, reloadBag, setCoupon, reloadWallet } = useCommerce();
+  const { me, bag, reloadBag, setCoupon, reloadWallet, channels } = useCommerce();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quotedFor, setQuotedFor] = useState(""); // the method the current quote answers
   const [method, setMethod] = useState("standard");
@@ -111,6 +113,7 @@ export function Checkout({
       ? "cash_on_delivery"
       : "card",
   );
+  const [hadDraft] = useState(() => typeof window !== "undefined" && Object.keys(draft.get()).length > 0);
   const [values, setValues] = useState<Values>(() => ({
     city: "Doha",
     ...(typeof window === "undefined" ? {} : draft.get()),
@@ -168,7 +171,7 @@ export function Checkout({
   }, [method, payment, bag, usePoints, giftCode, walletAmount, me, requote]); // me: a WhatsApp check just done
 
   useEffect(() => count("checkout"), []); // once per checkout opened (anonymous)
-  useEffect(() => draft.set(me === null ? values : null), [me, values]); // guests only (undefined: still loading)
+  useEffect(() => draft.set(values), [values]);
 
   // A friend's referral link (?ref=CODE, kept by the shop) applies its code once, if no other code is on the bag.
   const hasQuote = Boolean(quote);
@@ -184,18 +187,19 @@ export function Checkout({
     void client.GET("/api/v1/store/me/addresses").then(({ data }) => {
       if (!alive || !data?.length) return;
       setAddresses(data);
-      setValues(fromAddress(data.find((a) => a.is_default_shipping) ?? data[0]));
+      if (!hadDraft) setValues(fromAddress(data.find((a) => a.is_default_shipping) ?? data[0]));
     });
     return () => {
       alive = false;
     };
-  }, [signedIn]);
+  }, [signedIn, hadDraft]);
 
   if (!quote) return <Skeleton shape="bag" lang={lang} />;
   // The chosen method was switched off in PRIMZEE Admin: move to the first one offered (adjusted during render).
   const offered = onThisDevice(quote.payment_methods);
   if (offered.length && !offered.includes(payment)) setPayment(offered[0]);
-  if (!quote.lines.length && !busy)
+  if (!quote.lines.length && !busy) {
+    const unpaid = orderTokens.unpaid(); // back from the card page: the order waits there
     return (
       <div className="wrap section-sm">
         <EmptyState
@@ -203,13 +207,20 @@ export function Checkout({
           title={d.bag.empty}
           text={d.bag.emptyText}
           action={
-            <Link className="btn btn--ghost" href={`/${lang}/shop`}>
-              {d.bag.explore} <Icon name="arrow" size={16} />
-            </Link>
+            unpaid ? (
+              <Link className="btn" href={`/${lang}/order/${unpaid}`}>
+                {t(c.payUnpaid, { number: unpaid })}
+              </Link>
+            ) : (
+              <Link className="btn btn--ghost" href={`/${lang}/shop`}>
+                {d.bag.explore} <Icon name="arrow" size={16} />
+              </Link>
+            )
           }
         />
       </div>
     );
+  }
 
   const stored = Number(quote.gift_card_amount) + Number(quote.wallet_amount); // gift card and wallet
   const covered = stored > 0 && Number(quote.amount_due) === 0; // they pay it all
@@ -246,12 +257,18 @@ export function Checkout({
     if (name === "phone_number" && value.trim() && !PHONE.test(e164(value))) return c.invalidPhone;
     return "";
   };
+  // A pin is where the shopper stood: another address (picked or typed) no longer matches it.
+  const clearPin = () => {
+    setPin(null);
+    setPinNote("");
+  };
   const field = (name: string) => ({
     value: values[name] ?? "",
     error: errors[name],
     onChange: (e: ChangeEvent<HTMLInputElement>) => {
       const value = e.target.value;
       setValues((v) => ({ ...v, [name]: value }));
+      if (pin && PINNED.includes(name)) clearPin();
       if (errors[name]) setErrors((x) => ({ ...x, [name]: check(name, value) }));
     },
     onBlur: () => setErrors((x) => ({ ...x, [name]: check(name) })),
@@ -300,6 +317,7 @@ export function Checkout({
         use_wallet: walletAmount || "0",
         accept_terms: true,
         expected_amount_due: quote.amount_due, // the total on the button: a changed bag or price is refused (409)
+        expected_total: quote.total, // and the total above it, which "nothing to pay" would hide
         ...arrival(), // where they came from, only with analytics consent
       },
     });
@@ -326,8 +344,10 @@ export function Checkout({
       body: { payment_method: payment as "card", return_url: `${location.origin}${confirmation}` },
     });
     // No session (gateway down): the confirmation page shows the unpaid order and its "Pay now" retry.
-    if (session) location.assign(session.redirect_url);
-    else router.push(confirmation);
+    if (session) {
+      orderTokens.unpaid(order.order_number);
+      location.assign(session.redirect_url);
+    } else router.push(confirmation);
   };
 
   /** Signed in: the gift card goes into the wallet and is used at once. Guests: the code pays this order. */
@@ -490,7 +510,7 @@ export function Checkout({
               required
               inputMode="tel"
               autoComplete="tel"
-              help={c.phoneHelp}
+              help={channels.length ? c.phoneHelp : c.phoneHelpPlain}
               {...field("phone_number")}
             />
             <Field
@@ -675,7 +695,9 @@ export function Checkout({
                     id="saved"
                     onChange={(e) => {
                       const a = addresses.find((x) => String(x.id) === e.target.value);
-                      if (a) setValues(fromAddress(a));
+                      if (!a) return;
+                      setValues(fromAddress(a));
+                      clearPin();
                     }}
                   >
                     {addresses.map((a) => (
@@ -704,12 +726,16 @@ export function Checkout({
                     async ({ coords }) => {
                       setPin({ latitude: coords.latitude.toFixed(6), longitude: coords.longitude.toFixed(6) });
                       setPinNote(c.locationLooking);
-                      const { data, error } = await client.GET("/api/v1/store/address-from-location", {
-                        params: { query: { latitude: coords.latitude, longitude: coords.longitude } },
-                      });
+                      const { data, error } = await client
+                        .GET("/api/v1/store/address-from-location", {
+                          params: { query: { latitude: coords.latitude, longitude: coords.longitude } },
+                        })
+                        .catch(() => ({ data: undefined, error: undefined })); // offline: the pin still goes
                       if (!data) {
-                        if ((error as ApiError | undefined)?.error?.code === "outside_qatar") setPin(null);
-                        return setPinNote(messageOf(error, c.locationSaved));
+                        if ((error as ApiError | undefined)?.error?.code !== "outside_qatar")
+                          return setPinNote(c.locationLookupFailed);
+                        setPin(null);
+                        return setPinNote(messageOf(error, c.locationFailed));
                       }
                       setValues((v) => ({
                         ...v,
@@ -728,6 +754,14 @@ export function Checkout({
               <p className="note" aria-live="polite">
                 {pinNote}
               </p>
+              {pin && (
+                <p className="note">
+                  {c.locationSaved} ·{" "}
+                  <button type="button" className="textbtn" onClick={clearPin}>
+                    {c.removePin}
+                  </button>
+                </p>
+              )}
             </>
           )}
         </fieldset>
@@ -800,7 +834,7 @@ export function Checkout({
               )}
             </div>
           )}
-          <div className="ship">
+          <div className="ship" hidden={covered}>
             {payments.map(([value, name]) => {
               const off = value === "cash_on_delivery" && !quote.cod_available;
               return (
@@ -815,6 +849,7 @@ export function Checkout({
                   />
                   <span>
                     <b>{name}</b>
+                    {value === "cash_on_delivery" && Number(codFee) > 0 && <small>+{money(codFee, lang)}</small>}
                     {off && <small>{quote.cod_unavailable_reason || c.codUnavailable}</small>}
                   </span>
                 </label>

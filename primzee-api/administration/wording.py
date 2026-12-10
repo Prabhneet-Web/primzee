@@ -1,9 +1,10 @@
-"""PRIMZEE Admin: Website > Messages. The words of every message a shopper gets (email now; WhatsApp once its
-templates are approved), in English and Arabic. Each starts as PRIMZEE's own wording (engagement.services.DEFAULTS);
-a saved edit replaces it, and "Back to ours" removes the edit. A {placeholder} is filled when the message is sent,
-so only the ones the message knows are accepted: a typo can't stop it from going out."""
+"""PRIMZEE Admin: Website > Messages. The words of every email a shopper gets, in English and Arabic (WhatsApp
+sends the wording Meta approved for each message: owner-inputs.md lists them). Each starts as PRIMZEE's own
+wording (engagement.services.DEFAULTS); a saved edit replaces it, and "Back to ours" removes the edit. A
+{placeholder} is filled when the message is sent, so only the ones the message knows are accepted: a typo can't
+stop it from going out."""
 
-import re
+import string
 
 from django.utils import translation
 from django.utils.translation import gettext as _
@@ -15,7 +16,7 @@ from rest_framework.response import Response
 from administration.staff import StaffView, audit
 from core.errors import ApiError
 from engagement.models import NotificationTemplate
-from engagement.services import DEFAULTS
+from engagement.services import DEFAULTS, placeholders
 
 PERM = "content.update"
 NAMES = {
@@ -37,12 +38,35 @@ NAMES = {
     "points.expiring": gettext_lazy("Points expiring"),
     "question.answered": gettext_lazy("Question answered"),
 }
-_PLACEHOLDER = re.compile(r"\{(\w*)\}")
 
 
 def _known(code: str) -> list[str]:
     subject, body = DEFAULTS[code]
-    return sorted(set(_PLACEHOLDER.findall(f"{subject} {body}")))
+    return sorted(set(placeholders(f"{subject} {body}")))
+
+
+def _problem(code: str, text: str) -> str:
+    """Why this wording can't go out, or "". Only plain {name}s it knows: a stray brace, {name:>99} or
+    {name.attr} would stop the message at send time (round 4), so each is refused here, then a test fill is tried."""
+    known = _known(code)
+    braces = _("Use braces only around a name, like {order_number}. To show a brace itself, type it twice: {{ or }}.")
+    try:
+        fields = list(string.Formatter().parse(text))
+    except ValueError:
+        return braces
+    if any(name is not None and (spec or conv) for _lit, name, spec, conv in fields):
+        return braces
+    unknown = sorted({name for _lit, name, _s, _c in fields if name} - set(known))
+    if unknown:  # named before the test fill, so a typo like {order_numbr} is called out by name
+        return _("This message can't fill in %(names)s. Use only: %(known)s.") % {
+            "names": ", ".join("{" + n + "}" for n in unknown),
+            "known": ", ".join("{" + n + "}" for n in known) or "—",
+        }
+    try:
+        text.format(**dict.fromkeys(known, "x"))
+    except (ValueError, KeyError, IndexError, AttributeError):
+        return braces
+    return ""
 
 
 def _wording(code: str, saved: dict) -> dict:
@@ -111,17 +135,9 @@ class WordingView(StaffView):
         data = WordingInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        unknown = sorted(set(_PLACEHOLDER.findall(f"{v['subject']} {v['body']}")) - set(_known(code)))
-        if unknown:
-            raise ApiError(
-                "unknown_placeholder",
-                _("This message can't fill in %(names)s. Use only: %(known)s.")
-                % {
-                    "names": ", ".join("{" + n + "}" for n in unknown),
-                    "known": ", ".join("{" + n + "}" for n in _known(code)) or "—",
-                },
-                fields={"body": ["unknown_placeholder"]},
-            )
+        for field in ("subject", "body"):
+            if problem := _problem(code, v[field]):
+                raise ApiError("unknown_placeholder", problem, fields={field: ["unknown_placeholder"]})
         row, _made = NotificationTemplate.objects.update_or_create(
             template_code=code,
             channel="email",

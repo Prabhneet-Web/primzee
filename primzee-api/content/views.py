@@ -82,7 +82,8 @@ class PageSerializer(PageLinkSerializer):
 
 def page_facts(ar: bool) -> dict[str, str]:
     """What a page may quote from Settings, so Help and Delivery never drift from what checkout charges:
-    {return_days}, {same_day_price}, {same_day_cutoff}, {cod_fee}, {cod_limit}."""
+    {return_days}, {same_day_price}, {same_day_cutoff}, {cod_fee}, {cod_limit}, {promo_days}, {wallet_min},
+    {gift_card_months}, {point_value}, {points_expiry_months}."""
     from administration import store_settings
     from shipping.models import ShippingMethod
 
@@ -97,6 +98,11 @@ def page_facts(ar: bool) -> dict[str, str]:
         "same_day_price": qar(same_day.base_rate_amount) if same_day else "",
         "cod_fee": qar(store_settings.get("cod_fee_amount")),
         "cod_limit": qar(store_settings.get("cod_max_order_amount")),
+        "promo_days": str(store_settings.get("wallet_promo_expiry_days")),
+        "wallet_min": qar(store_settings.get("wallet_min_use")),
+        "gift_card_months": str(store_settings.get("gift_card_expiry_months")),
+        "point_value": qar(store_settings.get("point_value")),
+        "points_expiry_months": str(store_settings.get("points_expiry_months")),
     }
 
 

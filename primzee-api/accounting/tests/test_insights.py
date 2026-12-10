@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from django.db.models import F
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -76,7 +77,9 @@ def test_operations_time_deliveries_and_count_returns_areas_and_left_bags(api):
     deliver(admin, slow)
     Order.objects.filter(pk=order.pk).update(placed_at=timezone.now() - timedelta(hours=26))
     # Standard delivery promises 5 days: one taken 8 days ago arrived late, one still waiting is late now.
-    Order.objects.filter(pk__in=[slow.pk, waiting.pk]).update(placed_at=timezone.now() - timedelta(days=8))
+    Order.objects.filter(pk__in=[slow.pk, waiting.pk]).update(
+        placed_at=timezone.now() - timedelta(days=8), promised_by=F("promised_by") - timedelta(days=8)
+    )
     asked = api.post(
         f"/api/v1/store/orders/{order.order_number}/returns",
         {"items": [{"sku_code": SKU, "quantity": 1}], "reason_code": "comfort", "unopened": True, **BANK},

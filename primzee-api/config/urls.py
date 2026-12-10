@@ -59,6 +59,7 @@ store = [
     path("me/wallet/transactions", wallet.TransactionsView.as_view()),
     path("me/wallet/statement.csv", wallet.StatementView.as_view()),
     path("me/wallet/redeem", wallet.RedeemView.as_view()),
+    path("me/wallet/pay-back", wallet.PayBackView.as_view()),
     path("me/wallet/top-ups", wallet.TopUpsView.as_view()),
     path("me/wallet/top-ups/<str:token>", wallet.TopUpView.as_view()),
     path("me/gift-cards", gift_cards.BoughtCardsView.as_view()),

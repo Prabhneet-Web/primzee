@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep the server's AWS role away from the website, Caddy and Redis containers
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/primzee/imds-block.sh
+
+[Install]
+WantedBy=multi-user.target

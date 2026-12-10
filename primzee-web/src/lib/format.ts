@@ -27,6 +27,10 @@ export function power(value: string): string {
   return `\u2066${n < 0 ? `−${fixed}` : n > 0 ? `+${fixed}` : fixed}\u2069`;
 }
 
+/** Arabic-Indic and Persian digits (an Arabic keyboard) as 0-9, as the API reads them. */
+export const latinDigits = (raw: string) =>
+  raw.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) & 0xf));
+
 /** A WhatsApp chat with the store, the message ready to send; "" when Settings has no number (the link hides). */
 export const whatsappLink = (number: string, text: string) => {
   const digits = number.replace(/\D/g, "");

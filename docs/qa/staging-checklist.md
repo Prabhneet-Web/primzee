@@ -8,6 +8,8 @@
 - [ ] Sign in to PRIMZEE Admin on staging with your own staff account.
 - [ ] Use test cards only (the owner gives you the numbers). Never use a real card.
 - [ ] Keep this page open and tick each line as you go.
+- [ ] Owner: the Dashboard's **Ready to open?** card is gone (every launch setting filled, every page published). If it's still there, fill what it lists first.
+- [ ] Owner: the switches in Admin › Settings match the launch list in `docs/owner-inputs.md` § 8.
 
 **When something looks wrong:** take a screenshot. Write down what you did just before, what you expected, and what happened instead. Send it to the owner the same day. If you're unsure, report it anyway.
 

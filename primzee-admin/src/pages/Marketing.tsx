@@ -31,6 +31,7 @@ import { client, unwrap, type ApiFailure, type Schemas } from "../api";
 import { useCan } from "../auth";
 import { BANNER_PLACE, day, money, useUnsaved } from "../format";
 import { ImageUpload } from "./Media";
+import { imageSrc } from "./Products";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
@@ -236,7 +237,21 @@ function BannerDrawer({ banner, onClose }: { banner: Banner | null; onClose: () 
         >
           <Input maxLength={120} />
         </Form.Item>
-        <Form.Item name="banner_title_ar" label={t("Text (Arabic)")}>
+        <Form.Item
+          name="banner_title_ar"
+          label={t("Text (Arabic)")}
+          dependencies={["placement_code"]}
+          rules={[
+            ({ getFieldValue }) => ({
+              validator: (_, value?: string) =>
+                getFieldValue("placement_code") === "app_welcome" && !value?.trim()
+                  ? Promise.reject(
+                      new Error(t("App welcome slides need the Arabic headline too: it's the first screen.")),
+                    )
+                  : Promise.resolve(),
+            }),
+          ]}
+        >
           <Input maxLength={120} dir="rtl" lang="ar" />
         </Form.Item>
         <Form.Item noStyle shouldUpdate={(a, b) => a.placement_code !== b.placement_code}>
@@ -248,6 +263,61 @@ function BannerDrawer({ banner, onClose }: { banner: Banner | null; onClose: () 
               <>
                 {where !== "home_strip" && (
                   <>
+                    {welcome && (
+                      <Form.Item noStyle shouldUpdate>
+                        {() => (
+                          <Flex gap={16} wrap style={{ marginBottom: 16 }}>
+                            {(["", "_ar"] as const).map((ar) => {
+                              const picture = form.getFieldValue(`image_url${ar}`) || form.getFieldValue("image_url");
+                              return (
+                                <figure key={ar} style={{ margin: 0 }}>
+                                  {/* A phone screen, as the app shows the slide: picture filling it, headline low */}
+                                  <div
+                                    style={{
+                                      position: "relative",
+                                      width: 150,
+                                      aspectRatio: "1290 / 2796",
+                                      overflow: "hidden",
+                                      border: "6px solid #111",
+                                      borderRadius: 24,
+                                      background: "#2a1a26",
+                                    }}
+                                  >
+                                    {picture && (
+                                      <img
+                                        src={imageSrc(picture)}
+                                        alt=""
+                                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                                      />
+                                    )}
+                                    <p
+                                      dir={ar ? "rtl" : "ltr"}
+                                      lang={ar ? "ar" : "en"}
+                                      style={{
+                                        position: "absolute",
+                                        insetInline: 0,
+                                        bottom: 0,
+                                        margin: 0,
+                                        padding: "40px 12px 18px",
+                                        color: "#fff",
+                                        fontWeight: 600,
+                                        lineHeight: 1.25,
+                                        background: "linear-gradient(transparent, rgba(0,0,0,.75))",
+                                      }}
+                                    >
+                                      {form.getFieldValue(`banner_title${ar}`) || "—"}
+                                    </p>
+                                  </div>
+                                  <figcaption style={{ marginTop: 6, fontSize: 12, textAlign: "center" }}>
+                                    {ar ? t("Arabic") : t("English")}
+                                  </figcaption>
+                                </figure>
+                              );
+                            })}
+                          </Flex>
+                        )}
+                      </Form.Item>
+                    )}
                     {welcome && (
                       <Alert
                         type="info"

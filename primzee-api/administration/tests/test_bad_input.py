@@ -89,8 +89,14 @@ def _status(call) -> int | str:
         return f"raised {type(error).__name__}: {str(error)[:120]}"
 
 
-def test_no_write_endpoint_crashes_on_a_bad_body():
+def test_no_write_endpoint_crashes_on_a_bad_body(settings, monkeypatch):
+    from identity import services
     from identity.models import User
+
+    # A real-looking number ("2026-02-30" reads as 8 digits) gets a code: WhatsApp on, Meta not called. Without it,
+    # the deliberate 503 "WhatsApp codes are unavailable" would read as a crash.
+    settings.WHATSAPP_TOKEN = "test-token"
+    monkeypatch.setattr(services, "send_whatsapp_code", lambda phone, code: None)
 
     schema = yaml.safe_load(Path("openapi.yaml").read_text())
     admin = staff("super_admin", "fuzz@example.com")

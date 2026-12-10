@@ -30,5 +30,7 @@
     "next": "Next",
     "start": "Start shopping",
     "position": "{n} of {total}"
-  }
+  },
+  "locationBlocked": "Location is off for PRIMZEE. Turn it on in Settings, or type the address.",
+  "amountUnreadable": "Type an amount like 75.5."
 }

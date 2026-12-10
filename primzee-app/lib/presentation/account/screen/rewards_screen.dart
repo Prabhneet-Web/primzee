@@ -18,6 +18,7 @@ import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/rich_words.dart';
 import 'package:primzee/widgets/section_card.dart';
 import 'package:primzee/widgets/summary_row.dart';
+import 'package:primzee/utils/app_routes.dart';
 
 /// Rewards: the points and their worth on the Club card with the level and how far to the next, points on the way,
 /// invite a friend (share the code), the levels, and the history.
@@ -110,6 +111,13 @@ class RewardsScreen extends GetView<RewardsController> {
               Text(
                 t('account.pointsHow', {'min': count(r['min_redeem'])}),
                 style: context.text.bodySmall.copyWith(color: c.muted),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () => Get.toNamed(AppRoutes.page, arguments: 'terms'),
+                  child: Text(t('account.walletTerms')),
+                ),
               ),
             ],
           ),

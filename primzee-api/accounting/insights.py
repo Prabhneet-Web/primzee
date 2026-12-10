@@ -357,12 +357,15 @@ class Operations(serializers.Serializer):
     bags = Bags()
 
 
-def promised_by(placed: datetime, days_max: int, delivery_date: date | None, slot_end: time | None) -> datetime:
+def promised_by(
+    placed: datetime, days_max: int, delivery_date: date | None, slot_end: time | None, day: date | None = None
+) -> datetime:
     """When the shop told the shopper it would arrive: the end of the delivery window they picked, else the end of
-    the last day the method promises (same day = the day it was taken), in Doha time."""
+    the day promised at checkout (stored on the order, so days off count as they did then), else the end of the last
+    day the method promises (older orders), in Doha time."""
     if delivery_date and slot_end:
         return timezone.make_aware(datetime.combine(delivery_date, slot_end))
-    day = timezone.localtime(placed).date() + timedelta(days=days_max)
+    day = day or timezone.localtime(placed).date() + timedelta(days=days_max)
     return timezone.make_aware(datetime.combine(day + timedelta(days=1), time.min))
 
 
@@ -393,6 +396,7 @@ PROMISE = (
     "placed_at",
     "delivery_date",
     "delivery_slot__end_time",
+    "promised_by",
 )
 
 
@@ -411,13 +415,13 @@ def operations(start: date, end: date) -> dict:
         .values_list(*PROMISE, "shipped", "at")
     )
     by_method: dict[str, dict] = {}
-    for code, name, name_ar, carrier, days, placed, on, slot_end, shipped, at in timing:
+    for code, name, name_ar, carrier, days, placed, on, slot_end, promised, shipped, at in timing:
         m = by_method.setdefault(
             code, {"name": (ar and name_ar) or name, "total": [], "pack": [], "road": [], "late": 0}
         )
         arrived = shipped if carrier == "pickup" and shipped else at
         m["total"].append((arrived - placed).total_seconds())
-        m["late"] += arrived > promised_by(placed, days, on, slot_end)
+        m["late"] += arrived > promised_by(placed, days, on, slot_end, promised)
         if shipped and carrier != "pickup":
             m["pack"].append((shipped - placed).total_seconds())
             m["road"].append((at - shipped).total_seconds())
@@ -448,8 +452,8 @@ def operations(start: date, end: date) -> dict:
         .exclude(order_status="shipped", shipping_method__carrier_code="pickup")  # ready and waiting: not late
         .values_list("order_number", "order_status", *PROMISE)
     ):
-        _code, name, name_ar, _carrier, days, placed, on, slot_end = promise
-        by = promised_by(placed, days, on, slot_end)
+        _code, name, name_ar, _carrier, days, placed, on, slot_end, promised = promise
+        by = promised_by(placed, days, on, slot_end, promised)
         if by < now:
             late_now.append(
                 {"order_number": number, "order_status": status, "method": (ar and name_ar) or name, "promised_by": by}

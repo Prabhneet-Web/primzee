@@ -943,7 +943,7 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 /* product card: leaf frame, serif name, heart beside the name */
 .card__media{aspect-ratio:4/5.2;border-radius:var(--leaf)}
 .card__vis .lens{width:60%;margin-top:10%}
-.card__body{padding:18px 2px 0;gap:4px}
+.card__body{padding:18px 2px 0;gap:4px;grid-template-columns:minmax(0,1fr)} /* a long name wraps: never wider than the card */
 .card__kicker{font:700 12px/1.3 var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
 .card__kicker.is-sale{color:var(--sale)}
 .card__row{align-items:center;flex-wrap:nowrap}
@@ -1018,7 +1018,7 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 .shot--wide img{transform-origin:12% 50%;transform:scale(1.12)}
 @media (max-width:760px){.card__row{flex-direction:row;align-items:flex-start;gap:6px}}
 /* ============ v13: PuraLenses brand labels ============ */
-.card__kicker{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.card__kicker{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 8px}
 .card__brand{color:var(--fg);letter-spacing:.24em}
 .card__flag{color:var(--gold)}
 .card__flag.is-sale{color:var(--sale)}
@@ -1033,6 +1033,11 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 .swatches{gap:10px} /* 8px+ between 44px targets */
 .swatch::before{content:"";position:absolute;inset:-5px;border-radius:50%} /* 44px hit area, 34px visual */
 .chip,.card__cmp{min-height:44px}
+.textbtn,.skip{min-height:44px}
+.note a{text-decoration:underline;text-underline-offset:3px} /* a link inside a sentence: not colour alone */
+.header .logo{min-height:44px;align-content:center}
+.card__title a{display:inline-block;padding-block:12px;margin-block:-12px} /* 44px to tap, same layout */
+@media (pointer:coarse){.footer li a,.footer li button{display:inline-flex;align-items:center;min-height:44px}}
 [dir=rtl] .progress{transform-origin:right}
 
 /* links rendered where the mockup used <button onclick=nav()> */
@@ -1136,6 +1141,14 @@ body.has-tray .cookie{bottom:110px}
 }
 @media (max-width:1023px){.nav{display:none}.menu-btn{display:inline-grid}}
 @media (min-width:1024px){.nav__try--bar{display:none}}
+/* small phones (320 to 400): menu, wordmark, Try on, search and bag on one row, nothing off the edge */
+@media (max-width:400px){
+  .header__in{column-gap:6px;padding-inline:12px}
+  .header__right{gap:0}
+  .header .logo__w{font-size:18px;letter-spacing:.12em}
+  .header .logo__s{display:none}
+  .btn{max-width:100%;white-space:normal;text-align:center;line-height:1.25;padding:10px 20px} /* long labels wrap */
+}
 /* Try on, the menu's one action: a plum pill in the middle of the row (a plum circle in the phone bar) */
 .nav>.nav__try,.nav__try--bar{background:radial-gradient(120% 160% at 100% 0%,#8C4C7C 0%,#5A2D4E 55%,#3A1C33 100%);color:#fff;box-shadow:inset 0 0 0 1px rgba(226,195,217,.3),0 8px 22px -10px rgba(140,76,124,.9);transition:filter .2s,box-shadow .2s}
 .nav>.nav__try{padding:0 18px;min-height:40px}
@@ -1433,3 +1446,9 @@ body:has(.cookie) .buybar{display:none!important} /* the cookie choice comes fir
 .sk-pdp{margin-top:clamp(20px,3vw,40px)}
 @keyframes sk{from{background-position:100% 50%}to{background-position:0 50%}}
 @media (prefers-reduced-motion:reduce){.sk{animation:none}.sk-wait{animation-duration:1ms}}
+
+/* A question asked in the page (cancel an order): plain answers, not the browser's OK/Cancel */
+.confirm-dialog{width:min(92vw,420px);margin:auto;padding:24px;border:0;border-radius:20px;background:var(--bg);color:var(--fg)}
+.confirm-dialog::backdrop{background:rgba(10,10,11,.5)}
+.confirm-dialog p{margin:0 0 18px;font:500 16px/1.5 var(--sans)}
+.btn.btn--danger{background:var(--error);border-color:var(--error);color:#fff}

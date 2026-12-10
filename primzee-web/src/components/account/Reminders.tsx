@@ -50,7 +50,7 @@ function calendarFile(r: Reminder, title: string) {
 
 /** "Time for fresh lenses": emailed on the date (WhatsApp once approved), or added to the phone's calendar. */
 export function Reminders({ lang, d }: { lang: Locale; d: Strings }) {
-  const { reminderDays } = useCommerce();
+  const { reminderDays, channels } = useCommerce();
   const { toast } = useShop();
   const a = d.account;
   const [list, setList] = useState<Reminder[] | null>(null);
@@ -208,7 +208,7 @@ export function Reminders({ lang, d }: { lang: Locale; d: Strings }) {
           defaultValue={localDate(30)}
           error={errors.next_due_on}
         />
-        <p className="note">{a.reminderNote}</p>
+        <p className="note">{channels.length ? a.reminderNote : a.reminderNoteCalendar}</p>
         <button className="btn btn--block" type="submit" disabled={busy} aria-busy={busy}>
           {a.reminderSave}
         </button>

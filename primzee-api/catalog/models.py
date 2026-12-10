@@ -342,6 +342,7 @@ class ProductMedia(models.Model):
     alt_text_ar = models.CharField(max_length=200, blank=True, default="", db_default="")
     sort_order = models.IntegerField(default=0, db_default=0)
     is_primary = models.BooleanField(default=False, db_default=False)
+    dark_eyes = models.BooleanField(default=False, db_default=False)  # a worn photo truly shot on dark brown eyes
 
     class Meta:
         db_table = "product_media"
