@@ -1,0 +1,21 @@
+# The web server in front of everything on the PRIMZEE server (docs/deploy/aws-deployment.md § 4).
+# HTTPS certificates are issued and renewed by Caddy itself; SITE_HOST and API_HOST come from compose.yml.
+
+{$SITE_HOST} {
+	respond /api/revalidate* 404 # the API calls it inside the server, at http://web:3000
+	reverse_proxy web:3000
+}
+
+www.{$SITE_HOST} {
+	redir https://{$SITE_HOST}{uri} permanent
+}
+
+{$API_HOST} {
+	request_body {
+		max_size 10MB # images are refused above 8 MB by the API
+	}
+	respond /django-admin* 404 # it edits every model with only a password; fixes go through manage.py shell
+	reverse_proxy api:8000 {
+		lb_try_duration 30s # hold requests while the API restarts on a release
+	}
+}

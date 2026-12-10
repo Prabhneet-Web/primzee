@@ -1,0 +1,7 @@
+env                = "prod"
+site_host          = "primzee.com"
+api_host           = "api.primzee.com"
+cdn_host           = "cdn.primzee.com"
+admin_host         = "admin.primzee.com"
+tryon_host         = "tryon.primzee.com"
+github_environment = "production"

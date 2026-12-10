@@ -2,6 +2,9 @@ name: admin
 on:
   push: { branches: [main], paths: ["primzee-admin/**", "primzee-api/**", ".github/workflows/admin.yml"] }
   pull_request: { paths: ["primzee-admin/**", "primzee-api/**", ".github/workflows/admin.yml"] }
+  workflow_dispatch: # "Run workflow" releases this commit, to staging or production (deploy/README.md)
+    inputs:
+      environment: { type: choice, options: [production, staging], default: production }
 
 jobs:
   check:
@@ -60,3 +63,33 @@ jobs:
         with: { name: admin-playwright-report, path: primzee-admin/playwright-report }
       - working-directory: primzee-admin
         run: npm audit --omit=dev --audit-level=high
+
+  # After the checks: every push to main is released live; "Run workflow" can choose staging. Off until the
+  # repository variable DEPLOY_ENABLED is true. Settings come from the GitHub environment (deploy/README.md).
+  release:
+    needs: check
+    if: vars.DEPLOY_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'production' }}
+    concurrency: release-admin-${{ inputs.environment || 'production' }}
+    permissions: { id-token: write, contents: read }
+    defaults:
+      run: { working-directory: . }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: primzee-admin/.nvmrc, cache: npm, cache-dependency-path: primzee-admin/package-lock.json }
+      - working-directory: primzee-admin
+        run: npm ci && npm run build
+        env: { VITE_API_URL: "${{ vars.API_URL }}", VITE_SHOP_URL: "${{ vars.SITE_URL }}" }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with: { role-to-assume: "${{ vars.AWS_ROLE_ARN }}", aws-region: "${{ vars.AWS_REGION }}" }
+      # Named files first, so the new index.html never points at a missing one. Old named files stay, for admin tabs
+      # still open on the previous version.
+      - name: Upload
+        run: |
+          aws s3 sync primzee-admin/dist/assets "s3://${{ vars.ADMIN_BUCKET }}/assets" --only-show-errors \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync primzee-admin/dist "s3://${{ vars.ADMIN_BUCKET }}" --exclude "assets/*" --delete --only-show-errors \
+            --cache-control no-cache
+          aws cloudfront create-invalidation --distribution-id "${{ vars.ADMIN_DISTRIBUTION_ID }}" --paths /index.html / >/dev/null
