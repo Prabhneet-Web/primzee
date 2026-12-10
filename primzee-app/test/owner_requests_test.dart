@@ -174,7 +174,7 @@ void main() {
     final checkout = Get.find<CheckoutController>();
     final typed = checkout.fields['address_line']!.text; // a guest's earlier draft stays as it was
     await tester.runAsync(checkout.useMyLocation);
-    expect(checkout.pin, isNull);
+    expect(checkout.pin.value, isNull);
     expect(checkout.fields['address_line']!.text, typed);
     expect(checkout.locationNote.value, 'We couldn\'t get your location. Type the address instead.');
     Get.back();

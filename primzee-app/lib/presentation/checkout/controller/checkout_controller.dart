@@ -59,11 +59,16 @@ class CheckoutController extends GetxController {
   final errors = <String, String>{}.obs;
   final summary = ''.obs;
 
-  /// Use my location: the spot pinned for the driver (it goes with the order), and what finding it said.
-  ({String latitude, String longitude})? pin;
+  /// Use my location: the spot pinned for the driver (it goes with the order), and what finding it said. Picking a
+  /// saved address or changing the city, zone, street or building after pinning drops it: the pin is where she
+  /// stood, and a driver sent there for her home address goes to the wrong place (round 4).
+  final pin = Rxn<({String latitude, String longitude})>();
+  static const _pinFields = ['city', 'zone_number', 'street_number', 'building_number'];
+  Map<String, String> _pinnedWith = const {};
   final locationNote = ''.obs;
   final locating = false.obs;
   String _attempt = '';
+  int _quotes = 0; // only the newest quote's answer is shown
 
   final couponInput = TextEditingController();
   final giftInput = TextEditingController();
@@ -85,6 +90,11 @@ class CheckoutController extends GetxController {
     if (Get.arguments == 'cash_on_delivery') payment.value = 'cash_on_delivery'; // "Pay on delivery instead"
     count('checkout');
     everAll([method, payment, usePoints, useWallet, giftCode], (_) => requote());
+    for (final name in _pinFields) {
+      fields[name]!.addListener(() {
+        if (pin.value != null && fields[name]!.text != _pinnedWith[name]) clearPin();
+      });
+    }
     requote();
   }
 
@@ -118,6 +128,15 @@ class CheckoutController extends GetxController {
       fields[name]!.text = '${address[name] ?? ''}';
     }
     if (fields['phone_number']!.text.isEmpty) fields['phone_number']!.text = '${address['phone_number'] ?? ''}';
+    clearPin();
+  }
+
+  /// The cash-on-delivery fee staff set (Settings › Payments), shown on the option before it's chosen.
+  num get codFee => num.tryParse('${ConfigService.to.config['cod_fee_amount']}') ?? 0;
+
+  void clearPin() {
+    pin.value = null;
+    locationNote.value = '';
   }
 
   /// The WhatsApp code screen with the order's number filled in; true once it's confirmed. Signed in, a number that
@@ -177,6 +196,12 @@ class CheckoutController extends GetxController {
     try {
       var allowed = await Geolocator.checkPermission();
       if (allowed == LocationPermission.denied) allowed = await Geolocator.requestPermission();
+      if (allowed == LocationPermission.deniedForever) {
+        // The phone won't ask again: only Settings can turn it back on.
+        locationNote.value = t('app.locationBlocked');
+        await Geolocator.openAppSettings();
+        return;
+      }
       if (allowed != LocationPermission.whileInUse && allowed != LocationPermission.always) {
         locationNote.value = t('checkout.locationFailed');
         return;
@@ -184,22 +209,29 @@ class CheckoutController extends GetxController {
       final spot = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(timeLimit: Duration(seconds: 10)),
       );
-      pin = (latitude: spot.latitude.toStringAsFixed(6), longitude: spot.longitude.toStringAsFixed(6));
+      pin.value = (latitude: spot.latitude.toStringAsFixed(6), longitude: spot.longitude.toStringAsFixed(6));
+      _pinnedWith = {for (final name in _pinFields) name: fields[name]!.text};
       locationNote.value = t('checkout.locationLooking');
       final found = await ApiService.to.get(
         '/api/v1/store/address-from-location',
         query: {'latitude': '${spot.latitude}', 'longitude': '${spot.longitude}'},
       );
+      _pinnedWith = {..._pinnedWith, if ('${(found as Map)['city'] ?? ''}'.isNotEmpty) 'city': '${found['city']}'};
       for (final name in ['city', 'address_line']) {
-        if ('${(found as Map)[name] ?? ''}'.isNotEmpty) fields[name]!.text = '${found[name]}';
+        if ('${found[name] ?? ''}'.isNotEmpty) fields[name]!.text = '${found[name]}';
       }
       locationNote.value = t('checkout.locationFilled');
     } on ApiError catch (e) {
-      if (e.code == 'outside_qatar') pin = null; // no use to the driver
-      locationNote.value = e.message.isEmpty ? t('checkout.locationSaved') : e.message;
+      // Pinned but the address lookup failed: the pin still helps the driver, the address is typed.
+      if (e.code != 'outside_qatar') {
+        locationNote.value = t('checkout.locationLookupFailed');
+      } else {
+        pin.value = null; // no use to the driver
+        locationNote.value = e.message.isEmpty ? t('checkout.locationFailed') : e.message;
+      }
     } catch (_) {
       // Location off or too slow: nothing pinned. Pinned but the lookup didn't answer: the pin still helps.
-      locationNote.value = pin == null ? t('checkout.locationFailed') : t('checkout.locationSaved');
+      locationNote.value = pin.value == null ? t('checkout.locationFailed') : t('checkout.locationLookupFailed');
     } finally {
       locating.value = false;
     }
@@ -218,6 +250,7 @@ class CheckoutController extends GetxController {
   }
 
   Future<void> requote() async {
+    final mine = ++_quotes;
     try {
       final data = await ApiService.to.post('/api/v1/store/checkout/quote', {
         'shipping_method_code': ?method.value,
@@ -226,6 +259,7 @@ class CheckoutController extends GetxController {
         'gift_card_code': giftCode.value,
         'use_wallet': walletToUse,
       });
+      if (mine != _quotes) return; // a newer choice's quote is on its way: this answer is out of date
       final fresh = Cart.fromJson(Map<String, dynamic>.from(data as Map));
       quote.value = fresh;
       failed.value = false;
@@ -310,9 +344,10 @@ class CheckoutController extends GetxController {
         'use_points': usePoints.value ? pointsToUse : 0,
         'gift_card_code': giftCode.value,
         'use_wallet': walletToUse,
-        if (pin case final p? when !pickupMode) ...{'latitude': p.latitude, 'longitude': p.longitude},
+        if (pin.value case final p? when !pickupMode) ...{'latitude': p.latitude, 'longitude': p.longitude},
         'accept_terms': true,
         'expected_amount_due': ?q?.amountDue, // the total on the button: a changed bag or price is refused (409)
+        'expected_total': ?q?.total, // and the total above it, which "nothing to pay" would hide
       });
       final number = '${order['order_number']}', token = '${order['order_token']}';
       keepOrderToken(number, token);

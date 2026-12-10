@@ -6,6 +6,7 @@ import 'package:primzee/presentation/sign_in/controller/sign_in_controller.dart'
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
+import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/utils/phone.dart';
@@ -95,6 +96,27 @@ class SignInScreen extends GetView<SignInController> {
         ),
         // ponytail: Google and Apple buttons arrive with their client IDs (owner item); `ways` says which are on.
         if (!controller.verifyOnly && ways.isEmpty) const SizedBox.shrink(),
+        // What signing up agrees to, each linked, as the website (round 4).
+        if (!controller.verifyOnly)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final part in t(
+                'account.signInAgree',
+              ).split(RegExp(r'(?=\{(?:terms|privacy)\})|(?<=\{(?:terms|privacy)\})')))
+                switch (part) {
+                  '{terms}' => TextButton(
+                    onPressed: () => Get.toNamed(AppRoutes.page, arguments: 'terms'),
+                    child: Text(t('account.termsLink')),
+                  ),
+                  '{privacy}' => TextButton(
+                    onPressed: () => Get.toNamed(AppRoutes.page, arguments: 'privacy'),
+                    child: Text(t('account.privacyLink')),
+                  ),
+                  _ => Text(part, style: context.text.bodySmall.copyWith(color: c.textSecondary)),
+                },
+            ],
+          ),
       ],
     );
   }

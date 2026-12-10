@@ -133,6 +133,15 @@ class CartLineTile extends StatelessWidget {
                       ),
                     ),
                   ),
+                  // Sold out or taken off sale since it went in the bag: said on the line, as the website.
+                  if (line.available == 0)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        t('bag.unavailable'),
+                        style: context.text.bodySmall.copyWith(color: c.error, fontWeight: FontWeight.w600),
+                      ),
+                    ),
                   if (line.reorderDays != null)
                     Text(
                       t('bag.reorderEvery', {'n': line.reorderDays!}),

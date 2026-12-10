@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/presentation/success/screen/success_screen.dart';
+import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/delivery.dart';
 
@@ -173,6 +174,25 @@ void main() {
     expect(find.text('New balance'), findsOneWidget);
     await tester.tap(find.text('BACK TO WALLET'));
     expect(backed, isTrue);
+  });
+
+  // R4-A-12: iOS keeps the Keychain after the app is deleted; reinstalled, it must not open signed in.
+  testWidgets('a fresh install starts signed out, whatever the Keychain kept', (tester) async {
+    fakePlatform();
+    FlutterSecureStorage.setMockInitialValues({'access': 'a', 'refresh': 'r'});
+    await boot(
+      tester,
+      {
+        ...shop(),
+        ...catalogue(),
+        '/api/v1/store/me': {'first_name': 'Sara'},
+      },
+      null,
+      null,
+      true,
+    );
+    expect(AuthService.to.signedIn, isFalse);
+    expect(await const FlutterSecureStorage().readAll(), isEmpty);
   });
 }
 

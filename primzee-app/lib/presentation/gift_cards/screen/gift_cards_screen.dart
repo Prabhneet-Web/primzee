@@ -165,13 +165,15 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
               title: t('gift.stepFor'),
               children: [
                 field(controller.recipientName, 'recipient_name', t('gift.recipientName'), required: true),
-                field(
-                  controller.recipientEmail,
-                  'recipient_email',
-                  t('gift.recipientEmail'),
-                  help: t('gift.recipientEmailHelp'),
-                  email: true,
-                ),
+                // The code is emailed to them on a day only when email is connected.
+                if (ConfigService.to.channels.contains('email'))
+                  field(
+                    controller.recipientEmail,
+                    'recipient_email',
+                    t('gift.recipientEmail'),
+                    help: t('gift.recipientEmailHelp'),
+                    email: true,
+                  ),
                 field(
                   controller.message,
                   'gift_message',
@@ -180,26 +182,29 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
                   lines: 3,
                   max: 300,
                 ),
-                LabeledField(
-                  label: t('gift.sendOn'),
-                  help: t('gift.sendOnHelp'),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.field),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                        initialDate: controller.sendOn.value,
-                      );
-                      if (picked != null) controller.sendOn.value = picked;
-                    },
-                    child: InputDecorator(
-                      decoration: const InputDecoration(suffixIcon: Icon(AppIcons.calendar, size: 20)),
-                      child: Text(day(controller.sendOn.value.toIso8601String()), style: context.text.bodyLarge),
+                if (ConfigService.to.channels.contains('email'))
+                  LabeledField(
+                    key: controller.keys['send_on'],
+                    label: t('gift.sendOn'),
+                    help: t('gift.sendOnHelp'),
+                    error: controller.errors['send_on'],
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(AppRadius.field),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          firstDate: DateTime.now(),
+                          lastDate: DateTime.now().add(const Duration(days: 365)),
+                          initialDate: controller.sendOn.value,
+                        );
+                        if (picked != null) controller.sendOn.value = picked;
+                      },
+                      child: InputDecorator(
+                        decoration: const InputDecoration(suffixIcon: Icon(AppIcons.calendar, size: 20)),
+                        child: Text(day(controller.sendOn.value.toIso8601String()), style: context.text.bodyLarge),
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             StepSection(
@@ -234,6 +239,13 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
                 Text(
                   t('gift.terms', {'months': '${ConfigService.to.config['gift_card_expiry_months'] ?? 12}'}),
                   style: context.text.bodySmall.copyWith(color: c.muted),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: () => Get.toNamed(AppRoutes.page, arguments: 'terms'),
+                    child: Text(t('account.walletTerms')),
+                  ),
                 ),
                 if (controller.errors['form'] case final e?)
                   Semantics(

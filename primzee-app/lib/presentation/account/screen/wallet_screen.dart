@@ -5,6 +5,7 @@ import 'package:primzee/presentation/account/controller/wallet_controller.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_theme.dart';
+import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/utils/latin_digits.dart';
 import 'package:primzee/widgets/account_page.dart';
@@ -61,6 +62,29 @@ class WalletScreen extends GetView<WalletController> {
                 t('account.walletMinUse', {'amount': money(w['min_use'])}),
                 style: context.text.bodyMedium.copyWith(color: c.textSecondary),
               ),
+            // Refunds and top-ups are the shopper's own money: paid back on request, as the website (round 4).
+            if ((num.tryParse('${(w['by_source'] as Map?)?['refund'] ?? 0}') ?? 0) +
+                    (num.tryParse('${(w['by_source'] as Map?)?['top_up'] ?? 0}') ?? 0)
+                case final own when own > 0) ...[
+              Text(
+                t('account.payBackNote', {'amount': money(own)}),
+                style: context.text.bodyMedium.copyWith(color: c.textSecondary),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton(
+                  onPressed: controller.payingBack.value ? null : controller.payBack,
+                  child: Text(t('account.payBack')),
+                ),
+              ),
+            ],
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => Get.toNamed(AppRoutes.page, arguments: 'terms'),
+                child: Text(t('account.walletTerms')),
+              ),
+            ),
             // The bonus on money added by card, as the website words it (only while top-ups are on).
             if (w['top_ups_enabled'] == true && (num.tryParse('${w['bonus_percent']}') ?? 0) > 0)
               Text(
@@ -108,7 +132,7 @@ class WalletScreen extends GetView<WalletController> {
                 controller: controller.otherAmount,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: const [LatinDigits()],
-                onChanged: (v) => controller.topUpAmount.value = num.tryParse(v) ?? presets.firstOrNull,
+                onChanged: (v) => controller.typeAmount(v, presets.firstOrNull),
                 decoration: const InputDecoration(),
               ),
             ),

@@ -34,11 +34,7 @@ class AddressesScreen extends GetView<AddressesController> {
           [
             // The name only when the card's title is the address's own label (else it's the title already).
             if ('${a['address_label'] ?? ''}'.isNotEmpty) a['recipient_name'],
-            [
-              a['building_number'],
-              a['street_number'],
-              a['zone_number'],
-            ].where((x) => '${x ?? ''}'.isNotEmpty).join(', '),
+            plateText(a),
             a['address_line'],
             a['city'],
             ltrNumber('${a['phone_number'] ?? ''}'),

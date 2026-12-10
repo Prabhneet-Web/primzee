@@ -42,6 +42,8 @@ class AppTabBar extends StatelessWidget {
           button: true,
           selected: on,
           label: name,
+          // The child's own nodes are left out, so the tap is given here, or assistive tech has nothing to press.
+          onTap: () => onSelect(i),
           excludeSemantics: true,
           child: InkResponse(
             onTap: () => onSelect(i),

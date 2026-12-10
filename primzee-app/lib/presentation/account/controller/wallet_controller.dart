@@ -15,6 +15,7 @@ import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/utils/latin_digits.dart';
 import 'package:primzee/widgets/feedback.dart';
 
 /// The wallet: the balance and what expires soon, adding a gift card or credit code, adding money by card (while
@@ -67,10 +68,34 @@ class WalletController extends ListController {
   final topUpError = ''.obs;
   final toppingUp = false.obs;
 
+  final payingBack = false.obs;
+
+  /// "Ask us to pay it back": a request staff see in Messages; they pay it and get in touch.
+  Future<void> payBack() async {
+    payingBack.value = true;
+    try {
+      final asked = await ApiService.to.post('/api/v1/store/me/wallet/pay-back', const {}) as Map;
+      showToast(t('account.payBackAsked', {'amount': money(asked['amount'])}));
+    } on ApiError catch (e) {
+      showToast(e.message.isEmpty ? t('bag.failed') : e.message);
+    } catch (_) {
+      showToast(t('bag.failed'));
+    } finally {
+      payingBack.value = false;
+    }
+  }
+
   void pickAmount(num amount) {
     topUpAmount.value = amount;
     otherAmount.clear();
     topUpError.value = '';
+  }
+
+  /// Typed: never a different amount from the one shown. Empty goes back to the first preset; unreadable sets none,
+  /// so the button is off and says why.
+  void typeAmount(String typed, num? preset) {
+    topUpAmount.value = typed.trim().isEmpty ? preset : LatinDigits.amount(typed);
+    topUpError.value = typed.trim().isNotEmpty && topUpAmount.value == null ? t('app.amountUnreadable') : '';
   }
 
   Future<void> addMoney() async {

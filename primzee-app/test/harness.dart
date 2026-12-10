@@ -55,10 +55,13 @@ Future<void> boot(
   Map<String, Object> routes, [
   List<http.Request>? seen,
   http.Client? client,
+  bool freshInstall = false,
 ]) async {
   await tester.runAsync(() async {
     await GetStorage.init();
     await GetStorage().erase();
+    // The app has been opened before (its sign-in is kept); a fresh install starts signed out.
+    if (!freshInstall) await GetStorage().write('installed', true);
     await start(api: ApiService(client ?? fakeApi(routes, seen)));
     await ShopService.to.load(); // the catalogue in place before the first frame, so spinners settle
   });

@@ -38,7 +38,14 @@ class GiftCardsController extends GetxController {
   /// Each field's place on the page, in page order: a refused form scrolls to its first problem, since Pay sits in
   /// the bar at the bottom, out of sight of the fields (the website's browser does the same).
   final keys = {
-    for (final name in ['recipient_name', 'recipient_email', 'gift_message', 'purchaser_name', 'purchaser_email'])
+    for (final name in [
+      'recipient_name',
+      'recipient_email',
+      'gift_message',
+      'send_on',
+      'purchaser_name',
+      'purchaser_email',
+    ])
       name: GlobalKey(),
   };
 

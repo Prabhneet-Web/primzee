@@ -30,6 +30,7 @@ import 'package:primzee/widgets/rich_words.dart';
 import 'package:primzee/widgets/summary_row.dart';
 import 'package:primzee/utils/latin_digits.dart';
 import 'package:primzee/utils/whatsapp.dart';
+import 'package:primzee/services/config_service.dart';
 
 /// The website's checkout on a phone: numbered sections (contact, address or pickup, delivery, payment), codes,
 /// the summary and the agreements, with "Place order" always at the bottom.
@@ -273,7 +274,7 @@ class CheckoutScreen extends GetView<CheckoutController> {
                 t('checkout.phone'),
                 keyboard: TextInputType.phone,
                 autofill: [AutofillHints.telephoneNumber],
-                helper: t('checkout.phoneHelp'),
+                helper: t(ConfigService.to.channels.isEmpty ? 'checkout.phoneHelpPlain' : 'checkout.phoneHelp'),
                 required: true,
               ),
               field(
@@ -315,12 +316,7 @@ class CheckoutScreen extends GetView<CheckoutController> {
                         DropdownMenuItem(
                           value: a,
                           child: Text(
-                            [
-                              a['recipient_name'],
-                              a['zone_number'],
-                              a['street_number'],
-                              a['building_number'],
-                            ].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
+                            [a['recipient_name'], plateText(a)].where((x) => '${x ?? ''}'.isNotEmpty).join(' · '),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -360,6 +356,17 @@ class CheckoutScreen extends GetView<CheckoutController> {
                       controller.locationNote.value,
                       style: context.text.bodySmall.copyWith(color: c.textSecondary),
                     ),
+                  ),
+                if (controller.pin.value != null)
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '${t('checkout.locationSaved')} · ',
+                        style: context.text.bodySmall.copyWith(color: c.textSecondary),
+                      ),
+                      TextButton(onPressed: controller.clearPin, child: Text(t('checkout.removePin'))),
+                    ],
                   ),
               ],
             ],
@@ -444,6 +451,7 @@ class CheckoutScreen extends GetView<CheckoutController> {
                   ChoiceTile(
                     selected: controller.payment.value == m,
                     title: names[m] ?? m,
+                    trailing: m == 'cash_on_delivery' && controller.codFee > 0 ? '+${money(controller.codFee)}' : null,
                     subtitle: m == 'cash_on_delivery'
                         ? (q.codAvailable
                               ? t('checkout.codNote')

@@ -45,7 +45,9 @@ class OrderScreen extends GetView<OrderController> {
         badge: controller.fresh
             ? Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: !failed && status != 'pending_payment' && status.isNotEmpty
+                child: status == 'cancelled'
+                    ? const SizedBox.shrink()
+                    : !failed && status != 'pending_payment' && status.isNotEmpty
                     ? const SuccessMark(size: 64)
                     : Container(
                         width: 56,
@@ -55,15 +57,25 @@ class OrderScreen extends GetView<OrderController> {
                       ),
               )
             : null,
-        eyebrow: controller.fresh ? t('order.confirmed') : null,
-        title: controller.fresh
-            ? t('order.thanks', {'name': first.isEmpty ? '' : ', $first'})
-            : '${t('order.reference')}\n<em>$number</em>',
+        // Only a paid or cash order is "confirmed" (R4-A-09), as the website.
+        eyebrow: !controller.fresh || failed
+            ? null
+            : switch (status) {
+                'pending_payment' => t('order.waitingPayment'),
+                'cancelled' => t('order.status.cancelled'),
+                _ => t('order.confirmed'),
+              },
+        title: !controller.fresh
+            ? '${t('order.reference')}\n<em>$number</em>'
+            : failed
+            ? t('order.notPaid')
+            : t('order.thanks', {'name': first.isEmpty ? '' : ', $first'}),
         intro: !controller.fresh
             ? null
             : switch (status) {
                 'pending_payment' => controller.unpaid.value ? t('order.unpaid') : t('order.awaiting'),
                 'payment_failed' => t('order.failed'),
+                'cancelled' => t('order.cancelled'),
                 _ => t('order.lede'),
               },
         note: () {
@@ -96,17 +108,7 @@ class OrderScreen extends GetView<OrderController> {
           bool some(String key) => (num.tryParse('${o[key]}') ?? 0) > 0;
           final where = pickup != null
               ? [pickup['point_name'], pickup['address_text'], pickup['opening_hours']]
-              : [
-                  address?['recipient_name'],
-                  [
-                    address?['building_number'],
-                    address?['street_number'],
-                    address?['zone_number'],
-                  ].where((x) => '${x ?? ''}'.isNotEmpty).join(', '),
-                  address?['unit_number'],
-                  address?['address_line'],
-                  address?['city'],
-                ];
+              : [address?['recipient_name'], plateText(address), address?['address_line'], address?['city']];
           return [
             // The day it should arrive, promised at checkout: so the shopper can tell whether it's late.
             if (o['promised_by'] case final String by
@@ -140,8 +142,10 @@ class OrderScreen extends GetView<OrderController> {
                 ),
               ),
             if (status == 'payment_failed') ...[
-              NoticeBox(t('order.failed'), icon: AppIcons.warning),
-              const SizedBox(height: 12),
+              if (!controller.fresh) ...[
+                NoticeBox(t('order.failed'), icon: AppIcons.warning), // fresh: in its intro, said once
+                const SizedBox(height: 12),
+              ],
               FilledButton(
                 // A failed payment ends the order (its boxes go back on sale), so trying again is a new order: the
                 // same boxes back in the bag, then checkout.
@@ -256,10 +260,19 @@ class OrderScreen extends GetView<OrderController> {
                   NoticeBox(
                     t(r['refund_status'] == 'succeeded' ? 'order.refundDone' : 'order.refundPending', {
                       'amount': money(r['refund_amount']),
-                      'to': r['refund_to'] == 'wallet' ? t('order.toWallet') : t('order.toOriginal'),
+                      'to': r['refund_to'] == 'wallet' || r['payment_method'] == 'wallet'
+                          ? t('order.toWallet')
+                          : t('order.toOriginal'),
                     }),
                     icon: AppIcons.arrowDownLeft,
                   ),
+                // Wallet and gift card money comes straight back on a cancel: no refund to wait for (R4-A-20).
+                if (const ['cancelled', 'payment_failed'].contains(status)) ...[
+                  if (some('wallet_amount'))
+                    NoticeBox(t('order.walletBack', {'amount': amount('wallet_amount')}), icon: AppIcons.wallet),
+                  if (some('gift_card_amount'))
+                    NoticeBox(t('order.giftCardBack', {'amount': amount('gift_card_amount')}), icon: AppIcons.wallet),
+                ],
                 Text(
                   '${pickup != null ? t('order.collectFrom') : t('order.deliveryTo')}: '
                   '${where.where((x) => '${x ?? ''}'.isNotEmpty).join(', ')}',
@@ -422,12 +435,26 @@ class OrderScreen extends GetView<OrderController> {
     final plainLink = TextButton.styleFrom(
       textStyle: context.text.bodyMedium.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0),
     );
+    // Under the wallet's minimum it can't pay yet: said before she picks it, as the website.
+    final walletNote = paid ? await controller.walletMinNote() : '';
+    if (!context.mounted) return;
     final to = await Get.dialog<String>(
       AlertDialog(
-        title: Text(t('order.cancel')),
-        content: Text(t('order.cancelConfirm')),
+        title: Text(t('order.cancelConfirm'), style: context.text.titleMedium),
+        content: paid
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [
+                  Text(t('order.refundTo'), style: context.text.labelLarge),
+                  if (walletNote.isNotEmpty)
+                    Text(walletNote, style: context.text.bodySmall.copyWith(color: context.colors.textSecondary)),
+                ],
+              )
+            : null,
         actions: [
-          TextButton(onPressed: Get.back, child: Text(caps(t('common.close')))),
+          TextButton(onPressed: Get.back, child: Text(t('order.cancelKeep'))),
           if (paid)
             TextButton(
               onPressed: () => Get.back(result: 'wallet'),
@@ -439,7 +466,7 @@ class OrderScreen extends GetView<OrderController> {
             style:
                 (paid ? plainLink : null)?.merge(TextButton.styleFrom(foregroundColor: context.colors.error)) ??
                 TextButton.styleFrom(foregroundColor: context.colors.error),
-            child: Text(paid ? t('order.refundOriginal') : caps(t('order.cancel'))),
+            child: Text(paid ? t('order.refundOriginal') : t('order.cancelYes')),
           ),
         ],
       ),

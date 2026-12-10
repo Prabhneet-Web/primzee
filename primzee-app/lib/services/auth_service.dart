@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 
 import 'package:primzee/services/api_error.dart';
 import 'package:primzee/services/api_service.dart';
@@ -22,6 +23,13 @@ class AuthService extends GetxService {
   bool get signedIn => me.value != null;
 
   Future<AuthService> init() async {
+    // iOS keeps the Keychain after the app is deleted, but this app's storage goes with it: a fresh install starts
+    // signed out, so a phone passed on after deleting the app doesn't open on her wallet (R4-A-12).
+    final box = GetStorage();
+    if (box.read<bool>('installed') != true) {
+      await _vault.deleteAll();
+      await box.write('installed', true);
+    }
     final api = ApiService.to;
     api.access = await _vault.read(key: 'access');
     _refresh = await _vault.read(key: 'refresh');
