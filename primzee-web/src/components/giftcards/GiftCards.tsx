@@ -89,7 +89,8 @@ export function GiftCardShop({
   side?: ReactNode; // under the card preview (the balance check)
 }) {
   const g = d.gift;
-  const { me } = useCommerce();
+  const { me, channels } = useCommerce();
+  const emails = channels.includes("email"); // the code can be emailed to them on a day
   const [amount, setAmount] = useState(amounts[1] ?? amounts[0] ?? 0);
   methods = onThisDevice(methods); // no Apple Pay on Android, no Google Pay on an iPhone
   const [method, setMethod] = useState<Method>((methods[0] as Method) ?? "card");
@@ -152,7 +153,7 @@ export function GiftCardShop({
             recipient_name: text("recipient_name"),
             recipient_email: text("recipient_email"),
             gift_message: text("gift_message"),
-            send_on: text("send_on"),
+            send_on: text("send_on") || localDate(), // no email to send: the code is ready today
             purchaser_name: text("purchaser_name"),
             purchaser_email: text("purchaser_email"),
             payment_method: method,
@@ -221,15 +222,17 @@ export function GiftCardShop({
               error={errors.recipient_name}
               onChange={(e) => setTo(e.target.value)}
             />
-            <Field
-              id="recipient_email"
-              label={g.recipientEmail}
-              type="email"
-              inputMode="email"
-              maxLength={254}
-              help={g.recipientEmailHelp}
-              error={errors.recipient_email}
-            />
+            {emails && (
+              <Field
+                id="recipient_email"
+                label={g.recipientEmail}
+                type="email"
+                inputMode="email"
+                maxLength={254}
+                help={g.recipientEmailHelp}
+                error={errors.recipient_email}
+              />
+            )}
           </div>
           <div className="field">
             <label htmlFor="gift_message">{g.message}</label>
@@ -238,7 +241,7 @@ export function GiftCardShop({
               {g.messageHelp}
             </p>
           </div>
-          <Field id="send_on" label={g.sendOn} type="date" help={g.sendOnHelp} error={errors.send_on} />
+          {emails && <Field id="send_on" label={g.sendOn} type="date" help={g.sendOnHelp} error={errors.send_on} />}
         </fieldset>
         <fieldset className="fs">
           <legend>
@@ -287,7 +290,9 @@ export function GiftCardShop({
               </label>
             ))}
           </div>
-          <p className="note sform__terms">{t(g.terms, { months })}</p>
+          <p className="note sform__terms">
+            {t(g.terms, { months })} <Link href={`/${lang}/terms`}>{d.account.walletTerms}</Link>
+          </p>
           <button className="btn btn--block" type="submit" disabled={busy || !amount} aria-busy={busy}>
             <Icon name="lock" size={16} /> {t(g.pay, { amount: money(amount, lang) })}
           </button>

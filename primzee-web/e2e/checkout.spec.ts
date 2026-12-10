@@ -84,6 +84,28 @@ test("checkout: Use my location pins the spot and fills the city and street from
   expect(asked).toContain("latitude=25.2949");
 });
 
+// Round 4 (R4-W-01): the code panel inside checkout was a form within the order form, so "Send code" reloaded the
+// page and no guest could order. The panel takes the mobile from Contact; the code is the API's dev code.
+test("checkout: a guest confirms her mobile with a WhatsApp code and places a cash order", async ({ page }) => {
+  await addToBag(page);
+  await page.goto("/en/checkout");
+  const phone = `5${String(Date.now()).slice(-7)}`;
+  await page.locator("#phone_number").fill(phone);
+  await page.getByLabel("Recipient name").fill("Sara Guest");
+  await page.getByLabel("Zone").fill("66");
+  await page.getByRole("radio", { name: /Cash on delivery/ }).check();
+  const panel = page.locator(".panel", { hasText: /code/ });
+  await expect(panel.getByLabel("Mobile number")).toHaveValue(phone); // typed once, in Contact
+  await panel.getByRole("button", { name: "Send code" }).click();
+  await panel.getByLabel(/code/i).fill("123456");
+  await panel.getByRole("button", { name: /Verify/ }).click();
+  await expect(page).toHaveURL(/\/en\/checkout$/); // no reload: still the same page
+  await expect(page.locator(".panel", { hasText: /code/ })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: /I accept the terms/ }).check();
+  await page.getByRole("button", { name: /^Place order/ }).click();
+  await expect(page).toHaveURL(/\/en\/order\/PRZ-/);
+});
+
 // QA 2026-12-01: closing the card page left the order "waiting for payment" with no way to pay until it expired.
 test("order: a card order still unpaid after the wait offers Pay now, which opens the payment page again", async ({
   page,

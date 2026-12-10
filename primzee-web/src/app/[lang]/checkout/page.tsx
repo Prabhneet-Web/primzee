@@ -48,6 +48,7 @@ export default async function CheckoutPage() {
         d={d}
         verifyPhone={config.verify_phone_for_orders}
         whatsapp={whatsappLink(config.support_whatsapp, t(d.common.whatsappHello))}
+        codFee={config.cod_fee_amount}
       />
     </>
   );

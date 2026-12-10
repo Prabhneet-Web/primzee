@@ -4178,6 +4178,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store/me/wallet/pay-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description "Ask us to pay it back": refunds and top-ups are the shopper's own money. A request lands in Admin >
+         *     Messages for staff, who pay it back from the customer's wallet; one open request at a time.
+         */
+        post: operations["store_me_wallet_pay_back_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/store/me/wallet/redeem": {
         parameters: {
             query?: never;
@@ -5112,6 +5132,13 @@ export interface components {
             payment_methods: string[];
             /** Format: decimal */
             cod_max_order_amount: string;
+            /**
+             * Format: decimal
+             * @description Added when paying on delivery (0: none)
+             */
+            cod_fee_amount: string;
+            /** @description How shoppers get messages now (email, whatsapp); empty: none yet, so promise none */
+            message_channels: string[];
             /** @description Every order needs a WhatsApp-verified mobile */
             verify_phone_for_orders: boolean;
             return_window_days: number;
@@ -6035,6 +6062,8 @@ export interface components {
             stock_alerts: components["schemas"]["StockAlert"][];
             money_held: components["schemas"]["MoneyHeld"] | null;
             todo: components["schemas"]["Todo"];
+            /** @description Launch settings still blank (owners only; null for other staff) */
+            not_ready: components["schemas"]["NotReady"][] | null;
         };
         /**
          * @description * `text` - Text
@@ -6734,6 +6763,8 @@ export interface components {
             media_type: string;
             media_role: string;
             readonly alt_text: string;
+            /** @description A worn photo shot on dark brown eyes: say so under it */
+            dark_eyes: boolean;
             readonly variant_code: string | null;
         };
         MediaAsset: {
@@ -6760,6 +6791,11 @@ export interface components {
             alt_text: string;
             /** @default  */
             alt_text_ar: string;
+            /**
+             * @description Shot on dark brown eyes: the shop says so under this photo
+             * @default false
+             */
+            dark_eyes: boolean;
         };
         MediaInputRequest: {
             media_role: components["schemas"]["MediaRoleEnum"];
@@ -6768,6 +6804,11 @@ export interface components {
             alt_text: string;
             /** @default  */
             alt_text_ar: string;
+            /**
+             * @description Shot on dark brown eyes: the shop says so under this photo
+             * @default false
+             */
+            dark_eyes: boolean;
         };
         /**
          * @description * `model` - model
@@ -6949,6 +6990,13 @@ export interface components {
             consent: boolean;
             /** @default footer */
             subscribed_from: components["schemas"]["SubscribedFromEnum"];
+        };
+        NotReady: {
+            /** @description A setting key, or draft_pages */
+            key: string;
+            label: string;
+            /** @description Where in Admin to fill it */
+            link: string;
         };
         Note: {
             id: number;
@@ -7303,6 +7351,10 @@ export interface components {
             /** @description Change or (null) stop subscribe & reorder. */
             reorder_every_days?: number | null;
         };
+        PayBackRequested: {
+            /** Format: decimal */
+            amount: string;
+        };
         /**
          * @description * `card` - card
          *     * `apple_pay` - apple_pay
@@ -7451,6 +7503,11 @@ export interface components {
              * @description The amount due the shopper saw; a different total now is refused (409 total_changed)
              */
             expected_amount_due?: string | null;
+            /**
+             * Format: decimal
+             * @description The order total the shopper saw, before gift card and wallet; checked like expected_amount_due
+             */
+            expected_total?: string | null;
             /**
              * @description Only with consent
              * @default
@@ -9057,6 +9114,10 @@ export interface components {
             readonly actions: components["schemas"]["ActionsEnum"][];
             /** @description Cash deliveries this phone refused before (orders sent back unpaid), this one excluded */
             readonly cod_refusals: number;
+            /** @description The account holder's name; empty for a guest */
+            readonly buyer_name: string;
+            /** @description Google Maps at the delivery pin, when they dropped one */
+            readonly map_url: string | null;
         };
         StaffOrderItem: {
             sku_code: string;
@@ -16593,6 +16654,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Wallet"];
+                };
+            };
+        };
+    };
+    store_me_wallet_pay_back_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayBackRequested"];
                 };
             };
         };

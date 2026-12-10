@@ -36,6 +36,8 @@ type Commerce = {
   remove: (sku: string) => Promise<void>;
   setCoupon: (code: string | null) => Promise<string>;
   signIn: SignInOptions;
+  /** How shoppers get messages now ("email", "whatsapp"); empty: none yet, so nothing promises a message. */
+  channels: string[];
   // Choices staff set in PRIMZEE Admin › Settings › Lists (days).
   reorderDays: number[];
   reminderDays: number[];
@@ -76,6 +78,7 @@ export function CommerceProvider({
   lang,
   d,
   signIn,
+  channels,
   reorderDays,
   reminderDays,
   children,
@@ -83,6 +86,7 @@ export function CommerceProvider({
   lang: Locale;
   d: Dictionary["bag"];
   signIn: SignInOptions;
+  channels: string[];
   reorderDays: number[];
   reminderDays: number[];
   children: ReactNode;
@@ -295,6 +299,7 @@ export function CommerceProvider({
       remove,
       setCoupon,
       signIn,
+      channels,
       reorderDays,
       reminderDays,
     }),
@@ -314,6 +319,7 @@ export function CommerceProvider({
       remove,
       setCoupon,
       signIn,
+      channels,
       reorderDays,
       reminderDays,
     ],
@@ -446,7 +452,7 @@ export function LineItem({
   update: Commerce["update"];
   remove: Commerce["remove"];
 }) {
-  const { reorderDays, setQuantity, wanted } = useCommerce();
+  const { reorderDays, setQuantity, wanted, channels } = useCommerce();
   const quantity = wanted[line.sku_code] ?? line.quantity;
   return (
     <div className={`line${compact ? " line--sm" : ""}`}>
@@ -469,34 +475,41 @@ export function LineItem({
           {line.attributes.pack_quantity ? `${t(d.lensesPerBox, { n: line.attributes.pack_quantity })} · ` : ""}
           {t(d.each, { price: money(line.unit_price, lang) })}
         </p>
+        {line.quantity_available === 0 && (
+          <p className="field__err" role="status">
+            {d.unavailable}
+          </p>
+        )}
         <Suspense fallback={<div className="cfg" />}>
           <LineConfig line={line} d={d} update={update} />
         </Suspense>
-        <label className="cfg__reorder">
-          <span>{d.reorderLabel}</span>
-          <span className="select">
-            <select
-              value={line.reorder_every_days ?? ""}
-              onChange={(e) =>
-                update(
-                  line.sku_code,
-                  line.quantity,
-                  undefined,
-                  e.target.value ? (Number(e.target.value) as Reorder) : null,
-                )
-              }
-            >
-              <option value="">{d.oneTime}</option>
-              {[...new Set([...reorderDays, ...(line.reorder_every_days ? [line.reorder_every_days] : [])])].map(
-                (n) => (
-                  <option key={n} value={n}>
-                    {t(d.reorderEvery, { n })}
-                  </option>
-                ),
-              )}
-            </select>
-          </span>
-        </label>
+        {(channels.length > 0 || line.reorder_every_days) && (
+          <label className="cfg__reorder">
+            <span>{d.reorderLabel}</span>
+            <span className="select">
+              <select
+                value={line.reorder_every_days ?? ""}
+                onChange={(e) =>
+                  update(
+                    line.sku_code,
+                    line.quantity,
+                    undefined,
+                    e.target.value ? (Number(e.target.value) as Reorder) : null,
+                  )
+                }
+              >
+                <option value="">{d.oneTime}</option>
+                {[...new Set([...reorderDays, ...(line.reorder_every_days ? [line.reorder_every_days] : [])])].map(
+                  (n) => (
+                    <option key={n} value={n}>
+                      {t(d.reorderEvery, { n })}
+                    </option>
+                  ),
+                )}
+              </select>
+            </span>
+          </label>
+        )}
         <div className="line__actions">
           <div className={`stepper${compact ? " stepper--sm" : ""}`}>
             <button

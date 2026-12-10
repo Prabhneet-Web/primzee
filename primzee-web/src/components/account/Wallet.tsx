@@ -132,6 +132,13 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
 
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB");
   const sources = Object.entries(summary.by_source).filter(([, v]) => Number(v) > 0);
+  const own = Number(summary.by_source.refund ?? 0) + Number(summary.by_source.top_up ?? 0); // can be paid back
+  const payBack = async () => {
+    setBusy(true);
+    const { data, error } = await client.POST("/api/v1/store/me/wallet/pay-back");
+    setBusy(false);
+    toast(data ? t(w.payBackAsked, { amount: money(data.amount, lang) }) : messageOf(error, d.bag.failed));
+  };
   const kinds: [Kind, string][] = [
     ["", w.walletAll],
     ["added", w.walletAdded],
@@ -170,6 +177,17 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
               {t(w.walletBonus, { percent: String(Number(summary.bonus_percent)), days: String(summary.bonus_days) })}
             </p>
           )}
+          {own > 0 && (
+            <p className="note">
+              {t(w.payBackNote, { amount: money(own, lang) })}{" "}
+              <button type="button" className="textbtn" disabled={busy} onClick={() => void payBack()}>
+                {w.payBack}
+              </button>
+            </p>
+          )}
+          <p className="note">
+            <Link href={`/${lang}/terms`}>{w.walletTerms}</Link>
+          </p>
         </section>
 
         <form
