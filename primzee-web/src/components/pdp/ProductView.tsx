@@ -22,7 +22,7 @@ import { money, power, t } from "@/lib/format";
 import { shopUrl } from "@/components/shop/state";
 import { count } from "@/components/Track";
 
-type View = "lens" | "pack" | "worn" | "spin" | "preview";
+type View = "lens" | "pack" | "worn" | "face" | "spin" | "preview";
 type Strings = Pick<Dictionary, "pdp" | "common" | "card" | "bag" | "tryOn">;
 type Sku = ProductDetail["variants"][number]["skus"][number];
 
@@ -122,13 +122,16 @@ export function ProductView({
   const media = (role: string) =>
     product.media.find((m) => m.media_role === role && (!m.variant_code || m.variant_code === variant.variant_code));
   const pack = media("packshot"),
-    worn = media("eye_closeup");
+    worn = media("eye_closeup"),
+    face = media("model"); // the shade worn by a model: each shade's own portrait
+  const photo = (v: View) => (v === "pack" ? pack : v === "face" ? face : worn)!;
   // A turn needs enough frames to read as one; this shade's own, else ones shared by every shade.
   const spinOf = (code: string | null) =>
     product.media.filter((m) => m.media_role === "spin" && (m.variant_code ?? null) === code);
   const frames = spinOf(variant.variant_code).length ? spinOf(variant.variant_code) : spinOf(null);
   const views: View[] = [
     ...(worn ? (["worn"] as View[]) : []),
+    ...(face ? (["face"] as View[]) : []),
     "lens",
     ...(pack ? (["pack"] as View[]) : []),
     ...(frames.length >= 8 ? (["spin"] as View[]) : []),
@@ -231,12 +234,14 @@ export function ProductView({
           <div className="pdp__layer pdp__lens">
             <LensSvg hex={variant.color_hex} label={`${product.product_name}, ${variant.variant_name}`} />
           </div>
-          {(shown === "pack" || shown === "worn") && (
-            <span className={`pdp__layer shot${shown === "worn" ? " shot--wide" : ""}`}>
+          {(shown === "pack" || shown === "worn" || shown === "face") && (
+            <span
+              className={`pdp__layer shot${shown === "worn" ? " shot--wide" : shown === "face" ? " shot--face" : ""}`}
+            >
               <Image
-                key={shown}
-                src={(shown === "pack" ? pack : worn)!.media_url}
-                alt={(shown === "pack" ? pack : worn)!.alt_text}
+                key={`${shown}${photo(shown).media_url}`}
+                src={photo(shown).media_url}
+                alt={photo(shown).alt_text}
                 width={780}
                 height={591}
                 sizes="(max-width: 960px) 90vw, 50vw"
@@ -273,8 +278,8 @@ export function ProductView({
                   360°
                 </span>
               ) : (
-                <span className={`shot${v === "worn" ? " shot--wide" : ""}`}>
-                  <Image src={(v === "pack" ? pack : worn)!.media_url} alt="" width={160} height={120} sizes="120px" />
+                <span className={`shot${v === "worn" ? " shot--wide" : v === "face" ? " shot--face" : ""}`}>
+                  <Image src={photo(v).media_url} alt="" width={160} height={120} sizes="120px" />
                 </span>
               )}
               {d.pdp.views[v].split(" ·")[0]}

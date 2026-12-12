@@ -10,6 +10,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/events.dart';
 import 'package:primzee/services/shop_service.dart';
+import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 
 /// The camera try-on (PRIMZEE's own, hosted) full screen in a WebView. It talks over the `VTO` channel:
@@ -42,7 +43,9 @@ class TryOnController extends GetxController {
 
   Uri get address {
     final client = (ConfigService.to.config['vto'] as Map?)?['client_code'] ?? 'primzee';
-    return Uri.parse('$base/c/$client/').replace(queryParameters: {if (_sku.isNotEmpty) 'sku': _sku});
+    // The try-on's start screen in the app's language: PRIMZEE's Arabic one is at /c/<client>/ar/.
+    final lang = WordsService.to.isArabic ? 'ar/' : '';
+    return Uri.parse('$base/c/$client/$lang').replace(queryParameters: {if (_sku.isNotEmpty) 'sku': _sku});
   }
 
   @override
@@ -106,6 +109,8 @@ class TryOnController extends GetxController {
         if (product != null) AppRoutes.openProduct(product.slug, shade: code, pickPower: true);
       case 'vto:close':
         Get.back();
+      case 'vto:privacy': // the start screen's privacy policy link: the app's own page, over the try-on
+        Get.toNamed(AppRoutes.page, arguments: 'privacy');
     }
   }
 }

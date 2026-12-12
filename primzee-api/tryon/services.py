@@ -38,6 +38,7 @@ def catalog() -> dict:
             {
                 "sku": a.variant.variant_code,
                 "name": f"{a.variant.product.product_name} {a.variant.variant_name}",
+                "group": a.variant.product.product_name,  # the try-on picks a collection first, then its shades
                 "texture": a.texture_url,
                 "opacity": float(a.opacity),
             }

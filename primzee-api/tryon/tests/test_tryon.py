@@ -33,7 +33,13 @@ def test_textures_reach_the_vto_only_when_published(api, settings, tmp_path, dja
     catalog = response.json()
     assert set(catalog) == {"version", "contacts"} and catalog["version"] == published["catalog_version"]
     olive = next(c for c in catalog["contacts"] if c["sku"] == shade)
-    assert olive == {"sku": shade, "name": "Olive Story Olive Green", "texture": edit["texture_url"], "opacity": 0.85}
+    assert olive == {
+        "sku": shade,
+        "name": "Olive Story Olive Green",
+        "group": "Olive Story",
+        "texture": edit["texture_url"],
+        "opacity": 0.85,
+    }
     assert editor.get("/api/v1/admin/tryon").json()["unpublished_changes"] is False
 
     editor.put(f"/api/v1/admin/tryon/{shade}", {**edit, "is_active": False}, format="json")
