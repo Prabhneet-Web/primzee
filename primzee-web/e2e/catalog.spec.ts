@@ -124,6 +124,17 @@ test("shop card: pointing at a shade picks it", async ({ page }) => {
   await expect(second).toHaveAttribute("aria-pressed", "true");
 });
 
+// Owner, 12 Dec 2026: the portraits loaded a little slowly. Entering a card fetches its shades' portraits ahead.
+test("shop card: entering it with the mouse fetches its shades' portraits ahead", async ({ page }) => {
+  await page.goto("/en/shop");
+  const card = page.locator("#shopgrid .card:visible").first();
+  await live(card.locator(".swatch").first());
+  const preloads = page.locator('link[rel="preload"][as="image"]');
+  const before = await preloads.count();
+  await card.locator(".card__body").hover();
+  await expect.poll(() => preloads.count()).toBeGreaterThan(before);
+});
+
 test("shop: one row (colour, count, Filters, Sort); the rest in a panel; all in the URL", async ({ page }) => {
   await page.goto("/en/shop");
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(10);
