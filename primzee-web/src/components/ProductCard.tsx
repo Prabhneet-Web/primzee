@@ -18,12 +18,26 @@ import { Icon } from "./ui";
 
 export type CardStrings = Pick<Dictionary, "card" | "common" | "bag">;
 
-const mediaOf = (product: Product, role: string) => product.media.find((m) => m.media_role === role);
+/** A photo by role: this shade's own, else one shared by every shade, else another shade's (never an empty card). */
+const mediaOf = (product: Product, role: string, shade: string) =>
+  product.media.find((m) => m.media_role === role && m.variant_code === shade) ??
+  product.media.find((m) => m.media_role === role && !m.variant_code) ??
+  product.media.find((m) => m.media_role === role);
 
-/** Face photo with the eye close-up crossfading in on hover (the mockup's cardVis). */
-export function CardVisual({ product, alt = false, sizes }: { product: Product; alt?: boolean; sizes: string }) {
-  const face = mediaOf(product, "model"),
-    eye = mediaOf(product, "eye_closeup");
+/** Face photo with the eye close-up crossfading in on hover (the mockup's cardVis), for the shade picked. */
+export function CardVisual({
+  product,
+  shade,
+  alt = false,
+  sizes,
+}: {
+  product: Product;
+  shade: string;
+  alt?: boolean;
+  sizes: string;
+}) {
+  const face = mediaOf(product, "model", shade),
+    eye = mediaOf(product, "eye_closeup", shade);
   return (
     <span className={`card__vis${alt ? " is-alt" : ""}`}>
       {face && <Image className="card__face" src={face.media_url} alt="" width={428} height={724} sizes={sizes} />}
@@ -131,7 +145,12 @@ export function ProductCard({
           href={href}
           aria-label={t(d.card.view, { brand: product.brand_name, name: product.product_name, price })}
         >
-          <CardVisual product={product} alt={index % 2 === 1} sizes="(max-width: 760px) 50vw, 25vw" />
+          <CardVisual
+            product={product}
+            shade={variant.variant_code}
+            alt={index % 2 === 1}
+            sizes="(max-width: 760px) 50vw, 25vw"
+          />
         </Link>
         <TryOnButton
           sku={variant.variant_code}

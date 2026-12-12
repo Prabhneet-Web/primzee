@@ -99,6 +99,7 @@ class ProductController extends GetxController {
 
   List<String> get views => [
     if (product.value!.photo('eye_closeup', variant.code) != null) 'worn',
+    if (product.value!.photo('model', variant.code) != null) 'face',
     'lens',
     if (product.value!.photo('packshot', variant.code) != null) 'pack',
   ];

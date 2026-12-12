@@ -9,8 +9,8 @@ import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/lens_art.dart';
 import 'package:primzee/widgets/net_image.dart';
 
-/// The product's photos edge to edge, swiped between the shade on the eye (first), the lens drawn in its colour and
-/// the box, on the shade's own aura; the view's name in italics and dots for where you are.
+/// The product's photos edge to edge, swiped between the shade on the eye (first), on a model, the lens drawn in its
+/// colour and the box, on the shade's own aura; the view's name in italics and dots for where you are.
 class ProductGallery extends StatelessWidget {
   const ProductGallery({super.key, required this.controller});
 
@@ -44,6 +44,11 @@ class ProductGallery extends StatelessWidget {
             ),
         ],
       ),
+      'face' => NetImage(
+        p.photo('model', v.code)!.url,
+        alignment: const Alignment(0, -.3),
+        label: p.photo('model', v.code)!.alt,
+      ),
       'pack' => Padding(
         padding: const EdgeInsets.fromLTRB(56, 110, 56, 70),
         child: NetImage(p.photo('packshot', v.code)!.url, fit: BoxFit.contain, label: p.photo('packshot', v.code)!.alt),
@@ -53,7 +58,7 @@ class ProductGallery extends StatelessWidget {
         child: LensArt(v.hex, label: '${p.name}, ${v.name}'),
       ),
     };
-    final onPhoto = shown == 'worn';
+    final onPhoto = shown == 'worn' || shown == 'face';
     return SizedBox(
       height: MediaQuery.sizeOf(context).width * 1.12,
       child: Stack(

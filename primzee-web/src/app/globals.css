@@ -176,6 +176,8 @@ label.chip{cursor:pointer}
 .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.14);transform-origin:52% 60%;transition:opacity .6s var(--ease),transform 1.1s var(--ease-out)}
 .shot--wide{aspect-ratio:205/95}
 .shot--wide img{transform:scale(1.1);transform-origin:50% 50%}
+.shot--face{aspect-ratio:1/1}
+.shot--face img{transform:none}
 .shot__caption{position:absolute;inset-inline-end:12px;bottom:12px;padding:4px 10px;border-radius:999px;background:rgba(14,14,15,.62);color:#fff;font:500 12px/1.4 var(--sans)}
 
 /* ============ ANNOUNCE + HEADER ============ */
@@ -303,9 +305,10 @@ body.hdr-hidden .shopbar{top:0}
 .pdp__stage{position:relative;aspect-ratio:1/1;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse 65% 55% at 50% 45%,var(--well),var(--panel) 75%);border:1px solid var(--line)}
 .pdp__layer{grid-area:1/1;opacity:0;visibility:hidden;transform:scale(.95);transform-origin:var(--zx,50%) var(--zy,50%);transition:opacity .6s var(--ease),transform .9s var(--ease-out),visibility .6s}
 .pdp__stage .shot{width:min(72%,540px);box-shadow:0 60px 90px -40px var(--sh)}
+.pdp__stage .shot--face{width:min(calc(100% - 112px),540px)} /* the whole square portrait, clear of the number, tag and caption */
 .pdp__lens{width:min(64%,460px)}
-.pdp__stage[data-view=lens] .pdp__lens,.pdp__stage[data-view=pack] .shot,.pdp__stage[data-view=worn] .shot,.pdp__stage[data-view=preview] .pdp__iris{opacity:1;visibility:visible;transform:none}
-.pdp__stage.zoom[data-view=lens] .pdp__lens,.pdp__stage.zoom[data-view=pack] .shot,.pdp__stage.zoom[data-view=worn] .shot{transform:scale(1.25)}
+.pdp__stage[data-view=lens] .pdp__lens,.pdp__stage[data-view=pack] .shot,.pdp__stage[data-view=worn] .shot,.pdp__stage[data-view=face] .shot,.pdp__stage[data-view=preview] .pdp__iris{opacity:1;visibility:visible;transform:none}
+.pdp__stage.zoom[data-view=lens] .pdp__lens,.pdp__stage.zoom[data-view=pack] .shot,.pdp__stage.zoom[data-view=worn] .shot,.pdp__stage.zoom[data-view=face] .shot{transform:scale(1.25)}
 .pdp__stage .shot img{animation:fade .6s var(--ease)}
 .pdp__stage[data-view=spin] .pdp__spin{opacity:1;visibility:visible;transform:none}
 .pdp__spin{width:100%;height:100%}
