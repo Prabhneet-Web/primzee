@@ -79,12 +79,15 @@ export function Swatches({
   onSelect,
   label,
   large = false,
+  pickOnHover = false,
 }: {
   variants: Variant[];
   selected: number;
   onSelect: (index: number) => void;
   label: string;
   large?: boolean;
+  /** A card: pointing at a shade picks it (its portrait shows), as a click does; it stays picked. */
+  pickOnHover?: boolean;
 }) {
   return (
     <div className={`swatches${large ? " swatches--lg" : ""}`} role="group" aria-label={label}>
@@ -98,6 +101,7 @@ export function Swatches({
           title={v.variant_name}
           style={{ "--c": v.color_hex } as CSSProperties}
           onClick={() => onSelect(i)}
+          onMouseEnter={pickOnHover ? () => onSelect(i) : undefined}
         >
           <span />
         </button>
@@ -221,6 +225,7 @@ export function ProductCard({
             selected={selected}
             onSelect={setSelected}
             label={t(d.card.shadeGroup, { name: product.product_name })}
+            pickOnHover
           />
           <button
             type="button"

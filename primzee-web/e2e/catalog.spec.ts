@@ -105,6 +105,25 @@ test("root redirects by Accept-Language; Arabic is RTL", async ({ browser }) => 
   await context.close();
 });
 
+// Owner, 12 Dec 2026: pointing at a card's shade shows that shade's portrait, no click needed; it stays picked.
+test("shop card: pointing at a shade picks it", async ({ page }) => {
+  await page.goto("/en/shop");
+  const necessary = page.getByRole("button", { name: "Necessary only" });
+  await live(necessary);
+  await necessary.click(); // the cookie banner can cover a card's shades
+  const card = page
+    .locator("#shopgrid .card:visible")
+    .filter({ has: page.locator(".swatch:nth-child(2)") })
+    .first();
+  const second = card.locator(".swatch").nth(1);
+  await live(second);
+  await second.hover();
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect(card.locator(".card__meta")).toContainText((await second.getAttribute("aria-label"))!);
+  await page.mouse.move(0, 0); // away from the card: the shade stays picked
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+});
+
 test("shop: one row (colour, count, Filters, Sort); the rest in a panel; all in the URL", async ({ page }) => {
   await page.goto("/en/shop");
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(10);
