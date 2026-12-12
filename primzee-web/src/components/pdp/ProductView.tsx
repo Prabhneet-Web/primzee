@@ -235,7 +235,9 @@ export function ProductView({
             <LensSvg hex={variant.color_hex} label={`${product.product_name}, ${variant.variant_name}`} />
           </div>
           {(shown === "pack" || shown === "worn" || shown === "face") && (
-            <span className={`pdp__layer shot${shown === "worn" ? " shot--wide" : shown === "face" ? " shot--face" : ""}`}>
+            <span
+              className={`pdp__layer shot${shown === "worn" ? " shot--wide" : shown === "face" ? " shot--face" : ""}`}
+            >
               <Image
                 key={`${shown}${photo(shown).media_url}`}
                 src={photo(shown).media_url}
