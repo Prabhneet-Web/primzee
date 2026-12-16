@@ -1,6 +1,8 @@
+import threading
 from decimal import Decimal
 
 import pytest
+from django.db import connection
 
 from administration.models import StoreSetting
 from identity.models import User
@@ -111,6 +113,38 @@ def test_guest_cart_merges_into_the_user_cart_at_sign_in(api):
     assert merged == mine
     assert {(i.sku.sku_code, i.quantity) for i in merged.items.select_related("sku")} == {(OLIVE_M2, 3), (DSM_P0, 1)}
     assert Cart.objects.get(cart_token=token).cart_status == "abandoned"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_requests_right_after_sign_in_keep_the_bag():
+    """QA 2026-12-16: the bag joined the account between the other request's two reads, so that one merged the bag
+    into itself and marked it abandoned: the shopper's bag was empty."""
+    user = User.objects.create_user(phone_number="+97455557778")
+    cart = Cart.objects.create()
+    found, looked, joined = [], threading.Event(), threading.Event()
+
+    def pause_after_first_read(execute, *query):
+        result = execute(*query)
+        if not looked.is_set():
+            looked.set()
+            joined.wait(timeout=1)
+        return result
+
+    def other_request():
+        try:
+            with connection.execute_wrapper(pause_after_first_read):
+                found.append(find_cart(user, str(cart.cart_token)))
+        finally:
+            connection.close()
+
+    other = threading.Thread(target=other_request)
+    other.start()
+    looked.wait(timeout=5)
+    found.append(find_cart(user, str(cart.cart_token)))
+    joined.set()
+    other.join(timeout=10)
+    cart.refresh_from_db()
+    assert found == [cart, cart] and (cart.user_id, cart.cart_status) == (user.pk, "active")
 
 
 def test_cart_reads_are_a_fixed_number_of_queries(api, django_assert_max_num_queries):

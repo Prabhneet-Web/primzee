@@ -24,14 +24,16 @@ def _token(raw: str | None) -> uuid.UUID | None:
 
 def find_cart(user, token: str | None, *, create: bool = False) -> Cart | None:
     guest_token = _token(token)
-    guest = (
-        Cart.objects.filter(cart_token=guest_token, cart_status="active", user__isnull=True).first()
+    guests = (
+        Cart.objects.filter(cart_token=guest_token, cart_status="active", user__isnull=True)
         if guest_token
-        else None
+        else Cart.objects.none()
     )
     if user is None or not user.is_authenticated:
-        return guest or (Cart.objects.create() if create else None)
+        return guests.first() or (Cart.objects.create() if create else None)
     with transaction.atomic():
+        # Locked: of several requests right after sign-in, only the first still finds a guest bag to take over.
+        guest = guests.select_for_update().first()
         mine = Cart.objects.select_for_update().filter(user=user, cart_status="active").first()
         if guest and mine is None:
             guest.user = user  # adopt the guest cart
