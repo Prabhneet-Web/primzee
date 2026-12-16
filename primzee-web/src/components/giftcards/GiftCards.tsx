@@ -7,6 +7,7 @@ import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { CopyCode } from "@/components/home/CopyCode";
+import { Logo } from "@/components/Logo";
 import { SuccessMark } from "@/components/SuccessMark";
 import { SignIn } from "@/components/SignIn";
 import { EmptyState, Icon } from "@/components/ui";
@@ -117,7 +118,7 @@ export function GiftCardShop({
     <div className="sform__side">
       {/* The card as it will arrive: value and name update as they're chosen. */}
       <div className="gcard" aria-hidden="true">
-        <span className="gcard__brand">Primzee</span>
+        <Logo />
         <b className="gcard__value">{money(amount, lang)}</b>
         <span className="gcard__for">{to.trim() ? t(g.previewFor, { name: to.trim() }) : g.previewAnyone}</span>
       </div>

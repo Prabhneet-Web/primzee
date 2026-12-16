@@ -50,6 +50,7 @@ import { useLeaveGuard } from "./format";
 import { Search } from "./Search";
 import { lang, setLang, t } from "./i18n";
 import { AppLoading, Loading, TopBar } from "./loading";
+import { Logo } from "./Logo";
 import { ErrorState, NoAccess } from "./states";
 
 type Todo = Schemas["Todo"];
@@ -381,7 +382,7 @@ export function Shell() {
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
       >
         <div className="sider-brand">
-          <span className="wordmark">PRIMZEE</span>
+          <Logo tone="white" />
           <small>{t("ADMIN")}</small>
         </div>
         <nav aria-label={t("Sections")}>

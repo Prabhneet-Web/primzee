@@ -6,6 +6,7 @@ import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { client, hasSession, unwrap } from "./api";
 import { t } from "./i18n";
+import { Logo } from "./Logo";
 
 export function useMe() {
   return useQuery({
@@ -55,9 +56,7 @@ export function Login() {
     <Flex justify="center" align="center" className="auth-screen">
       <Card className="auth-card">
         <Flex vertical gap={10} style={{ marginBottom: 28 }}>
-          <span className="wordmark" style={{ fontSize: 24 }}>
-            PRIMZEE
-          </span>
+          <Logo />
           <Typography.Title level={1} style={{ margin: 0 }}>
             {t("Admin sign in")}
           </Typography.Title>
@@ -122,9 +121,7 @@ function AuthCard({ title, children }: { title: string; children: ReactNode }) {
     <Flex justify="center" align="center" className="auth-screen">
       <Card className="auth-card">
         <Flex vertical gap={10} style={{ marginBottom: 28 }}>
-          <span className="wordmark" style={{ fontSize: 24 }}>
-            PRIMZEE
-          </span>
+          <Logo />
           <Typography.Title level={1} style={{ margin: 0 }}>
             {title}
           </Typography.Title>

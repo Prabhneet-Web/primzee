@@ -5,10 +5,11 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
-import { CARRIER, money, PAYMENT_METHOD, power, when } from "../format";
+import { CARRIER, itemLabel, money, PAYMENT_METHOD, when } from "../format";
 import { planBatches, type PackLine } from "../batches";
 import { t } from "../i18n";
 import { Loading } from "../loading";
+import { Logo } from "../Logo";
 import { State } from "../states";
 import { WarehouseSelect, shelfName, useHomeWarehouse, useWarehouses } from "../warehouse";
 
@@ -388,9 +389,7 @@ function Slip({ order: o, plan, warehouse }: { order: Order; plan: PackLine[]; w
     <section className="slip" aria-label={t("Packing slip {number}", { number: o.order_number })}>
       <Flex justify="space-between" align="flex-start" gap={16}>
         <div>
-          <span className="wordmark" style={{ fontSize: 22 }}>
-            PRIMZEE
-          </span>
+          <Logo />
           <h2 style={{ margin: "8px 0 0", fontSize: 20 }}>{o.order_number}</h2>
           <span>{when(o.placed_at)}</span>
           {from && (
@@ -445,7 +444,7 @@ function Slip({ order: o, plan, warehouse }: { order: Order; plan: PackLine[]; w
         <thead>
           <tr>
             <th scope="col">{t("Product")}</th>
-            <th scope="col">{t("Power")}</th>
+            <th scope="col">{t("Power or size")}</th>
             <th scope="col">{t("Boxes")}</th>
             <th scope="col">{packed.length ? t("Packed from shelf · batch") : t("Take from shelf · batch")}</th>
           </tr>
@@ -461,7 +460,7 @@ function Slip({ order: o, plan, warehouse }: { order: Order; plan: PackLine[]; w
                   {i.product_name} · {i.variant_name}
                   <div className="slip__code">{i.sku_code}</div>
                 </td>
-                <td className="num">{power(i.attributes.lens_power)}</td>
+                <td className="num">{itemLabel(i.item_label)}</td>
                 <td className="num">{i.quantity}</td>
                 <td className="num">{batches.length ? batches.map((b) => <div key={b}>{b}</div>) : "—"}</td>
               </tr>

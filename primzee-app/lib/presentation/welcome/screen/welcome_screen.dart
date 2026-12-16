@@ -10,7 +10,7 @@ import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/net_image.dart';
-import 'package:primzee/widgets/wordmark.dart';
+import 'package:primzee/widgets/logo.dart';
 
 /// The first time the app opens: full-screen slides as the home hero (photo, dark fade, headline), swiped or tapped
 /// through with Next, Skip at the top. Dark in both appearances, as the hero band.
@@ -47,7 +47,7 @@ class WelcomeScreen extends GetView<WelcomeController> {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: AlignmentDirectional.centerStart,
-                              child: Wordmark(color: c.onBand),
+                              child: const Logo(onBand: true),
                             ),
                           ),
                           // On the last slide Start shopping says the same.

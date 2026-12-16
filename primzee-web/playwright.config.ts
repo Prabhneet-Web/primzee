@@ -11,6 +11,11 @@ export default defineConfig({
     channel: process.env.CI ? undefined : "chrome", // locally: the installed Chrome
     trace: "retain-on-failure",
   },
+  // The category test changes what the whole shop sells, so it waits for the others.
+  projects: [
+    { name: "shop", testIgnore: /categories/ },
+    { name: "categories", testMatch: /categories/, dependencies: ["shop"] },
+  ],
   webServer: {
     command: "npm run start -- -p 3100",
     url: "http://localhost:3100/en",

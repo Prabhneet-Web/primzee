@@ -16,7 +16,7 @@ import 'package:primzee/widgets/lens_art.dart';
 import 'package:primzee/widgets/link_button.dart';
 import 'package:primzee/widgets/rich_words.dart';
 import 'package:primzee/widgets/swatches.dart';
-import 'package:primzee/widgets/wordmark.dart';
+import 'package:primzee/widgets/logo.dart';
 
 /// The Try on tab, the try-on's own dark stage: the chosen shade as a glowing lens, every shade the camera can show
 /// to pick from, and one clear "Open the camera" (it starts only then, never on its own).
@@ -46,7 +46,7 @@ class TryOnIntroScreen extends StatelessWidget {
           foregroundColor: c.onBand,
           shape: const Border(),
           systemOverlayStyle: SystemUiOverlayStyle.light,
-          title: Wordmark(color: c.onBand),
+          title: const Logo(onBand: true),
         ),
         // Clear of the tab bar, which the pages run under (SafeArea reads its height).
         bottomNavigationBar: SafeArea(

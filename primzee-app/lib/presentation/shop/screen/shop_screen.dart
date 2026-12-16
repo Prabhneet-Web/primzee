@@ -26,7 +26,7 @@ import 'package:primzee/widgets/rich_words.dart';
 import 'package:primzee/widgets/shop_banner_strip.dart';
 import 'package:primzee/widgets/shop_filters_sheet.dart';
 import 'package:primzee/widgets/wishlist_button.dart';
-import 'package:primzee/widgets/wordmark.dart';
+import 'package:primzee/widgets/logo.dart';
 
 /// Every shade, or one facet's, as the website's shop: the page title and its words, the "Shop: header" banner,
 /// search, colour chips, then the count, Filters and Sort, then the results. The Shop tab is the page with no facet.
@@ -72,7 +72,7 @@ class ShopScreen extends GetView<ShopController> {
       ),
     );
     return PageScaffold(
-      barTitle: const Wordmark(),
+      barTitle: const Logo(),
       actions: const [WishlistButton(), SizedBox(width: 4)],
       eyebrow: t('common.shop'),
       title: controller.title,

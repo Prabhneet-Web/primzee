@@ -19,7 +19,7 @@ import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/rich_words.dart';
 import 'package:primzee/widgets/section_card.dart';
 import 'package:primzee/widgets/summary_row.dart';
-import 'package:primzee/widgets/wordmark.dart';
+import 'package:primzee/widgets/logo.dart';
 
 /// The Bag tab: how many pieces, free delivery progress, each line on its own card, the summary, and Secure
 /// checkout pinned at the bottom.
@@ -30,7 +30,7 @@ class BagScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final service = CartService.to, c = context.colors;
     return PageScaffold(
-      barTitle: const Wordmark(),
+      barTitle: const Logo(),
       title: t('bag.heading'),
       note: () {
         final n = service.cart.value?.itemCount ?? 0;

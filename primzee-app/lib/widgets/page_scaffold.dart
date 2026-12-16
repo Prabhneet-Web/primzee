@@ -39,7 +39,7 @@ class PageScaffold extends StatelessWidget {
   /// Above the eyebrow: a new order's check mark.
   final Widget? badge;
 
-  /// Always in the bar in place of the scrolled title (a tab's wordmark), and buttons at its end.
+  /// Always in the bar in place of the scrolled title (a tab's logo), and buttons at its end.
   final Widget? barTitle;
   final List<Widget>? actions;
 

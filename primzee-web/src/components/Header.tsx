@@ -10,6 +10,7 @@ import type { Locale } from "@/lib/api";
 import { money, t } from "@/lib/format";
 
 import { useCommerce } from "./commerce";
+import { Logo } from "./Logo";
 import { useShop } from "./providers";
 import { TryOnLink } from "./TryOn";
 import { Icon } from "./ui";
@@ -191,9 +192,8 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
             >
               <Icon name="menu" size={22} />
             </button>
-            <Link className="logo" href={base}>
-              <span className="logo__w">Primzee</span>
-              <span className="logo__s">{d.common.brandTagline}</span>
+            <Link className="header__logo" href={base}>
+              <Logo bar />
             </Link>
           </div>
           {/* Try on always sits in the middle of the menu, whatever links staff set (owner, 2026-11-22). */}
@@ -323,10 +323,7 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
           onClick={closeOnLink}
         >
           <div className="mmenu__top">
-            <span className="logo">
-              <span className="logo__w">Primzee</span>
-              <span className="logo__s">{d.common.brandTagline}</span>
-            </span>
+            <Logo tone="black" />
             <button
               type="button"
               className="iconbtn"

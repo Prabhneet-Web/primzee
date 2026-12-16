@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Almarai, Amiri, Manrope, Playfair_Display } from "next/font/google";
-import type { CSSProperties } from "react";
 
 import { CommerceProvider } from "@/components/commerce";
 import { CookieBanner } from "@/components/CookieBanner";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
+import { Logo } from "@/components/Logo";
 import { Motion } from "@/components/Motion";
 import { ShopProvider } from "@/components/providers";
 import { Visit } from "@/components/Track";
@@ -144,13 +144,11 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
         </ShopProvider>
         <div id="intro" className="intro on-dark" aria-hidden="true">
           <div>
-            <p className="intro__word">
-              {"PRIMZEE".split("").map((ch, i) => (
-                <span key={i} style={{ "--i": i } as CSSProperties}>
-                  {ch}
-                </span>
-              ))}
-            </p>
+            <div className="intro__word">
+              <span>
+                <Logo />
+              </span>
+            </div>
             <span className="intro__bar">
               <i />
             </span>

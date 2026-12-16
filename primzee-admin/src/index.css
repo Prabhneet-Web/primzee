@@ -151,10 +151,8 @@ h3.ant-typography,
   font-weight: 600;
 }
 
-.wordmark {
-  font-family: "Playfair Display", Georgia, serif;
-  font-weight: 500;
-  letter-spacing: 0.18em;
+.logo {
+  display: block;
 }
 
 /* ui-ux-pro-max: a visible 2px focus ring everywhere, keyboard only. */
@@ -232,13 +230,9 @@ h3.ant-typography,
 }
 .sider-brand {
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
   gap: 10px;
-  padding: 22px 24px 18px;
-  color: #fff;
-}
-.sider-brand .wordmark {
-  font-size: 19px;
+  padding: 22px 24px 14px;
 }
 .sider-brand small {
   font-size: 11px;
@@ -1202,7 +1196,7 @@ main .ant-picker {
   padding: 28px 24px;
   background: radial-gradient(900px 420px at 50% 0%, #f3ecf1 0%, transparent 70%), var(--page);
 }
-.state-screen > .wordmark {
+.state-screen > .logo {
   justify-self: center;
 }
 .state-screen > main {

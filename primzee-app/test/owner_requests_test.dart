@@ -17,6 +17,7 @@ import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
+import 'package:primzee/widgets/logo.dart';
 
 import 'catalogue.dart';
 import 'harness.dart';
@@ -311,7 +312,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     final headline = tester.getRect(find.textContaining('لونٌ'));
-    final logo = tester.getRect(find.text('PRIMZEE'));
+    final logo = tester.getRect(find.byType(Logo));
     final next = tester.getRect(find.text('التالي'));
     expect(headline.top, greaterThan(logo.bottom));
     expect(headline.bottom, lessThan(next.top));

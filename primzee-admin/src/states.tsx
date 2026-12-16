@@ -4,7 +4,7 @@
  * - <State>: the layout, for any message (no access, nothing to print...).
  * - <ErrorState>: a failed load, worded from what failed: no internet, the server not answering, no access, not
  *   found, the server's own fault, or the API's sentence for anything else.
- * - page: the whole screen (the admin couldn't even load who you are), with the wordmark above it.
+ * - page: the whole screen (the admin couldn't even load who you are), with the logo above it.
  */
 import { CompassOutlined, DisconnectOutlined, LockOutlined, WarningOutlined, WifiOutlined } from "@ant-design/icons";
 import { Button, Flex } from "antd";
@@ -13,6 +13,7 @@ import { Link } from "react-router";
 
 import { ApiFailure } from "./api";
 import { t } from "./i18n";
+import { Logo } from "./Logo";
 
 type Tone = "plain" | "danger" | "warning";
 
@@ -50,7 +51,7 @@ export function State({
   if (!page) return body;
   return (
     <div className="state-screen">
-      <span className="wordmark">PRIMZEE</span>
+      <Logo />
       <main>{body}</main>
     </div>
   );

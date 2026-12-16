@@ -534,8 +534,9 @@ body.hdr-hidden .pdp__info,body.hdr-hidden .summary{top:24px}
 /* ============ INTRO / CURSOR / FLY ============ */
 .intro{position:fixed;inset:0;z-index:300;background:var(--bg);color:var(--fg);display:grid;place-items:center;clip-path:inset(0);transition:clip-path 1.2s var(--ease-io);cursor:pointer}
 .intro.out{clip-path:inset(0 0 100% 0)}
-.intro__word{display:flex;justify-content:center;overflow:hidden;margin:0;font:var(--hw) clamp(44px,10.5vw,140px)/1 var(--serif);letter-spacing:.18em;padding-block:0 .08em;padding-inline:.18em 0}
-.intro__word span{display:inline-block;transform:translateY(115%);animation:introUp 1.2s var(--ease-out) forwards;animation-delay:calc(var(--i) * 80ms + .15s)}
+.intro__word{display:flex;justify-content:center;overflow:hidden}
+.intro__word .logo{width:min(72vw,380px)}
+.intro__word span{display:inline-block;transform:translateY(115%);animation:introUp 1.2s .15s var(--ease-out) forwards}
 .intro__bar{display:block;width:200px;height:1px;margin:32px auto 20px;background:color-mix(in srgb,var(--fg) 15%,transparent);overflow:hidden}
 .intro__bar i{display:block;height:100%;background:var(--gold);transform:scaleX(0);transform-origin:left;animation:introBar 1.2s .25s var(--ease-io) forwards}
 .intro__sub{margin:0;text-align:center;font:500 12px var(--sans);letter-spacing:.38em;text-transform:uppercase;color:var(--muted);opacity:0;animation:fade 1s .8s var(--ease) forwards}
@@ -563,7 +564,6 @@ body.hdr-hidden .pdp__info,body.hdr-hidden .summary{top:24px}
 .js [data-reveal]:not(.in) .eye__line{stroke-dashoffset:1300}
 .js [data-reveal]:not(.in) .eye__crease{stroke-dashoffset:540}
 .js [data-reveal]:not(.in) .eye__lashes path,.js [data-reveal]:not(.in) .eye__iris{opacity:0}
-.card[data-reveal]{--d:calc(var(--i,0) * 100ms)}
 .instant,.instant .wi,.instant span,.instant img{transition:none!important}
 ::view-transition-old(root){animation:fadeOut .4s var(--ease) both}
 ::view-transition-new(root){animation:vtIn .7s var(--ease-out) both}
@@ -738,8 +738,6 @@ h1,h2{text-wrap:balance}
 .header__in{grid-template-columns:auto minmax(0,1fr) auto;gap:24px}
 .header__left{gap:4px}
 .header__right{grid-column:3}
-.logo{display:inline-flex;align-items:center;padding:6px 0;margin:0;color:var(--fg)}
-.logo__w{font:500 25px/1 var(--em);font-style:normal;letter-spacing:.2em;text-transform:uppercase}
 .nav{justify-content:center;align-items:center;gap:clamp(18px,2.2vw,34px)}
 .nav>button,
 .nav>a{display:inline-flex;align-items:center;gap:6px;font:600 14.5px/1 var(--sans);letter-spacing:-.005em;text-transform:none;padding:12px 0;color:var(--fg-2)}
@@ -748,7 +746,6 @@ h1,h2{text-wrap:balance}
 
 .mmenu__links button,
 .mmenu__links a{font:600 26px/1.15 var(--sans);letter-spacing:-.03em;padding:16px 0}
-.mmenu__top .logo__w{font-size:20px}
 .search__form input{font-size:clamp(28px,4vw,46px)}
 
 /* section scaffolding */
@@ -811,7 +808,7 @@ h1,h2{text-wrap:balance}
   
 }
 @media (hover:none){
-  .card__quick{display:grid;place-items:center;inset-inline-start:auto;inset-inline-end:10px;bottom:10px;width:44px;min-height:44px;height:44px;padding:0;border-radius:50%;transform:none}
+  .card__quick{display:grid;place-items:center;inset-inline:auto;right:10px;bottom:10px;width:44px;min-height:44px;height:44px;padding:0;border-radius:50%;transform:none}
   .card__quick span{display:none}
 }
 .card__body{padding:16px 4px 0;display:grid;gap:6px}
@@ -856,7 +853,6 @@ h1,h2{text-wrap:balance}
 
 /* footer: light */
 .footer{background:var(--bg-2);border-top:0;color:var(--fg-2)}
-.footer .logo{margin-bottom:16px}
 .footer__blurb{font-weight:400}
 .footer h3{font:700 12px var(--sans);letter-spacing:.14em;color:var(--fg)}
 .footer li button,
@@ -923,14 +919,9 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 .nav>button,
 .nav>a{font:600 12.5px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
 
-.logo{display:grid;justify-items:center;gap:7px;padding:0}
-.logo__w{font:500 31px/1 var(--serif);letter-spacing:.24em;padding-inline-start:.24em}
-.logo__s{font:600 12px/1 var(--sans);letter-spacing:.42em;padding-inline-start:.42em;text-transform:uppercase;color:var(--fg-2)}
 
 .mmenu__links button,
 .mmenu__links a{font:500 30px/1.15 var(--serif);letter-spacing:-.01em}
-.mmenu__top .logo{justify-items:start}
-.mmenu__top .logo__w,.footer .logo__w,.footer .logo__s{padding-inline-start:0}
 
 /* hero: dark editorial, framed portrait, live picker */
 .hero{background:var(--bg);color:var(--fg);padding:clamp(28px,3.4vw,56px) 0 clamp(56px,6vw,96px)}
@@ -947,8 +938,6 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 .card__media{aspect-ratio:4/5.2;border-radius:var(--leaf)}
 .card__vis .lens{width:60%;margin-top:10%}
 .card__body{padding:18px 2px 0;gap:4px;grid-template-columns:minmax(0,1fr)} /* a long name wraps: never wider than the card */
-.card__kicker{font:700 12px/1.3 var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
-.card__kicker.is-sale{color:var(--sale)}
 .card__row{align-items:center;flex-wrap:nowrap}
 .card__title{font:500 20px/1.2 var(--serif);letter-spacing:-.01em}
 .card__row .card__wish{position:static;flex-shrink:0;margin-block:-6px -6px;margin-inline:0 -10px;background:transparent}
@@ -978,7 +967,6 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 
 /* footer: black */
 .footer{background:var(--bg);color:var(--fg-2)}
-.footer .logo{justify-items:start}
 .footer .nl{background:transparent;border-color:var(--line-2)}
 .footer .nl input{color:var(--fg)}
 
@@ -991,15 +979,11 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 @media (max-width:960px){
   :root{--header:64px}
   
-  .logo{gap:5px}
-  .logo__w{font-size:22px;letter-spacing:.2em;padding-inline-start:.2em}
-  .logo__s{font-size:7.5px;letter-spacing:.34em;padding-inline-start:.34em}
 }
 @media (max-width:760px){
   .fam{flex:0 0 38vw}
   .fam b{font-size:20px}
   .card__title{font-size:17px}
-  .card__kicker{font-size:12px;letter-spacing:.14em}
 }
 /* ============ v9: client photography in leaf frames ============ */
 :root{--leaf:clamp(52px,6.6vw,100px) 16px clamp(52px,6.6vw,100px) 16px;--leaf-sm:clamp(40px,4.8vw,70px) 14px clamp(40px,4.8vw,70px) 14px}
@@ -1021,10 +1005,6 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 .shot--wide img{transform-origin:12% 50%;transform:scale(1.12)}
 @media (max-width:760px){.card__row{flex-direction:row;align-items:flex-start;gap:6px}}
 /* ============ v13: PuraLenses brand labels ============ */
-.card__kicker{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 8px}
-.card__brand{color:var(--fg);letter-spacing:.24em}
-.card__flag{color:var(--gold)}
-.card__flag.is-sale{color:var(--sale)}
 .pdp__brand{margin:18px 0 8px;font:500 20px/1 var(--serif);letter-spacing:.24em;text-transform:uppercase}
 .brandtag{display:block;margin-bottom:4px;font:700 12px/1.3 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--gold)}
 
@@ -1038,7 +1018,6 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 .chip,.card__cmp{min-height:44px}
 .textbtn,.skip{min-height:44px}
 .note a{text-decoration:underline;text-underline-offset:3px} /* a link inside a sentence: not colour alone */
-.header .logo{min-height:44px;align-content:center}
 .card__title a{display:inline-block;padding-block:12px;margin-block:-12px} /* 44px to tap, same layout */
 @media (pointer:coarse){.footer li a,.footer li button{display:inline-flex;align-items:center;min-height:44px}}
 [dir=rtl] .progress{transform-origin:right}
@@ -1124,12 +1103,16 @@ body.has-tray .cookie{bottom:110px}
 .empty{padding:clamp(36px,5vw,64px) 20px}
 .empty :is(h1,h2){font-size:clamp(28px,3vw,40px);margin:12px 0 10px}
 
+/* the logo: an image, 180px at its narrowest (brand guide); the symbol alone on the smallest phones (Logo.tsx) */
+.logo{display:block;width:180px;height:auto}
+.header__logo{display:grid;align-content:center;min-height:44px}
+@media (min-width:1280px){.header .logo{width:200px}}
+@media (max-width:374px){.header__logo .logo{width:auto;height:36px}}
+.footer__tag{margin:14px 0 16px;font:600 12px/1.3 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--fg-2)}
+
 /* header: logo at the start, the colours, then Try on and the icons */
 .header__in{grid-template-columns:auto minmax(0,1fr) auto;gap:clamp(16px,2vw,32px)}
 .header__left{gap:4px}
-.header .logo{justify-items:start;gap:5px}
-.header .logo__w{font-size:24px;letter-spacing:.2em;padding-inline-start:0}
-.header .logo__s{letter-spacing:.2em;padding-inline-start:0}
 .nav{justify-content:center;gap:clamp(12px,1.5vw,24px)}
 .nav>a{font:600 14px/1 var(--sans);letter-spacing:0;text-transform:none;white-space:nowrap}
 .nav__try{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.1);color:var(--fg);font:600 13.5px/1 var(--sans);white-space:nowrap;transition:background-color .25s}
@@ -1147,9 +1130,6 @@ body.has-tray .cookie{bottom:110px}
 /* small phones (320 to 400): menu, wordmark, Try on, search and bag on one row, nothing off the edge */
 @media (max-width:400px){
   .header__in{column-gap:6px;padding-inline:12px}
-  .header__right{gap:0}
-  .header .logo__w{font-size:18px;letter-spacing:.12em}
-  .header .logo__s{display:none}
   .btn{max-width:100%;white-space:normal;text-align:center;line-height:1.25;padding:10px 20px} /* long labels wrap */
 }
 /* Try on, the menu's one action: a plum pill in the middle of the row (a plum circle in the phone bar) */
@@ -1356,7 +1336,6 @@ body:has(.cookie) .buybar{display:none!important} /* the cookie choice comes fir
 [dir=rtl] .perks__go{scale:-1 1}
 /* Gift card: the card as it will arrive */
 .gcard{position:relative;display:grid;align-content:space-between;gap:10px;aspect-ratio:1.586;max-width:380px;margin:0 0 28px;padding:22px 24px;border-radius:20px;color:#fff;background:radial-gradient(120% 90% at 100% 0%,#8C4C7C 0%,#5A2D4E 46%,#2A1426 100%);box-shadow:0 30px 50px -30px rgba(42,20,38,.8)}
-.gcard__brand{font:500 18px/1 var(--serif);letter-spacing:.24em;text-transform:uppercase}
 .gcard__value{font:500 clamp(34px,4vw,46px)/1 var(--serif)}
 .gcard__for{font:600 14px var(--sans);color:rgba(255,255,255,.82);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* gift card: the preview stays beside the form while it's filled in; the balance check under it */
@@ -1371,7 +1350,7 @@ body:has(.cookie) .buybar{display:none!important} /* the cookie choice comes fir
 /* Offers page: the code chosen in Admin, one slim band under the title */
 .offerstrip{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin-top:20px;padding:16px clamp(18px,2.4vw,28px);border-radius:20px;background:radial-gradient(120% 140% at 100% 0%,#8C4C7C 0%,#5A2D4E 46%,#2A1426 100%)}
 .offerstrip p{margin:0;font-size:15.5px;line-height:1.5;color:var(--fg-2)}
-.offerstrip b{font:500 clamp(20px,2vw,24px)/1.2 var(--serif);color:var(--fg);margin-inline-end:6px}
+.offerstrip b{font:500 clamp(20px,2vw,24px)/1.2 var(--serif);color:var(--fg);margin-inline-end:6px;font-variant-numeric:lining-nums}
 /* Toolbar controls (sort, power, search) share the chips' pill: a border, inner padding, never bare text on a line */
 .select--inline select{border:1px solid var(--line-2);border-radius:999px;background-color:var(--bg);padding-inline:18px 40px;background-position:right 16px center;font:500 16px var(--sans)}
 [dir=rtl] .select--inline select{background-position:left 16px center}
@@ -1430,9 +1409,7 @@ body:has(.cookie) .buybar{display:none!important} /* the cookie choice comes fir
   .shopbanner__phone{display:block}
 }
 /* Shop results loading: hold the toolbar's and a screen of products' space so nothing below jumps */
-.shopbar__in--wait{min-height:74px}
 .grid--wait{min-height:100svh}
-@media (max-width:760px){.shopbar__in--wait{min-height:120px}}
 
 /* Loading (components/Skeleton.tsx): the page's own layout in grey, shown only after a quarter of a second. */
 .sk-wait{animation:fade .2s var(--ease) .25s both}
@@ -1441,8 +1418,6 @@ body:has(.cookie) .buybar{display:none!important} /* the cookie choice comes fir
 .sk-line{border-radius:4px}
 .sk-stack{display:flex;flex-direction:column;gap:10px}
 .sk-head{gap:16px;margin-block:clamp(16px,3vw,32px) clamp(20px,3vw,36px)}
-.sk-chips{margin-bottom:clamp(24px,3vw,40px)}
-.sk-chip{block-size:42px;border-radius:999px}
 .sk-swatch{inline-size:44px;block-size:44px;border-radius:50%}
 .sk-thumb{inline-size:72px;aspect-ratio:4/5;flex:none}
 .sk-row{display:flex;align-items:center;gap:18px;padding:22px 0;border-bottom:1px solid var(--line)}

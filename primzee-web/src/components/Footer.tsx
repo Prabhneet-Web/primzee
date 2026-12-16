@@ -4,7 +4,8 @@ import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import { t } from "@/lib/format";
 
-import type { Family } from "./Header";
+import type { Family, Shelf } from "./Header";
+import { Logo } from "./Logo";
 import { NewsletterForm } from "./NewsletterForm";
 
 export function Footer({
@@ -54,10 +55,8 @@ export function Footer({
       <div className="wrap">
         <div className="footer__grid">
           <div>
-            <p className="logo">
-              <span className="logo__w">Primzee</span>
-              <span className="logo__s">{d.common.brandTagline}</span>
-            </p>
+            <Logo />
+            <p className="footer__tag">{d.common.brandTagline}</p>
             <p className="footer__blurb">{f.blurb}</p>
             {newsletter && <NewsletterForm lang={lang} d={f} />}
           </div>

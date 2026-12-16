@@ -21,7 +21,7 @@ import 'package:primzee/widgets/recently_viewed.dart';
 import 'package:primzee/widgets/search_button.dart';
 import 'package:primzee/widgets/wishlist_button.dart';
 import 'package:primzee/widgets/grid_skeleton.dart';
-import 'package:primzee/widgets/wordmark.dart';
+import 'package:primzee/widgets/logo.dart';
 import 'package:primzee/widgets/load_failed.dart';
 import 'package:primzee/widgets/glass.dart';
 import 'package:primzee/utils/shades.dart';
@@ -61,7 +61,7 @@ class HomeScreen extends GetView<HomeController> {
             // Light icons on the hero's photo and at night; dark ones on the white page by day.
             systemOverlayStyle: over || !c.isDay ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
             leading: const SearchButton(),
-            title: Wordmark(color: over ? c.onBand : null),
+            title: Logo(onBand: over),
             actions: const [WishlistButton(), SizedBox(width: 4)],
           );
         }),

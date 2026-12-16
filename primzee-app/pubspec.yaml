@@ -41,6 +41,7 @@ flutter:
 
   assets:
     - assets/words/
+    - assets/logo/
     - assets/fonts/
 
   fonts:

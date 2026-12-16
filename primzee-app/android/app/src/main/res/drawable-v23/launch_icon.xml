@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ splash icon: the wordmark at its own size on a 288dp canvas, so the system doesn't stretch it. -->
+<!-- Android 12+ splash icon: the logo at its own size on a 288dp canvas, so the system doesn't stretch it. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
         android:width="288dp"
@@ -8,10 +8,10 @@
             <solid android:color="@android:color/transparent" />
         </shape>
     </item>
-    <!-- Smaller than the launch screen's wordmark: Android crops its splash icon to a circle. -->
+    <!-- Within the circle Android crops its splash icon to. -->
     <item
-        android:width="96dp"
-        android:height="15dp"
-        android:drawable="@drawable/launch_wordmark"
+        android:width="160dp"
+        android:height="74dp"
+        android:drawable="@drawable/launch_logo"
         android:gravity="center" />
 </layer-list>

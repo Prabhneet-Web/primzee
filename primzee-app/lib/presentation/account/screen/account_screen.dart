@@ -14,7 +14,7 @@ import 'package:primzee/widgets/menu_row.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/section_card.dart';
 import 'package:primzee/widgets/stat_card.dart';
-import 'package:primzee/widgets/wordmark.dart';
+import 'package:primzee/widgets/logo.dart';
 
 /// The Account tab, as the website's account page. Signed out: Sign in on a panel, why sign in, and tracking an
 /// order without an account. Signed in: the welcome, wallet and points at a glance, every account page, the
@@ -26,7 +26,7 @@ class AccountScreen extends GetView<AccountController> {
   Widget build(BuildContext context) {
     final c = context.colors, auth = AuthService.to, words = WordsService.to;
     return PageScaffold(
-      barTitle: const Wordmark(),
+      barTitle: const Logo(),
       eyebrow: t('account.eyebrow'),
       title: t('account.title'),
       note: () {

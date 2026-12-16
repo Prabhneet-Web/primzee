@@ -128,6 +128,14 @@ One primary (`.btn`) per view; secondary actions use `.btn--ghost` or `.link`.
 
 **Style:** Editorial luxury minimal. Noir and white bands, a plum accent, a serif display with italic emphasis, real photography, and a tight, even rhythm (see the spacing rule).
 
+### Logo (owner, 2026-12-16)
+
+The designer's files, never retyped: **white on dark** (header, footer, intro, gift card, the app at night), **black on light** (phone menu, Admin sign-in, packing slips, the app by day). No tagline beside it: it keeps clear space the height of its letters on every side, so the tagline sits lower in the footer and the intro.
+
+- Horizontal logo: 180px at its narrowest (200px from 1280px up). Below that the symbol stands alone, in its small-size drawing (phones under 375px, browser tabs, app icons: on `#0A0A0B`).
+- Stacked logo: the app's launch screen.
+- Use `<Logo>`: `primzee-web/src/components/Logo.tsx`, `primzee-admin/src/Logo.tsx`, `primzee-app/lib/widgets/logo.dart`. The images are the supplied PNGs trimmed and scaled (about 10 KB; the supplied SVGs are 2 MB).
+
 ### Page Pattern
 
 **Header (owner, 2026-11-22, replaces colour-first).** Logo at the start; then one row of text links that staff edit in Admin › Settings › Website (`header_links`, defaults All shades, Bestsellers, Offers, Gift cards, About); then language, search, account, wishlist and bag. **Try on always sits in the middle of the row**, whatever links staff set (the website inserts it at half the list). It is the menu's one action: a plum gradient pill with a soft glow, camera icon and label; below 1024px the row folds into the menu button and Try on stays in the bar as a plum circle. It opens the camera try-on when it has the shade, otherwise the shade's page with its preview. Bestsellers (`/shop/bestsellers`) and Offers (`/shop/offers`, only shades below their was-price, with the code chosen in Admin) are real pages; a colour picked inside one stays inside it (`?family=`). The colour families live in the shop filters, the phone menu tiles and the search panel, not the top row. Links never wrap.

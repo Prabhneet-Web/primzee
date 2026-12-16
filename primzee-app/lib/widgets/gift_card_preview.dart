@@ -5,6 +5,7 @@ import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_radius.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/widgets/logo.dart';
 
 /// The gift card as it will arrive, and after paying as it was sent: the website's plum card with a band of light
 /// across it, the value, who it's for, the first lines of the message and the day it goes. Hidden from screen
@@ -55,7 +56,7 @@ class GiftCardPreview extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Text('PRIMZEE', style: context.text.headlineSmall.copyWith(color: c.onBand, letterSpacing: 5)),
+                    const Logo(onBand: true),
                     const Spacer(),
                     Icon(AppIcons.gift, color: soft, size: 22),
                   ],
