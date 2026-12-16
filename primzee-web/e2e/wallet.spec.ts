@@ -9,6 +9,7 @@ import { API, SHOP, shopper, signIn } from "./shopper";
  * at the top of the account. The shop is opened on the API's host: its sign-in cookies are SameSite=Lax.
  */
 test.use({ reducedMotion: "reduce" });
+test.describe.configure({ mode: "default" }); // one at a time: two of them change the shop's wallet settings
 
 const PRODUCT = "/p/puralenses-diamond-silver-mist";
 
@@ -52,12 +53,12 @@ test("wallet: by the account icon, in the bag, used by itself at checkout, and a
 
   await page.goto(`${SHOP}/en/account`);
   const strip = page.getByRole("group", { name: "Your wallet and points" });
-  await expect(strip.getByRole("button", { name: /Wallet\s+QAR\s?70/ })).toBeVisible();
+  await expect(strip.getByRole("link", { name: /Wallet\s+QAR\s?70/ })).toBeVisible();
   await expect(strip.getByText(/QAR\s?20 expires/)).toBeVisible();
   await expectAccessible(page);
-  await live(strip.getByRole("button", { name: /Wallet/ }));
-  await strip.getByRole("button", { name: /Wallet/ }).click();
-  await expect(page.getByRole("tab", { name: "Wallet" })).toHaveAttribute("aria-selected", "true");
+  await live(strip.getByRole("link", { name: /Wallet/ }));
+  await strip.getByRole("link", { name: /Wallet/ }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Wallet", exact: true })).toBeVisible();
 });
 
 test.describe("on a phone, in Arabic", () => {

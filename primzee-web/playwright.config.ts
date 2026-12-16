@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
+import { SHOP } from "./e2e/shopper";
+
 /** E2E against a production build (`next start`) and a running API (CI starts both). */
 export default defineConfig({
   testDir: "e2e",
@@ -7,7 +9,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: "http://localhost:3100",
+    baseURL: SHOP,
     channel: process.env.CI ? undefined : "chrome", // locally: the installed Chrome
     trace: "retain-on-failure",
   },

@@ -14,7 +14,9 @@ test("a return: approve, record the boxes, refund to the card", async ({ page })
 
   await page.getByRole("button", { name: "Approve" }).click();
   await page.getByRole("dialog", { name: "Approve this return?" }).getByRole("button", { name: "Approve" }).click();
-  await expect(page.getByText("Return approved. The customer has been emailed.")).toBeVisible();
+  await expect(
+    page.getByText("Return approved. A message goes to the customer where we can reach them."),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Boxes arrived" }).click();
   await page.getByRole("dialog", { name: "What came back?" }).getByRole("button", { name: "Save" }).click();

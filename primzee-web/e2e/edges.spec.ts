@@ -39,7 +39,7 @@ async function orderRequest(page: Page): Promise<Record<string, string>> {
   await page.locator("#power:visible").selectOption("0");
   await page.getByRole("button", { name: /^Add to bag/ }).click();
   await expect(page.getByRole("dialog", { name: /Your bag/ })).toBeVisible();
-  await page.goto("/en/checkout", { referer: "http://localhost:3100/en/bag" }); // from the bag, as a click would
+  await page.goto("/en/checkout", { referer: `${SHOP}/en/bag` }); // from the bag, as a click would
   await page.locator("#phone_number").fill(s.phone);
   await page.locator("#recipient_name").fill("Test Shopper");
   await page.locator("#zone_number").fill("66");
@@ -52,7 +52,7 @@ async function orderRequest(page: Page): Promise<Record<string, string>> {
 test("tracking: without analytics consent nothing about where you came from is kept or sent", async ({ page }) => {
   await consent(page, false);
   await page.goto(LANDING);
-  await page.goto(PRODUCT, { referer: "http://localhost:3100/en" });
+  await page.goto(PRODUCT, { referer: `${SHOP}/en` });
   expect(await page.evaluate(() => localStorage.getItem("primzee-landing"))).toBeNull();
   const sent = await orderRequest(page);
   expect([sent.utm_source, sent.utm_medium, sent.utm_campaign]).toEqual(["", "", ""]);
@@ -65,14 +65,14 @@ test("tracking: with consent the first arrival goes with the order; withdrawing 
   await page.goto(LANDING);
   await expect.poll(() => page.evaluate(() => localStorage.getItem("primzee-landing"))).toContain("Instagram");
   await page.goto("/en?utm_source=tiktok", { referer: "https://tiktok.com/" }); // a later arrival doesn't replace it
-  await page.goto(PRODUCT, { referer: "http://localhost:3100/en" });
+  await page.goto(PRODUCT, { referer: `${SHOP}/en` });
   const sent = await orderRequest(page);
   expect([sent.utm_source, sent.utm_medium, sent.utm_campaign]).toEqual(["Instagram", "social", "Eid-26"]);
 
   await page.goto("/en/privacy#cookies");
   await page.getByRole("button", { name: "Necessary only" }).click();
   expect(await page.evaluate(() => localStorage.getItem("primzee-landing"))).toBeNull();
-  await page.goto(PRODUCT, { referer: "http://localhost:3100/en" });
+  await page.goto(PRODUCT, { referer: `${SHOP}/en` });
   const after = await orderRequest(page);
   expect([after.utm_source, after.utm_medium, after.utm_campaign]).toEqual(["", "", ""]);
 });
@@ -85,7 +85,7 @@ test("tracking: analytics allowed after landing still credits the link that brou
   await live(accept);
   await accept.click();
   await page.reload(); // the page's memory is gone; only what was kept remains
-  await page.goto(PRODUCT, { referer: "http://localhost:3100/en" });
+  await page.goto(PRODUCT, { referer: `${SHOP}/en` });
   const sent = await orderRequest(page);
   expect([sent.utm_source, sent.utm_medium, sent.utm_campaign]).toEqual(["Instagram", "social", "Eid-26"]);
 });

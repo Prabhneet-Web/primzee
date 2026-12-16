@@ -36,7 +36,7 @@ test("gift cards: signed out asks to sign in; bought without their email, the co
   await expectAccessible(page);
 
   await page.goto(`${SHOP}/en/account?tab=gift-cards`);
-  await expect(page.getByRole("tab", { name: "Gift cards" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { level: 2, name: "Gift cards" })).toBeVisible();
   await expect(page.locator(".orow--gift")).toContainText("For Huda");
   await expect(page.locator(".orow--gift .giftcode b")).toHaveText(value);
   await expectAccessible(page);

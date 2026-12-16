@@ -15,7 +15,7 @@ test("settings: switch a payment method off for checkout, then back to the defau
   const config = async () => (await (await page.request.get(`${API}/store/app-config`)).json()).payment_methods;
   expect(await config()).toEqual(["card", "google_pay", "cash_on_delivery"]);
 
-  await page.getByRole("button", { name: "Use default" }).click();
+  await page.locator("#setting-payment_methods").getByRole("button", { name: "Use default" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Use default" }).click(); // asks first
   await expect(page.getByText("Payment methods at checkout: back to the default.")).toBeVisible();
   expect(await config()).toContain("apple_pay");

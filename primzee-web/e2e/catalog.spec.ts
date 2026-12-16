@@ -141,7 +141,7 @@ test("shop: colours in the header, one row (count, Filters, Sort), the rest in a
   await page.goto("/en/shop");
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(10);
   await expect(page.locator(".shopbar__count:visible")).toHaveText("10 styles");
-  await page.getByRole("group", { name: "Filter by colour family" }).getByRole("button", { name: "Green" }).click();
+  await page.getByRole("navigation", { name: "Filter by colour family" }).getByRole("link", { name: "Green" }).click();
   await expect(page).toHaveURL(/\/en\/shop\/green$/);
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(2);
   // Power and the rest live in the Filters panel; nothing applies until "Show results".
@@ -180,7 +180,7 @@ test("menu: Bestsellers lists the most sold first, Offers only what's on sale", 
   await expect(nav.getByRole("link", { name: "Offers" })).toHaveAttribute("aria-current", "page");
   await expect(names).toHaveCount(sale.length);
   // A colour picked inside Offers stays inside Offers.
-  await page.getByRole("group", { name: "Filter by colour family" }).getByRole("button", { name: "Brown" }).click();
+  await page.getByRole("navigation", { name: "Filter by colour family" }).getByRole("link", { name: "Brown" }).click();
   await expect(page).toHaveURL(/\/en\/shop\/offers\?family=brown$/);
   const brown = (await (await page.request.get(`${api}&on_sale=true&attributes[color_family]=brown`)).json()).count;
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(brown);

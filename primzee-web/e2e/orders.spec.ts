@@ -81,7 +81,7 @@ test("a delivered order: dates as Qatar reads them, the courier by name, a revie
     await form.getByLabel("IBAN").fill("QA58 DOHB 0000 1234 5678 90AB CDEF G");
   }
   await form.getByRole("button", { name: "Send return request" }).click(); // no boxes chosen yet
-  await expect(form.getByRole("alert").first()).toHaveText("Choose how many boxes to return.");
+  await expect(form.getByRole("alert").first()).toHaveText("Choose how many to return.");
   await expect(form.locator("input[type=number]")).toBeFocused();
   await expectAccessible(page);
 
