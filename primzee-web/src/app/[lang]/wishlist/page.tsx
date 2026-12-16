@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
 import { Crumbs } from "@/components/ui";
 import { WishlistView } from "@/components/WishlistView";
-import { getProducts } from "@/lib/catalog";
+import { getCategories, getProducts } from "@/lib/catalog";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getDictionary()).nav.wishlist, robots: { index: false } };
@@ -11,7 +11,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Wishlist() {
   const [lang, d] = await Promise.all([getLocale(), getDictionary()]);
-  const { results } = await getProducts(lang); // ponytail: first 100 products; filter by variant server-side when the range outgrows it
+  // ponytail: first 100 products of each category; filter by variant server-side when the range outgrows it
+  const ranges = (await getCategories(lang)).map((c) => getProducts(lang, { category: c.category_slug }));
+  const results = (await Promise.all(ranges)).flatMap((r) => r.results);
   return (
     <WishlistView
       products={results}

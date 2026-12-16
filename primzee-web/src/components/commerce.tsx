@@ -7,9 +7,9 @@ import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { cartToken, client, hasSession, messageOf, type Cart, type Me } from "@/lib/client";
-import { money, power, t } from "@/lib/format";
+import { itemLabel, money, power, t } from "@/lib/format";
 
-import { LensSvg } from "./illustrations";
+import { ItemPic } from "./illustrations";
 import { useShop } from "./providers";
 import { Icon, Rich } from "./ui";
 
@@ -341,6 +341,35 @@ export function CommerceProvider({
   );
 }
 
+/** The bag's way to checkout. It waits while a line can't be bought (sold out, or its category switched off): the line
+ *  says to remove it, and the order would be refused at the very last step. */
+export function ToCheckout({
+  lang,
+  d,
+  lines,
+  onClick,
+}: {
+  lang: Locale;
+  d: Dictionary["bag"];
+  lines: CartLine[];
+  onClick?: () => void;
+}) {
+  const label = (
+    <>
+      <Icon name="lock" size={16} /> {d.checkout}
+    </>
+  );
+  return lines.some((l) => l.quantity_available === 0) ? (
+    <button type="button" className="btn btn--block" disabled>
+      {label}
+    </button>
+  ) : (
+    <Link className="btn btn--block" href={`/${lang}/checkout`} onClick={onClick}>
+      {label}
+    </Link>
+  );
+}
+
 /** Signed in with credit: checkout uses the wallet by itself, so say so before they get there. */
 export function WalletNote({ lang, d }: { lang: Locale; d: Dictionary["bag"] }) {
   const { wallet } = useCommerce();
@@ -461,7 +490,7 @@ export function LineItem({
         href={`/${lang}/p/${line.product_slug}?shade=${line.variant_code}`}
         aria-label={line.product_name}
       >
-        <LensSvg hex={line.color_hex} />
+        <ItemPic kind={line.product_kind} hex={line.color_hex} image={line.image_url} />
       </Link>
       <div>
         <div className="line__top">
@@ -472,7 +501,11 @@ export function LineItem({
           <span className="price">{money(Number(line.unit_price) * line.quantity, lang)}</span>
         </div>
         <p className="line__meta">
-          {line.attributes.pack_quantity ? `${t(d.lensesPerBox, { n: line.attributes.pack_quantity })} · ` : ""}
+          {line.attributes.pack_quantity
+            ? `${t(d.lensesPerBox, { n: line.attributes.pack_quantity })} · `
+            : lenses
+              ? ""
+              : `${line.variant_name} · ${itemLabel(line)} · `}
           {t(d.each, { price: money(line.unit_price, lang) })}
         </p>
         {line.quantity_available === 0 && (
@@ -480,10 +513,13 @@ export function LineItem({
             {d.unavailable}
           </p>
         )}
-        <Suspense fallback={<div className="cfg" />}>
-          <LineConfig line={line} d={d} update={update} />
-        </Suspense>
-        {(channels.length > 0 || line.reorder_every_days) && (
+        {/* Glasses, lashes: another size or colour is picked on its page (the photo links there). */}
+        {lenses && (
+          <Suspense fallback={<div className="cfg" />}>
+            <LineConfig line={line} d={d} update={update} />
+          </Suspense>
+        )}
+        {((channels.length > 0 && line.can_reorder) || line.reorder_every_days) && (
           <label className="cfg__reorder">
             <span>{d.reorderLabel}</span>
             <span className="select">
@@ -616,9 +652,7 @@ function BagDrawer({
             </div>
             <p className="note">{d.note}</p>
             <WalletNote lang={lang} d={d} />
-            <Link className="btn btn--block" href={`/${lang}/checkout`} onClick={onClose}>
-              <Icon name="lock" size={16} /> {d.checkout}
-            </Link>
+            <ToCheckout lang={lang} d={d} lines={bag.lines} onClick={onClose} />
             <Link className="link" href={`/${lang}/bag`} onClick={onClose}>
               {d.viewFull}
             </Link>

@@ -194,10 +194,10 @@ label.chip{cursor:pointer}
 .nav>a{position:relative;font:500 12px/1 var(--sans);letter-spacing:.2em;text-transform:uppercase;padding:16px 0;color:var(--fg-2);transition:color .3s}
 .nav>button::after,
 .nav>a::after{content:"";position:absolute;inset-inline-start:0;inset-inline-end:0;bottom:8px;height:1px;background:var(--gold);transform:scaleX(0);transform-origin:right;transition:transform .5s var(--ease-io)}
-.nav>button:hover,.nav button[aria-current=page],
-.nav>a:hover,.nav a[aria-current=page]{color:var(--fg)}
-.nav>button:hover::after,.nav>button[aria-current=page]::after,
-.nav>a:hover::after,.nav>a[aria-current=page]::after{transform:scaleX(1);transform-origin:left}
+.nav>button:hover,.nav button[aria-current],
+.nav>a:hover,.nav a[aria-current]{color:var(--fg)}
+.nav>button:hover::after,.nav>button[aria-current]::after,
+.nav>a:hover::after,.nav>a[aria-current]::after{transform:scaleX(1);transform-origin:left}
 
 .header__right{display:flex;justify-content:flex-end;align-items:center;gap:2px}
 .menu-btn{display:none}

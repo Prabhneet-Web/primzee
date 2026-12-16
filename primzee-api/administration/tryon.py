@@ -63,6 +63,7 @@ class TryOnView(StaffView):
         variants = (
             ProductVariant.objects.select_related("product", "vto_asset")
             .prefetch_related(colours)
+            .filter(product__category__product_kind="lenses")  # frames and lashes join when the try-on reads them
             .exclude(product__product_status="archived")
             .order_by("product__product_name", "sort_order")
         )

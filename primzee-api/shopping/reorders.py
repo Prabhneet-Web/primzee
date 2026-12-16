@@ -60,18 +60,20 @@ def refill(plan: ReorderPlan, cart: Cart) -> int:
 
 
 def send_due() -> int:
-    """Daily (Celery beat): remind every active plan that's due, then move it to its next date."""
+    """Daily (Celery beat): remind every active plan that's due, then move it to its next date. It names only what's
+    still sold; a plan with nothing left to offer stays quiet until its products are back."""
     sent, now = 0, today()
     for plan in ReorderPlan.objects.filter(plan_status="active", next_due_on__lte=now).select_related("user"):
         names = ", ".join(
             dict.fromkeys(
                 f"{row.sku.variant.product.product_name} {row.sku.variant.variant_name}"
-                for row in plan.items.select_related("sku__variant__product")
+                for row in plan.items.filter(sku__in=services.sellable_skus()).select_related("sku__variant__product")
             )
         )
-        message(plan.user, plan.user.email or "", "reorder.due", {"items": names, "url": link(plan)})
+        if names:
+            message(plan.user, plan.user.email or "", "reorder.due", {"items": names, "url": link(plan)})
+            sent += 1
         while plan.next_due_on <= now:
             plan.next_due_on += timedelta(days=plan.interval_days)
         plan.save(update_fields=["next_due_on", "updated_at"])
-        sent += 1
     return sent

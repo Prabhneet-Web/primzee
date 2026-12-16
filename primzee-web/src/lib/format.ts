@@ -27,6 +27,16 @@ export function power(value: string): string {
   return `\u2066${n < 0 ? `−${fixed}` : n > 0 ? `+${fixed}` : fixed}\u2069`;
 }
 
+/** What a bag or order line's item is, short: "−2.00", "52-18-145", "C · 12 mm" (left to right in Arabic too, as
+ * power() above); a lens without power says so. */
+export const itemLabel = (line: { item_label: string }, lensPower?: string, noPower = "") =>
+  lensPower === "0" ? noPower : `\u2066${line.item_label}\u2069`;
+
+/** "10 mm, 12 mm": each value isolated, so a list of Latin measurements keeps its order inside Arabic; a number and its
+ * unit stay on one line. */
+export const listOf = (lang: Locale, values: string[]) =>
+  values.map((v) => `\u2068${v.replace(/(\d) /g, "$1\u00a0")}\u2069`).join(lang === "ar" ? "، " : ", ");
+
 /** Arabic-Indic and Persian digits (an Arabic keyboard) as 0-9, as the API reads them. */
 export const latinDigits = (raw: string) =>
   raw.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) & 0xf));

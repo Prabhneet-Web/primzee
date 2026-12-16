@@ -23,7 +23,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, power } from "../format";
+import { day, itemLabel } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
@@ -34,7 +34,7 @@ type Place = Schemas["LotPlace"];
 type Shelf = Schemas["Shelf"];
 
 const boxes = (n: number) => (n === 1 ? t("1 box") : t("{n} boxes", { n }));
-const item = (l: Place) => `${l.product_name} · ${l.variant_name} · ${power(l.attributes.lens_power)}`;
+const item = (l: Place) => `${l.product_name} · ${l.variant_name} · ${itemLabel(l.item_label)}`;
 
 /** Products and stock › Warehouses: every warehouse, how full it is, and boxes still to put away. */
 export function Warehouses() {

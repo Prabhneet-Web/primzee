@@ -192,7 +192,7 @@ def test_each_table_downloads_and_unknown_ones_are_refused():
         ("marketing", "campaigns", "From,Orders,Sales (QAR),New customers,Spend (QAR)"),
         ("operations", "speed", "Delivery,Orders,On time %"),
         ("operations", "late", "Order,Status,Delivery,Promised by"),
-        ("reorder", "csv", "SKU,Product,Shade,Power"),
+        ("reorder", "csv", "SKU,Product,Shade,Item"),
     ):
         got = finance.get(f"{ACC}/analytics/{path}", {**today, "export": table})
         assert got.status_code == 200 and got["Content-Type"].startswith("text/csv"), (path, table)

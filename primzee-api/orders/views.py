@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 
 from administration.store_settings import PAYMENT_METHODS
 from core.errors import ApiError
+from core.i18n import localized
 from identity.services import normalize_phone
 from orders import services
 from orders.models import Order
@@ -130,7 +131,7 @@ class OrdersView(StoreView):
             v = data.validated_data
             cart = self.cart()
             if cart is None:
-                raise ApiError("empty_cart", _("Your bag is empty. Add a shade to continue."))
+                raise ApiError("empty_cart", _("Your bag is empty. Add something to continue."))
             phone = normalize_phone(v["phone_number"])
             receiver = phone  # the courier calls the buyer, or the person receiving it when they gave their mobile
             if v.get("recipient_phone", "").strip():
@@ -340,10 +341,13 @@ class ReturnRequestView(APIView):
         data = ReturnInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        if not v["unopened"]:
+        if not v["unopened"]:  # each category has its own condition (Admin > Categories)
+            codes = {i["sku_code"].partition("~")[0] for i in v["items"]}
+            sent = [i.sku.variant.product.category for i in order.items.all() if i.sku_code in codes]
             raise ApiError(
                 "return_not_allowed",
-                _("For hygiene, lenses can only be returned in unopened boxes."),
+                " ".join(dict.fromkeys(filter(None, (localized(c, "return_condition") for c in sent))))
+                or _("Only unused items in their own packaging can be returned."),
                 fields={"unopened": ["required"]},
             )
         if not OrderSerializer().get_can_return(order):

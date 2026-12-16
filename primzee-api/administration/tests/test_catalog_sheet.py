@@ -17,7 +17,7 @@ def test_download_then_upload_shows_changes_and_problems_and_applies_only_a_clea
     sheet = owner.get(SHEET)
     text = sheet.content.decode("utf-8-sig")
     assert sheet.status_code == 200 and text.splitlines()[0] == (
-        "sku_code,product,shade,power,barcode,price,compare_at,status"
+        "sku_code,product,shade,item,barcode,price,compare_at,status"
     )
     a, b = Sku.objects.order_by("pk")[:2]
     rows = [

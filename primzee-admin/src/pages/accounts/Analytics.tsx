@@ -48,7 +48,7 @@ import {
   TOTAL,
   values,
 } from "../../charts";
-import { day, money, PAYMENT_METHOD, RETURN_REASON, StatusTag, when } from "../../format";
+import { day, itemLabel, money, PAYMENT_METHOD, RETURN_REASON, StatusTag, when } from "../../format";
 import { t } from "../../i18n";
 import { Loading } from "../../loading";
 import { ACCOUNT, Change, Failed, n, type Period } from "../Accounts";
@@ -297,7 +297,7 @@ function Performance({ period }: { period: Period }) {
                   {(
                     [
                       ["paid", t("What the customer paid (after discounts and returns)"), each.revenue, 1],
-                      ["lenses", t("Cost of the lenses"), each.cost_of_goods, -1],
+                      ["lenses", t("Cost of the products"), each.cost_of_goods, -1],
                       ["delivery", t("Courier and delivery"), each.delivery, -1],
                       ["fees", t("Payment fees"), each.payment_fees, -1],
                       ["packaging", t("Packaging"), each.packaging, -1],
@@ -329,7 +329,7 @@ function Performance({ period }: { period: Period }) {
                 {n(each.cost_of_goods) === 0 && (
                   <Typography.Text type="warning" style={{ fontSize: 13 }}>
                     <WarningFilled aria-hidden />{" "}
-                    {t("No lens costs yet: enter batch costs in the Stock tab to see real profit.")}
+                    {t("No product costs yet: enter batch costs in the Stock tab to see real profit.")}
                   </Typography.Text>
                 )}
                 <Flex
@@ -360,7 +360,7 @@ function Performance({ period }: { period: Period }) {
                 type="warning"
                 showIcon
                 title={t("Each order doesn't yet cover its own costs, so no number of orders breaks even.")}
-                description={t("Look at the cost of the lenses, delivery and discounts per order.")}
+                description={t("Look at the cost of the products, delivery and discounts per order.")}
               />
             ) : (
               <Flex vertical gap={12}>
@@ -569,7 +569,7 @@ function Performance({ period }: { period: Period }) {
 
 // ------------------------------------------------------------------ profit
 
-const BY = ["product", "shade", "power", "payment", "delivery", "code", "customer"] as const;
+const BY = ["category", "product", "shade", "power", "payment", "delivery", "code", "customer"] as const;
 type By = (typeof BY)[number];
 
 function Profit({ period }: { period: Period }) {
@@ -583,8 +583,9 @@ function Profit({ period }: { period: Period }) {
     placeholderData: keepPreviousData,
   });
   const LABEL: Record<By, string> = {
+    category: t("Category"),
     product: t("Product"),
-    shade: t("Shade"),
+    shade: t("Shade or colour"),
     power: t("Power"),
     payment: t("Payment"),
     delivery: t("Delivery"),
@@ -1905,7 +1906,7 @@ function Reorder() {
                     {r.product_name} · {r.variant_name}
                   </span>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {r.sku_code} · {r.lens_power}
+                    {r.sku_code} · {itemLabel(r.item_label)}
                   </Typography.Text>
                 </Flex>
               ),

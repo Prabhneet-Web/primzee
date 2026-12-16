@@ -27,7 +27,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, money, power, when } from "../format";
+import { day, itemLabel, money, when } from "../format";
 import { lang, t } from "../i18n";
 import { SavedViews } from "../views";
 import { ExpiryRadar } from "./Batches";
@@ -74,7 +74,7 @@ export function Stock() {
         )}
       </Flex>
       <Typography.Paragraph type="secondary" className="intro">
-        {t("How many boxes you have of every shade and power, and which batches expire soon.")}
+        {t("How many boxes you have of every item, and which batches expire soon.")}
       </Typography.Paragraph>
       <Tabs
         activeKey={tab}
@@ -176,7 +176,7 @@ function SkuList() {
                   </Flex>
                 ),
               },
-              { title: t("Power"), className: "num", render: (_, r) => power(r.attributes.lens_power) },
+              { title: t("Power or size"), className: "num", render: (_, r) => itemLabel(r.item_label) },
               {
                 title: t("Box"),
                 align: "right",
@@ -257,8 +257,10 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
             items={[
               { label: t("Item code"), children: d.sku_code },
               { label: t("Barcode"), children: d.barcode ?? "—" },
-              { label: t("Power"), children: power(d.attributes.lens_power) },
-              { label: t("Lenses per box"), children: d.attributes.pack_quantity ?? "—" },
+              { label: t("Power or size"), children: itemLabel(d.item_label) },
+              ...(d.attributes.pack_quantity
+                ? [{ label: t("Lenses per box"), children: d.attributes.pack_quantity }]
+                : []),
               { label: t("On hand"), children: <span className="num">{d.on_hand}</span> },
               { label: t("Available"), children: <Level available={d.available} reorder={d.reorder_level} /> },
             ]}
@@ -443,7 +445,7 @@ function SkuDrawer({ skuCode, onClose }: { skuCode: string; onClose: () => void 
         <MoveDialog
           lot={{
             id: moving.id,
-            label: `${d.product_name} · ${d.variant_name} · ${power(d.attributes.lens_power)}`,
+            label: `${d.product_name} · ${d.variant_name} · ${itemLabel(d.item_label)}`,
             lot_number: moving.lot_number,
             boxes: moving.quantity_on_hand,
             shelf_id: moving.shelf_id,
@@ -478,9 +480,12 @@ function Grid() {
   });
   const { powers, shades, cell } = useMemo(() => {
     const rows = skus.data ?? [];
-    const powers = [...new Set(rows.map((s) => s.attributes.lens_power ?? "0"))].sort((a, b) => Number(b) - Number(a));
+    // Lens powers run from + to −; anything else (sizes, lengths) sorts as text.
+    const powers = [...new Map(rows.map((s) => [s.item_label, Number(s.attributes.lens_power ?? NaN)]))]
+      .sort(([a, x], [b, y]) => y - x || a.localeCompare(b, undefined, { numeric: true }))
+      .map(([label]) => label);
     const shades = [...new Map(rows.map((s) => [s.variant_code, s.variant_name])).entries()];
-    const by = new Map(rows.map((s) => [`${s.variant_code}|${s.attributes.lens_power ?? "0"}`, s]));
+    const by = new Map(rows.map((s) => [`${s.variant_code}|${s.item_label}`, s]));
     return { powers, shades, cell: (shade: string, p: string) => by.get(`${shade}|${p}`) };
   }, [skus.data]);
 
@@ -513,11 +518,11 @@ function Grid() {
         />
       )}
       {!productId ? (
-        <Empty description={t("Choose a product to see its stock by shade and power.")} />
+        <Empty description={t("Choose a product to see the stock of each item.")} />
       ) : skus.error ? (
         <ErrorState error={skus.error} />
       ) : (
-        <section style={{ overflowX: "auto" }} tabIndex={0} aria-label={t("Stock by shade and power")}>
+        <section style={{ overflowX: "auto" }} tabIndex={0} aria-label={t("Stock of each item")}>
           <table className="num" style={{ borderCollapse: "collapse", fontSize: 13 }}>
             <caption style={{ textAlign: "start", marginBottom: 8, color: "#625D63" }}>
               {t("Boxes available (on hand minus held for orders). Totals across box sizes.")}
@@ -525,11 +530,11 @@ function Grid() {
             <thead>
               <tr>
                 <th scope="col" style={{ textAlign: "start", padding: "6px 10px" }}>
-                  {t("Shade")}
+                  {t("Shade or colour")}
                 </th>
                 {powers.map((p) => (
                   <th key={p} scope="col" style={{ padding: "6px 8px", whiteSpace: "nowrap" }}>
-                    {Number(p) === 0 ? "0.00" : power(p)}
+                    <bdi dir="ltr">{p}</bdi>
                   </th>
                 ))}
               </tr>
@@ -611,6 +616,7 @@ function Lots() {
 type Line = {
   code: string;
   label: string;
+  rule: Schemas["StockRow"]["expiry_rule"];
   quantity: number;
   lot_number: string;
   expiry: Dayjs | null;
@@ -645,16 +651,30 @@ export function Receive() {
       const sku = page.results[0];
       if (!sku)
         return setScanError(
-          t("Nothing has the code {code}. Check the label, or add that power to the product first.", { code }),
+          t("Nothing has the code {code}. Check the label, or add that item to its product first.", { code }),
         );
       setScanError("");
       setLines((all) => {
-        const same = all.findIndex((l) => l.code === sku.sku_code && l.lot_number === lot);
+        // A frame has no batch or expiry: what's typed above is for the boxes that do.
+        const [batch, date] = sku.expiry_rule === "none" ? ["", null] : [lot, expiry];
+        const same = all.findIndex((l) => l.code === sku.sku_code && l.lot_number === batch);
         if (same >= 0) return all.map((l, i) => (i === same ? { ...l, quantity: l.quantity + 1 } : l)); // another box
-        const label = `${sku.product_name} · ${sku.variant_name} · ${power(sku.attributes.lens_power)}`;
+        const label = `${sku.product_name} · ${sku.variant_name} · ${itemLabel(sku.item_label)}`;
         // Suggest the shelf this item already sits on here (the one with most boxes comes first in walking order).
         const shelf = sku.places.find((p) => p.warehouse_id === warehouse && p.shelf_id)?.shelf_id ?? null;
-        return [...all, { code: sku.sku_code, label, quantity: 1, lot_number: lot, expiry, unit_cost: cost, shelf }];
+        return [
+          ...all,
+          {
+            code: sku.sku_code,
+            label,
+            rule: sku.expiry_rule,
+            quantity: 1,
+            lot_number: batch,
+            expiry: date,
+            unit_cost: cost,
+            shelf,
+          },
+        ];
       });
     },
     onError: (error) => setScanError(error.message),
@@ -671,7 +691,7 @@ export function Receive() {
               code: l.code,
               quantity: l.quantity,
               lot_number: l.lot_number,
-              expiry_date: l.expiry?.format("YYYY-MM-DD") ?? "",
+              expiry_date: l.expiry?.format("YYYY-MM-DD") ?? null,
               shelf_id: l.shelf,
               ...(l.unit_cost != null ? { unit_cost: String(l.unit_cost) } : {}),
             })),
@@ -688,7 +708,7 @@ export function Receive() {
       scanInput.current?.focus();
     },
   });
-  const incomplete = lines.some((l) => !l.lot_number || !l.expiry);
+  const incomplete = lines.some((l) => l.rule === "required" && (!l.lot_number || !l.expiry));
   const set = (i: number, change: Partial<Line>) =>
     setLines((all) => all.map((l, k) => (k === i ? { ...l, ...change } : l)));
 
@@ -837,27 +857,33 @@ export function Receive() {
           },
           {
             title: t("Batch"),
-            render: (_, l, i) => (
-              <Input
-                aria-label={t("Batch of {code}", { code: l.code })}
-                value={l.lot_number}
-                status={l.lot_number ? undefined : "error"}
-                onChange={(e) => set(i, { lot_number: e.target.value.trim() })}
-                style={{ width: 150 }}
-              />
-            ),
+            render: (_, l, i) =>
+              l.rule === "none" ? (
+                <Typography.Text type="secondary">{t("Not needed")}</Typography.Text>
+              ) : (
+                <Input
+                  aria-label={t("Batch of {code}", { code: l.code })}
+                  value={l.lot_number}
+                  status={l.lot_number || l.rule !== "required" ? undefined : "error"}
+                  onChange={(e) => set(i, { lot_number: e.target.value.trim() })}
+                  style={{ width: 150 }}
+                />
+              ),
           },
           {
             title: t("Expiry"),
-            render: (_, l, i) => (
-              <DatePicker
-                aria-label={t("Expiry of {code}", { code: l.code })}
-                value={l.expiry}
-                status={l.expiry ? undefined : "error"}
-                onChange={(d) => set(i, { expiry: d })}
-                format="D MMM YYYY"
-              />
-            ),
+            render: (_, l, i) =>
+              l.rule === "none" ? (
+                <Typography.Text type="secondary">{t("No expiry")}</Typography.Text>
+              ) : (
+                <DatePicker
+                  aria-label={t("Expiry of {code}", { code: l.code })}
+                  value={l.expiry}
+                  status={l.expiry || l.rule !== "required" ? undefined : "error"}
+                  onChange={(d) => set(i, { expiry: d })}
+                  format="D MMM YYYY"
+                />
+              ),
           },
           {
             title: t("Shelf"),
@@ -936,7 +962,7 @@ export function Receive() {
       )}
       {incomplete && (
         <Typography.Paragraph type="danger" style={{ marginTop: 8 }}>
-          {t("Every line needs a batch number and expiry date.")}
+          {t("Lenses need a batch number and expiry date on every line.")}
         </Typography.Paragraph>
       )}
     </>

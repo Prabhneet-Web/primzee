@@ -10,6 +10,7 @@ import { NewsletterForm } from "./NewsletterForm";
 export function Footer({
   lang,
   d,
+  categories,
   families,
   wears,
   links,
@@ -21,6 +22,7 @@ export function Footer({
 }: {
   lang: Locale;
   d: Dictionary;
+  categories: Shelf[]; // empty while the shop sells only Lenses
   families: Family[];
   wears: { value: string; label: string }[];
   links: { label: string; href: string }[]; // staff-edited "PRIMZEE" column
@@ -60,7 +62,9 @@ export function Footer({
             {newsletter && <NewsletterForm lang={lang} d={f} />}
           </div>
           {column(f.shop, [
-            [d.nav.allShades, `${base}/shop`],
+            ...(categories.length
+              ? categories.map((c): [string, string] => [c.label, c.href])
+              : [[d.nav.allShades, `${base}/shop`] as [string, string]]),
             ...wears.map((w): [string, string] => [w.label, `${base}/shop/${w.value}`]),
             ...families.map((fam): [string, string] => [fam.label, `${base}/shop/${fam.value}`]),
           ])}

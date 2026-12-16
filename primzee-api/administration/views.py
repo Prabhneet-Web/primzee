@@ -5,6 +5,7 @@ from rest_framework.response import Response
 
 from administration import store_settings
 from administration.store import ListChoiceSerializer, MenuLinkSerializer
+from catalog.services import hidden_links
 from catalog.views import PublicView, public_cache
 from core.i18n import localized
 from engagement.services import channels
@@ -86,6 +87,8 @@ class AppConfigView(PublicView):
     @extend_schema(responses=AppConfigSerializer, tags=["store"])
     def get(self, request):
         get = store_settings.get
+        menus = {key: get(key) for key in ("header_links", "header_links_end", "footer_links")}
+        hidden = hidden_links([link["href"] for links in menus.values() for link in links])
         return Response(
             {
                 "min_app_versions": get("min_app_versions"),
@@ -110,9 +113,7 @@ class AppConfigView(PublicView):
                 },
                 "vto": {"sdk_url": f"{settings.VTO_BASE_URL}/v1/sdk.js", "client_code": get("vto_client_code")},
                 "home_sections": [s["key"] for s in get("home_sections") if s["on"]],
-                "header_links": get("header_links"),
-                "header_links_end": get("header_links_end"),
-                "footer_links": get("footer_links"),
+                **{key: [link for link in links if link["href"] not in hidden] for key, links in menus.items()},
                 "contact_topics": get("contact_topics"),
                 "reorder_intervals": get("reorder_intervals"),
                 "reminder_intervals": get("reminder_intervals"),

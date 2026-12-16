@@ -246,7 +246,8 @@ class ReorderPlanItemSerializer(serializers.Serializer):
     product_name = serializers.SerializerMethodField()
     product_slug = serializers.CharField(source="sku.variant.product.product_slug")
     variant_name = serializers.SerializerMethodField()
-    lens_power = serializers.SerializerMethodField()
+    lens_power = serializers.SerializerMethodField(help_text="Apps before 1.1 read this; use item_label")
+    item_label = serializers.CharField(source="sku.item_label")
 
     def get_product_name(self, row) -> str:
         return localized(row.sku.variant.product, "product_name")
@@ -285,7 +286,7 @@ def _plans(user):
     from shopping.models import ReorderPlanItem
 
     rows = ReorderPlanItem.objects.select_related("sku__variant__product").prefetch_related(
-        Prefetch("sku__attribute_values", queryset=SkuAttributeValue.objects.select_related("attribute"))
+        Prefetch("sku__attribute_values", queryset=SkuAttributeValue.objects.select_related("attribute", "option"))
     )
     return (
         ReorderPlan.objects.filter(user=user)

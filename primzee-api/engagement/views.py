@@ -1,7 +1,7 @@
 import re
 
 from django.core.mail import EmailMessage
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 from django.utils.translation import get_language
 from django.utils.translation import gettext as _
@@ -13,6 +13,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from administration import store_settings
+from catalog.services import hidden_links
 from catalog.views import public_cache
 from core.errors import ApiError
 from core.i18n import localized
@@ -55,11 +56,13 @@ class BannerListView(generics.ListAPIView):
 
     def get_queryset(self):
         now = timezone.now()
-        return (
+        banners = list(
             Banner.objects.filter(is_active=True, placement_code=self.request.query_params.get("placement", ""))
             .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now), Q(ends_at__isnull=True) | Q(ends_at__gt=now))
             .order_by("sort_order", "pk")
         )
+        hidden = hidden_links([b.link_url for b in banners])
+        return [b for b in banners if b.link_url not in hidden]
 
 
 class ReviewSerializer(serializers.Serializer):
@@ -90,6 +93,7 @@ class ReviewListView(generics.ListAPIView):
             ProductReview.objects.filter(
                 product__product_slug=self.kwargs["product_slug"],
                 product__product_status="active",
+                product__category__is_active=True,
                 review_status="approved",
             )
             .select_related("user")
@@ -127,6 +131,7 @@ class QuestionListView(generics.ListAPIView):
             ProductQuestion.objects.filter(
                 product__product_slug=self.kwargs["product_slug"],
                 product__product_status="active",
+                product__category__is_active=True,
                 question_status="published",
             )
             .select_related("user")
@@ -157,7 +162,9 @@ class AskView(APIView):
         data = AskInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        product = Product.objects.filter(product_slug=v["product_slug"], product_status="active").first()
+        product = Product.objects.filter(
+            product_slug=v["product_slug"], product_status="active", category__is_active=True
+        ).first()
         if product is None:
             raise ApiError("not_found", _("That product isn't available any more."), 404)
         ProductQuestion.objects.create(
@@ -368,9 +375,12 @@ class ReminderReplacedView(APIView):
 
 class EventInput(serializers.Serializer):
     event = serializers.ChoiceField(
-        ["visit", "product_view", "checkout", "tryon_open", "search_empty", "power_sold_out"]
+        ["visit", "product_view", "checkout", "tryon_open", "search_empty", "power_sold_out", "category_off"]
     )
-    product_slug = serializers.SlugField(max_length=170, required=False, help_text="With product_view, power_sold_out")
+    product_slug = serializers.SlugField(
+        max_length=170, required=False, help_text="With product_view, power_sold_out, or a category_off product page"
+    )
+    category_slug = serializers.SlugField(max_length=100, required=False, help_text="With a category_off listing page")
 
 
 BOTS = re.compile(r"bot|crawl|spider|slurp|preview|lighthouse|headless", re.IGNORECASE)
@@ -387,7 +397,7 @@ class EventView(APIView):
 
     @extend_schema(request=EventInput, responses={204: None}, tags=["store"])
     def post(self, request):
-        from catalog.models import Product
+        from catalog.models import Category, Product
         from engagement.services import count
 
         data = EventInput(data=request.data)
@@ -395,11 +405,19 @@ class EventView(APIView):
         event = data.validated_data["event"]
         if BOTS.search(request.headers.get("User-Agent", "")):
             return Response(status=204)
+        if event == "category_off":  # someone looked for what the shop has switched off
+            slug, product = (data.validated_data.get(k) for k in ("category_slug", "product_slug"))
+            where = Q(category_slug=slug) if slug else Q(products__product_slug=product or "")
+            off = Category.objects.filter(where, is_active=False).values("pk")
+            Category.objects.filter(pk__in=off).update(off_views=F("off_views") + 1)
+            return Response(status=204)
         product = None
         if event in ("product_view", "power_sold_out"):
             product = (
                 Product.objects.filter(
-                    product_slug=data.validated_data.get("product_slug", ""), product_status="active"
+                    product_slug=data.validated_data.get("product_slug", ""),
+                    product_status="active",
+                    category__is_active=True,
                 )
                 .values_list("pk", flat=True)
                 .first()

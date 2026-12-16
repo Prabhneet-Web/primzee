@@ -127,8 +127,8 @@ def firsts_among(pks) -> set[int]:
 
 # ------------------------------------------------------------------ profit by ...
 
-DIMENSIONS = ["product", "shade", "power", "payment", "delivery", "code", "customer"]
-BY_LINE = {"product", "shade", "power"}
+DIMENSIONS = ["category", "product", "shade", "power", "payment", "delivery", "code", "customer"]
+BY_LINE = {"category", "product", "shade", "power"}
 
 
 class ProfitRow(serializers.Serializer):
@@ -178,7 +178,7 @@ def profit_table(start: date, end: date, by: str) -> dict:
     money_in = facts(start, end)
     order_ids = {o for o, _s in money_in if o}
     sku_ids = {s for _o, s in money_in if s}
-    skus = {s.pk: s for s in Sku.objects.filter(pk__in=sku_ids).select_related("variant__product")}
+    skus = {s.pk: s for s in Sku.objects.filter(pk__in=sku_ids).select_related("variant__product__category")}
     powers = {
         v.sku_id: v.value_number
         for v in SkuAttributeValue.objects.filter(sku__in=sku_ids, attribute__attribute_code="lens_power")
@@ -203,6 +203,9 @@ def profit_table(start: date, end: date, by: str) -> dict:
             sku = skus.get(sku_id)
             if sku is None:
                 return "_order", _("Not by product: delivery charges and other refunds")
+            if by == "category":
+                category = sku.variant.product.category
+                return f"c{category.pk}", localized(category, "category_name")
             if by == "product":
                 return f"p{sku.variant.product_id}", localized(sku.variant.product, "product_name")
             if by == "shade":

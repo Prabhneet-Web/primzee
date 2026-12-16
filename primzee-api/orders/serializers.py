@@ -5,7 +5,9 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from administration import store_settings
-from catalog.serializers import attribute_value
+from catalog.models import ProductKind
+from catalog.serializers import LocalizedCharField, attribute_value
+from catalog.services import line_photo
 from core.i18n import localized
 from orders.models import Order
 from orders.services import CANCELLABLE
@@ -22,6 +24,12 @@ class OrderItemSerializer(serializers.Serializer):
     product_slug = serializers.CharField(source="sku.variant.product.product_slug")
     color_hex = serializers.SerializerMethodField()
     attributes = serializers.SerializerMethodField()
+    item_label = serializers.CharField(source="sku.item_label")
+    product_kind = serializers.ChoiceField(ProductKind.choices, source="sku.variant.product.category.product_kind")
+    image_url = serializers.SerializerMethodField()
+    return_condition = LocalizedCharField(
+        source="sku.variant.product.category.return_condition", help_text="What the shopper confirms to return it"
+    )
     reviewed = serializers.SerializerMethodField(help_text="The signed-in shopper has reviewed this product already")
 
     def get_reviewed(self, item) -> bool:
@@ -32,6 +40,9 @@ class OrderItemSerializer(serializers.Serializer):
             (r.option.color_hex for r in item.sku.variant.attribute_values.all() if r.option_id and r.option.color_hex),
             "",
         )
+
+    def get_image_url(self, item) -> str:
+        return line_photo(item.sku.variant)
 
     @extend_schema_field({"type": "object", "additionalProperties": {"type": "string"}})
     def get_attributes(self, item) -> dict[str, str]:
@@ -216,7 +227,7 @@ class PlacedOrderSerializer(OrderSerializer):
 def orders_with_details():
     from django.db.models import Prefetch
 
-    from catalog.models import SkuAttributeValue, VariantAttributeValue
+    from catalog.models import ProductMedia, SkuAttributeValue, VariantAttributeValue
     from orders.models import OrderItem
 
     items = (
@@ -227,6 +238,7 @@ def orders_with_details():
                 "sku__variant__attribute_values",
                 queryset=VariantAttributeValue.objects.select_related("attribute", "option"),
             ),
+            Prefetch("sku__variant__product__media", queryset=ProductMedia.objects.order_by("sort_order", "pk")),
         )
         .order_by("pk")
     )

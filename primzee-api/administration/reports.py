@@ -26,6 +26,7 @@ from shipping.models import Shipment
 
 GROUPS = {
     "day": ("order__placed_at__date", "order__placed_at__date"),
+    "category": ("sku__variant__product__category__category_slug", "sku__variant__product__category__category_name"),
     "product": ("product_name", "product_name"),
     "shade": ("sku__variant__variant_code", "variant_name"),
     "power": ("sku__attribute_values__value_number", "sku__attribute_values__value_number"),
@@ -87,7 +88,9 @@ class SalesReportView(StaffView):
     @extend_schema(
         tags=["admin"],
         parameters=[
-            OpenApiParameter("group", str, enum=["day", "product", "shade", "power", "payment"], default="day"),
+            OpenApiParameter(
+                "group", str, enum=["day", "category", "product", "shade", "power", "payment"], default="day"
+            ),
             OpenApiParameter("from", date),
             OpenApiParameter("to", date),
             OpenApiParameter("export", str, enum=["csv"]),
@@ -135,7 +138,9 @@ class SalesReportView(StaffView):
             ]
         else:
             raise ApiError(
-                "invalid_group", "Group by day, product, shade, power or payment.", fields={"group": ["invalid"]}
+                "invalid_group",
+                "Group by day, category, product, shade, power or payment.",
+                fields={"group": ["invalid"]},
             )
         if not finance:
             for row in data:

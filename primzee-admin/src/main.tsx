@@ -26,6 +26,7 @@ const ContentPageEditor = lazy(() => import("./pages/ContentPages").then((m) => 
 const Media = lazy(() => import("./pages/Media").then((m) => ({ default: m.Media })));
 const Products = lazy(() => import("./pages/Products").then((m) => ({ default: m.Products })));
 const ProductEditor = lazy(() => import("./pages/ProductEditor").then((m) => ({ default: m.ProductEditor })));
+const Categories = lazy(() => import("./pages/Categories").then((m) => ({ default: m.Categories })));
 const Options = lazy(() => import("./pages/Options").then((m) => ({ default: m.Options })));
 const Stock = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.Stock })));
 const Receive = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.Receive })));
@@ -277,6 +278,38 @@ const router = createBrowserRouter([
         element: (
           <Allowed permission="catalog.view">
             <ProductEditor />
+          </Allowed>
+        ),
+      },
+      {
+        path: "catalog/categories",
+        element: (
+          <Allowed permission="catalog.view">
+            <Categories />
+          </Allowed>
+        ),
+      },
+      {
+        path: "catalog/lenses",
+        element: (
+          <Allowed permission="catalog.view|prescriptions.check">
+            <LensSetup />
+          </Allowed>
+        ),
+      },
+      {
+        path: "glasses",
+        element: (
+          <Allowed permission="prescriptions.check">
+            <GlassesQueue />
+          </Allowed>
+        ),
+      },
+      {
+        path: "glasses/:id",
+        element: (
+          <Allowed permission="prescriptions.check">
+            <GlassesJob />
           </Allowed>
         ),
       },

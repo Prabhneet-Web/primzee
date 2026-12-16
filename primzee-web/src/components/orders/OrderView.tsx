@@ -8,7 +8,7 @@ import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { SuccessMark } from "@/components/SuccessMark";
-import { LensSvg } from "@/components/illustrations";
+import { ItemPic } from "@/components/illustrations";
 import { useShop } from "@/components/providers";
 import { SignIn, useSignInWays } from "@/components/SignIn";
 import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
@@ -169,6 +169,9 @@ export function OrderView({
   // Paid by card or cash (not the wallet or a gift card): the only part a refund choice is about.
   const paidElsewise = Number(order.total) - Number(order.wallet_amount) - Number(order.gift_card_amount);
   const reached = STEPS.indexOf(order.order_status as (typeof STEPS)[number]);
+  // Lenses have their own return words; anything else shows each category's condition from Admin › Categories.
+  const lenses = order.items.filter((i) => i.product_kind === "lenses").length;
+  const onlyLenses = lenses === order.items.length;
   const tracking = order.shipments.find((s) => s.tracking_number);
   const headers = { "X-Order-Token": orderTokens.get(number) };
 
@@ -315,7 +318,7 @@ export function OrderView({
           {order.items.map((item) => (
             <div className="mini" key={item.sku_code}>
               <span className="mini__img">
-                <LensSvg hex={item.color_hex} />
+                <ItemPic kind={item.product_kind} hex={item.color_hex} image={item.image_url} />
                 <span className="mini__q">{item.quantity}</span>
               </span>
               <div>
@@ -602,7 +605,8 @@ export function OrderView({
               {order.items.map((item) => (
                 <label key={item.sku_code} className="field">
                   <span>
-                    {item.product_name} · {item.variant_name}
+                    {item.product_name} · {item.variant_name} ·{" "}
+                    {itemLabel(item, item.attributes.lens_power, d.bag.noPower)}
                   </span>
                   <input
                     name={item.sku_code}
@@ -634,14 +638,22 @@ export function OrderView({
                   <option value="" disabled>
                     {o.returnChoose}
                   </option>
-                  {Object.entries(o.returnReasons).map(([code, label]) => (
-                    <option key={code} value={code}>
-                      {label}
-                    </option>
-                  ))}
+                  {Object.entries(o.returnReasons)
+                    .filter(([code]) => lenses || code !== "wrong_power")
+                    .map(([code, label]) => (
+                      <option key={code} value={code}>
+                        {label}
+                      </option>
+                    ))}
                 </select>
               </div>
-              {(reason === "colour" || reason === "comfort") && <p className="notice">{o.returnOpened}</p>}
+              {onlyLenses
+                ? (reason === "colour" || reason === "comfort") && <p className="notice">{o.returnOpened}</p>
+                : [...new Set(order.items.map((i) => i.return_condition))].filter(Boolean).map((condition) => (
+                    <p className="notice" key={condition}>
+                      {condition}
+                    </p>
+                  ))}
               {reason === "damaged" || reason === "wrong_item" ? (
                 <div className="notice" role="status">
                   <p>{o.returnPhoto}</p>
@@ -686,7 +698,8 @@ export function OrderView({
                     </>
                   )}
                   <label className="check">
-                    <input type="checkbox" name="unopened" required /> <span>{o.returnUnopened}</span>
+                    <input type="checkbox" name="unopened" required />{" "}
+                    <span>{onlyLenses ? o.returnUnopened : o.returnReady}</span>
                   </label>
                   <button className="btn" type="submit">
                     {o.returnSend}

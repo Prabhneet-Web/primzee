@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
+import type { Shelf } from "@/components/Header";
 import { TryOnLink } from "@/components/TryOn";
 import { Icon, Reveal, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
@@ -33,6 +34,36 @@ export function Ticker({ shades }: { shades: Shade[] }) {
         ))}
       </div>
     </div>
+  );
+}
+
+/** "Shop by category": a big picture for each thing the shop sells, once there's more than one. */
+export function Categories({ d, categories }: { d: Dictionary["home"]; categories: Shelf[] }) {
+  if (!categories.length) return null;
+  return (
+    <section className="blk cats" aria-labelledby="cat-t">
+      <div className="wrap">
+        <div className="shead">
+          <div>
+            <p className="eyebrow" data-reveal>
+              {d.catEyebrow}
+            </p>
+            <Reveal className="h2" id="cat-t" text={d.catTitle} />
+          </div>
+        </div>
+        <div className="cats__grid">
+          {categories.map((c, i) => (
+            <Link key={c.href} className="cat on-dark" data-reveal style={delay(`${i * 70}ms`)} href={c.href}>
+              {c.image && (
+                <Image src={c.image} alt="" fill sizes="(max-width: 760px) 100vw, (max-width: 1440px) 50vw, 700px" />
+              )}
+              <b>{c.label}</b>
+              <Icon name="arrow" size={20} />
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

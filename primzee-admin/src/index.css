@@ -367,6 +367,51 @@ h3.ant-typography,
   gap: 16px;
 }
 
+/* Categories: the picture beside each name, and what hides when one is switched off. */
+.category__photo {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: var(--plum-soft);
+  color: var(--plum);
+  font-size: 22px;
+}
+.category__photo--big {
+  width: 160px;
+  height: 160px;
+}
+.pick-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+}
+.pick-card:hover {
+  border-color: var(--plum);
+}
+.pick-card strong {
+  display: block;
+  font-size: 18px;
+}
+.pick-card small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.impact {
+  margin: 0 0 12px;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 6px;
+}
+
 /* Shelf labels: A4, 3 across and 7 down, each with the big code. */
 .labels {
   display: grid;
@@ -1149,7 +1194,7 @@ main .ant-picker {
 .state__actions {
   margin-block-start: 18px;
 }
-/* The whole screen: the wordmark above, the message in the middle, on the page colour. */
+/* The whole screen: the logo above, the message in the middle, on the page colour. */
 .state-screen {
   display: grid;
   grid-template-rows: auto 1fr;
@@ -1159,8 +1204,6 @@ main .ant-picker {
 }
 .state-screen > .wordmark {
   justify-self: center;
-  font-size: 22px;
-  color: var(--ink);
 }
 .state-screen > main {
   display: grid;

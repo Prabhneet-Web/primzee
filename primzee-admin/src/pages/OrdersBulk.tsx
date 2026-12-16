@@ -34,10 +34,8 @@ const run = (action: Action, number: string, body?: object) =>
     }),
   );
 
-const line = (i: Order["items"][number]) => {
-  const p = i.attributes.lens_power;
-  return `${i.product_name} · ${i.variant_name}${p !== undefined ? ` · ${power(p)}` : ""} × ${i.quantity}`;
-};
+const line = (i: Order["items"][number]) =>
+  `${i.product_name} · ${i.variant_name} · ${itemLabel(i.item_label)} × ${i.quantity}`;
 
 /**
  * Shown above the orders table once rows are ticked: the next step for all of them at once, plus printing.

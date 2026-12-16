@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 
 export const API = "http://localhost:8000/api/v1";
-const ADMIN = { "X-Client": "primzee-admin/0.1.0", Origin: "http://localhost:5173" };
+export const ADMIN = { "X-Client": "primzee-admin/0.1.0", Origin: "http://localhost:5173" };
 
 /** A paid card order straight through the shop API and the test gateway: it lands in "To pack". */
 export async function paidOrder(request: APIRequestContext): Promise<string> {

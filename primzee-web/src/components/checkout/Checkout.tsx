@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
-import { LensSvg } from "@/components/illustrations";
+import { ItemPic } from "@/components/illustrations";
 import { orderTokens } from "@/components/orders/OrderView";
 import { PhoneCode, SignIn } from "@/components/SignIn";
 import { arrival, count } from "@/components/Track";
@@ -15,7 +15,7 @@ import { EmptyState, Icon, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { cartToken, client, messageOf, referral, type ApiError, type Me } from "@/lib/client";
-import { latinDigits, money, onThisDevice, power, t } from "@/lib/format";
+import { itemLabel, latinDigits, money, onThisDevice, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 type Strings = Pick<Dictionary, "checkout" | "bag" | "account" | "common" | "info">;
@@ -239,7 +239,6 @@ export function Checkout({
   const shownDay = days.find((x) => x.date === day) ?? days.find((x) => x.slots.some((w) => w.available)) ?? days[0];
   // A window that filled up (or a day no longer offered) is let go, adjusted during render.
   if (slotId && !shownDay?.slots.some((w) => w.slot_id === slotId && w.available)) setSlotId(null);
-  const powerOf = (p?: string) => (!p || p === "0" ? d.bag.noPower : power(p));
   const powered = quote.lines.some((l) => (l.attributes.lens_power ?? "0") !== "0");
   const typedPhone = e164(values.phone_number ?? "");
   // The account's own verified mobile, or another one (a sister's) confirmed at checkout for orders only.
@@ -384,7 +383,7 @@ export function Checkout({
       {quote.lines.map((l) => (
         <div className="mini" key={l.sku_code}>
           <span className="mini__img">
-            <LensSvg hex={l.color_hex} />
+            <ItemPic kind={l.product_kind} hex={l.color_hex} image={l.image_url} />
             <span className="mini__q">
               <span className="sr-only">× </span>
               {l.quantity}
@@ -1010,7 +1009,7 @@ export function Checkout({
             aria-describedby="consent-err"
           />
           <span>
-            <Rich text={c.terms} />
+            <Rich text={quote.lines.every((l) => l.product_kind === "lenses") ? c.terms : c.termsAny} />
           </span>
         </label>
         {powered && (

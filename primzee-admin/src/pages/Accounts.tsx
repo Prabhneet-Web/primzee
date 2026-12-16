@@ -529,7 +529,7 @@ export function BatchCosts() {
           <Select
             allowClear
             showSearch
-            placeholder={t("All shades")}
+            placeholder={t("All products")}
             aria-label={t("Shade")}
             value={product}
             onChange={(v) => {
@@ -552,7 +552,7 @@ export function BatchCosts() {
           <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
             {show === "missing"
               ? t(
-                  "Pick a shade (or tick batches), enter one box's cost from the supplier's invoice and apply. Boxes already sold from those batches get the cost too.",
+                  "Pick a product (or tick batches), enter one box's cost from the supplier's invoice and apply. Boxes already sold from those batches get the cost too.",
                 )
               : t(
                   "To correct a cost, tick the batches and apply the right one: everything from those batches is re-valued. Batches costed in a closed month need that month reopened.",
@@ -648,7 +648,7 @@ function pnlRows(p: Pnl, b: Pnl): Row_[] {
   const codes = [...new Set([...p.expenses.map((x) => x.account), ...b.expenses.map((x) => x.account)])].sort();
   const now = new Map(p.expenses.map((x) => [x.account, n(x.amount)]));
   return [
-    { key: "gross", label: t("Lens sales"), now: n(p.gross_sales), before: n(b.gross_sales) },
+    { key: "gross", label: t("Product sales"), now: n(p.gross_sales), before: n(b.gross_sales) },
     { key: "delivery", label: t("Delivery charges"), now: n(p.delivery_charges), before: n(b.delivery_charges) },
     { key: "disc", label: t("Discounts"), now: -n(p.discounts), before: -n(b.discounts), kind: "less" },
     { key: "points", label: t("Reward points used"), now: -n(p.points_used), before: -n(b.points_used), kind: "less" },

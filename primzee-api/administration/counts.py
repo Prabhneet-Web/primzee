@@ -43,7 +43,7 @@ class CountLineSerializer(serializers.Serializer):
     sku_code = serializers.CharField(source="inventory_lot.inventory_item.sku.sku_code")
     product_name = serializers.SerializerMethodField()
     variant_name = serializers.SerializerMethodField()
-    lens_power = serializers.SerializerMethodField()
+    item_label = serializers.CharField(source="inventory_lot.inventory_item.sku.item_label")
     lot_id = serializers.IntegerField(source="inventory_lot_id")
     lot_number = serializers.CharField(source="inventory_lot.lot_number")
     expiry_date = serializers.DateField(source="inventory_lot.expiry_date")
@@ -67,10 +67,6 @@ class CountLineSerializer(serializers.Serializer):
 
     def get_variant_name(self, line) -> str:
         return localized(self._sku(line).variant, "variant_name")
-
-    def get_lens_power(self, line) -> str:
-        values = self._sku(line).attribute_values.all()
-        return next((str(a.value_number) for a in values if a.attribute.attribute_code == "lens_power"), "")
 
     def get_difference(self, line) -> int | None:
         if line.difference is not None or line.counted is None:
@@ -105,7 +101,7 @@ class CountSerializer(CountRowSerializer):
             "inventory_lot__inventory_item__sku__variant__product",
             "inventory_lot__inventory_item__warehouse",
             "inventory_lot__shelf",
-        ).prefetch_related("inventory_lot__inventory_item__sku__attribute_values__attribute")
+        )
         rows = lines.order_by(
             "inventory_lot__inventory_item__warehouse_id",
             *(f"inventory_lot__{f}" for f in WALK),

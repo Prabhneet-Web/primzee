@@ -9,7 +9,7 @@ import { cartToken } from "@/lib/client";
 import { deliveryLine, paymentList } from "@/lib/delivery";
 import { money, t } from "@/lib/format";
 
-import { LineItem, useCommerce, WalletNote } from "./commerce";
+import { LineItem, ToCheckout, useCommerce, WalletNote } from "./commerce";
 import { EmptyState, Icon, Rich } from "./ui";
 import { Skeleton } from "@/components/Skeleton";
 
@@ -65,7 +65,7 @@ export function BagView({
           <div>
             <div className="lines">
               {bag.lines.map((line) => (
-                <LineItem key={line.sku_code} lang={lang} d={b} line={line} update={update} remove={remove} />
+                <LineItem key={line.line_key} lang={lang} d={b} line={line} update={update} remove={remove} />
               ))}
             </div>
             <Link className="link" style={{ marginTop: 22 }} href={`/${lang}/shop`}>
@@ -101,9 +101,7 @@ export function BagView({
               <span className="price">{money(Number(bag.subtotal) - Number(bag.discount), lang)}</span>
             </div>
             <WalletNote lang={lang} d={b} />
-            <Link className="btn btn--block" href={`/${lang}/checkout`}>
-              <Icon name="lock" size={16} /> {b.checkout}
-            </Link>
+            <ToCheckout lang={lang} d={b} lines={bag.lines} />
             <ul className="assure">
               {delivery && (
                 <li>

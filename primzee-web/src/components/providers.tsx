@@ -17,14 +17,15 @@ import type { Locale } from "@/lib/api";
 import { referral } from "@/lib/client";
 import { t } from "@/lib/format";
 
-import { LensSvg } from "./illustrations";
+import { ItemPic } from "./illustrations";
 import { Icon } from "./ui";
 
-type CompareItem = { slug: string; hex: string };
+type CompareItem = { slug: string; hex: string; kind?: string; image?: string }; // no kind: kept before glasses (lenses)
 type Strings = {
   saved: string;
   removed: string;
   limit: string;
+  sameKind: string;
   tray: string;
   trayTitle: string;
   traySelected: string;
@@ -152,10 +153,11 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
     (item: CompareItem) => {
       const had = compare.some((c) => c.slug === item.slug);
       if (!had && compare.length >= 2) return toast(strings.limit);
+      if (!had && compare.some((c) => (c.kind ?? "lenses") !== (item.kind ?? "lenses"))) return toast(strings.sameKind);
       const next = had ? compare.filter((c) => c.slug !== item.slug) : [...compare, item];
       setCompare(next);
     },
-    [compare, setCompare, toast, strings.limit],
+    [compare, setCompare, toast, strings.limit, strings.sameKind],
   );
 
   const viewed = useCallback(
@@ -191,7 +193,7 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
           <div className="tray__thumbs">
             {compare.map((c) => (
               <span className="tray__lens" key={c.slug}>
-                <LensSvg hex={c.hex} />
+                <ItemPic {...c} />
               </span>
             ))}
             {compare.length < 2 && <span className="tray__slot" aria-hidden="true" />}

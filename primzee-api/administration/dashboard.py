@@ -203,7 +203,7 @@ class StockAlertSerializer(serializers.Serializer):
     sku_code = serializers.CharField()
     product_name = serializers.CharField()
     variant_name = serializers.CharField()
-    lens_power = serializers.CharField()
+    item_label = serializers.CharField()
     available = serializers.IntegerField()
     reorder_level = serializers.IntegerField()
 
@@ -437,11 +437,6 @@ class DashboardView(StaffView):
         recent = Order.objects.annotate(customer=Subquery(recipient)).order_by("-placed_at", "-pk")[:8]
         low = list(_low_stock().order_by("available", "sku")[:6])
         skus = Sku.objects.select_related("variant__product").in_bulk([r["sku"] for r in low])
-        powers = dict(
-            SkuAttributeValue.objects.filter(sku__in=list(skus), attribute__attribute_code="lens_power").values_list(
-                "sku_id", "value_number"
-            )
-        )
 
         data = {
             "days": days,
@@ -493,7 +488,7 @@ class DashboardView(StaffView):
                     "sku_code": skus[r["sku"]].sku_code,
                     "product_name": localized(skus[r["sku"]].variant.product, "product_name"),
                     "variant_name": localized(skus[r["sku"]].variant, "variant_name"),
-                    "lens_power": str(powers.get(r["sku"], "")),
+                    "item_label": skus[r["sku"]].item_label,
                     "available": max(0, r["available"]),
                     "reorder_level": r["level"],
                 }

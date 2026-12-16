@@ -541,8 +541,11 @@ def get(key: str) -> Any:
     row = StoreSetting.objects.filter(setting_key=key).values_list("setting_value", flat=True).first()
     value = DEFAULTS[key] if row is None else row
     if key == "home_sections":  # saved before sections were added or retired: keep its order and switches
-        kept = [s for s in value if s.get("key") in HOME_SECTIONS]
-        value = kept + [{"key": k, "on": True} for k in HOME_SECTIONS if k not in {s["key"] for s in kept}]
+        value = [s for s in value if s.get("key") in HOME_SECTIONS]
+        known = {s["key"] for s in value}
+        for place, k in enumerate(HOME_SECTIONS):  # a new one joins where it stands by default, not at the very end
+            if k not in known:
+                value.insert(place, {"key": k, "on": True})
     return value
 
 

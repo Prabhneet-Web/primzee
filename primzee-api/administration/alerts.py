@@ -130,7 +130,7 @@ def alerts(perms: set[str], user=None) -> list[dict]:
                 "critical",
                 "recall_customers",
                 _("Batch %(lot)s is recalled and reached %(n)s orders") % {"lot": lot.lot_number, "n": lot.orders},
-                _("Tell those customers to stop wearing the lenses; the batch page has their numbers and a message."),
+                _("Tell those customers to stop using them; the batch page has their numbers and a message."),
                 f"/inventory/batches/{lot.pk}",
                 _("Contact them"),
                 count=lot.orders,

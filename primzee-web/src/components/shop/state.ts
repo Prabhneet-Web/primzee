@@ -1,62 +1,80 @@
-/** Shop filters live in the URL: /shop/{family|daily|monthly|bestsellers|offers}?wear=&effect=&dark=1&power=&max=&q=&sort= */
-export const VIEWS = ["bestsellers", "offers"] as const; // menu destinations: most sold first; only what's on sale
-export type View = (typeof VIEWS)[number];
+import type { Schemas } from "@/lib/api";
 
-type Filters = { attributes: { attribute_code: string; options: { value: string }[] }[] };
-/** Every /shop/{facet} landing page: the menu views, each colour family and daily/monthly. */
-export const facetPages = (filters: Filters) => [
-  ...VIEWS,
-  ...filters.attributes
-    .filter((a) => a.attribute_code === "color_family" || a.attribute_code === "replacement_schedule")
-    .flatMap((a) => a.options.map((o) => o.value)),
+/**
+ * Shop filters live in the URL: /shop is Lenses, /shop/{category} any other category, then the choice in the first
+ * filter row (/shop/green, /shop/glasses/round) and ?{filter}=&max=&q=&sort=&page=. The menu views (/shop/bestsellers,
+ * /shop/offers) and /shop/search look through everything the shop sells, or /{category} under them.
+ */
+export const VIEWS = ["bestsellers", "offers", "search"] as const;
+export type View = (typeof VIEWS)[number];
+export type Filter = Schemas["Filter"];
+
+/** Short names for lens filters (their links are out there already); any other filter goes by its own code. */
+const SHORT: Record<string, string> = {
+  color_family: "family",
+  replacement_schedule: "wear",
+  effect_intensity: "effect",
+  suits_dark_eyes: "dark",
+  lens_power: "power",
+};
+const PATHS = ["color_family", "replacement_schedule"]; // lenses: a colour has its own page, and so does daily/monthly
+
+/** The first filter row's attribute: colour family, frame shape, lash style. */
+export const leadOf = (filters: Filter[]) => filters.find((f) => f.filter_place === "lead");
+
+/** Every /shop/{facet} landing page of Lenses: the menu views, each colour family and daily/monthly. */
+export const facetPages = (filters: Filter[]) => [
+  ...VIEWS.filter((v) => v !== "search"),
+  ...filters.filter((a) => PATHS.includes(a.attribute_code)).flatMap((a) => a.options.map((o) => o.value)),
 ];
-const DEFAULT_SORT: Record<View, string> = { bestsellers: "bestselling", offers: "featured" };
+const DEFAULT_SORT: Record<View, string> = { bestsellers: "bestselling", offers: "featured", search: "featured" };
 
 export type ShopState = {
   view?: View;
-  family?: string;
-  wear?: string;
-  effect?: string;
-  dark?: boolean;
-  power?: string;
+  category?: string; // the slug in the address: none for Lenses, or for a view that shows everything
+  pick: Record<string, string | undefined>; // what's chosen, by attribute code
   max?: number;
   q?: string;
   sort?: string;
+  page?: number; // how many pages of results are on screen ("Show more")
 };
 
-export function shopUrl(lang: string, s: ShopState): string {
+/** `lead`: the first filter row's attribute, for a category other than Lenses. */
+export function shopUrl(lang: string, s: ShopState, lead = ""): string {
   // A view keeps its own path; a colour or wear chosen inside it rides along as a filter.
-  const path = s.view ? `/shop/${s.view}` : s.family ? `/shop/${s.family}` : s.wear ? `/shop/${s.wear}` : "/shop";
+  const own = s.view ? undefined : (s.category ? [lead] : PATHS).find((code) => s.pick[code]);
+  const path = ["shop", s.view, s.category, own && s.pick[own]].filter(Boolean).join("/");
   const query = new URLSearchParams();
-  if (s.view && s.family) query.set("family", s.family);
-  if ((s.view || s.family) && s.wear) query.set("wear", s.wear);
-  if (s.effect) query.set("effect", s.effect);
-  if (s.dark) query.set("dark", "1");
-  if (s.power) query.set("power", s.power);
+  for (const [code, value] of Object.entries(s.pick))
+    if (value && code !== own) query.set(SHORT[code] ?? code, value === "true" ? "1" : value);
   if (s.max) query.set("max", String(s.max));
   if (s.q) query.set("q", s.q);
   if (s.sort && s.sort !== (s.view ? DEFAULT_SORT[s.view] : "featured")) query.set("sort", s.sort);
+  if (s.page && s.page > 1) query.set("page", String(s.page));
   const qs = query.toString();
-  return `/${lang}${path}${qs ? `?${qs}` : ""}`;
+  return `/${lang}/${path}${qs ? `?${qs}` : ""}`;
 }
 
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
 
-/** `wears`: the wear options in the catalogue (daily, monthly…), so /shop/{facet} knows a wear from a family. */
-export function parseShop(facet: string | undefined, params: Params, wears: string[]): ShopState {
-  const view = VIEWS.find((v) => v === facet);
-  const wearFacet = facet && wears.includes(facet) ? facet : undefined;
+/** `where`: what the path itself says. Only values the category has now count, so an old link never filters by
+ *  something the bar can't show. */
+export function parseShop(where: ShopState, params: Params, filters: Filter[]): ShopState {
+  const pick: ShopState["pick"] = {};
+  for (const f of filters) {
+    const raw = one(params[SHORT[f.attribute_code] ?? f.attribute_code]);
+    const value = f.data_type === "boolean" && raw === "1" ? "true" : raw;
+    if (f.options.some((o) => o.value === value)) pick[f.attribute_code] = value;
+  }
   const max = Number(one(params.max));
+  const page = Math.floor(Number(one(params.page)));
   return {
-    view,
-    family: view ? one(params.family) : wearFacet ? undefined : facet,
-    wear: wearFacet ?? one(params.wear),
-    effect: one(params.effect),
-    dark: one(params.dark) === "1",
-    power: one(params.power),
+    ...where,
+    pick: { ...pick, ...where.pick },
     max: Number.isFinite(max) && max > 0 ? max : undefined,
     q: one(params.q)?.slice(0, 100),
-    sort: one(params.sort) ?? (view ? DEFAULT_SORT[view] : "featured"),
+    sort: one(params.sort) ?? (where.view ? DEFAULT_SORT[where.view] : "featured"),
+    page: page > 1 ? page : undefined,
   };
 }

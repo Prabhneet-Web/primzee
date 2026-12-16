@@ -28,7 +28,7 @@ from administration import store_settings
 from administration.dashboard import REFUNDED, SOLD
 from administration.reports import _csv
 from administration.staff import StaffView
-from catalog.models import Product, SkuAttributeValue
+from catalog.models import Product
 from core.errors import ApiError
 from core.i18n import localized
 from engagement.models import DailyCount
@@ -557,7 +557,7 @@ class Suggestion(serializers.Serializer):
     sku_code = serializers.CharField()
     product_name = serializers.CharField()
     variant_name = serializers.CharField()
-    lens_power = serializers.CharField()
+    item_label = serializers.CharField()
     sold = serializers.IntegerField(help_text="Boxes ordered in the last 90 days")
     available = serializers.IntegerField(
         help_text="Boxes that will sell before their sell-by date at this pace, less those held for orders"
@@ -579,15 +579,10 @@ class Reorder(serializers.Serializer):
 
 
 def reorder(cover: int) -> dict:
-    """What to order, per item (shade x power): see inventory.purchasing.reorder."""
+    """What to order, per item: see inventory.purchasing.reorder."""
     from inventory.purchasing import reorder as plan
 
     rows = plan(cover)
-    powers = dict(
-        SkuAttributeValue.objects.filter(
-            sku__in=[r["sku"] for r in rows], attribute__attribute_code="lens_power"
-        ).values_list("sku_id", "value_number")
-    )
     return {
         "cover_days": cover,
         "rows": [
@@ -597,7 +592,7 @@ def reorder(cover: int) -> dict:
                 "sku_code": r["sku"].sku_code,
                 "product_name": localized(r["sku"].variant.product, "product_name"),
                 "variant_name": localized(r["sku"].variant, "variant_name"),
-                "lens_power": str(powers.get(r["sku"].pk, "")),
+                "item_label": r["sku"].item_label,
                 "supplier_id": r["price"].supplier_id if r["price"] else None,
                 "supplier": r["price"].supplier.name if r["price"] else None,
                 "unit_cost": r["price"].unit_cost if r["price"] else None,
@@ -777,7 +772,7 @@ class OperationsView(StaffView):
 
 
 class ReorderView(StaffView):
-    """What to order, per box size and power. ?export=csv downloads the list."""
+    """What to order, per item. ?export=csv downloads the list."""
 
     permissions = {"GET": (READ, "inventory.view")}
 
@@ -804,7 +799,7 @@ class ReorderView(StaffView):
                         "SKU",
                         "Product",
                         "Shade",
-                        "Power",
+                        "Item",
                         "Sold in 90 days",
                         "Free to sell",
                         "Lasts (days)",
@@ -815,7 +810,7 @@ class ReorderView(StaffView):
                             x["sku_code"],
                             x["product_name"],
                             x["variant_name"],
-                            x["lens_power"],
+                            x["item_label"],
                             x["sold"],
                             x["available"],
                             x["days_left"],

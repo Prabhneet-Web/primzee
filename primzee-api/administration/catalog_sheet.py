@@ -1,7 +1,7 @@
-"""PRIMZEE Admin: the catalogue as a spreadsheet. Download every item (shade x power x pack) with its barcode, prices
+"""PRIMZEE Admin: the catalogue as a spreadsheet. Download every item with its barcode, prices
 and status; change them in Excel; upload to see each change and problem first, then apply them all at once.
 
-Only existing items change (matched by item code): new shades and powers come from the product editor's generator."""
+Only existing items change (matched by item code): new ones come from the product editor."""
 
 from decimal import Decimal, InvalidOperation
 
@@ -18,19 +18,9 @@ from content.services import published
 from core.i18n import localized
 
 READ, WRITE = "catalog.view", "catalog.update"
-HEADER = ["sku_code", "product", "shade", "power", "barcode", "price", "compare_at", "status"]
+HEADER = ["sku_code", "product", "shade", "item", "barcode", "price", "compare_at", "status"]
 CHANGEABLE = ("barcode", "price", "compare_at", "status")
 FIELD = {"barcode": "barcode", "price": "price_amount", "compare_at": "compare_at_amount", "status": "sku_status"}
-
-
-def _skus():
-    return Sku.objects.select_related("variant__product").prefetch_related("attribute_values__attribute")
-
-
-def _power(sku) -> str:
-    return next(
-        (str(a.value_number) for a in sku.attribute_values.all() if a.attribute.attribute_code == "lens_power"), ""
-    )
 
 
 class SheetExportView(StaffView):
@@ -45,13 +35,15 @@ class SheetExportView(StaffView):
                 s.sku_code,
                 localized(s.variant.product, "product_name"),
                 localized(s.variant, "variant_name"),
-                _power(s),
+                s.item_label,
                 s.barcode or "",
                 s.price_amount,
                 s.compare_at_amount if s.compare_at_amount is not None else "",
                 s.sku_status,
             ]
-            for s in _skus().order_by("variant__product__product_name", "variant__sort_order", "sku_code")
+            for s in Sku.objects.select_related("variant__product").order_by(
+                "variant__product__product_name", "variant__sort_order", "sku_code"
+            )
         ]
         return _csv("primzee-catalogue", HEADER, rows)
 
@@ -110,7 +102,7 @@ def _plan(rows: list[dict]) -> tuple[list[dict], dict[str, dict]]:
             out.append({"line": line, "sku_code": code, "changes": [], "problem": text})
 
         if sku is None:
-            problem(_("No item has this code. Add the power in the product editor first."))
+            problem(_("No item has this code. Add the item in the product editor first."))
             continue
         if code in seen:
             problem(_("This item is on two lines. Keep one."))

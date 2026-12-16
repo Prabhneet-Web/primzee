@@ -30,6 +30,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { client, unwrap, type ApiFailure, type Schemas } from "../api";
 import { useCan } from "../auth";
 import { BANNER_PLACE, day, money, useUnsaved } from "../format";
+import { HiddenTag } from "./Categories";
 import { ImageUpload } from "./Media";
 import { imageSrc } from "./Products";
 import { t } from "../i18n";
@@ -109,6 +110,9 @@ export function Banners() {
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       {b.link_url || t("No link")}
                     </Typography.Text>
+                    <span>
+                      <HiddenTag url={b.link_url} />
+                    </span>
                   </Flex>
                 </Flex>
               ),

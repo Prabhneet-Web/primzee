@@ -47,7 +47,10 @@ def available(sku: Sku) -> int:
 
 
 def insufficient(sku: Sku, left: int) -> ApiError:
-    message = _("This power is sold out.") if left <= 0 else _("Only %(n)d left in this power.") % {"n": left}
+    if sku.variant.product.category.product_kind == "lenses":
+        message = _("This power is sold out.") if left <= 0 else _("Only %(n)d left in this power.") % {"n": left}
+    else:
+        message = _("This item is sold out.") if left <= 0 else _("Only %(n)d left of this item.") % {"n": left}
     return ApiError("insufficient_stock", message, 409, fields={sku.sku_code: [f"max_available_{left}"]})
 
 
@@ -233,7 +236,7 @@ def pick(order, picks: list[tuple[int, InventoryLot, int]], by=None) -> None:
         if lot.inventory_item.sku_id != sku_id or lot.expiry_date < sellable_from() or lot.recalled_at:
             raise ApiError(
                 "lot_not_pickable",
-                _("Batch %(lot)s can't be used for this item. Pick a batch of the same power that isn't near expiry.")
+                _("Batch %(lot)s can't be used for this item. Pick another batch that isn't near expiry.")
                 % {"lot": lot.lot_number},
                 409,
                 fields={lot.lot_number: ["not_pickable"]},
@@ -288,11 +291,27 @@ def restock(order, lots: list[tuple[InventoryLot, int]], by=None, note: str = ""
         )
 
 
+NO_EXPIRY = date(9999, 12, 31)  # a batch that never expires (frames): screens say "No expiry" for this date
+NO_BATCH = "NO-BATCH"  # boxes without a batch number, where the category doesn't need one
+
+
+def _batch_rule(sku: Sku, lot_number: str, expiry: date | None) -> tuple[str, date]:
+    """The batch and expiry a delivery is kept under, by its category's rule: lenses need both, frames neither."""
+    rule = sku.variant.product.category.expiry_rule
+    if rule == "required" and not (lot_number and expiry):
+        raise ApiError(
+            "expiry_required",
+            _("Enter the batch number and expiry date printed on the box of %(item)s.") % {"item": sku.sku_code},
+            fields={sku.sku_code: ["expiry"]},
+        )
+    return lot_number or NO_BATCH, NO_EXPIRY if rule == "none" or expiry is None else expiry
+
+
 def receive(
     sku: Sku,
     quantity: int,
     lot_number: str,
-    expiry: date,
+    expiry: date | None,
     by=None,
     note: str = "",
     unit_cost: Decimal | None = None,
@@ -310,6 +329,7 @@ def receive(
     owed to them until paid). `landed`: one box's share of the delivery's shipping and customs, added to the batch's
     cost but not owed to the supplier. `purchase_order`: the order it was delivered against. Expiry, cost and recall
     are the batch's: the same on every shelf and in every warehouse."""
+    lot_number, expiry = _batch_rule(sku, lot_number, expiry)
     if expiry < sellable_from():
         raise ApiError(
             "lot_expires_too_soon",

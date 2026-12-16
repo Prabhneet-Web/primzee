@@ -1,11 +1,11 @@
-import { PlusOutlined } from "@ant-design/icons";
+import { EyeInvisibleOutlined, PlusOutlined } from "@ant-design/icons";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Button, Flex, Input, Select, Table, Tag, Typography } from "antd";
+import { Button, Flex, Input, Segmented, Select, Table, Tag, Typography } from "antd";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { money } from "../format";
+import { categoryName, money } from "../format";
 import { t } from "../i18n";
 import { DownloadSheet, UploadSheet } from "./CatalogSheet";
 import { ErrorState } from "../states";
@@ -28,6 +28,7 @@ export function Products() {
   const page = Number(params.get("page") ?? 1);
   const query = {
     q: params.get("q") || undefined,
+    category: params.get("category") || undefined,
     status: (params.get("status") || undefined) as "draft" | "active" | "archived" | undefined,
     page,
     page_size: 25,
@@ -37,6 +38,12 @@ export function Products() {
     queryFn: () => unwrap(client.GET("/api/v1/admin/products", { params: { query } })),
     placeholderData: keepPreviousData,
   });
+  const setup = useQuery({
+    queryKey: ["catalog-setup"],
+    queryFn: () => unwrap(client.GET("/api/v1/admin/catalog/setup")),
+    staleTime: 5 * 60_000,
+  });
+  const categories = setup.data?.categories ?? [];
   const set = (changes: Record<string, string | undefined>) => {
     const next = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(changes)) {
@@ -60,7 +67,7 @@ export function Products() {
             <Button
               type="primary"
               icon={<PlusOutlined aria-hidden />}
-              onClick={() => navigate("/catalog/products/new")}
+              onClick={() => navigate(`/catalog/products/new${query.category ? `?category=${query.category}` : ""}`)}
             >
               {t("New product")}
             </Button>
@@ -68,13 +75,22 @@ export function Products() {
         </Flex>
       </Flex>
       <Typography.Paragraph type="secondary" className="intro">
-        {t("Everything you sell. Open a product to change its photos, shades, powers and prices.")}
+        {t("Everything you sell. Open a product to change its photos, details and prices.")}
       </Typography.Paragraph>
       <search>
         <Flex wrap gap={8} style={{ marginBottom: 12 }}>
+          <Segmented
+            aria-label={t("Category")}
+            value={query.category ?? ""}
+            onChange={(category) => set({ category })}
+            options={[
+              { value: "", label: t("All") },
+              ...categories.map((c) => ({ value: c.category_slug, label: categoryName(c) })),
+            ]}
+          />
           <Input.Search
             aria-label={t("Search products")}
-            placeholder={t("Name or shade code")}
+            placeholder={t("Name or item code")}
             allowClear
             key={params.get("q") ?? ""}
             defaultValue={params.get("q") ?? ""}
@@ -100,7 +116,7 @@ export function Products() {
           rowKey="id"
           loading={products.isFetching}
           dataSource={products.data?.results}
-          scroll={{ x: 860 }}
+          scroll={{ x: 980 }}
           onRow={(p) => ({ onClick: () => navigate(`/catalog/products/${p.id}`) })}
           pagination={{
             current: page,
@@ -135,14 +151,23 @@ export function Products() {
               ),
             },
             {
+              title: t("Category"),
+              render: (_, p) => (
+                <Flex wrap gap={6} align="center">
+                  {p.category_name}
+                  {!p.category_on && <Tag icon={<EyeInvisibleOutlined aria-hidden />}>{t("Off")}</Tag>}
+                </Flex>
+              ),
+            },
+            {
               title: t("Status"),
               render: (_, p) => {
                 const [label, color] = PRODUCT_STATUS[p.product_status] ?? [p.product_status, "default"];
                 return <Tag color={color}>{label}</Tag>;
               },
             },
-            { title: t("Shades"), dataIndex: "shade_count", align: "right", className: "num" },
-            { title: t("Powers and box sizes"), dataIndex: "sku_count", align: "right", className: "num" },
+            { title: t("Versions"), dataIndex: "shade_count", align: "right", className: "num" },
+            { title: t("Items"), dataIndex: "sku_count", align: "right", className: "num" },
             {
               title: t("Price"),
               align: "right",

@@ -20,7 +20,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, power, when } from "../format";
+import { day, itemLabel, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
@@ -161,7 +161,7 @@ export function NewTransfer() {
       if (!here.length)
         return setScanError(t("There are no boxes of {code} in this warehouse.", { code: sku.sku_code }));
       setScanError("");
-      const label = `${sku.product_name} · ${sku.variant_name} · ${power(sku.attributes.lens_power)}`;
+      const label = `${sku.product_name} · ${sku.variant_name} · ${itemLabel(sku.item_label)}`;
       setLines((all) => [
         ...all,
         ...here

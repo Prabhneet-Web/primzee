@@ -24,9 +24,10 @@ from catalog.models import (
     ProductMedia,
     ProductVariant,
     Sku,
+    VariantAttributeValue,
     VariantStatus,
 )
-from catalog.serializers import attribute_value
+from catalog.serializers import LocalizedCharField, attribute_value
 from content.services import published
 from core.errors import ApiError
 from core.pagination import PagePagination
@@ -40,8 +41,16 @@ def _check_url(url: str) -> None:
         raise serializers.ValidationError(_("Use an uploaded image's address."))
 
 
-def _values(rows) -> dict[str, str]:
-    return {r.attribute.attribute_code: attribute_value(r)[0] for r in rows}
+def _values(rows) -> dict[str, str | list[str]]:
+    """{code: value} as the editors send it back: a list for a detail that takes several."""
+    found: dict = {}
+    for r in rows:
+        value = attribute_value(r)[0]
+        if r.attribute.is_multiple:
+            found.setdefault(r.attribute.attribute_code, []).append(value)
+        else:
+            found[r.attribute.attribute_code] = value
+    return found
 
 
 # ---------------------------------------------------------------- setup (dropdowns for the editors)
@@ -86,17 +95,41 @@ class AttributeSetupSerializer(serializers.ModelSerializer):
             "data_type",
             "attribute_scope",
             "unit_code",
+            "is_multiple",
             "options",
         ]
 
 
 class AdminCategorySerializer(serializers.ModelSerializer):
-    """What shoppers read: the name, and the intro the shop shows above "All shades"."""
+    """What shoppers read: the name, the intro above the list, the picture, what they confirm to return something,
+    and the safety note on its product pages."""
 
     class Meta:
         model = Category
-        fields = ["id", "category_slug", "category_name", "category_name_ar", "description", "description_ar"]
-        read_only_fields = ["id", "category_slug"]  # the slug is in links; changing it would break them
+        fields = [
+            "id",
+            "category_slug",
+            "category_name",
+            "category_name_ar",
+            "description",
+            "description_ar",
+            "image_url",
+            "return_condition",
+            "return_condition_ar",
+            "safety_note",
+            "safety_note_ar",
+            "product_kind",
+            "expiry_rule",
+            "can_reorder",
+            "is_active",
+        ]
+        # The slug is in links, so changing it would break them; is_active has its own switch (categories.py).
+        read_only_fields = ["id", "category_slug", "product_kind", "expiry_rule", "can_reorder", "is_active"]
+
+    def validate_image_url(self, url: str) -> str:
+        if url:
+            _check_url(url)
+        return url
 
 
 class SetupSerializer(serializers.Serializer):
@@ -104,7 +137,8 @@ class SetupSerializer(serializers.Serializer):
     brands = serializers.ListField(child=serializers.DictField())
     attributes = AttributeSetupSerializer(many=True)
     rules = serializers.ListField(
-        child=serializers.DictField(), help_text="{category_id, attribute_code, is_required, is_variant_axis}"
+        child=serializers.DictField(),
+        help_text="{category_id, attribute__attribute_code, is_required, is_variant_axis, ...}",
     )
 
 
@@ -202,7 +236,12 @@ class CatalogSetupView(StaffView):
                 ).data,
                 "rules": list(
                     CategoryAttribute.objects.values(
-                        "category_id", "attribute__attribute_code", "is_required", "is_variant_axis"
+                        "category_id",
+                        "attribute__attribute_code",
+                        "is_required",
+                        "is_variant_axis",
+                        "filter_place",
+                        "is_highlight",
                     )
                 ),
             }
@@ -265,6 +304,8 @@ class ProductRowSerializer(serializers.Serializer):
     product_name = serializers.CharField()
     product_slug = serializers.CharField()
     brand_name = serializers.CharField(source="brand.brand_name")
+    category_name = LocalizedCharField(source="category.category_name")
+    category_on = serializers.BooleanField(source="category.is_active", help_text="False: shoppers can't see it")
     product_status = serializers.CharField()
     shade_count = serializers.IntegerField()
     sku_count = serializers.IntegerField()
@@ -426,6 +467,7 @@ class ProductsView(StaffView):
         parameters=[
             OpenApiParameter("q", str),
             OpenApiParameter("status", str, enum=["draft", "active", "archived"]),
+            OpenApiParameter("category", str, description="Category slug"),
             OpenApiParameter("page", int),
             OpenApiParameter("page_size", int),
         ],
@@ -434,7 +476,7 @@ class ProductsView(StaffView):
     def get(self, request):
         p = request.query_params
         products = (
-            Product.objects.select_related("brand")
+            Product.objects.select_related("brand", "category")
             .annotate(
                 shade_count=Count("variants", distinct=True),
                 sku_count=Count("variants__skus", distinct=True),
@@ -446,6 +488,8 @@ class ProductsView(StaffView):
         )
         if p.get("status"):
             products = products.filter(product_status=p["status"])
+        if p.get("category"):
+            products = products.filter(category__category_slug=p["category"])
         if q := p.get("q", "").strip():
             products = products.filter(Q(product_name__icontains=q) | Q(variants__variant_code__icontains=q)).distinct()
         pager = PagePagination()
@@ -471,6 +515,20 @@ class ProductsView(StaffView):
         return Response(product_detail(product.pk), status=201)
 
 
+def _change_category(product: Product, category_id: int) -> None:
+    """For a product started in the wrong category. Its old details go; once it has items they'd go too, so no."""
+    if Sku.objects.filter(variant__product=product).exists():
+        raise ApiError(
+            "category_fixed",
+            _("This product has items, so its category can't change. Make a new product in the right category."),
+            409,
+            fields={"category_id": ["fixed"]},
+        )
+    kept = CategoryAttribute.objects.filter(category=category_id).values("attribute")
+    product.attribute_values.exclude(attribute__in=kept).delete()
+    VariantAttributeValue.objects.filter(variant__product=product).exclude(attribute__in=kept).delete()
+
+
 class ProductView(StaffView):
     permissions = {"GET": READ, "PUT": WRITE}
 
@@ -485,6 +543,8 @@ class ProductView(StaffView):
         data.is_valid(raise_exception=True)
         v = data.validated_data
         with transaction.atomic():
+            if v["category_id"] != product.category_id:
+                _change_category(product, v["category_id"])
             for f in _FIELDS:
                 setattr(product, f, v[f])
             editing.set_values(product, "product", v["attributes"])
@@ -509,7 +569,7 @@ class VariantsView(StaffView):
         if not code or ProductVariant.objects.filter(variant_code=code).exists():
             raise ApiError(
                 "variant_code_taken",
-                _("Give the shade a new code, e.g. PRZ-OLS-HONEY."),
+                _("Give it a new code, e.g. PRZ-OLS-HONEY."),
                 fields={"variant_code": ["taken"]},
             )
         with transaction.atomic():
@@ -555,6 +615,7 @@ class SkuRowSerializer(serializers.Serializer):
     sku_code = serializers.CharField()
     variant_code = serializers.CharField(source="variant.variant_code")
     variant_name = serializers.CharField(source="variant.variant_name")
+    item_label = serializers.CharField()
     attributes = serializers.SerializerMethodField()
     price_amount = serializers.DecimalField(max_digits=12, decimal_places=3)
     compare_at_amount = serializers.DecimalField(max_digits=12, decimal_places=3, allow_null=True)
@@ -564,7 +625,7 @@ class SkuRowSerializer(serializers.Serializer):
     available = serializers.IntegerField()
 
     @extend_schema_field({"type": "object", "additionalProperties": {"type": "string"}})
-    def get_attributes(self, sku) -> dict[str, str]:
+    def get_attributes(self, sku) -> dict:
         return _values(sku.attribute_values.all())
 
 
@@ -614,6 +675,15 @@ class Generated(serializers.Serializer):
     already_there = serializers.IntegerField()
 
 
+def _check_was_price(v: dict) -> None:
+    if v.get("compare_at_amount") is not None and v["compare_at_amount"] <= v["price_amount"]:
+        raise ApiError(
+            "invalid_compare_at",
+            _("The 'was' price must be higher than the price, or empty."),
+            fields={"compare_at_amount": ["too_low"]},
+        )
+
+
 class GenerateSkusView(StaffView):
     """The SKU generator: shades x power range x pack sizes. Existing SKUs keep their prices and stock."""
 
@@ -625,12 +695,7 @@ class GenerateSkusView(StaffView):
         data = GenerateInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        if v.get("compare_at_amount") is not None and v["compare_at_amount"] <= v["price_amount"]:
-            raise ApiError(
-                "invalid_compare_at",
-                _("The 'was' price must be higher than the price, or empty."),
-                fields={"compare_at_amount": ["too_low"]},
-            )
+        _check_was_price(v)
         fixed = {k: v[k] for k in ("base_curve", "lens_diameter") if v.get(k) is not None}
         created, existing = editing.generate_skus(
             product,
@@ -642,6 +707,39 @@ class GenerateSkusView(StaffView):
             fixed,
         )
         audit(request, "catalog.skus_generate", product, {"created": created, **{k: str(x) for k, x in v.items()}})
+        published("catalog")
+        return Response({"created": created, "already_there": existing}, status=201)
+
+
+class ItemsInput(serializers.Serializer):
+    variant_codes = serializers.ListField(child=serializers.CharField(), min_length=1, max_length=50)
+    items = serializers.ListField(
+        child=serializers.DictField(child=serializers.JSONField()),
+        min_length=1,
+        max_length=500,
+        help_text='One per size or length, e.g. {"lash_curl": "c", "lash_length": 12, "lash_pack": 1}',
+    )
+    price_amount = serializers.DecimalField(max_digits=12, decimal_places=3, min_value=Decimal(0))
+    compare_at_amount = serializers.DecimalField(max_digits=12, decimal_places=3, required=False, allow_null=True)
+
+
+class ItemsView(StaffView):
+    """Adds items to glasses, lashes and anything else that isn't a lens (those use the generator). Items already
+    there keep their prices and stock."""
+
+    permissions = {"POST": WRITE}
+
+    @extend_schema(request=ItemsInput, responses={201: Generated}, tags=["admin"])
+    def post(self, request, product_id: int):
+        product = get_object_or_404(Product.objects.select_related("category"), pk=product_id)
+        data = ItemsInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        v = data.validated_data
+        _check_was_price(v)
+        created, existing = editing.add_items(
+            product, v["variant_codes"], v["items"], v["price_amount"], v.get("compare_at_amount")
+        )
+        audit(request, "catalog.skus_add", product, {"created": created, "variants": v["variant_codes"]})
         published("catalog")
         return Response({"created": created, "already_there": existing}, status=201)
 
@@ -689,7 +787,7 @@ class BulkSkusView(StaffView):
             raise ApiError(
                 "price_above_compare_at",
                 _(
-                    "Some of these powers have a 'was' price at or below the new price. "
+                    "Some of these items have a 'was' price at or below the new price. "
                     "Clear the 'was' price too, or set a lower price."
                 ),
                 fields={"price_amount": ["above_compare_at"]},

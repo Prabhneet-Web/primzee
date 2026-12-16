@@ -2,9 +2,9 @@ from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from catalog.models import ProductMedia, SkuAttributeValue, VariantAttributeValue
+from catalog.models import ProductKind, ProductMedia, SkuAttributeValue, VariantAttributeValue
 from catalog.serializers import attribute_value
-from catalog.services import AVAILABILITY_CAP, _available_stock
+from catalog.services import AVAILABILITY_CAP, _available_stock, line_photo
 from core.i18n import localized
 from shopping.models import Cart
 from shopping.pricing import Quote
@@ -45,6 +45,9 @@ class CartLineSerializer(serializers.Serializer):
     variant_name = serializers.SerializerMethodField()
     color_hex = serializers.SerializerMethodField()
     attributes = serializers.SerializerMethodField()
+    item_label = serializers.CharField(source="item.sku.item_label")
+    product_kind = serializers.ChoiceField(ProductKind.choices, source="item.sku.variant.product.category.product_kind")
+    can_reorder = serializers.BooleanField(source="item.sku.variant.product.category.can_reorder")
     image_url = serializers.SerializerMethodField()
 
     def get_quantity_available(self, line) -> int:
@@ -74,9 +77,7 @@ class CartLineSerializer(serializers.Serializer):
         return {r.attribute.attribute_code: attribute_value(r)[0] for r in line.item.sku.attribute_values.all()}
 
     def get_image_url(self, line) -> str:
-        media = line.item.sku.variant.product.media.all()
-        pick = next((m for m in media if m.media_role == "packshot"), None) or next(iter(media), None)
-        return pick.media_url if pick else ""
+        return line_photo(line.item.sku.variant)
 
 
 class ShippingOptionSerializer(serializers.Serializer):

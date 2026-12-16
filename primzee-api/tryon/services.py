@@ -28,7 +28,11 @@ def catalog() -> dict:
     """Every active texture on a live shade of a live product."""
     assets = (
         VtoAsset.objects.filter(
-            is_active=True, variant__variant_status="active", variant__product__product_status="active"
+            is_active=True,
+            variant__variant_status="active",
+            variant__product__product_status="active",
+            variant__product__category__is_active=True,
+            variant__product__category__product_kind="lenses",  # frames and lashes join in phase 4
         )
         .select_related("variant__product")
         .order_by("variant__product__product_name", "variant__sort_order")

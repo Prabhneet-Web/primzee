@@ -17,7 +17,7 @@ from administration.reports import _csv
 from administration.staff import StaffView, audit, permission_codes
 from administration.store import ListChoiceSerializer
 from administration.warehouses import per_row
-from catalog.models import Sku
+from catalog.models import ExpiryRule, Sku
 from catalog.serializers import LocalizedCharField, attribute_value
 from content.services import published
 from core.errors import ApiError
@@ -37,7 +37,7 @@ def _skus(warehouse_id: int | None = None):
     if warehouse_id:
         items, lots = items.filter(warehouse_id=warehouse_id), lots.filter(inventory_item__warehouse_id=warehouse_id)
     return (
-        Sku.objects.select_related("variant__product")
+        Sku.objects.select_related("variant__product__category")
         .prefetch_related("attribute_values__attribute", "attribute_values__option")
         .annotate(
             on_hand=per_row(items, "sku", Sum("quantity_on_hand")),
@@ -76,6 +76,10 @@ class StockRowSerializer(serializers.Serializer):
     product_id = serializers.IntegerField(source="variant.product_id")
     product_name = LocalizedCharField(source="variant.product.product_name")
     variant_name = LocalizedCharField(source="variant.variant_name")
+    item_label = serializers.CharField()
+    expiry_rule = serializers.ChoiceField(
+        ExpiryRule.choices, source="variant.product.category.expiry_rule", help_text="Whether a delivery needs a date"
+    )
     attributes = serializers.SerializerMethodField()
     on_hand = serializers.IntegerField()
     reserved = serializers.IntegerField()
@@ -236,8 +240,16 @@ class SkuStockView(StaffView):
 class ReceiptLine(serializers.Serializer):
     code = serializers.CharField(max_length=60, help_text="SKU code or barcode, as scanned")
     quantity = serializers.IntegerField(min_value=1, max_value=10000)
-    lot_number = serializers.RegexField(r"^[A-Za-z0-9._/-]{1,40}$", help_text="As printed on the box")
-    expiry_date = serializers.DateField()
+    lot_number = serializers.RegexField(
+        r"^[A-Za-z0-9._/-]{1,40}$",
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="As printed on the box; only lenses must have one",
+    )
+    expiry_date = serializers.DateField(
+        required=False, allow_null=True, default=None, help_text="Needed when the category's expiry_rule is required"
+    )
     unit_cost = serializers.DecimalField(
         max_digits=12,
         decimal_places=3,
@@ -288,13 +300,18 @@ class ReceiptsView(StaffView):
         data.is_valid(raise_exception=True)
         v = data.validated_data
         codes = {line["code"] for line in v["lines"]}
-        skus = {s.sku_code: s for s in Sku.objects.filter(Q(sku_code__in=codes) | Q(barcode__in=codes))}
+        skus = {
+            s.sku_code: s
+            for s in Sku.objects.filter(Q(sku_code__in=codes) | Q(barcode__in=codes)).select_related(
+                "variant__product__category"
+            )
+        }
         skus |= {s.barcode: s for s in skus.values() if s.barcode}
         unknown = sorted(codes - set(skus))
         if unknown:
             raise ApiError(
                 "unknown_sku",
-                _("No item has the code or barcode %(codes)s. Add that power to the product first.")
+                _("No item has the code or barcode %(codes)s. Add that item to its product first.")
                 % {"codes": ", ".join(unknown)},
                 fields={code: ["unknown"] for code in unknown},
             )
@@ -665,7 +682,7 @@ class RadarRowSerializer(serializers.Serializer):
     sku_code = serializers.CharField(source="sku.sku_code")
     product_name = LocalizedCharField(source="sku.variant.product.product_name")
     variant_name = LocalizedCharField(source="sku.variant.variant_name")
-    power = serializers.SerializerMethodField()
+    item_label = serializers.CharField(source="sku.item_label")
     price = serializers.DecimalField(source="sku.price_amount", max_digits=12, decimal_places=3)
     sell_by = serializers.DateField()
     days_left = serializers.IntegerField()
@@ -674,10 +691,6 @@ class RadarRowSerializer(serializers.Serializer):
     at_risk = serializers.IntegerField(help_text="Boxes expected to be left")
     at_risk_cost = serializers.DecimalField(max_digits=14, decimal_places=3, allow_null=True)
     markdown = MarkdownSerializer(allow_null=True)
-
-    def get_power(self, row) -> str | None:
-        rows = row["sku"].attribute_values.all()
-        return next((attribute_value(r)[0] for r in rows if r.attribute.attribute_code == "lens_power"), None)
 
 
 class RadarSerializer(serializers.Serializer):

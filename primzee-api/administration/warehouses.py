@@ -15,7 +15,7 @@ from rest_framework.response import Response
 
 from administration.people import _page
 from administration.staff import StaffView, audit
-from catalog.serializers import LocalizedCharField, attribute_value
+from catalog.serializers import LocalizedCharField
 from content.services import published
 from core.errors import ApiError
 from inventory import services as stock
@@ -123,16 +123,12 @@ class LotPlaceSerializer(serializers.Serializer):
     sku_code = serializers.CharField(source="inventory_item.sku.sku_code")
     product_name = LocalizedCharField(source="inventory_item.sku.variant.product.product_name")
     variant_name = LocalizedCharField(source="inventory_item.sku.variant.variant_name")
-    attributes = serializers.SerializerMethodField()
+    item_label = serializers.CharField(source="inventory_item.sku.item_label")
     lot_number = serializers.CharField()
     expiry_date = serializers.DateField()
     boxes = serializers.IntegerField(source="quantity_on_hand")
     recalled = serializers.SerializerMethodField()
     shelf_id = serializers.IntegerField(allow_null=True)
-
-    def get_attributes(self, lot) -> dict[str, str]:
-        values = lot.inventory_item.sku.attribute_values.all()
-        return {r.attribute.attribute_code: attribute_value(r)[0] for r in values}
 
     def get_recalled(self, lot) -> bool:
         return lot.recalled_at is not None
@@ -162,9 +158,6 @@ class WarehouseView(StaffView):
         lots = (
             InventoryLot.objects.filter(inventory_item__warehouse=warehouse, quantity_on_hand__gt=0)
             .select_related("inventory_item__sku__variant__product")
-            .prefetch_related(
-                "inventory_item__sku__attribute_values__attribute", "inventory_item__sku__attribute_values__option"
-            )
             .order_by(*WALK, "inventory_item__sku__sku_code", "expiry_date", "pk")
         )
         data = WarehouseSerializer(warehouse, context={"incoming": _incoming()}).data

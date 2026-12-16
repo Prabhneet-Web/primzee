@@ -18,7 +18,7 @@ from administration import store_settings
 from administration.staff import StaffView, audit
 
 PERM = "customers.view"
-WEAR_DAYS = {"daily": 1, "monthly": 30}
+WEAR_DAYS = {"daily": 1, "biweekly": 14, "monthly": 30, "quarterly": 90, "semiannual": 180, "annual": 365}
 LOOK_BACK = timedelta(days=400)
 
 

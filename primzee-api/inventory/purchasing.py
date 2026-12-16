@@ -225,7 +225,7 @@ def receive(
                 _("Enter today's exchange rate: QAR for one %(currency)s.") % {"currency": po.currency_code},
                 fields={"exchange_rate": ["required"]},
             )
-        lines = {line.pk: line for line in po.lines.select_related("sku")}
+        lines = {line.pk: line for line in po.lines.select_related("sku__variant__product__category")}
         unknown = [d["line_id"] for d in deliveries if d["line_id"] not in lines]
         if unknown:
             raise ApiError("unknown_line", _("Some lines aren't on this order any more. Reload and try again."), 404)

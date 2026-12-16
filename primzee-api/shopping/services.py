@@ -68,22 +68,24 @@ def sellable_skus():
         variant__variant_status="active",
         variant__product__product_status="active",
         variant__product__deleted_at__isnull=True,
+        variant__product__category__is_active=True,
     )
 
 
 def sellable(sku: Sku) -> bool:
-    """The same rule as sellable_skus(), on a row already loaded with its variant and product."""
+    """The same rule as sellable_skus(), on a row already loaded with its variant, product and category."""
     product = sku.variant.product
     return (
         sku.sku_status == "active"
         and sku.variant.variant_status == "active"
         and product.product_status == "active"
         and product.deleted_at is None
+        and product.category.is_active
     )
 
 
 def _sku(code: str) -> Sku:
-    sku = sellable_skus().filter(sku_code=code).first()
+    sku = sellable_skus().select_related("variant__product__category").filter(sku_code=code).first()
     if sku is None:
         raise ApiError(
             "sku_unavailable", _("This item is no longer available."), 404, fields={"sku_code": ["unavailable"]}
@@ -112,12 +114,12 @@ def add_items(
         _check_stock(sku, wanted)
         if line:
             line.quantity = wanted
-            line.reorder_every_days = reorder_every_days or line.reorder_every_days
+            line.reorder_every_days = every or line.reorder_every_days
             line.from_tryon = line.from_tryon or from_tryon
             line.save(update_fields=["quantity", "reorder_every_days", "from_tryon", "updated_at"])
         else:
             CartItem.objects.create(
-                cart=cart, sku=sku, quantity=wanted, reorder_every_days=reorder_every_days, from_tryon=from_tryon
+                cart=cart, sku=sku, quantity=wanted, reorder_every_days=every, from_tryon=from_tryon
             )
         count("bag_add", sku.variant.product_id)  # only once the boxes are in the bag (stock checked)
         if from_tryon:

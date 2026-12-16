@@ -43,11 +43,9 @@ import {
   PAYMENT_METHOD,
   PAYMENT_STATUS,
   Phone,
-  power,
   SHIPMENT_STATUS,
   StatusTag,
   when,
-  CARRIER,
 } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
@@ -237,8 +235,8 @@ export function OrderDetail() {
                       </Flex>
                     ),
                   },
-                  { title: t("Shade"), dataIndex: "variant_name" },
-                  { title: t("Power"), render: (_, i) => power(i.attributes.lens_power) },
+                  { title: t("Shade or colour"), dataIndex: "variant_name" },
+                  { title: t("Power or size"), render: (_, i) => itemLabel(i.item_label) },
                   { title: t("Boxes"), dataIndex: "quantity", align: "right", className: "num" },
                   { title: t("Unit"), dataIndex: "unit_price", align: "right", className: "num", render: money },
                   { title: t("Total"), dataIndex: "line_total", align: "right", className: "num", render: money },
@@ -573,7 +571,7 @@ function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: 
             <Card
               key={item.id}
               size="small"
-              title={`${item.product_name} · ${item.variant_name} · ${power(item.attributes.lens_power)}`}
+              title={`${item.product_name} · ${item.variant_name} · ${itemLabel(item.item_label)}`}
               extra={
                 <Tag color={picked === item.quantity ? "success" : "warning"} className="num">
                   {t("{picked} of {quantity} boxes", { picked, quantity: item.quantity })}
@@ -612,7 +610,7 @@ function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: 
                   <Alert
                     type="error"
                     showIcon
-                    title={t("No batch of this power can be packed")}
+                    title={t("No batch of this item can be packed")}
                     description={t("Nothing in stock has enough shelf life. Receive new stock, or cancel the order.")}
                   />
                 )

@@ -52,7 +52,12 @@ const dateOnly = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone
 
 /** Store time (Doha), whatever the staff member's laptop is set to. */
 export const when = (iso: string | null | undefined) => (iso ? dateTime.format(new Date(iso)) : "—");
-export const day = (iso: string | null | undefined) => (iso ? dateOnly.format(new Date(iso)) : "—");
+/** Frames don't expire: the API keeps them under the year 9999 (inventory/services.py NO_EXPIRY). */
+export const day = (iso: string | null | undefined) =>
+  !iso ? "—" : iso.startsWith("9999") ? t("No expiry") : dateOnly.format(new Date(iso));
+
+export const expires = (iso: string) =>
+  iso.startsWith("9999") ? t("No expiry") : t("expires {date}", { date: day(iso) });
 
 /** "-2" -> "−2.00", "0" -> "0.00 (no power)". Isolated left-to-right so Arabic text can't flip the sign to the end. */
 export function power(value: string | undefined): string {
@@ -60,6 +65,12 @@ export function power(value: string | undefined): string {
   if (n === 0) return t("0.00 (no power)");
   return `\u2066${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}\u2069`;
 }
+
+export const categoryName = (c: { category_name: string; category_name_ar?: string }) =>
+  (lang === "ar" && c.category_name_ar) || c.category_name;
+
+/** What tells one item from the next, as the API names it: "−2.00", "52-18-145", "C · 12 mm". */
+export const itemLabel = (label: string) => (label === "0.00" ? power("0") : `\u2066${label}\u2069`);
 
 type Look = { label: string; color: string; icon: ReactNode };
 

@@ -39,7 +39,7 @@ import {
 import { client, unwrap, type Schemas } from "../api";
 import { Bars, lineCursor, Spark, Tip } from "../charts";
 import { useCan, useMe } from "../auth";
-import { BigMoney, money, PAYMENT_METHOD, power, StatusTag } from "../format";
+import { BigMoney, itemLabel, money, PAYMENT_METHOD, StatusTag } from "../format";
 import { lang, locale, t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
@@ -209,7 +209,7 @@ const JOBS: {
   {
     key: "low_stock",
     title: t("Running low on stock"),
-    help: t("Lens powers at or below the level where you should reorder."),
+    help: t("Items at or below the level where you should reorder."),
     href: "/inventory?low=1",
     permission: "inventory.view",
     icon: <AlertOutlined aria-hidden />,
@@ -712,7 +712,7 @@ function Overview({
     {
       key: "boxes",
       label: t("Boxes sold"),
-      help: t("Lens boxes in those orders."),
+      help: t("Boxes in those orders."),
       value: whole.format(c.boxes),
       before: whole.format(p.boxes),
       change: <Change now={c.boxes} before={p.boxes} />,
@@ -761,7 +761,10 @@ function Overview({
           <Card
             style={{ height: "100%" }}
             title={
-              <CardTitle title={t("Best-selling shades")} help={t("Boxes sold in this period, all powers together.")} />
+              <CardTitle
+                title={t("Best sellers")}
+                help={t("Boxes sold in this period, all powers and sizes together.")}
+              />
             }
           >
             {board.top_shades.length === 0 ? (
@@ -889,7 +892,7 @@ function Overview({
                       <span>
                         {s.product_name} · {s.variant_name}
                         <Typography.Text type="secondary" style={{ display: "block", fontSize: 13 }}>
-                          {t("Power {power}", { power: power(s.lens_power) })}
+                          {itemLabel(s.item_label)}
                         </Typography.Text>
                       </span>
                       <span style={{ textAlign: "end", whiteSpace: "nowrap" }}>

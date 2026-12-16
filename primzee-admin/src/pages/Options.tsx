@@ -1,12 +1,26 @@
 import { PlusOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, ColorPicker, Drawer, Flex, Form, Input, InputNumber, Table, Tabs, Typography } from "antd";
+import {
+  Alert,
+  App,
+  Button,
+  ColorPicker,
+  Drawer,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  Segmented,
+  Table,
+  Tabs,
+  Typography,
+} from "antd";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { DeleteButton } from "../format";
+import { categoryName, DeleteButton } from "../format";
 import { ImageUpload } from "./Media";
 import { imageSrc } from "./Products";
 import { lang, t } from "../i18n";
@@ -30,9 +44,18 @@ export function Options() {
   });
   if (setup.error) return <ErrorState error={setup.error} retry={() => setup.refetch()} />;
   if (!setup.data) return <Loading shape="table" />;
-  const lists = setup.data.attributes.filter((a) => a.data_type === "option");
+  const { categories, rules, attributes } = setup.data;
+  const uses = (c: (typeof categories)[number], code: string | null) =>
+    rules.some((r) => r.category_id === c.id && r.attribute__attribute_code === code);
+  const category =
+    categories.find((c) => c.category_slug === params.get("category")) ??
+    categories.find((c) => uses(c, params.get("list"))) ??
+    categories[0];
+  const lists = attributes.filter(
+    // The length ranges are set by the item's own length, so there's nothing to edit.
+    (a) => a.data_type === "option" && a.attribute_code !== "lash_length_band" && uses(category, a.attribute_code),
+  );
   const onBrands = params.get("list") === "brands";
-  const onCategories = params.get("list") === "categories";
   const current = lists.find((a) => a.attribute_code === params.get("list")) ?? lists[0];
 
   return (
@@ -43,22 +66,25 @@ export function Options() {
       <Typography.Paragraph type="secondary" className="intro">
         {t("The colour families, wear types and other choices the shop uses to sort and filter products.")}
       </Typography.Paragraph>
+      <Segmented
+        aria-label={t("Category")}
+        value={category.category_slug}
+        onChange={(slug) => setParams({ category: slug }, { replace: true })}
+        options={categories.map((c) => ({ value: c.category_slug, label: categoryName(c) }))}
+      />
       <Tabs
-        activeKey={onBrands ? "brands" : onCategories ? "categories" : current.attribute_code}
-        onChange={(list) => setParams({ list }, { replace: true })}
+        activeKey={onBrands ? "brands" : current.attribute_code}
+        onChange={(list) => setParams({ category: category.category_slug, list }, { replace: true })}
         items={[
           ...lists.map((a) => ({
             key: a.attribute_code,
             label: (lang === "ar" && a.attribute_name_ar) || a.attribute_name,
           })),
           { key: "brands", label: t("Brands") },
-          { key: "categories", label: t("Categories") },
         ]}
       />
       {onBrands ? (
         <Brands />
-      ) : onCategories ? (
-        <Categories categories={setup.data.categories} />
       ) : (
         <>
           <Flex justify="space-between" align="center" style={{ marginBottom: 12 }}>
@@ -376,7 +402,7 @@ function Brands() {
     <>
       <Flex justify="space-between" align="center" style={{ marginBottom: 12 }}>
         <Typography.Text type="secondary">
-          {t("The makers of your lenses. A brand still used by a product can't be deleted.")}
+          {t("The makers of what you sell. A brand still used by a product can't be deleted.")}
         </Typography.Text>
         {can("catalog.update") && (
           <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setEditing("new")}>
@@ -413,111 +439,5 @@ function Brands() {
       )}
       {editing && <BrandModal brand={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </>
-  );
-}
-
-type Category = Schemas["AdminCategory"];
-
-/** A category's name and the intro the shop shows above "All shades", in English and Arabic. */
-function Categories({ categories }: { categories: Category[] }) {
-  const can = useCan();
-  const [editing, setEditing] = useState<Category | null>(null);
-  return (
-    <>
-      <Typography.Paragraph type="secondary">
-        {t("The shop's sections. The intro shows at the top of the shop page.")}
-      </Typography.Paragraph>
-      <Table<Category>
-        rowKey="id"
-        dataSource={categories}
-        pagination={false}
-        scroll={{ x: 640 }}
-        onRow={(c) => ({ onClick: () => can("catalog.update") && setEditing(c) })}
-        columns={[
-          {
-            title: t("Name"),
-            render: (_, c) => (
-              <Button
-                type="link"
-                style={{ padding: 0, height: "auto" }}
-                onClick={() => setEditing(c)}
-                disabled={!can("catalog.update")}
-              >
-                {(lang === "ar" && c.category_name_ar) || c.category_name}
-              </Button>
-            ),
-          },
-          {
-            title: t("Shop intro"),
-            render: (_, c) => (
-              <Typography.Text type="secondary" ellipsis style={{ maxWidth: 520 }}>
-                {(lang === "ar" && c.description_ar) || c.description || "—"}
-              </Typography.Text>
-            ),
-          },
-        ]}
-      />
-      {editing && <CategoryDrawer category={editing} onClose={() => setEditing(null)} />}
-    </>
-  );
-}
-
-function CategoryDrawer({ category, onClose }: { category: Category; onClose: () => void }) {
-  const [form] = Form.useForm<Category>();
-  const queryClient = useQueryClient();
-  const { message } = App.useApp();
-  const save = useMutation({
-    mutationFn: (body: Category) =>
-      unwrap(
-        client.PUT("/api/v1/admin/categories/{category_id}", {
-          params: { path: { category_id: category.id } },
-          body: { ...category, ...body },
-        }),
-      ),
-    onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: ["catalog-setup"] });
-      void message.success(t("{name} saved.", { name: saved.category_name }));
-      onClose();
-    },
-    onError: (error) =>
-      form.setFields(
-        Object.entries(error.fields).map(([name, text]) => ({ name: name as keyof Category, errors: [text] })),
-      ),
-  });
-  return (
-    <Drawer
-      open
-      title={category.category_name}
-      onClose={onClose}
-      footer={
-        <Flex justify="end">
-          <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t("Save")}
-          </Button>
-        </Flex>
-      }
-    >
-      {save.error && !Object.keys(save.error.fields).length && (
-        <Alert type="error" showIcon title={save.error.message} style={{ marginBottom: 12 }} role="alert" />
-      )}
-      <Form<Category> form={form} layout="vertical" initialValues={category} onFinish={(v) => save.mutate(v)}>
-        <Form.Item
-          name="category_name"
-          label={t("Name (English)")}
-          rules={[{ required: true, message: t("Name it.") }]}
-        >
-          <Input maxLength={80} />
-        </Form.Item>
-        <Form.Item name="category_name_ar" label={t("Name (Arabic)")}>
-          <Input maxLength={80} dir="rtl" lang="ar" />
-        </Form.Item>
-        <Form.Item name="description" label={t("Shop intro (English)")} extra={t("One or two short sentences.")}>
-          <Input.TextArea maxLength={300} showCount autoSize={{ minRows: 2 }} />
-        </Form.Item>
-        <Form.Item name="description_ar" label={t("Shop intro (Arabic)")}>
-          <Input.TextArea maxLength={300} showCount autoSize={{ minRows: 2 }} dir="rtl" lang="ar" />
-        </Form.Item>
-      </Form>
-    </Drawer>
   );
 }

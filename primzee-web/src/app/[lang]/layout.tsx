@@ -11,7 +11,7 @@ import { ShopProvider } from "@/components/providers";
 import { Visit } from "@/components/Track";
 import { TryOn } from "@/components/TryOn";
 import { tryOnTarget } from "@/lib/attributes";
-import { getAppConfig, getBanners, getFilters, getPages, getProducts, getYear } from "@/lib/catalog";
+import { getAppConfig, getBanners, getFilters, getPages, getProducts, getShelves, getYear } from "@/lib/catalog";
 import { t, whatsappLink } from "@/lib/format";
 import { siteLinks } from "@/lib/links";
 
@@ -66,13 +66,14 @@ try{if(sessionStorage.getItem('primzee-intro')||matchMedia('(prefers-reduced-mot
 export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
   const lang = await getLocale();
   const d = await getDictionary();
-  const [strip, filters, featured, config, pages, year] = await Promise.all([
+  const [strip, filters, featured, config, pages, year, shelves] = await Promise.all([
     getBanners(lang, "home_strip"),
     getFilters(lang),
     getProducts(lang, { sort: "bestselling", page_size: 4 }),
     getAppConfig(lang),
     getPages(lang),
     getYear(),
+    getShelves(lang),
   ]);
   const options = (code: string) => filters.attributes.find((a) => a.attribute_code === code)?.options ?? [];
   const families = options("color_family").map((o) => ({
@@ -112,6 +113,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
                 lang={lang}
                 d={d}
                 strip={strip.map((b) => b.banner_title)}
+                categories={shelves}
                 families={families}
                 links={siteLinks(lang, config.header_links)}
                 linksEnd={siteLinks(lang, config.header_links_end)}
@@ -124,6 +126,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
               <Footer
                 lang={lang}
                 d={d}
+                categories={shelves}
                 families={families}
                 wears={wears}
                 links={siteLinks(lang, config.footer_links)}

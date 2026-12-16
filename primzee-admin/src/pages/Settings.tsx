@@ -30,6 +30,7 @@ import { CARRIER, DeleteButton, money, PAYMENT_METHOD, useUnsaved } from "../for
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
+import { HiddenTag } from "./Categories";
 
 type Setting = Schemas["Setting"];
 type Method = Schemas["ShippingMethod"];
@@ -447,6 +448,7 @@ function RowsEditor({
               />
             </label>
           ))}
+          <HiddenTag url={row.href} />
           <Flex gap={4}>
             <Button
               icon={<ArrowUpOutlined aria-hidden />}
@@ -484,6 +486,7 @@ function RowsEditor({
 const HOME_SECTIONS: Record<string, string> = {
   hero: t("Big picture at the top"),
   ticker: t("Moving strip of shades"),
+  categories: t("Shop by category (shows once two are on)"),
   families: t("Shop by colour family"),
   bestsellers: t("Bestsellers"),
   tryon: t("Try-on with the camera"),

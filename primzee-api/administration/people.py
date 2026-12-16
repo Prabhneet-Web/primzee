@@ -570,7 +570,7 @@ def _person(u) -> str:
 def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
     """(words, link kind, link key) per audit row: one query per kind of record on the page, not one per row."""
     from administration import store_settings
-    from catalog.models import AttributeOption, Brand, Product, ProductVariant, Sku
+    from catalog.models import AttributeOption, Brand, Category, Product, ProductVariant, Sku
     from content.models import Page
     from engagement.models import Banner, ContactMessage, ProductQuestion, ProductReview
     from inventory.models import (
@@ -612,6 +612,7 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
             load(Sku, "variant__product"),
             lambda k: (f"{shade(k.variant)} · {k.sku_code}", "product", k.variant.product_id),
         ),
+        "categories": (load(Category), lambda c: (localized(c, "category_name"), "category", c.pk)),
         "brands": (load(Brand), lambda b: (b.brand_name, "brand", b.pk)),
         "attribute_options": (
             load(AttributeOption, "attribute"),

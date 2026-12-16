@@ -1,10 +1,11 @@
-import { Bestsellers } from "@/components/home/Bestsellers";
+import { Bestsellers, type BestTab } from "@/components/home/Bestsellers";
 import { Hero } from "@/components/home/Hero";
-import { Families, Offer, Ticker, TryBand } from "@/components/home/Sections";
+import { Categories, Families, Offer, Ticker, TryBand } from "@/components/home/Sections";
 import { Reveals } from "@/components/Motion";
 import { RecentlyViewed } from "@/components/RecentlyViewed";
-import { shadesOf, tryOnTarget } from "@/lib/attributes";
-import { getAppConfig, getBanners, getFilters, getProducts } from "@/lib/catalog";
+import { attr, shadesOf, tryOnTarget } from "@/lib/attributes";
+import { getAppConfig, getBanners, getFilters, getProducts, getShelves } from "@/lib/catalog";
+import { t } from "@/lib/format";
 import { alternates } from "@/lib/seo";
 
 import type { Metadata } from "next";
@@ -18,11 +19,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Home() {
   const [lang, d] = await Promise.all([getLocale(), getDictionary()]);
-  const [{ results: products }, heroBanners, filters, config] = await Promise.all([
+  const [{ results: products }, heroBanners, filters, config, shelves] = await Promise.all([
     getProducts(lang, { sort: "bestselling" }),
     getBanners(lang, "home_hero"),
     getFilters(lang),
     getAppConfig(lang),
+    getShelves(lang),
   ]);
   const bySlug = new Map(products.map((p) => [p.product_slug, p]));
   // The hero picker cycles the products its banners link to (admin-curated); first five if none are set.
@@ -33,6 +35,48 @@ export default async function Home() {
   const familyOptions = filters.attributes.find((a) => a.attribute_code === "color_family")?.options ?? [];
   const tryOn = tryOnTarget(lang, products);
   const prices = products.map((p) => Number(p.price_from)).filter((n) => !Number.isNaN(n));
+
+  // Bestsellers by category once there are several; by wear (daily, monthly…) while the shop sells only Lenses.
+  const top = (category: string | null) =>
+    getProducts(lang, { category, sort: "bestselling", page_size: 8 }).then((r) => r.results);
+  const wears = filters.attributes.find((a) => a.attribute_code === "replacement_schedule")?.options ?? [];
+  const tabs: BestTab[] = shelves.length
+    ? [
+        {
+          value: "all",
+          label: d.home.tabAll,
+          products: await top(null),
+          href: `/${lang}/shop/bestsellers`,
+          cta: d.home.bestCtaAny,
+        },
+        ...(await Promise.all(
+          shelves.map(async (c) => ({
+            value: c.slug,
+            label: c.label,
+            products: await top(c.slug),
+            href: `/${lang}/shop/bestsellers/${c.slug}`,
+            cta: t(d.home.bestCtaCategory, {
+              category: lang === "ar" ? c.label : c.label.toLowerCase(),
+            }),
+          })),
+        )),
+      ]
+    : [
+        {
+          value: "all",
+          label: d.home.tabAll,
+          products: products.slice(0, 8),
+          href: `/${lang}/shop`,
+          cta: d.home.bestCtaAll,
+        },
+        ...wears.map((o) => ({
+          value: o.value,
+          label: o.value_label,
+          products: products.filter((p) => attr(p.attributes, "replacement_schedule")?.value === o.value),
+          href: `/${lang}/shop/${o.value}`,
+          cta: t(d.home.bestCtaWear, { wear: lang === "ar" ? o.value_label : o.value_label.toLowerCase() }),
+        })),
+      ];
 
   // Staff choose which sections show and their order (Admin › Settings › Website › Home page sections).
   const sections: Record<string, ReactNode> = {
@@ -55,15 +99,14 @@ export default async function Home() {
     ticker: <Ticker shades={shades} />,
     bestsellers: (
       <Bestsellers
-        lang={lang}
-        d={d.home}
         cards={d}
-        products={products}
-        wears={(filters.attributes.find((a) => a.attribute_code === "replacement_schedule")?.options ?? []).map(
-          (o) => ({ value: o.value, label: o.value_label }),
-        )}
+        eyebrow={d.home.bestEyebrow}
+        title={shelves.length ? d.home.bestTitleAny : d.home.bestTitle}
+        label={shelves.length ? d.home.bestTabsAny : d.home.bestTabs}
+        tabs={tabs}
       />
     ),
+    categories: <Categories d={d.home} categories={shelves} />,
     families: (
       <Families
         lang={lang}

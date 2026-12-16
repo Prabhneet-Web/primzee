@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useId, type CSSProperties } from "react";
 
 /** Mixes two #rrggbb colours: t=0 -> a, t=1 -> b. */
@@ -157,6 +158,23 @@ export function LensSvg({ hex, label }: { hex: string; label?: string }) {
       <ellipse cx="284" cy="270" rx="15" ry="7" transform="rotate(-38 284 270)" fill="#fff" opacity=".6" />
     </svg>
   );
+}
+
+/** A product's small picture in the bag, an order or the compare tray: the lens drawn in its shade, anything else in
+ *  its photo. */
+export function ItemPic({
+  kind,
+  hex,
+  image,
+  size = 120,
+}: {
+  kind?: string;
+  hex: string;
+  image?: string;
+  size?: number;
+}) {
+  if (!kind || kind === "lenses") return <LensSvg hex={hex} />;
+  return image ? <Image className="itempic" src={image} alt="" width={160} height={160} sizes={`${size}px`} /> : null;
 }
 
 /** The illustrated eye used by the Shade Studio and the product page's "Shade preview" view. */
