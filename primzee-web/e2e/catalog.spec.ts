@@ -135,7 +135,9 @@ test("shop card: entering it with the mouse fetches its shades' portraits ahead"
   await expect.poll(() => preloads.count()).toBeGreaterThan(before);
 });
 
-test("shop: one row (colour, count, Filters, Sort); the rest in a panel; all in the URL", async ({ page }) => {
+test("shop: colours in the header, one row (count, Filters, Sort), the rest in a panel; all in the URL", async ({
+  page,
+}) => {
   await page.goto("/en/shop");
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(10);
   await expect(page.locator(".shopbar__count:visible")).toHaveText("10 styles");

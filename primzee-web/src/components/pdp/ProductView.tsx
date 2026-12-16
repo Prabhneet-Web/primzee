@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { eyes, type Prescription } from "@/components/account/Prescriptions";
-import { useCommerce, type Reorder } from "@/components/commerce";
+import { useCommerce } from "@/components/commerce";
 import { EyeSvg, LensSvg } from "@/components/illustrations";
 import { Price, Swatches } from "@/components/ProductCard";
 import { useShop } from "@/components/providers";

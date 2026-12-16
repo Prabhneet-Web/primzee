@@ -51,11 +51,11 @@ export function BoughtGiftCards({ lang, d }: { lang: Locale; d: Strings }) {
   if (!cards.length)
     return (
       <EmptyState
-        eyebrow={a.giftCards}
+        icon="gift"
         title={a.giftCardsEmpty}
         text={a.giftCardsEmptyText}
         action={
-          <Link className="btn btn--ghost" href={`/${lang}/gift-cards`}>
+          <Link className="btn" href={`/${lang}/gift-cards`}>
             {a.giftCardsBuy}
           </Link>
         }
@@ -66,10 +66,10 @@ export function BoughtGiftCards({ lang, d }: { lang: Locale; d: Strings }) {
       {cards.map((card) => (
         <div className="orow orow--gift" key={card.code}>
           <div>
-            <p className="eyebrow">
+            <p className="note">
               {t(a.giftCardFor, { name: card.recipient_name })} · {day(card.created_at)}
             </p>
-            <h2 className="price">{money(card.initial_amount, lang)}</h2>
+            <h3 className="price">{money(card.initial_amount, lang)}</h3>
             <p className="note">
               {[
                 card.state === "active" &&

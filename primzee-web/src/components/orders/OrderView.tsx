@@ -11,10 +11,10 @@ import { SuccessMark } from "@/components/SuccessMark";
 import { ItemPic } from "@/components/illustrations";
 import { useShop } from "@/components/providers";
 import { SignIn, useSignInWays } from "@/components/SignIn";
-import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
+import { Crumbs, EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import { client, messageOf, type ApiError, type Order } from "@/lib/client";
-import { money, power, t } from "@/lib/format";
+import { itemLabel, money, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 export type OrderStrings = Pick<Dictionary, "order" | "bag" | "common" | "notFound" | "checkout" | "error" | "account">;
@@ -287,28 +287,36 @@ export function OrderView({
           </div>
         </section>
       )}
+      {!confirmation && (
+        <section className="accthead on-dark">
+          <div className="wrap accthead__in">
+            <div>
+              <Crumbs
+                label={d.account.orders}
+                items={[
+                  { label: d.common.home, href: `/${lang}` },
+                  ...(me ? [{ label: d.account.orders, href: `/${lang}/account?tab=orders` }] : []),
+                  { label: order.order_number },
+                ]}
+              />
+              <p className="eyebrow">{status}</p>
+              <h1 className="title title--xl">
+                {o.reference} <em>{order.order_number}</em>
+              </h1>
+              <p className="accthead__who">
+                {o.placed} {when(order.placed_at)}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
       {unpaid && order.order_status === "pending_payment" && (
-        <div className="wrap stack" role="status">
+        <div className="wrap stack orderpay" role="status">
           <p className="notice">{o.unpaid}</p>
           <button type="button" className="btn" disabled={paying} aria-busy={paying} onClick={() => void payNow()}>
             {o.payNow}
           </button>
         </div>
-      )}
-      {!confirmation && (
-        <section className="pagehead wrap">
-          <div className="pagehead__row">
-            <div>
-              <p className="eyebrow">{status}</p>
-              <h1 className="h-lg">
-                {o.reference} <em>{order.order_number}</em>
-              </h1>
-            </div>
-            <p className="muted">
-              {o.placed} {when(order.placed_at)}
-            </p>
-          </div>
-        </section>
       )}
       <div className="wrap split split--even section-sm">
         <div className="panel">

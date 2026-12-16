@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
 import { live } from "./live";
-import { shopper, signIn } from "./shopper";
+import { SHOP, shopper, signIn } from "./shopper";
 
 /**
  * Shop edge cases from docs/qa/test-scenarios.md: tracking only with consent (R6-04, R10-03), a bad shade in a link

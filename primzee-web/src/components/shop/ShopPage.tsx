@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type CSSProperties } from "react";
 
 import { getDictionary, getLocale, type Dictionary } from "@/app/[lang]/dictionaries";
 import { ProductGrid } from "@/components/ProductGrid";
+import { ShapeIcon } from "@/components/shapes";
 import { CopyCode } from "@/components/home/CopyCode";
 import { CountOnce } from "@/components/Track";
 import { Crumbs, EmptyState, Icon, Rich } from "@/components/ui";
@@ -200,37 +200,51 @@ export async function ShopPage({ facet, sub, searchParams }: { facet?: string; s
 
   return (
     <>
-      <section className="pagehead wrap">
-        <Crumbs
-          label={d.common.shop}
-          items={[
-            { label: d.common.home, href: `/${lang}` },
-            { label: d.common.shop, href: facet ? `/${lang}/shop` : undefined },
-            ...(facet ? [{ label: view ? title : (family?.value_label ?? wear?.value_label ?? "") }] : []),
-          ]}
-        />
-        <div className="pagehead__row">
+      <section className="shophead on-dark">
+        {photo && (
+          <Image
+            className="shophead__pic"
+            src={photo}
+            alt=""
+            width={1000}
+            height={640}
+            sizes="(max-width: 760px) 70vw, 48vw"
+            priority
+          />
+        )}
+        <div className="wrap shophead__in">
+          <Crumbs
+            label={d.common.shop}
+            items={[
+              { label: d.common.home, href: `/${lang}` },
+              ...crumbs,
+              ...(picked ? [{ label: picked.value_label }] : []),
+            ]}
+          />
           <h1 className="title title--xl">{title}</h1>
           {lede && <p className="lede">{lede}</p>}
+          {offer && (
+            <div className="offerstrip">
+              <p>
+                <b>
+                  {offer.promotion_type === "free_shipping"
+                    ? d.home.offerFreeDelivery
+                    : t(d.home.offerBig, { value: offerValue })}
+                </b>{" "}
+                <Rich text={t(d.home.offerText, { code: offer.code })} />
+              </p>
+              <CopyCode
+                code={offer.code}
+                label={d.home.copyCode}
+                copied={t(d.home.codeCopied, { code: offer.code })}
+                fallback={t(d.home.codeUse, { code: offer.code })}
+              />
+            </div>
+          )}
+          <Suspense fallback={ways(shelf.state)}>
+            {searchParams.then((params) => ways(parseShop(shelf.state, params, filters)))}
+          </Suspense>
         </div>
-        {offer && (
-          <div className="offerstrip on-dark">
-            <p>
-              <b>
-                {offer.promotion_type === "free_shipping"
-                  ? d.home.offerFreeDelivery
-                  : t(d.home.offerBig, { value: offerValue })}
-              </b>{" "}
-              <Rich text={t(d.home.offerText, { code: offer.code })} />
-            </p>
-            <CopyCode
-              code={offer.code}
-              label={d.home.copyCode}
-              copied={t(d.home.codeCopied, { code: offer.code })}
-              fallback={t(d.home.codeUse, { code: offer.code })}
-            />
-          </div>
-        )}
       </section>
       {banner && <ShopBanner lang={lang} banner={banner} />}
       <Suspense
@@ -281,7 +295,7 @@ export async function ShopPage({ facet, sub, searchParams }: { facet?: string; s
                 price={price}
               />
               <div className="wrap section-sm">
-                <div className="grid" id="shopgrid">
+                <div className={`grid${category && !shades ? " grid--wide" : ""}`} id="shopgrid">
                   {results.length ? (
                     <ProductGrid products={results} d={d} />
                   ) : (

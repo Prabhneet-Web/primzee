@@ -1,472 +1,281 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { useShop } from "@/components/providers";
+import { Addresses } from "@/components/account/Addresses";
 import { BoughtGiftCards } from "@/components/account/BoughtGiftCards";
+import { Orders } from "@/components/account/Orders";
 import { Prescriptions } from "@/components/account/Prescriptions";
 import { Reminders } from "@/components/account/Reminders";
 import { Rewards } from "@/components/account/Rewards";
 import { Wallet } from "@/components/account/Wallet";
 import { Reorders } from "@/components/account/Reorders";
 import { appleToken, googleButton, PhoneCode, SignIn, useSignInWays } from "@/components/SignIn";
-import { EmptyState, Icon, LoadFailed, Perks, plain } from "@/components/ui";
+import { Crumbs, Icon, Perks, Rich, type IconName } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { client, messageOf, type Order } from "@/lib/client";
+import { client, messageOf } from "@/lib/client";
 import { money, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
-type Strings = Pick<Dictionary, "account" | "order" | "bag" | "checkout" | "common" | "pdp" | "error" | "gift">;
-type Tab =
-  | "orders"
-  | "wallet"
-  | "rewards"
-  | "gift-cards"
-  | "addresses"
-  | "prescriptions"
-  | "reorders"
-  | "reminders"
-  | "profile"
-  | "privacy";
-const TABS: Tab[] = [
-  "orders",
-  "wallet",
-  "rewards",
-  "gift-cards",
-  "addresses",
-  "prescriptions",
-  "reorders",
-  "reminders",
-  "profile",
-  "privacy",
+type Strings = Pick<Dictionary, "account" | "order" | "bag" | "checkout" | "common" | "nav" | "pdp" | "error" | "gift">;
+
+/** The sections, in their groups: the list at the side on wide screens, the account's first screen on phones. */
+const GROUPS = (a: Strings["account"]): { title: string; links: [string, string, IconName][] }[] => [
+  {
+    title: a.navShopping,
+    links: [
+      ["orders", a.orders, "box"],
+      ["reorders", a.reorders, "refresh"],
+      ["reminders", a.reminders, "bell"],
+      ["prescriptions", a.prescriptions, "eye"],
+      ["addresses", a.addresses, "pin"],
+      ["wishlist", a.wishlist, "heart"], // a page of its own
+    ],
+  },
+  {
+    title: a.navMoney,
+    links: [
+      ["wallet", a.wallet, "wallet"],
+      ["rewards", a.rewards, "star"],
+      ["gift-cards", a.giftCards, "gift"],
+    ],
+  },
+  {
+    title: a.navSettings,
+    links: [
+      ["profile", a.profile, "user"],
+      ["privacy", a.privacy, "shield"],
+    ],
+  },
 ];
 
-/** The wallet and points at a glance, above the tabs; each opens its tab. */
-function AccountStrip({ lang, d, open }: { lang: Locale; d: Strings; open: (tab: Tab) => void }) {
+/** Their points, and whether they end within 30 days: only then is it worth a warning. */
+type Rewarded = components["schemas"]["Rewards"] & { soon: boolean };
+
+/** The black band at the top: whose account this is, and (signed in) their wallet and points beside it. */
+export function AccountHead({ lang, d, children }: { lang: Locale; d: Strings; children?: ReactNode }) {
+  const { me } = useCommerce();
+  const a = d.account;
+  return (
+    <section className="accthead on-dark">
+      <div className="wrap accthead__in">
+        <div>
+          <Crumbs
+            label={d.nav.account}
+            items={[{ label: d.common.home, href: `/${lang}` }, { label: d.nav.account }]}
+          />
+          <p className="eyebrow">{a.eyebrow}</p>
+          <h1 className="title title--xl">
+            {me ? (
+              a.welcome.replace("{name}", me.first_name ? `${lang === "ar" ? "،" : ","} ${me.first_name}` : "")
+            ) : (
+              <Rich text={a.title} />
+            )}
+          </h1>
+          {me && (
+            <p className="accthead__who">
+              <bdi>{me.phone_number ?? me.email}</bdi>
+            </p>
+          )}
+        </div>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** The wallet and points at a glance, each opening its section. */
+function Glance({ lang, d, rewards, link }: { lang: Locale; d: Strings; rewards: Rewarded | null; link: Linked }) {
   const a = d.account;
   const { wallet } = useCommerce();
-  const [points, setPoints] = useState<{ balance: number; value: string; soon: string | null } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void client.GET("/api/v1/store/me/rewards").then(
-      ({ data }) =>
-        alive &&
-        setPoints(
-          data?.enabled
-            ? {
-                balance: data.balance,
-                value: data.balance_value,
-                // only worth a warning in the last 30 days
-                soon:
-                  data.expires_on && new Date(`${data.expires_on}T12:00:00`).getTime() - Date.now() < 30 * 864e5
-                    ? data.expires_on
-                    : null,
-              }
-            : null,
-        ),
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
-  if (!wallet && points === null) return null;
+  if (!wallet && !rewards) return null;
   const locale = lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB";
-  const soon = wallet && Number(wallet.expiring_amount) > 0 && wallet.expiring_on;
+  const day = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short" });
+  const walletSoon = wallet && Number(wallet.expiring_amount) > 0 && wallet.expiring_on;
   return (
-    <div className="acct-strip" role="group" aria-label={a.atAGlance}>
+    <div className="glance" role="group" aria-label={a.atAGlance}>
       {wallet && (
-        <button type="button" onClick={() => open("wallet")}>
-          <span className="eyebrow">{a.wallet}</span>
+        <a {...link("wallet")}>
+          <span className="glance__t">
+            <Icon name="wallet" size={18} /> {a.wallet}
+          </span>
           <b className="price">{money(wallet.balance, lang)}</b>
-          {soon && (
+          {walletSoon ? (
             <small className="is-warn">
-              {t(a.walletSoon, {
-                amount: money(wallet.expiring_amount, lang),
-                date: new Date(wallet.expiring_on ?? "").toLocaleDateString(locale, { day: "numeric", month: "short" }),
-              })}
+              {t(a.walletSoon, { amount: money(wallet.expiring_amount, lang), date: day(wallet.expiring_on ?? "") })}
             </small>
+          ) : (
+            !Number(wallet.balance) && <small>{a.walletCodeHelp}</small>
           )}
-        </button>
+        </a>
       )}
-      {points !== null && (
-        <button type="button" onClick={() => open("rewards")}>
-          <span className="eyebrow">{a.rewards}</span>
-          <b className="price">{points.balance.toLocaleString(locale)}</b>
-          <small>{t(a.pointsWorthShort, { value: money(points.value, lang) })}</small>
-          {points.soon && (
-            <small className="is-warn">
-              {t(a.pointsSoon, {
-                date: new Date(`${points.soon}T12:00:00`).toLocaleDateString(locale, {
-                  day: "numeric",
-                  month: "short",
-                }),
-              })}
-            </small>
+      {rewards && (
+        <a {...link("rewards")}>
+          <span className="glance__t">
+            <Icon name="star" size={18} /> {a.rewards}
+          </span>
+          <b className="price">{rewards.balance.toLocaleString(locale)}</b>
+          {rewards.tier && <span className="tag">{rewards.tier.tier_name}</span>}
+          <small>{t(a.pointsWorthShort, { value: money(rewards.balance_value, lang) })}</small>
+          {rewards.soon && rewards.expires_on && (
+            <small className="is-warn">{t(a.pointsSoon, { date: day(`${rewards.expires_on}T12:00:00`) })}</small>
           )}
-        </button>
+        </a>
       )}
     </div>
   );
 }
+
+/** Opens a section without leaving the page. A real address, so it can be shared, and Back works. */
+type Linked = (tab: string) => { href: string; "aria-current": "page" | undefined; onClick: (e: MouseEvent) => void };
 
 export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
   const { me, signOut } = useCommerce();
   const ways = useSignInWays(d.account, lang);
-  // ?tab=reminders (from a reminder email) opens that tab; read once, in the browser.
-  const [tab, setTab] = useState<Tab>(() => {
-    const asked = typeof window === "undefined" ? null : new URLSearchParams(location.search).get("tab");
-    return TABS.includes(asked as Tab) ? (asked as Tab) : "orders";
-  });
   const a = d.account;
+  const groups = GROUPS(a);
+  const sections = groups.flatMap((g) => g.links).filter(([id]) => id !== "wishlist");
+  const asked = useSearchParams().get("tab"); // ?tab=reminders, from a reminder email too
+  const open = sections.some(([id]) => id === asked) ? asked : null; // phones: none = the list
+  const tab = open ?? "orders";
+  const title = useRef<HTMLHeadingElement>(null);
+  const opened = useRef(false); // by a tap here, not by arriving at its address
+  const [rewards, setRewards] = useState<Rewarded | null>(null);
+  const signedIn = Boolean(me);
+  useEffect(() => {
+    if (!signedIn) return;
+    let alive = true;
+    void client
+      .GET("/api/v1/store/me/rewards")
+      .then(({ data }) => {
+        if (!alive) return;
+        const ends = data?.expires_on && new Date(`${data.expires_on}T12:00:00`).getTime();
+        setRewards(data?.enabled ? { ...data, soon: Boolean(ends) && Number(ends) - Date.now() < 30 * 864e5 } : null);
+      })
+      .catch(() => undefined); // the section itself says what went wrong
+    return () => {
+      alive = false;
+    };
+  }, [signedIn]);
 
-  if (me === undefined) return <Skeleton shape="page" lang={lang} />;
+  // The section takes the list's place on phones: start at its title, for the eye and the screen reader.
+  useEffect(() => {
+    const h = title.current;
+    if (!opened.current || !h) return;
+    opened.current = false;
+    h.focus({ preventScroll: true });
+    if (h.getBoundingClientRect().top < 100 || innerWidth < 1024) h.scrollIntoView();
+  }, [open]);
+
+  const link: Linked = (id) => ({
+    href: `/${lang}/account?tab=${id}`,
+    "aria-current": (open ?? "orders") === id ? "page" : undefined,
+    onClick: (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return; // a new tab or window
+      e.preventDefault();
+      history.pushState(null, "", `/${lang}/account?tab=${id}`);
+      opened.current = true;
+    },
+  });
+
+  if (me === undefined)
+    return (
+      <>
+        <AccountHead lang={lang} d={d} />
+        <Skeleton shape="account" lang={lang} />
+      </>
+    );
   if (me === null)
     return (
-      <div className="wrap acct section-sm">
-        <section className="panel">
-          <h2>{a.signInTitle}</h2>
-          <p className="note" style={{ marginBottom: 20 }}>
-            {ways}
-          </p>
-          {/* After signing in, stay on the tab a link asked for (?tab=wallet from an email). */}
-          <SignIn lang={lang} d={a} failed={d.bag.failed} onDone={() => undefined} />
-        </section>
-        <Perks
-          title={a.whyTitle}
-          items={[
-            { icon: "truck", title: a.whyOrders, text: a.whyOrdersText },
-            { icon: "bag", title: a.whyReorder, text: a.whyReorderText },
-            { icon: "pin", title: a.whySaved, text: a.whySavedText },
-            { icon: "eye", title: a.whyTrack, text: a.whyTrackText, href: `/${lang}/track` },
-          ]}
-        />
-      </div>
+      <>
+        <AccountHead lang={lang} d={d} />
+        <div className="wrap acct acct--in section-sm">
+          <section className="panel">
+            <h2>{a.signInTitle}</h2>
+            <p className="note" style={{ marginBottom: 20 }}>
+              {ways}
+            </p>
+            {/* After signing in, stay on the section a link asked for (?tab=wallet from an email). */}
+            <SignIn lang={lang} d={a} failed={d.bag.failed} onDone={() => undefined} />
+          </section>
+          <Perks
+            title={a.whyTitle}
+            items={[
+              { icon: "truck", title: a.whyOrders, text: a.whyOrdersText },
+              { icon: "bag", title: a.whyReorder, text: a.whyReorderText },
+              { icon: "pin", title: a.whySaved, text: a.whySavedText },
+              { icon: "eye", title: a.whyTrack, text: a.whyTrackText, href: `/${lang}/track` },
+            ]}
+          />
+        </div>
+      </>
     );
 
-  const tabs: [Tab, string][] = [
-    ["orders", a.orders],
-    ["wallet", a.wallet],
-    ["rewards", a.rewards],
-    ["gift-cards", a.giftCards],
-    ["addresses", a.addresses],
-    ["prescriptions", a.prescriptions],
-    ["reorders", a.reorders],
-    ["reminders", a.reminders],
-    ["profile", a.profile],
-    ["privacy", a.privacy],
-  ];
   return (
-    <div className="wrap section-sm">
-      <p className="lede" style={{ marginBottom: 24 }}>
-        {a.welcome.replace("{name}", me.first_name ? `, ${me.first_name}` : "")}
-      </p>
-      <AccountStrip
-        lang={lang}
-        d={d}
-        open={(value) => {
-          setTab(value);
-          document.getElementById(`tab-${value}`)?.focus();
-        }}
-      />
-      <div
-        className="seg seg--tabs"
-        role="tablist"
-        aria-label={plain(a.title)}
-        onKeyDown={(e) => {
-          // WAI-ARIA tabs: arrows move between tabs (mirrored in RTL), Home/End jump to the ends.
-          const i = tabs.findIndex(([v]) => v === tab);
-          const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-          const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
-          const next =
-            e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : step ? i + (rtl ? -step : step) : null;
-          if (next === null) return;
-          e.preventDefault();
-          const [value] = tabs[(next + tabs.length) % tabs.length];
-          setTab(value);
-          document.getElementById(`tab-${value}`)?.focus();
-        }}
-      >
-        {tabs.map(([value, label]) => (
-          <button
-            key={value}
-            id={`tab-${value}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            aria-controls="account-panel"
-            tabIndex={tab === value ? 0 : -1}
+    <div className="account" data-open={open ?? undefined}>
+      <AccountHead lang={lang} d={d}>
+        <Glance lang={lang} d={d} rewards={rewards} link={link} />
+      </AccountHead>
+      <div className="wrap account__in">
+        <nav className="acctnav" aria-label={a.sections}>
+          {groups.map((g) => (
+            <div key={g.title}>
+              <h2>{g.title}</h2>
+              <ul>
+                {g.links.map(([id, label, icon]) => {
+                  const body = (
+                    <>
+                      <Icon name={icon} size={20} /> <span>{label}</span> <Icon name="chev" size={16} />
+                    </>
+                  );
+                  return (
+                    <li key={id}>
+                      {id === "wishlist" ? <Link href={`/${lang}/wishlist`}>{body}</Link> : <a {...link(id)}>{body}</a>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+          <button type="button" onClick={() => signOut()}>
+            <Icon name="logout" size={20} /> {a.signOut}
+          </button>
+        </nav>
+        <section className="acctmain" aria-labelledby="account-t">
+          <a
+            className="acctmain__back"
+            href={`/${lang}/account`}
             onClick={(e) => {
-              setTab(value);
-              e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" }); // phones: bring it fully into view
+              if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+              e.preventDefault();
+              history.pushState(null, "", `/${lang}/account`);
+              scrollTo(0, 0);
             }}
           >
-            {label}
-          </button>
-        ))}
+            <Icon name="chev" size={16} /> {d.nav.account}
+          </a>
+          <h2 className="acctmain__t" id="account-t" tabIndex={-1} ref={title}>
+            {sections.find(([id]) => id === tab)?.[1]}
+          </h2>
+          {tab === "orders" && <Orders lang={lang} d={d} />}
+          {tab === "wallet" && <Wallet lang={lang} d={d} />}
+          {tab === "rewards" && <Rewards lang={lang} d={d} />}
+          {tab === "gift-cards" && <BoughtGiftCards lang={lang} d={d} />}
+          {tab === "addresses" && <Addresses lang={lang} d={d} />}
+          {tab === "prescriptions" && <Prescriptions lang={lang} d={d} />}
+          {tab === "reorders" && <Reorders lang={lang} d={d} />}
+          {tab === "reminders" && <Reminders lang={lang} d={d} />}
+          {tab === "profile" && <Profile lang={lang} d={d} />}
+          {tab === "privacy" && <Privacy d={d} />}
+        </section>
       </div>
-      <div id="account-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} style={{ marginTop: 32 }}>
-        {tab === "orders" && <Orders lang={lang} d={d} />}
-        {tab === "wallet" && <Wallet lang={lang} d={d} />}
-        {tab === "rewards" && <Rewards lang={lang} d={d} />}
-        {tab === "gift-cards" && <BoughtGiftCards lang={lang} d={d} />}
-        {tab === "addresses" && <Addresses d={d} />}
-        {tab === "prescriptions" && <Prescriptions d={d} />}
-        {tab === "reorders" && <Reorders lang={lang} d={d} />}
-        {tab === "reminders" && <Reminders lang={lang} d={d} />}
-        {tab === "profile" && <Profile lang={lang} d={d} />}
-        {tab === "privacy" && <Privacy lang={lang} d={d} />}
-      </div>
-      <div className="stack" style={{ maxWidth: 360 }}>
-        <Link className="btn btn--ghost" href={`/${lang}/wishlist`}>
-          <Icon name="heart" size={16} /> {a.wishlist}
-        </Link>
-        <button type="button" className="textbtn" onClick={() => signOut()}>
-          {a.signOut}
-        </button>
-        <button type="button" className="textbtn" onClick={() => signOut(true)}>
-          {a.signOutAll}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Orders({ lang, d }: { lang: Locale; d: Strings }) {
-  const [orders, setOrders] = useState<Order[] | null | "failed">(null);
-  const load = () =>
-    client.GET("/api/v1/store/orders").then(
-      ({ data }) => setOrders(data ?? "failed"),
-      () => setOrders("failed"),
-    );
-  useEffect(() => {
-    void load();
-  }, []);
-  if (orders === "failed")
-    return (
-      <LoadFailed
-        d={d.error}
-        onRetry={() => {
-          setOrders(null);
-          void load();
-        }}
-      />
-    );
-  if (orders === null) return <Skeleton shape="rows" lang={lang} />;
-  if (!orders.length)
-    return (
-      <EmptyState
-        eyebrow={d.order.none}
-        title={d.order.none}
-        text={d.order.noneText}
-        action={
-          <Link className="btn btn--ghost" href={`/${lang}/shop`}>
-            {d.bag.explore}
-          </Link>
-        }
-      />
-    );
-  return (
-    <div className="orders">
-      {orders.map((o) => (
-        <div className="orow" key={o.order_number}>
-          <div>
-            <p className="eyebrow">{o.order_number}</p>
-            <h2>
-              {new Date(o.placed_at).toLocaleDateString(lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB", {
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-              })}
-            </h2>
-          </div>
-          <p className="muted">
-            {o.items.reduce((n, i) => n + i.quantity, 0)} ·{" "}
-            {d.order.status[o.order_status as keyof typeof d.order.status] ?? o.order_status}
-          </p>
-          <span className="price">{money(o.total, lang)}</span>
-          <Link className="btn btn--ghost" href={`/${lang}/account/orders/${o.order_number}`}>
-            {d.order.reference}
-          </Link>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-type Address = components["schemas"]["SavedAddress"];
-const ADDRESS_FIELDS = [
-  "recipient_name",
-  "phone_number",
-  "zone_number",
-  "street_number",
-  "building_number",
-  "unit_number",
-  "city",
-  "address_line",
-] as const;
-
-function Addresses({ d }: { d: Strings }) {
-  const { toast } = useShop();
-  const { me } = useCommerce(); // a new address starts as the shopper's own name and mobile
-  const [list, setList] = useState<Address[] | null>(null);
-  const [editing, setEditing] = useState<Address | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
-  const [failed, setFailed] = useState(false);
-  const load = () =>
-    client.GET("/api/v1/store/me/addresses").then(
-      ({ data }) => (data ? (setFailed(false), setList(data)) : setFailed(true)),
-      () => setFailed(true),
-    );
-  useEffect(() => {
-    void load();
-  }, []);
-  const c = d.checkout;
-  const a = d.account;
-  const edit = (ad: Address | null) => {
-    setEditing(ad);
-    setError("");
-    form.current?.scrollIntoView({ block: "nearest" });
-    form.current?.querySelector<HTMLInputElement>("input")?.focus();
-  };
-  return (
-    <div className="split">
-      <div className="lines">
-        {failed && <LoadFailed d={d.error} onRetry={() => void load()} />}
-        {(list ?? []).map((ad) => (
-          <div className="orow" key={ad.id}>
-            <div>
-              <p className="eyebrow">{ad.is_default_shipping ? a.default : ""}</p>
-              <h2>{ad.recipient_name}</h2>
-            </div>
-            <p className="muted">
-              {[
-                ad.zone_number && `${c.zone} ${ad.zone_number}`,
-                ad.street_number && `${c.street} ${ad.street_number}`,
-                ad.building_number && `${c.building} ${ad.building_number}`,
-                ad.unit_number && `${c.unit} ${ad.unit_number}`,
-                ad.city,
-              ]
-                .filter(Boolean)
-                .join(" · ")}{" "}
-              · {ad.phone_number}
-            </p>
-            <button
-              type="button"
-              className="textbtn"
-              aria-label={t(a.editAddressOf, { name: ad.recipient_name })}
-              onClick={() => edit(ad)}
-            >
-              {a.editAddress}
-            </button>
-            {!ad.is_default_shipping && (
-              <button
-                type="button"
-                className="textbtn"
-                onClick={async () => {
-                  await client.PATCH("/api/v1/store/me/addresses/{address_id}", {
-                    params: { path: { address_id: ad.id } },
-                    body: { is_default_shipping: true },
-                  });
-                  void load();
-                }}
-              >
-                {d.account.makeDefault}
-              </button>
-            )}
-            <button
-              type="button"
-              className="textbtn textbtn--danger"
-              onClick={async () => {
-                if (!confirm(a.removeAddressConfirm)) return;
-                await client.DELETE("/api/v1/store/me/addresses/{address_id}", {
-                  params: { path: { address_id: ad.id } },
-                });
-                if (editing?.id === ad.id) setEditing(null);
-                void load();
-              }}
-            >
-              {a.removeAddress}
-            </button>
-          </div>
-        ))}
-      </div>
-      <form
-        ref={form}
-        key={editing?.id ?? "new"} // a fresh form (and its default values) for each address edited
-        className="panel"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const el = e.currentTarget;
-          const f = new FormData(el);
-          const body = Object.fromEntries(ADDRESS_FIELDS.map((k) => [k, String(f.get(k) ?? "").trim()])) as Record<
-            (typeof ADDRESS_FIELDS)[number],
-            string
-          >;
-          setBusy(true);
-          const { error: err } = editing
-            ? await client.PATCH("/api/v1/store/me/addresses/{address_id}", {
-                params: { path: { address_id: editing.id } },
-                body,
-              })
-            : await client.POST("/api/v1/store/me/addresses", { body: { ...body, is_default_shipping: false } });
-          setBusy(false);
-          if (err) return setError(messageOf(err, d.bag.failed));
-          setError("");
-          toast(editing ? a.addressSaved : a.addressAdded);
-          if (editing) setEditing(null);
-          else el.reset();
-          void load();
-        }}
-      >
-        <h2>{editing ? a.editAddress : a.addAddress}</h2>
-        <Field
-          id="recipient_name"
-          label={c.recipient}
-          required
-          autoComplete="name"
-          defaultValue={editing ? editing.recipient_name : [me?.first_name, me?.last_name].filter(Boolean).join(" ")}
-        />
-        <Field
-          id="phone_number"
-          label={c.phone}
-          type="tel"
-          required
-          inputMode="tel"
-          autoComplete="tel"
-          defaultValue={editing ? editing.phone_number : (me?.phone_number ?? "")}
-        />
-        <div className="grid2">
-          <Field id="zone_number" label={c.zone} inputMode="numeric" defaultValue={editing?.zone_number} />
-          <Field id="street_number" label={c.street} inputMode="numeric" defaultValue={editing?.street_number} />
-          <Field id="building_number" label={c.building} inputMode="numeric" defaultValue={editing?.building_number} />
-          <Field id="unit_number" label={c.unit} defaultValue={editing?.unit_number} />
-        </div>
-        <Field id="city" label={c.city} required defaultValue={editing?.city ?? "Doha"} autoComplete="address-level2" />
-        <Field
-          id="address_line"
-          label={c.addressLine}
-          autoComplete="address-line1"
-          defaultValue={editing?.address_line}
-        />
-        <p className="field__err" role="alert">
-          {error}
-        </p>
-        <button className="btn btn--block" type="submit" disabled={busy} aria-busy={busy}>
-          {editing ? a.saveAddress : a.addAddress}
-        </button>
-        {editing && (
-          <button type="button" className="textbtn" onClick={() => edit(null)}>
-            {a.cancelEdit}
-          </button>
-        )}
-      </form>
     </div>
   );
 }
@@ -499,17 +308,19 @@ function Profile({ lang, d }: { lang: Locale; d: Strings }) {
           toast(a.saved);
         }}
       >
-        <h2>{a.profile}</h2>
+        <h3>{a.details}</h3>
         <div className="grid2">
           <Field id="first_name" label={a.firstName} defaultValue={me.first_name} autoComplete="given-name" />
           <Field id="last_name" label={a.lastName} defaultValue={me.last_name} autoComplete="family-name" />
         </div>
         <Field id="email" label={a.email} type="email" defaultValue={me.email ?? ""} autoComplete="email" />
         <Field id="preferred_language" label={a.language}>
-          <select id="preferred_language" name="preferred_language" defaultValue={me.preferred_language}>
-            <option value="en">English</option>
-            <option value="ar">العربية</option>
-          </select>
+          <span className="select">
+            <select id="preferred_language" name="preferred_language" defaultValue={me.preferred_language}>
+              <option value="en">English</option>
+              <option value="ar">العربية</option>
+            </select>
+          </span>
         </Field>
         <label className="check">
           <input type="checkbox" name="marketing" defaultChecked={me.marketing_opt_in} /> <span>{a.marketing}</span>
@@ -523,7 +334,7 @@ function Profile({ lang, d }: { lang: Locale; d: Strings }) {
         </button>
       </form>
       <section className="panel">
-        <h2>{a.phone}</h2>
+        <h3>{a.phone}</h3>
         {me.phone_number ? (
           <p>
             {me.phone_number} · {me.phone_verified ? a.phoneVerified : ""}
@@ -603,7 +414,7 @@ function Connected({ lang, d }: { lang: Locale; d: Strings }) {
   };
   return (
     <section className="panel">
-      <h2>{a.connectTitle}</h2>
+      <h3>{a.connectTitle}</h3>
       <p className="note">{a.connectLede}</p>
       <ul className="ledger ledger--connect">
         {signIn.google && row("google", <div ref={googleBox} className="connect__google" />)}
@@ -631,14 +442,12 @@ function Connected({ lang, d }: { lang: Locale; d: Strings }) {
   );
 }
 
-function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
-  const ways = useSignInWays(d.account, lang);
+function Privacy({ d }: { d: Strings }) {
   const { signOut } = useCommerce();
   const { toast } = useShop();
   const a = d.account;
   return (
     <section className="panel" style={{ maxWidth: 640 }}>
-      <h2>{a.privacy}</h2>
       <p>{a.privacyText}</p>
       <div className="stack">
         <button
@@ -653,6 +462,9 @@ function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
           }}
         >
           {a.download}
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={() => signOut(true)}>
+          {a.signOutAll}
         </button>
         <button
           type="button"
@@ -669,9 +481,6 @@ function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
           {a.delete}
         </button>
       </div>
-      <p className="note" style={{ marginTop: 16 }}>
-        {ways}
-      </p>
     </section>
   );
 }

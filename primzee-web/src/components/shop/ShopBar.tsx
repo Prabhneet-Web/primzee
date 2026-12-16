@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type CSSProperties } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
+import { Sheet } from "@/components/Sheet";
 import { Icon } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import { money, power, t } from "@/lib/format";
@@ -21,8 +22,10 @@ type Props = {
 };
 
 /**
- * One row: colour (the filter most shoppers use), the count, Filters and Sort. Everything else waits in the Filters
- * panel (a side panel on wide screens, a bottom sheet on phones); what's applied shows as removable chips.
+ * One slim row that stays in reach: the count, what's applied (removable chips), Filters and Sort. The filter most
+ * shoppers use (colour, frame shape, lash style) is in the page's header as pictures (ShopPage); everything else waits
+ * in the Filters panel (a side panel on wide screens, a bottom sheet on phones). Which filter goes where is each
+ * category's setting, from the API.
  */
 export function ShopBar(props: Props) {
   const { lang, d, state, count, styles, filters, price } = props;
@@ -30,7 +33,6 @@ export function ShopBar(props: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const bar = useRef<HTMLDivElement>(null);
-  const sheet = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<ShopState | null>(null); // the panel's choices until "Show results"
 
   // The grid below reads the same URL; mark it busy while new results load. Found relative to this bar, not by
@@ -46,7 +48,7 @@ export function ShopBar(props: Props) {
     pick: { ...s.pick, [code]: value },
   });
 
-  const chip = (pressed: boolean, label: string, onClick: () => void, hex?: string) => (
+  const chip = (pressed: boolean, label: string, onClick: () => void) => (
     <button type="button" className="chip" aria-pressed={pressed} onClick={onClick} key={label}>
       {label}
     </button>
@@ -144,15 +146,7 @@ export function ShopBar(props: Props) {
       </>
     );
   };
-  const openSheet = () => {
-    setDraft(state);
-    sheet.current?.showModal();
-  };
-  const showResults = () => {
-    sheet.current?.close();
-    if (draft) go(draft);
-  };
-  // What's applied beyond the colour, each removable in one tap.
+  // What's applied beyond the header's pictures, each removable in one tap.
   const applied: [string, Partial<ShopState>][] = [
     ...(state.q ? [[`“${state.q}”`, { q: undefined }] as [string, Partial<ShopState>]] : []),
     ...filters
@@ -192,18 +186,10 @@ export function ShopBar(props: Props) {
             ))}
           </div>
         )}
-      </div>
-      <dialog
-        className="fsheet"
-        ref={sheet}
-        aria-labelledby="fsheet-t"
-        onClose={() => setDraft(null)}
-        onClick={(e) => e.target === sheet.current && sheet.current?.close()}
-      >
-        <div className="fsheet__head">
-          <h2 id="fsheet-t">{d.filters}</h2>
-          <button type="button" className="iconbtn" aria-label={d.closeFilters} onClick={() => sheet.current?.close()}>
-            <Icon name="close" size={20} />
+        <div className="shopbar__tools">
+          <button type="button" className="chip shopbar__more" aria-haspopup="dialog" onClick={() => setDraft(state)}>
+            <Icon name="sliders" size={18} />
+            {filtersApplied ? t(d.filtersCount, { n: filtersApplied }) : d.filters}
           </button>
           <label className="select select--inline">
             <span className="sr-only">{d.sortBy}</span>
@@ -216,6 +202,8 @@ export function ShopBar(props: Props) {
             </select>
           </label>
         </div>
+      </div>
+      <Sheet title={d.filters} close={d.closeFilters} open={Boolean(draft)} onClose={() => setDraft(null)}>
         {draft && (
           <>
             <div className="fsheet__body">{controls(draft, (next) => setDraft({ ...draft, ...next }))}</div>
@@ -233,13 +221,20 @@ export function ShopBar(props: Props) {
               >
                 {d.clearAll}
               </button>
-              <button type="button" className="btn" onClick={showResults}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  go(draft);
+                  setDraft(null);
+                }}
+              >
                 {d.showResults}
               </button>
             </div>
           </>
         )}
-      </dialog>
+      </Sheet>
     </div>
   );
 }

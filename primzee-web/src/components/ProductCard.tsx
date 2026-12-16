@@ -28,6 +28,13 @@ const mediaOf = (product: Product, role: string, shade: string) =>
 const CARD_SIZES = "(max-width: 760px) 50vw, 25vw";
 const FACE = { width: 428, height: 724 }; // the portrait's box on a card (and in preloadPortraits)
 
+/** A card's photos. Frames are compared by the frame, so it comes first and the face wearing it second. */
+const cardPhotos = (product: Product, code: string) => {
+  const photos = photosOf(product, code);
+  const alone = (m: (typeof photos)[number]) => Number(m.media_role === "packshot");
+  return product.product_kind === "glasses" ? photos.toSorted((a, b) => alone(b) - alone(a)) : photos;
+};
+
 /** Fetches every shade's portrait of a card, at the size the card shows it (same srcset, so the same file), at low
  *  priority: pointing at a shade then shows it at once (owner, Dec 2026: they loaded a little slowly). Mouse only. */
 function preloadPortraits(product: Product) {
@@ -205,6 +212,7 @@ export function ProductCard({
         >
           <CardVisual product={product} shade={variant.variant_code} alt={index % 2 === 1} sizes={CARD_SIZES} />
         </Link>
+        {flag && <span className={`card__flag${product.compare_at_from ? " is-sale" : ""}`}>{flag}</span>}
         <TryOnButton
           sku={variant.variant_code}
           label={d.card.tryOn}
@@ -246,12 +254,7 @@ export function ProductCard({
         </button>
       </div>
       <div className="card__body">
-        <p className="card__kicker">
-          <span className="card__brand">{product.brand_name}</span>
-          <span className={`card__flag${product.compare_at_from ? " is-sale" : ""}`}>
-            {product.compare_at_from ? d.common.sale : badge?.value_label}
-          </span>
-        </p>
+        <p className="card__brand">{product.brand_name}</p>
         <div className="card__row">
           <h3 className="card__title">
             <Link href={href}>{product.product_name}</Link>
@@ -277,9 +280,6 @@ export function ProductCard({
         </p>
         <p className="card__price">
           <Price amount={product.price_from} was={product.compare_at_from} lang={lang} d={d.common} />
-        </p>
-        <p className="card__meta">
-          {wear?.value_label} · <span>{variant.variant_name}</span>
         </p>
         <div className="card__foot">
           {(lenses || several) && (

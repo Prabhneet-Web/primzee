@@ -11,7 +11,7 @@ import { EmptyState, LoadFailed } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { client, messageOf } from "@/lib/client";
-import { power, t } from "@/lib/format";
+import { itemLabel, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 type Plan = components["schemas"]["ReorderPlan"];
@@ -62,91 +62,99 @@ export function Reorders({ lang, d }: { lang: Locale; d: Strings }) {
   if (!plans.length)
     return (
       <EmptyState
-        eyebrow={a.reorders}
+        icon="refresh"
         title={a.reorderEmpty}
         text={channels.length ? a.reorderEmptyText : a.reorderEmptyPlain}
         action={
-          <Link className="btn btn--ghost" href={`/${lang}/shop`}>
+          <Link className="btn" href={`/${lang}/shop`}>
             {d.bag.explore}
           </Link>
         }
       />
     );
   return (
-    <div className="orders">
-      {plans.map((plan) => (
-        <div className="orow" key={plan.id}>
-          <div>
-            <p className="eyebrow">
-              {plan.plan_status === "paused"
-                ? a.reorderPaused
-                : t(a.reorderNext, {
-                    date: new Date(`${plan.next_due_on}T12:00:00`).toLocaleDateString(
-                      lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB",
-                      {
-                        day: "numeric",
-                        month: "long",
-                      },
-                    ),
-                  })}
-            </p>
-            <h2>
-              {plan.items
-                .map(
-                  (i) =>
-                    `${i.product_name} · ${i.variant_name} · ${i.lens_power === "0" ? d.bag.noPower : power(i.lens_power)} × ${i.quantity}`,
-                )
-                .join(", ")}
-            </h2>
-          </div>
-          <label className="select select--inline">
-            <span className="sr-only">{d.bag.reorderLabel}</span>
-            <select
-              value={plan.interval_days}
-              onChange={(e) => void edit(plan, { interval_days: Number(e.target.value) as Reorder })}
-            >
-              {[...new Set([...reorderDays, plan.interval_days])].map((n) => (
-                <option key={n} value={n}>
-                  {t(d.bag.reorderEvery, { n })}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy === plan.id}
-            aria-busy={busy === plan.id}
-            onClick={async () => {
-              setBusy(plan.id);
-              const { error } = await client.POST("/api/v1/store/me/reorders/{plan_id}/refill", {
-                params: { path: { plan_id: plan.id } },
-              });
-              setBusy(0);
-              if (error) return toast(messageOf(error, d.bag.failed));
-              await reloadBag();
-              router.push(`/${lang}/checkout`);
-            }}
-          >
-            {a.reorderNow}
-          </button>
-          <button
-            type="button"
-            className="textbtn"
-            onClick={() => void edit(plan, { plan_status: plan.plan_status === "paused" ? "active" : "paused" })}
-          >
-            {plan.plan_status === "paused" ? a.reorderResume : a.reorderPause}
-          </button>
-          <button
-            type="button"
-            className="textbtn textbtn--danger"
-            onClick={() => confirm(a.reorderStopConfirm) && void edit(plan, { plan_status: "cancelled" })}
-          >
-            {a.reorderStop}
-          </button>
-        </div>
-      ))}
-      <p className="note">{a.reorderNote}</p>
-    </div>
+    <>
+      <div className="acctbar">
+        <p>{a.reorderNote}</p>
+      </div>
+      <ul className="acards">
+        {plans.map((plan) => (
+          <li className="acard" key={plan.id}>
+            <div className="ocard__what">
+              <p className={`ocard__state${plan.plan_status === "paused" ? " is-off" : ""}`}>
+                {plan.plan_status === "paused"
+                  ? a.reorderPaused
+                  : t(a.reorderNext, {
+                      date: new Date(`${plan.next_due_on}T12:00:00`).toLocaleDateString(
+                        lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB",
+                        {
+                          day: "numeric",
+                          month: "long",
+                        },
+                      ),
+                    })}
+              </p>
+              <h3>
+                {plan.items
+                  .map(
+                    (i) =>
+                      `${i.product_name} · ${i.variant_name} · ${itemLabel(i, i.lens_power, d.bag.noPower)}\u00a0×\u00a0${i.quantity}`,
+                  )
+                  .join(lang === "ar" ? "، " : ", ")}
+              </h3>
+            </div>
+            <div className="acard__go">
+              <label className="select select--inline">
+                <span className="sr-only">{d.bag.reorderLabel}</span>
+                <select
+                  value={plan.interval_days}
+                  onChange={(e) => void edit(plan, { interval_days: Number(e.target.value) as Reorder })}
+                >
+                  {[...new Set([...reorderDays, plan.interval_days])].map((n) => (
+                    <option key={n} value={n}>
+                      {t(d.bag.reorderEvery, { n })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy === plan.id}
+                aria-busy={busy === plan.id}
+                onClick={async () => {
+                  setBusy(plan.id);
+                  const { error } = await client.POST("/api/v1/store/me/reorders/{plan_id}/refill", {
+                    params: { path: { plan_id: plan.id } },
+                  });
+                  setBusy(0);
+                  if (error) return toast(messageOf(error, d.bag.failed));
+                  await reloadBag();
+                  router.push(`/${lang}/checkout`);
+                }}
+              >
+                {a.reorderNow}
+              </button>
+            </div>
+            <div className="acard__do">
+              <button
+                type="button"
+                className="textbtn"
+                onClick={() => void edit(plan, { plan_status: plan.plan_status === "paused" ? "active" : "paused" })}
+              >
+                {plan.plan_status === "paused" ? a.reorderResume : a.reorderPause}
+              </button>
+              <button
+                type="button"
+                className="textbtn textbtn--danger"
+                onClick={() => confirm(a.reorderStopConfirm) && void edit(plan, { plan_status: "cancelled" })}
+              >
+                {a.reorderStop}
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

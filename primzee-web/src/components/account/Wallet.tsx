@@ -97,17 +97,16 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
       />
     );
   if (!summary || rows === null) return <Skeleton shape="rows" lang={lang} />;
-  if (!summary.enabled)
-    return <EmptyState eyebrow={w.wallet} title={w.walletOff} text={w.walletOffText} action={null} />;
+  if (!summary.enabled) return <EmptyState icon="wallet" title={w.walletOff} text={w.walletOffText} action={null} />;
   // A top-up that landed gets its moment, as in the app: the mark, the news, what changed, then the way on.
   if (landed)
     return (
       <section className="panel okscreen" aria-live="polite">
         <SuccessMark label={d.common.paymentSuccess} />
         <p className="eyebrow">{w.wallet}</p>
-        <h2 className="h-lg" tabIndex={-1} ref={(el) => el?.focus()}>
+        <h3 className="h-lg" tabIndex={-1} ref={(el) => el?.focus()}>
           <Rich text={w.topUpTitle} />
-        </h2>
+        </h3>
         <p className="lede">{t(w.topUpText, { amount: money(landed, lang) })}</p>
         <ul className="ledger">
           <li>
@@ -150,9 +149,8 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
   return (
     <div className="split">
       <div className="stack">
-        <section className="panel">
-          <p className="eyebrow">{w.wallet}</p>
-          <h2 className="h-lg">{money(summary.balance, lang)}</h2>
+        <section className="panel panel--club on-dark">
+          <h3 className="h-lg">{money(summary.balance, lang)}</h3>
           {sources.length > 0 && (
             <ul className="ledger">
               {sources.map(([source, value]) => (
@@ -207,7 +205,7 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
             reload();
           }}
         >
-          <h2>{w.walletAddCode}</h2>
+          <h3>{w.walletAddCode}</h3>
           <Field
             id="wallet_code"
             label={w.walletCode}
@@ -227,7 +225,7 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
 
       <section className="panel">
         <div className="pagehead__row" style={{ alignItems: "center" }}>
-          <h2>{w.walletHistory}</h2>
+          <h3>{w.walletHistory}</h3>
           <button
             type="button"
             className="textbtn"
@@ -319,7 +317,7 @@ function TopUp({ lang, d, summary }: { lang: Locale; d: Strings; summary: Summar
         location.assign(data.redirect_url);
       }}
     >
-      <h2>{w.topUp}</h2>
+      <h3>{w.topUp}</h3>
       <div className="chips" role="radiogroup" aria-label={w.topUpAmount}>
         {summary.top_up_amounts.map((a) => (
           <label className="chip" key={a}>

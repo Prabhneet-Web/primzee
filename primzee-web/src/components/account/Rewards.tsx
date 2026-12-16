@@ -40,7 +40,7 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
       />
     );
   if (!r) return <Skeleton shape="rows" lang={lang} />;
-  if (!r.enabled) return <EmptyState eyebrow={a.rewards} title={a.rewardsOff} text={a.rewardsOffText} action={null} />;
+  if (!r.enabled) return <EmptyState icon="star" title={a.rewardsOff} text={a.rewardsOffText} action={null} />;
 
   const n = (x: number) => x.toLocaleString(lang);
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB");
@@ -60,9 +60,9 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
   return (
     <div className="split">
       <div className="stack">
-        <section className="panel">
-          <p className="eyebrow">{r.tier ? r.tier.tier_name : a.rewards}</p>
-          <h2 className="h-lg">{t(a.pointsBalance, { n: n(r.balance) })}</h2>
+        <section className="panel panel--club on-dark">
+          {r.tier && <p className="eyebrow">{r.tier.tier_name}</p>}
+          <h3 className="h-lg">{t(a.pointsBalance, { n: n(r.balance) })}</h3>
           <p className="lede">
             {t(a.pointsWorth, { value: money(r.balance_value, lang) })} ·{" "}
             {t(a.pointsEarnRate, { n: r.points_per_qar * Number(r.tier?.earn_multiplier ?? 1) })}
@@ -103,7 +103,7 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
           </p>
           {r.pending.length > 0 && (
             <>
-              <h3 className="panel__sub">{a.pointsComing}</h3>
+              <h4 className="panel__sub">{a.pointsComing}</h4>
               <ul className="ledger">
                 {r.pending.map((p) => (
                   <li key={p.order_number}>
@@ -124,7 +124,7 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
         {r.referral && (
           <section className="panel">
             <p className="eyebrow">{a.referTitle}</p>
-            <h2>{t(a.referLede, { offer, points: n(r.referral.reward_points) })}</h2>
+            <h3>{t(a.referLede, { offer, points: n(r.referral.reward_points) })}</h3>
             <p className="refcode" aria-label={a.referCodeLabel}>
               {r.referral.code}
             </p>
@@ -161,7 +161,7 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
       </div>
 
       <section className="panel">
-        <h2>{a.pointsHistory}</h2>
+        <h3>{a.pointsHistory}</h3>
         {r.history.length ? (
           <ul className="ledger">
             {r.history.map((h, i) => (
@@ -185,7 +185,7 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
         )}
         {r.tiers.length > 0 && (
           <>
-            <h3 className="panel__sub">{a.tiersTitle}</h3>
+            <h4 className="panel__sub">{a.tiersTitle}</h4>
             <ul className="ledger">
               {r.tiers.map((tier) => (
                 <li key={tier.tier_name} aria-current={tier.tier_name === r.tier?.tier_name ? "true" : undefined}>

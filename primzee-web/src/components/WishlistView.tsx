@@ -37,18 +37,18 @@ export function WishlistView({
   const w = d.wishlist;
   return (
     <>
-      <section className="pagehead wrap">
-        {crumbs}
-        <div className="pagehead__row">
+      <section className="accthead on-dark">
+        <div className="wrap accthead__in">
           <div>
+            {crumbs}
             <p className="eyebrow">{w.eyebrow}</p>
-            <h1 className="h-lg">
+            <h1 className="title title--xl">
               <Rich text={w.title} />
             </h1>
+            <p className="accthead__who">
+              {!hydrated ? "\u00a0" : saved.length === 1 ? d.common.style : t(d.common.styles, { n: saved.length })}
+            </p>
           </div>
-          {hydrated && (
-            <p className="muted">{saved.length === 1 ? d.common.style : t(d.common.styles, { n: saved.length })}</p>
-          )}
         </div>
       </section>
       <div className="wrap section-sm" aria-busy={!hydrated}>
