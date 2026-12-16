@@ -1244,12 +1244,16 @@ body.has-tray .cookie{bottom:110px}
 .check input{accent-color:var(--plum)}
 
 /* checkout: focused (no shop menu or big footer), numbered steps, list-style choices, a calm summary */
+/* :not([style*=none]): Next keeps the page just left in the DOM, hidden by an inline display:none, so a checkout
+   left by a link still matched and Home kept the checkout header (owner, 2026-12-16). */
 .header__secure{display:none}
-#site:has(.co) .nav,#site:has(.co) .menu-btn,#site:has(.co) .header__right>:not(.header__secure):not(.nav__lang){display:none!important}
-#site:has(.co) .header__secure{display:inline-flex;align-items:center;gap:8px;min-height:44px;font:600 13.5px var(--sans);color:var(--fg-2)}
-#site:has(.co) .footer{padding-top:0}
-#site:has(.co) .footer__grid{display:none}
-#site:has(.co) .footer__bottom{margin-top:0;border-top:0}
+#site:has(.co:not([style*=none])) .nav,#site:has(.co:not([style*=none])) .menu-btn,#site:has(.co:not([style*=none])) .header__right>:not(.header__secure):not(.nav__lang){display:none!important}
+#site:has(.co:not([style*=none])) .header__secure{display:inline-flex;align-items:center;gap:8px;min-height:44px;font:600 13.5px var(--sans);color:var(--fg-2)}
+#site:has(.co:not([style*=none])) .header__in{padding-inline:var(--gutter)} /* no icons here: in line with the page */
+#site:has(.co:not([style*=none])) :is(.header__left,.header__right){margin-inline:0}
+#site:has(.co:not([style*=none])) .footer{padding-top:0}
+#site:has(.co:not([style*=none])) .footer__grid{display:none}
+#site:has(.co:not([style*=none])) .footer__bottom{margin-top:0;border-top:0}
 .steps{margin-top:14px;gap:8px 24px;font:600 12px var(--sans);letter-spacing:.06em}
 .steps__n{width:26px;height:26px}
 .co-head,.co.split{max-width:1180px} /* one centred column pair; no empty middle on wide screens */

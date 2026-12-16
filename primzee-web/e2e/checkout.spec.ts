@@ -63,6 +63,22 @@ test("checkout: a guest who steps back to the bag finds what they typed still th
   await expect(page.getByLabel("Recipient name")).toHaveValue("Sara Guest");
 });
 
+// Owner, 2026-12-16: Next keeps the page just left hidden in the DOM, so Home still had the checkout's header.
+test("checkout: the logo leads home, and the shop's menu is back", async ({ page }) => {
+  await addToBag(page);
+  await page
+    .getByRole("dialog", { name: /Your bag/ })
+    .getByRole("link", { name: "Secure checkout" })
+    .click();
+  await expect(page.locator(".header__secure")).toBeVisible();
+  await page.locator(".header__logo").click();
+  await expect(page).toHaveURL(/\/en$/);
+  await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+  await expect(page.locator(".header__secure")).toBeHidden();
+  await page.goBack(); // and checkout is focused again
+  await expect(page.locator(".header__secure")).toBeVisible();
+});
+
 test("checkout: Use my location pins the spot and fills the city and street from the map", async ({
   page,
   context,
@@ -129,11 +145,10 @@ test("order: a card order still unpaid after the wait offers Pay now, which open
   await page.clock.install();
   await page.goto(`/en/order/${order_number}`);
   await expect(page.getByRole("button", { name: "Pay now" })).toHaveCount(0);
-  for (let i = 0; i < 17; i++) {
+  await expect(async () => {
     await page.clock.runFor(2_000);
-    await page.waitForTimeout(250); // each look at the order answers before the next is due
-  }
-  await expect(page.getByText("We haven't received your payment yet.")).toBeVisible();
+    await expect(page.getByText("We haven't received your payment yet.")).toBeVisible({ timeout: 250 });
+  }).toPass();
   await page.getByRole("button", { name: "Pay now" }).click();
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
 });
