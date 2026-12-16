@@ -15,6 +15,7 @@ from django.utils.translation import gettext as _
 
 from administration import store_settings
 from administration.store_settings import WEEKDAYS
+from optical.services import days_to_make
 from shipping.models import PickupPoint, ShippingMethod
 from shopping.models import Cart, CartItem, Coupon
 
@@ -76,6 +77,7 @@ class Quote:
     cod_unavailable_reason: str = ""  # why not, in the shopper's words ("" when it is offered or switched off)
     payment_methods: list[str] = field(default_factory=list)
     free_shipping_from: Decimal | None = None
+    making_days: int = 0  # working days before prescription glasses in the bag can leave
     cart_token: uuid.UUID | None = None
     errors: list[str] = field(default_factory=list)
 
@@ -184,8 +186,10 @@ def quote(
     use_wallet: Decimal = ZERO,
 ) -> Quote:
     currency = cart.currency_code
-    rows = list(items if items is not None else cart.items.select_related("sku").order_by("pk"))
-    lines = [Line(item=row, unit_price=row.sku.price_amount, quantity=row.quantity) for row in rows]
+    rows = list(items if items is not None else cart.items.select_related("sku", "lens_package").order_by("pk"))
+    lines = [Line(item=row, unit_price=row.unit_price, quantity=row.quantity) for row in rows]
+    making = days_to_make(rows)
+    made_to_order = any(row.lens_package_id for row in rows)
     subtotal = sum((line.gross for line in lines), ZERO)
 
     coupon, coupon_error = None, ""
@@ -235,9 +239,11 @@ def quote(
             ShippingOption(
                 method=method,
                 amount=ZERO if free_shipping or over else method.base_rate_amount,
-                available=open_today or not same_day,
+                available=not same_day or (open_today and not making),
                 note=(reaches if same_day else "")
-                if open_today or not same_day
+                if not same_day or (open_today and not making)
+                else _("Not for prescription glasses: they're made for you first.")
+                if making
                 else _("No same-day delivery today. Choose another option.")
                 if day_off
                 else _("Same-day delivery is closed for today. Order before %(time)s.")
@@ -256,10 +262,13 @@ def quote(
     limit = Decimal(str(store_settings.get("cod_max_order_amount")))
     over_limit = pre_cod_total > limit
     refused = not over_limit and cod_refused_too_often(phone or (user.phone_number if user else ""))
-    cod_available = "cash_on_delivery" in payment_methods and not over_limit and not refused
+    prepaid = made_to_order and not store_settings.get("cod_prescription_glasses")
+    cod_available = "cash_on_delivery" in payment_methods and not (over_limit or refused or prepaid)
     cod_unavailable_reason = (
         ""
         if cod_available or "cash_on_delivery" not in payment_methods
+        else _("Prescription glasses are made just for you, so they're paid for online.")
+        if prepaid
         else (
             _(
                 "Cash on delivery is for orders up to QAR %(limit)s, delivery and its QAR %(fee)s fee included. "
@@ -342,4 +351,5 @@ def quote(
         cod_unavailable_reason=cod_unavailable_reason,
         payment_methods=payment_methods,
         free_shipping_from=min(thresholds) if thresholds else None,
+        making_days=making,
     )

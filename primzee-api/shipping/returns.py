@@ -53,15 +53,15 @@ def reject(ret: Return) -> None:
 def receive(ret: Return, conditions: dict[int, str], by=None) -> None:
     """The boxes are back: record each line's condition, restock the unopened ones, move the order on."""
     _status(ret, "approved")
-    items = list(ret.items.select_related("order_item"))
+    items = list(ret.items.select_related("order_item__lab_job"))
     if set(conditions) != {i.pk for i in items}:
         raise ApiError("conditions_missing", _("Record the condition of every returned line."))
     with transaction.atomic():
         for item in items:
             item.item_condition = conditions[item.pk]
             item.save(update_fields=["item_condition"])
-            if item.item_condition != "unopened":
-                continue
+            if item.item_condition != "unopened" or hasattr(item.order_item, "lab_job"):
+                continue  # a frame cut for one person's prescription never goes back on the shelf
             left, lots = item.quantity, []
             for shipped in (
                 ShipmentItem.objects.filter(order_item=item.order_item).exclude(inventory_lot=None).order_by("pk")

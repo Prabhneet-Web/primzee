@@ -186,6 +186,11 @@ class OrderItem(models.Model):
     def __str__(self) -> str:
         return f"{self.quantity} x {self.sku_code}"
 
+    @property
+    def line_key(self) -> str:
+        """Names the line like the bag does: its SKU code, and for glasses with lenses the line too."""
+        return f"{self.sku_code}~{self.pk}" if hasattr(self, "lab_job") else self.sku_code
+
 
 class OrderStatusHistory(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="status_history")

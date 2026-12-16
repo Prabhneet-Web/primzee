@@ -242,6 +242,7 @@ paths:
         schema:
           type: string
           enum:
+          - category
           - code
           - customer
           - delivery
@@ -279,8 +280,7 @@ paths:
   /api/v1/admin/accounts/analytics/reorder:
     get:
       operationId: admin_accounts_analytics_reorder_retrieve
-      description: What to order, per box size and power. ?export=csv downloads the
-        list.
+      description: What to order, per item. ?export=csv downloads the list.
       parameters:
       - in: query
         name: cover
@@ -1535,6 +1535,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/SheetResult'
           description: ''
+  /api/v1/admin/categories:
+    get:
+      operationId: admin_categories_list
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoryRow'
+          description: ''
   /api/v1/admin/categories/{category_id}:
     put:
       operationId: admin_categories_update
@@ -1562,6 +1581,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminCategory'
+          description: ''
+  /api/v1/admin/categories/{category_id}/impact:
+    get:
+      operationId: admin_categories_impact_retrieve
+      description: What switching a category off touches, for the question staff are
+        asked first.
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Impact'
+          description: ''
+  /api/v1/admin/categories/{category_id}/switch:
+    put:
+      operationId: admin_categories_switch_update
+      description: Turns a category on or off for shoppers. Safe to repeat; two people
+        at once take turns.
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwitchInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryRow'
           description: ''
   /api/v1/admin/coupons/{coupon_code}:
     put:
@@ -2545,6 +2614,351 @@ paths:
               schema:
                 $ref: '#/components/schemas/Received'
           description: ''
+  /api/v1/admin/lab-jobs:
+    get:
+      operationId: admin_lab_jobs_list
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Order number or wearer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - approved
+          - at_lab
+          - cancelled
+          - check
+          - quality
+          - question
+          - ready
+        description: 'Default: check'
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabJobPage'
+          description: ''
+  /api/v1/admin/lab-jobs/{job_id}:
+    get:
+      operationId: admin_lab_jobs_retrieve
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabJob'
+          description: ''
+    patch:
+      operationId: admin_lab_jobs_partial_update
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedLabJobRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabJob'
+          description: ''
+  /api/v1/admin/lab-jobs/{job_id}/{action}:
+    post:
+      operationId: admin_lab_jobs_create
+      description: 'The job''s next step: approve | ask | send | arrived | inspect.'
+      parameters:
+      - in: path
+        name: action
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: job_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LabJobActionInputRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LabJob'
+          description: ''
+  /api/v1/admin/lab-jobs/{job_id}/file:
+    get:
+      operationId: admin_lab_jobs_file_retrieve
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/admin/lenses:
+    get:
+      operationId: admin_lenses_retrieve
+      description: Everything the shop offers for prescription glasses, on one screen.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LensSetup'
+          description: ''
+  /api/v1/admin/lenses/extras:
+    post:
+      operationId: admin_lenses_extras_create
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LensExtraAdminRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LensExtraAdmin'
+          description: ''
+  /api/v1/admin/lenses/extras/{extra_id}:
+    patch:
+      operationId: admin_lenses_extras_partial_update
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: extra_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedLensExtraAdminRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LensExtraAdmin'
+          description: ''
+    delete:
+      operationId: admin_lenses_extras_destroy
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: extra_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/admin/lenses/laboratories:
+    post:
+      operationId: admin_lenses_laboratories_create
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaboratoryRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Laboratory'
+          description: ''
+  /api/v1/admin/lenses/laboratories/{lab_id}:
+    patch:
+      operationId: admin_lenses_laboratories_partial_update
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: lab_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedLaboratoryRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Laboratory'
+          description: ''
+  /api/v1/admin/lenses/packages:
+    post:
+      operationId: admin_lenses_packages_create
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LensPackageAdminRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LensPackageAdmin'
+          description: ''
+  /api/v1/admin/lenses/packages/{package_id}:
+    patch:
+      operationId: admin_lenses_packages_partial_update
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: package_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedLensPackageAdminRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LensPackageAdmin'
+          description: ''
+    delete:
+      operationId: admin_lenses_packages_destroy
+      description: |-
+        Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+        call it (fail closed).
+      parameters:
+      - in: path
+        name: package_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/admin/me:
     get:
       operationId: admin_me_retrieve
@@ -3451,6 +3865,11 @@ paths:
         call it (fail closed).
       parameters:
       - in: query
+        name: category
+        schema:
+          type: string
+        description: Category slug
+      - in: query
         name: page
         schema:
           type: integer
@@ -3553,6 +3972,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminProduct'
+          description: ''
+  /api/v1/admin/products/{product_id}/items:
+    post:
+      operationId: admin_products_items_create
+      description: |-
+        Adds items to glasses, lashes and anything else that isn't a lens (those use the generator). Items already
+        there keep their prices and stock.
+      parameters:
+      - in: path
+        name: product_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemsInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Generated'
           description: ''
   /api/v1/admin/products/{product_id}/skus:
     get:
@@ -4271,6 +4719,7 @@ paths:
         schema:
           type: string
           enum:
+          - category
           - day
           - payment
           - power
@@ -6246,6 +6695,8 @@ paths:
   /api/v1/store/cart/items/{sku_code}:
     patch:
       operationId: store_cart_items_partial_update
+      description: '`sku_code` is the line''s `line_key` (a plain SKU code finds it
+        too).'
       parameters:
       - in: path
         name: sku_code
@@ -6679,6 +7130,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Me'
+          description: ''
+  /api/v1/store/me/prescription-files:
+    post:
+      operationId: store_me_prescription_files_create
+      description: 'A photo or PDF of a prescription, uploaded before it''s saved
+        to one (file_id). Private: never on the CDN.'
+      tags:
+      - account
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PrescriptionFileUploadRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrescriptionFile'
+          description: ''
+  /api/v1/store/me/prescription-files/{file_id}:
+    get:
+      operationId: store_me_prescription_files_retrieve
+      parameters:
+      - in: path
+        name: file_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - account
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
           description: ''
   /api/v1/store/me/prescriptions:
     get:
@@ -7218,6 +7712,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/Order'
           description: ''
+  /api/v1/store/orders/{order_number}/glasses/{job_id}/answer:
+    post:
+      operationId: store_orders_glasses_answer_create
+      description: 'The optician asked about the prescription: the shopper answers
+        with a corrected one, and it''s checked again.'
+      parameters:
+      - in: path
+        name: job_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: order_number
+        schema:
+          type: string
+        required: true
+      tags:
+      - orders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GlassesAnswerInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/store/orders/{order_number}/payments:
     post:
       operationId: store_orders_payments_create
@@ -7354,6 +7877,11 @@ paths:
         explode: true
         style: deepObject
       - in: query
+        name: brand
+        schema:
+          type: string
+        description: Brand slugs, comma-separated.
+      - in: query
         name: category
         schema:
           type: string
@@ -7450,6 +7978,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductDetail'
+          description: ''
+  /api/v1/store/products/{product_slug}/lenses:
+    get:
+      operationId: store_products_lenses_retrieve
+      parameters:
+      - in: query
+        name: prescription_id
+        schema:
+          type: integer
+        description: Check them against this saved prescription
+      - in: path
+        name: product_slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: use
+        schema:
+          type: string
+          enum:
+          - bifocal
+          - computer
+          - distance
+          - office
+          - progressive
+          - reading
+        description: Only the lenses for this use
+      tags:
+      - store
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LensOptions'
           description: ''
   /api/v1/store/products/{product_slug}/questions:
     get:
@@ -7778,18 +8344,6 @@ components:
       description: |-
         * `close` - close
         * `reopen` - reopen
-    ActionsEnum:
-      enum:
-      - pack
-      - ship
-      - deliver
-      - cancel
-      type: string
-      description: |-
-        * `pack` - pack
-        * `ship` - ship
-        * `deliver` - deliver
-        * `cancel` - cancel
     ActiveStatusEnum:
       enum:
       - active
@@ -8028,8 +8582,9 @@ components:
       - placement_code
     AdminCategory:
       type: object
-      description: 'What shoppers read: the name, and the intro the shop shows above
-        "All shades".'
+      description: |-
+        What shoppers read: the name, the intro above the list, the picture, what they confirm to return something,
+        and the safety note on its product pages.
       properties:
         id:
           type: integer
@@ -8048,14 +8603,46 @@ components:
           type: string
         description_ar:
           type: string
+        image_url:
+          type: string
+          maxLength: 500
+        return_condition:
+          type: string
+          maxLength: 200
+        return_condition_ar:
+          type: string
+          maxLength: 200
+        safety_note:
+          type: string
+        safety_note_ar:
+          type: string
+        product_kind:
+          allOf:
+          - $ref: '#/components/schemas/ProductKindEnum'
+          readOnly: true
+        expiry_rule:
+          allOf:
+          - $ref: '#/components/schemas/ExpiryRuleEnum'
+          readOnly: true
+        can_reorder:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
       required:
+      - can_reorder
       - category_name
       - category_slug
+      - expiry_rule
       - id
+      - is_active
+      - product_kind
     AdminCategoryRequest:
       type: object
-      description: 'What shoppers read: the name, and the intro the shop shows above
-        "All shades".'
+      description: |-
+        What shoppers read: the name, the intro above the list, the picture, what they confirm to return something,
+        and the safety note on its product pages.
       properties:
         category_name:
           type: string
@@ -8067,6 +8654,19 @@ components:
         description:
           type: string
         description_ar:
+          type: string
+        image_url:
+          type: string
+          maxLength: 500
+        return_condition:
+          type: string
+          maxLength: 200
+        return_condition_ar:
+          type: string
+          maxLength: 200
+        safety_note:
+          type: string
+        safety_note_ar:
           type: string
       required:
       - category_name
@@ -9076,6 +9676,8 @@ components:
         unit_code:
           type: string
           maxLength: 10
+        is_multiple:
+          type: boolean
         options:
           type: array
           items:
@@ -9938,6 +10540,9 @@ components:
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
           nullable: true
+        making_days:
+          type: integer
+          description: Working days to make prescription glasses before they can leave
         cart_token:
           type: string
           format: uuid
@@ -9958,6 +10563,7 @@ components:
       - gift_card_error
       - item_count
       - lines
+      - making_days
       - payment_methods
       - points_discount
       - points_error
@@ -9980,12 +10586,20 @@ components:
           type: integer
           maximum: 20
           minimum: 1
+        lenses:
+          allOf:
+          - $ref: '#/components/schemas/LensesInputRequest'
+          description: 'Glasses only: made up with prescription lenses, a line of
+            its own'
       required:
       - quantity
       - sku_code
     CartLine:
       type: object
       properties:
+        line_key:
+          type: string
+          description: Names the line in /cart/items/{sku_code}
         sku_code:
           type: string
         quantity:
@@ -10033,17 +10647,33 @@ components:
           additionalProperties:
             type: string
           readOnly: true
+        item_label:
+          type: string
+        product_kind:
+          $ref: '#/components/schemas/ProductKindEnum'
+        can_reorder:
+          type: boolean
         image_url:
           type: string
+          readOnly: true
+        lenses:
+          allOf:
+          - $ref: '#/components/schemas/LineLenses'
+          nullable: true
           readOnly: true
       required:
       - attributes
       - brand_name
+      - can_reorder
       - color_hex
       - compare_at_amount
       - discount
       - image_url
+      - item_label
+      - lenses
+      - line_key
       - line_total
+      - product_kind
       - product_name
       - product_slug
       - quantity
@@ -10115,10 +10745,33 @@ components:
           allOf:
           - $ref: '#/components/schemas/CategoryRef'
           nullable: true
+        product_kind:
+          allOf:
+          - $ref: '#/components/schemas/ProductKindEnum'
+          description: |-
+            Which product page layout to use
+
+            * `lenses` - Lenses
+            * `glasses` - Glasses
+            * `lashes` - Lashes
+            * `general` - General
+        can_reorder:
+          type: boolean
+          description: Offer a repeat delivery
+        return_condition:
+          type: string
+          readOnly: true
+        safety_note:
+          type: string
+          readOnly: true
       required:
+      - can_reorder
       - category_name
       - category_slug
       - parent
+      - product_kind
+      - return_condition
+      - safety_note
     CategoryEnum:
       enum:
       - rent
@@ -10131,6 +10784,7 @@ components:
       - utilities
       - professional
       - other
+      - lab
       - landed
       type: string
       description: |-
@@ -10144,6 +10798,7 @@ components:
         * `utilities` - Utilities
         * `professional` - Professional
         * `other` - Other
+        * `lab` - Lab
         * `landed` - Landed
     CategoryRef:
       type: object
@@ -10156,6 +10811,90 @@ components:
       required:
       - category_name
       - category_slug
+    CategoryRow:
+      type: object
+      description: |-
+        What shoppers read: the name, the intro above the list, the picture, what they confirm to return something,
+        and the safety note on its product pages.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        category_slug:
+          type: string
+          readOnly: true
+          pattern: ^[-a-zA-Z0-9_]+$
+        category_name:
+          type: string
+          maxLength: 80
+        category_name_ar:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+        description_ar:
+          type: string
+        image_url:
+          type: string
+          maxLength: 500
+        return_condition:
+          type: string
+          maxLength: 200
+        return_condition_ar:
+          type: string
+          maxLength: 200
+        safety_note:
+          type: string
+        safety_note_ar:
+          type: string
+        product_kind:
+          allOf:
+          - $ref: '#/components/schemas/ProductKindEnum'
+          readOnly: true
+        expiry_rule:
+          allOf:
+          - $ref: '#/components/schemas/ExpiryRuleEnum'
+          readOnly: true
+        can_reorder:
+          type: boolean
+          readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
+        always_on:
+          type: boolean
+          readOnly: true
+        live_count:
+          type: integer
+          readOnly: true
+        draft_count:
+          type: integer
+          readOnly: true
+        in_stock_count:
+          type: integer
+          readOnly: true
+          description: Live products with a box to sell
+        tryon_count:
+          type: integer
+          readOnly: true
+          description: Live shades or versions the try-on can show
+        off_views:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+      required:
+      - always_on
+      - can_reorder
+      - category_name
+      - category_slug
+      - draft_count
+      - expiry_rule
+      - id
+      - in_stock_count
+      - is_active
+      - live_count
+      - product_kind
+      - tryon_count
     CategoryTree:
       type: object
       properties:
@@ -10167,6 +10906,15 @@ components:
         description:
           type: string
           readOnly: true
+        image_url:
+          type: string
+          readOnly: true
+          description: Staff's picture; until there is one, a worn product photo
+        product_kind:
+          $ref: '#/components/schemas/ProductKindEnum'
+        product_count:
+          type: integer
+          description: Live products, subcategories included; never 0
         children:
           type: array
           items:
@@ -10177,6 +10925,9 @@ components:
       - category_slug
       - children
       - description
+      - image_url
+      - product_count
+      - product_kind
     Change:
       type: object
       properties:
@@ -10325,6 +11076,9 @@ components:
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
           nullable: true
+        making_days:
+          type: integer
+          description: Working days to make prescription glasses before they can leave
         delivery_days:
           type: array
           items:
@@ -10365,6 +11119,7 @@ components:
       - gift_card_error
       - item_count
       - lines
+      - making_days
       - payment_methods
       - pickup_points
       - points_discount
@@ -10642,9 +11397,8 @@ components:
         variant_name:
           type: string
           readOnly: true
-        lens_power:
+        item_label:
           type: string
-          readOnly: true
         lot_id:
           type: integer
         lot_number:
@@ -10685,7 +11439,7 @@ components:
       - expected
       - expiry_date
       - id
-      - lens_power
+      - item_label
       - lot_id
       - lot_number
       - product_name
@@ -11431,6 +12185,7 @@ components:
       - tryon_open
       - search_empty
       - power_sold_out
+      - category_off
       type: string
       description: |-
         * `visit` - visit
@@ -11439,6 +12194,7 @@ components:
         * `tryon_open` - tryon_open
         * `search_empty` - search_empty
         * `power_sold_out` - power_sold_out
+        * `category_off` - category_off
     EventInputRequest:
       type: object
       properties:
@@ -11447,8 +12203,15 @@ components:
         product_slug:
           type: string
           minLength: 1
-          description: With product_view, power_sold_out
+          description: With product_view, power_sold_out, or a category_off product
+            page
           maxLength: 170
+          pattern: ^[-a-zA-Z0-9_]+$
+        category_slug:
+          type: string
+          minLength: 1
+          description: With a category_off listing page
+          maxLength: 100
           pattern: ^[-a-zA-Z0-9_]+$
       required:
       - event
@@ -11574,6 +12337,24 @@ components:
       - sku_code
       - variant_name
       - warehouse_name
+    ExpiryRuleEnum:
+      enum:
+      - required
+      - optional
+      - none
+      type: string
+      description: |-
+        * `required` - Required
+        * `optional` - Optional
+        * `none` - None
+    ExtraGroupEnum:
+      enum:
+      - coating
+      - tint
+      type: string
+      description: |-
+        * `coating` - Coating
+        * `tint` - Tint
     FieldEnum:
       enum:
       - barcode
@@ -11597,6 +12378,16 @@ components:
           type: string
         unit_code:
           type: string
+        filter_place:
+          description: |-
+            lead: pills above the list; blank: not offered
+
+            * `lead` - Lead
+            * `main` - Main
+            * `more` - More
+          oneOf:
+          - $ref: '#/components/schemas/FilterPlaceEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         options:
           type: array
           items:
@@ -11605,8 +12396,22 @@ components:
       - attribute_code
       - attribute_name
       - data_type
+      - filter_place
       - options
       - unit_code
+    FilterBrand:
+      type: object
+      properties:
+        brand_slug:
+          type: string
+        brand_name:
+          type: string
+        product_count:
+          type: integer
+      required:
+      - brand_name
+      - brand_slug
+      - product_count
     FilterOption:
       type: object
       properties:
@@ -11630,6 +12435,16 @@ components:
       - product_count
       - value
       - value_label
+    FilterPlaceEnum:
+      enum:
+      - lead
+      - main
+      - more
+      type: string
+      description: |-
+        * `lead` - Lead
+        * `main` - Main
+        * `more` - More
     Filters:
       type: object
       properties:
@@ -11637,6 +12452,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Filter'
+        brands:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilterBrand'
         price_min:
           type: string
           format: decimal
@@ -11649,6 +12468,7 @@ components:
           nullable: true
       required:
       - attributes
+      - brands
       - price_max
       - price_min
     FollowUpsPage:
@@ -12013,6 +12833,14 @@ components:
       - amount
       - created_at
       - entry_type
+    GlassesAnswerInputRequest:
+      type: object
+      properties:
+        prescription_id:
+          type: integer
+          description: The corrected prescription, saved in the account
+      required:
+      - prescription_id
     GroupEnum:
       enum:
       - contact
@@ -12189,6 +13017,30 @@ components:
       - code
       - discount_value
       - promotion_type
+    Impact:
+      type: object
+      properties:
+        products:
+          type: integer
+          description: Live products that disappear
+        bags:
+          type: integer
+          description: Bags used in the last 30 days that hold one
+        open_orders:
+          type: integer
+          description: Orders not delivered yet; they carry on as normal
+        links:
+          type: integer
+          description: Menu and footer links that hide
+        banners:
+          type: integer
+          description: Banners now showing that hide
+      required:
+      - bags
+      - banners
+      - links
+      - open_orders
+      - products
     ImportInputRequest:
       type: object
       properties:
@@ -12269,6 +13121,71 @@ components:
         * `unopened` - Unopened
         * `opened` - Opened
         * `damaged` - Damaged
+    ItemDetail:
+      type: object
+      properties:
+        attribute_code:
+          type: string
+        attribute_name:
+          type: string
+        is_choice:
+          type: boolean
+          description: 'The shopper picks by it: curl, length, pack size'
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemDetailValue'
+      required:
+      - attribute_code
+      - attribute_name
+      - is_choice
+      - values
+    ItemDetailValue:
+      type: object
+      properties:
+        value:
+          type: string
+          description: As in a SKU's `attributes`
+        value_label:
+          type: string
+        description:
+          type: string
+      required:
+      - description
+      - value
+      - value_label
+    ItemsInputRequest:
+      type: object
+      properties:
+        variant_codes:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          maxItems: 50
+          minItems: 1
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          description: 'One per size or length, e.g. {"lash_curl": "c", "lash_length":
+            12, "lash_pack": 1}'
+          maxItems: 500
+          minItems: 1
+        price_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        compare_at_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+      required:
+      - items
+      - price_amount
+      - variant_codes
     JournalEntry:
       type: object
       properties:
@@ -12395,6 +13312,513 @@ components:
       - return_rate
       - units
       - units_per_order
+    LabJob:
+      type: object
+      description: 'One job: the prescription as the lab will make it, the measurements,
+        and what''s still missing.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        order_number:
+          type: string
+          readOnly: true
+        order_status:
+          type: string
+          readOnly: true
+        placed_at:
+          type: string
+          format: date-time
+          readOnly: true
+        promised_by:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        job_status:
+          allOf:
+          - $ref: '#/components/schemas/LabJobStatusEnum'
+          readOnly: true
+        lens_use:
+          type: string
+          readOnly: true
+        vision_type:
+          type: string
+          readOnly: true
+        package_name:
+          type: string
+          readOnly: true
+        lens_index:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+          readOnly: true
+        product_name:
+          type: string
+          readOnly: true
+        variant_name:
+          type: string
+          readOnly: true
+        item_label:
+          type: string
+          readOnly: true
+        quantity:
+          type: integer
+          readOnly: true
+        wearer_name:
+          type: string
+          maxLength: 60
+        laboratory_name:
+          type: string
+          readOnly: true
+          default: ''
+        lab_reference:
+          type: string
+          maxLength: 60
+        due_on:
+          type: string
+          format: date
+          nullable: true
+        question:
+          type: string
+          readOnly: true
+        remakes:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        right_sphere:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_sphere:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        left_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        right_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        left_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        right_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        left_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        measurements:
+          $ref: '#/components/schemas/Measurements'
+        prescriber_name:
+          type: string
+          maxLength: 120
+        issued_on:
+          type: string
+          format: date
+          nullable: true
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+        laboratory_id:
+          type: integer
+          nullable: true
+        material:
+          type: string
+          readOnly: true
+        extras:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        lens_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          readOnly: true
+        sphere_range:
+          type: string
+          readOnly: true
+          description: What the package is made in
+        has_file:
+          type: boolean
+          readOnly: true
+        prescription_status:
+          type: string
+          readOnly: true
+          default: ''
+        customer_name:
+          type: string
+          readOnly: true
+        customer_phone:
+          type: string
+          readOnly: true
+        frame:
+          type: object
+          additionalProperties:
+            type: string
+          readOnly: true
+          description: The frame's sizes and what it takes, as the lab needs them
+        problems:
+          type: object
+          additionalProperties:
+            type: string
+          readOnly: true
+          description: What stops approval, by field
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabJobActionsEnum'
+          readOnly: true
+        checked_by:
+          type: string
+          readOnly: true
+          default: ''
+        checked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        inspected_by:
+          type: string
+          readOnly: true
+          default: ''
+        inspected_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        remake_reason:
+          type: string
+          readOnly: true
+      required:
+      - actions
+      - checked_at
+      - checked_by
+      - customer_name
+      - customer_phone
+      - extras
+      - frame
+      - has_file
+      - id
+      - inspected_at
+      - inspected_by
+      - item_label
+      - job_status
+      - laboratory_name
+      - lens_index
+      - lens_price
+      - lens_use
+      - material
+      - order_number
+      - order_status
+      - package_name
+      - placed_at
+      - prescription_status
+      - problems
+      - product_name
+      - promised_by
+      - quantity
+      - question
+      - remake_reason
+      - remakes
+      - sphere_range
+      - updated_at
+      - variant_name
+      - vision_type
+    LabJobActionInputRequest:
+      type: object
+      properties:
+        question:
+          type: string
+          minLength: 1
+          description: ask
+        laboratory_id:
+          type: integer
+          description: send
+        lab_reference:
+          type: string
+          minLength: 1
+          description: send
+        due_on:
+          type: string
+          format: date
+          description: send
+        passed:
+          type: boolean
+          description: inspect
+        reason:
+          type: string
+          minLength: 1
+          description: 'inspect: what''s wrong'
+    LabJobActionsEnum:
+      enum:
+      - approve
+      - ask
+      - send
+      - arrived
+      - inspect
+      type: string
+      description: |-
+        * `approve` - approve
+        * `ask` - ask
+        * `send` - send
+        * `arrived` - arrived
+        * `inspect` - inspect
+    LabJobPage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          nullable: true
+        previous:
+          type: string
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabJobRow'
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Jobs per status
+      required:
+      - count
+      - counts
+      - next
+      - previous
+      - results
+    LabJobRow:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        order_number:
+          type: string
+          readOnly: true
+        order_status:
+          type: string
+          readOnly: true
+        placed_at:
+          type: string
+          format: date-time
+          readOnly: true
+        promised_by:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        job_status:
+          allOf:
+          - $ref: '#/components/schemas/LabJobStatusEnum'
+          readOnly: true
+        lens_use:
+          type: string
+          readOnly: true
+        vision_type:
+          type: string
+          readOnly: true
+        package_name:
+          type: string
+          readOnly: true
+        lens_index:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+          readOnly: true
+        product_name:
+          type: string
+          readOnly: true
+        variant_name:
+          type: string
+          readOnly: true
+        item_label:
+          type: string
+          readOnly: true
+        quantity:
+          type: integer
+          readOnly: true
+        wearer_name:
+          type: string
+          readOnly: true
+        laboratory_name:
+          type: string
+          readOnly: true
+          default: ''
+        lab_reference:
+          type: string
+          readOnly: true
+        due_on:
+          type: string
+          format: date
+          readOnly: true
+          nullable: true
+        question:
+          type: string
+          readOnly: true
+        remakes:
+          type: integer
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - due_on
+      - id
+      - item_label
+      - job_status
+      - lab_reference
+      - laboratory_name
+      - lens_index
+      - lens_use
+      - order_number
+      - order_status
+      - package_name
+      - placed_at
+      - product_name
+      - promised_by
+      - quantity
+      - question
+      - remakes
+      - updated_at
+      - variant_name
+      - vision_type
+      - wearer_name
+    LabJobStatusEnum:
+      enum:
+      - check
+      - question
+      - approved
+      - at_lab
+      - quality
+      - ready
+      - cancelled
+      type: string
+      description: |-
+        * `check` - Check
+        * `question` - Question
+        * `approved` - Approved
+        * `at_lab` - At Lab
+        * `quality` - Quality
+        * `ready` - Ready
+        * `cancelled` - Cancelled
+    Laboratory:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        lab_name:
+          type: string
+          maxLength: 120
+        contact_name:
+          type: string
+          maxLength: 120
+        phone_number:
+          type: string
+          maxLength: 20
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        note:
+          type: string
+          maxLength: 500
+        is_active:
+          type: boolean
+      required:
+      - id
+      - lab_name
+    LaboratoryRequest:
+      type: object
+      properties:
+        lab_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        contact_name:
+          type: string
+          maxLength: 120
+        phone_number:
+          type: string
+          maxLength: 20
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        note:
+          type: string
+          maxLength: 500
+        is_active:
+          type: boolean
+      required:
+      - lab_name
     LateOrder:
       type: object
       properties:
@@ -12481,6 +13905,419 @@ components:
       - last_active
       - user_id
       - value
+    LensExtra:
+      type: object
+      properties:
+        id:
+          type: integer
+        extra_name:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        extra_group:
+          type: string
+          description: 'coating: any number; tint: one at most'
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+      required:
+      - description
+      - extra_group
+      - extra_name
+      - id
+      - price
+    LensExtraAdmin:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        extra_name:
+          type: string
+          maxLength: 80
+        extra_name_ar:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 200
+        description_ar:
+          type: string
+          maxLength: 200
+        extra_group:
+          $ref: '#/components/schemas/ExtraGroupEnum'
+        price_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        sort_order:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        is_active:
+          type: boolean
+      required:
+      - extra_name
+      - id
+    LensExtraAdminRequest:
+      type: object
+      properties:
+        extra_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        extra_name_ar:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 200
+        description_ar:
+          type: string
+          maxLength: 200
+        extra_group:
+          $ref: '#/components/schemas/ExtraGroupEnum'
+        price_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        sort_order:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        is_active:
+          type: boolean
+      required:
+      - extra_name
+    LensOptions:
+      type: object
+      properties:
+        prescription_ready:
+          type: boolean
+          description: The frame can be made up with prescription lenses
+        progressive_ready:
+          type: boolean
+          description: Deep enough for bifocal and progressive lenses
+        max_power:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        uses:
+          type: array
+          items:
+            $ref: '#/components/schemas/LensUseEnum'
+          description: What it can be made for, with lenses on offer
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/LensPackage'
+        prescription_problem:
+          type: string
+          description: Why the chosen prescription can't be used
+      required:
+      - max_power
+      - packages
+      - prescription_problem
+      - prescription_ready
+      - progressive_ready
+      - uses
+    LensPackage:
+      type: object
+      properties:
+        id:
+          type: integer
+        package_name:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        vision_type:
+          $ref: '#/components/schemas/VisionTypeEnum'
+        lens_index:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+        material:
+          type: string
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Per pair, on top of the frame
+        days_to_make:
+          type: integer
+          description: Working days before the glasses can leave
+        included:
+          type: array
+          items:
+            $ref: '#/components/schemas/LensExtra'
+        extras:
+          type: array
+          items:
+            $ref: '#/components/schemas/LensExtra'
+          description: Can be added, for their price
+        problem:
+          type: string
+          readOnly: true
+          description: Why they can't be made for this frame and prescription
+        suggested:
+          type: boolean
+          readOnly: true
+          description: The ones to point at for this prescription
+      required:
+      - days_to_make
+      - description
+      - extras
+      - id
+      - included
+      - lens_index
+      - material
+      - package_name
+      - price
+      - problem
+      - suggested
+      - vision_type
+    LensPackageAdmin:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        package_name:
+          type: string
+          maxLength: 80
+        package_name_ar:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 200
+        description_ar:
+          type: string
+          maxLength: 200
+        vision_type:
+          $ref: '#/components/schemas/VisionTypeEnum'
+        lens_index:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+        material:
+          type: string
+          maxLength: 60
+        price_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        cost_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        sphere_min:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        sphere_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        cylinder_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        prism_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        suggest_from:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        days_to_make:
+          type: integer
+          maximum: 60
+          minimum: 0
+        laboratory:
+          type: integer
+          nullable: true
+          description: Who usually makes them
+        included:
+          type: array
+          items:
+            type: integer
+          description: In the price
+        extras:
+          type: array
+          items:
+            type: integer
+          description: Offered for their own price
+        sort_order:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        is_active:
+          type: boolean
+        in_bags:
+          type: integer
+          readOnly: true
+          default: 0
+          description: Bag lines with these lenses now
+        ordered:
+          type: integer
+          readOnly: true
+          default: 0
+          description: Pairs ordered with them
+      required:
+      - id
+      - in_bags
+      - lens_index
+      - ordered
+      - package_name
+      - price_amount
+    LensPackageAdminRequest:
+      type: object
+      properties:
+        package_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        package_name_ar:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 200
+        description_ar:
+          type: string
+          maxLength: 200
+        vision_type:
+          $ref: '#/components/schemas/VisionTypeEnum'
+        lens_index:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+        material:
+          type: string
+          maxLength: 60
+        price_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        cost_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        sphere_min:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        sphere_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        cylinder_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        prism_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        suggest_from:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        days_to_make:
+          type: integer
+          maximum: 60
+          minimum: 0
+        laboratory:
+          type: integer
+          nullable: true
+          description: Who usually makes them
+        included:
+          type: array
+          items:
+            type: integer
+          description: In the price
+        extras:
+          type: array
+          items:
+            type: integer
+          description: Offered for their own price
+        sort_order:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        is_active:
+          type: boolean
+      required:
+      - lens_index
+      - package_name
+      - price_amount
+    LensSetup:
+      type: object
+      properties:
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/LensPackageAdmin'
+        extras:
+          type: array
+          items:
+            $ref: '#/components/schemas/LensExtraAdmin'
+        laboratories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Laboratory'
+      required:
+      - extras
+      - laboratories
+      - packages
+    LensUseEnum:
+      enum:
+      - distance
+      - reading
+      - computer
+      - bifocal
+      - progressive
+      - office
+      type: string
+      description: |-
+        * `distance` - Distance
+        * `reading` - Reading
+        * `computer` - Computer
+        * `bifocal` - Bifocal
+        * `progressive` - Progressive
+        * `office` - Office
+    LensesInputRequest:
+      type: object
+      description: 'Prescription lenses for a frame (signed-in shoppers: the prescription
+        is saved in their account).'
+      properties:
+        use:
+          $ref: '#/components/schemas/LensUseEnum'
+        package_id:
+          type: integer
+        extra_ids:
+          type: array
+          items:
+            type: integer
+          maxItems: 10
+        prescription_id:
+          type: integer
+      required:
+      - package_id
+      - prescription_id
+      - use
     LineCountRequest:
       type: object
       properties:
@@ -12494,6 +14331,63 @@ components:
       required:
       - counted
       - line_id
+    LineLenses:
+      type: object
+      description: A frame's prescription lenses on a bag line; their price is inside
+        the line's unit_price.
+      properties:
+        use:
+          type: string
+        package_id:
+          type: integer
+        package_name:
+          type: string
+          readOnly: true
+        vision_type:
+          type: string
+        lens_index:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+        extra_ids:
+          type: array
+          items:
+            type: integer
+          readOnly: true
+        extras:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: Included ones and the ones added, by name
+        prescription_id:
+          type: integer
+          nullable: true
+        prescription_name:
+          type: string
+          default: ''
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Per pair
+        days_to_make:
+          type: integer
+        problem:
+          type: string
+          readOnly: true
+          description: Why they can't be ordered as they are; empty when fine
+      required:
+      - days_to_make
+      - extra_ids
+      - extras
+      - lens_index
+      - package_id
+      - package_name
+      - price
+      - problem
+      - use
+      - vision_type
     LinkedOrder:
       type: object
       properties:
@@ -12636,11 +14530,8 @@ components:
           type: string
         variant_name:
           type: string
-        attributes:
-          type: object
-          additionalProperties:
-            type: string
-          readOnly: true
+        item_label:
+          type: string
         lot_number:
           type: string
         expiry_date:
@@ -12655,9 +14546,9 @@ components:
           type: integer
           nullable: true
       required:
-      - attributes
       - boxes
       - expiry_date
+      - item_label
       - lot_id
       - lot_number
       - product_name
@@ -12886,6 +14777,78 @@ components:
       - phone_number
       - phone_verified
       - sign_in_methods
+    Measurements:
+      type: object
+      description: Taken by the optician (the doc's "optical measurement data"), in
+        mm and degrees.
+      properties:
+        near_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        right_height:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+          description: Fitting or segment height
+        left_height:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        vertex_distance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        pantoscopic_tilt:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        wrap_angle:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+    MeasurementsRequest:
+      type: object
+      description: Taken by the optician (the doc's "optical measurement data"), in
+        mm and degrees.
+      properties:
+        near_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        right_height:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+          description: Fitting or segment height
+        left_height:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        vertex_distance:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        pantoscopic_tilt:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        wrap_angle:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
     Media:
       type: object
       properties:
@@ -13753,6 +15716,9 @@ components:
     OrderItem:
       type: object
       properties:
+        line_key:
+          type: string
+          description: Names the line in a return
         sku_code:
           type: string
         product_name:
@@ -13783,22 +15749,95 @@ components:
           additionalProperties:
             type: string
           readOnly: true
+        item_label:
+          type: string
+        product_kind:
+          $ref: '#/components/schemas/ProductKindEnum'
+        image_url:
+          type: string
+          readOnly: true
+        return_condition:
+          type: string
+          description: What the shopper confirms to return it
         reviewed:
           type: boolean
           readOnly: true
           description: The signed-in shopper has reviewed this product already
+        lenses:
+          allOf:
+          - $ref: '#/components/schemas/OrderLenses'
+          nullable: true
+          readOnly: true
       required:
       - attributes
       - color_hex
       - discount
+      - image_url
+      - item_label
+      - lenses
+      - line_key
       - line_total
+      - product_kind
       - product_name
       - product_slug
       - quantity
+      - return_condition
       - reviewed
       - sku_code
       - unit_price
       - variant_name
+    OrderLenses:
+      type: object
+      description: A frame's prescription lenses, as ordered (copied when the order
+        was placed), and how they're getting on.
+      properties:
+        job_id:
+          type: integer
+        use:
+          type: string
+        package_name:
+          type: string
+          readOnly: true
+        lens_index:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+        material:
+          type: string
+        extras:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          description: Per pair, inside unit_price
+        wearer_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/LabJobStatusEnum'
+        question:
+          type: string
+          description: The optician's question; answer it with a corrected prescription
+        prescription_id:
+          type: integer
+          nullable: true
+          description: The saved prescription they were ordered with; null once it's
+            deleted
+      required:
+      - extras
+      - job_id
+      - lens_index
+      - material
+      - package_name
+      - prescription_id
+      - price
+      - question
+      - status
+      - use
+      - wearer_name
     OrderLookupRequest:
       type: object
       properties:
@@ -14134,6 +16173,242 @@ components:
           nullable: true
         sku_status:
           $ref: '#/components/schemas/ActiveStatusEnum'
+    PatchedLabJobRequest:
+      type: object
+      description: 'One job: the prescription as the lab will make it, the measurements,
+        and what''s still missing.'
+      properties:
+        wearer_name:
+          type: string
+          maxLength: 60
+        lab_reference:
+          type: string
+          maxLength: 60
+        due_on:
+          type: string
+          format: date
+          nullable: true
+        right_sphere:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_sphere:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        left_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        right_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        left_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        right_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        left_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        measurements:
+          $ref: '#/components/schemas/MeasurementsRequest'
+        prescriber_name:
+          type: string
+          maxLength: 120
+        issued_on:
+          type: string
+          format: date
+          nullable: true
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+        laboratory_id:
+          type: integer
+          nullable: true
+    PatchedLaboratoryRequest:
+      type: object
+      properties:
+        lab_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        contact_name:
+          type: string
+          maxLength: 120
+        phone_number:
+          type: string
+          maxLength: 20
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        note:
+          type: string
+          maxLength: 500
+        is_active:
+          type: boolean
+    PatchedLensExtraAdminRequest:
+      type: object
+      properties:
+        extra_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        extra_name_ar:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 200
+        description_ar:
+          type: string
+          maxLength: 200
+        extra_group:
+          $ref: '#/components/schemas/ExtraGroupEnum'
+        price_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        sort_order:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        is_active:
+          type: boolean
+    PatchedLensPackageAdminRequest:
+      type: object
+      properties:
+        package_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        package_name_ar:
+          type: string
+          maxLength: 80
+        description:
+          type: string
+          maxLength: 200
+        description_ar:
+          type: string
+          maxLength: 200
+        vision_type:
+          $ref: '#/components/schemas/VisionTypeEnum'
+        lens_index:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,1}(?:\.\d{0,2})?$
+        material:
+          type: string
+          maxLength: 60
+        price_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+        cost_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
+        sphere_min:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        sphere_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        cylinder_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        prism_max:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+        suggest_from:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        days_to_make:
+          type: integer
+          maximum: 60
+          minimum: 0
+        laboratory:
+          type: integer
+          nullable: true
+          description: Who usually makes them
+        included:
+          type: array
+          items:
+            type: integer
+          description: In the price
+        extras:
+          type: array
+          items:
+            type: integer
+          description: Offered for their own price
+        sort_order:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        is_active:
+          type: boolean
     PatchedMeRequest:
       type: object
       properties:
@@ -14170,8 +16445,9 @@ components:
           nullable: true
     PatchedPrescriptionRequest:
       type: object
-      description: 'A saved power profile ("Mine", "Sara''s") that fills the power
-        picker. Not a medical record: no document.'
+      description: |-
+        A saved prescription ("Mine", "Sara's"): fills the lens power picker, and makes prescription glasses. Typed,
+        uploaded as a photo or PDF, or both; an optician checks it before any glasses are made.
       properties:
         profile_name:
           type: string
@@ -14187,6 +16463,69 @@ components:
           format: decimal
           pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
           nullable: true
+        right_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        left_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        right_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        left_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        right_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        left_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
         prescriber_name:
           type: string
           maxLength: 120
@@ -14198,6 +16537,15 @@ components:
           type: string
           format: date
           nullable: true
+        file_id:
+          type: integer
+          nullable: true
+          description: An upload from /me/prescription-files
+        consent:
+          type: boolean
+          writeOnly: true
+          description: Agrees that PRIMZEE's optician and lab may use it to make glasses
+            (needed for glasses)
     PatchedRecordInputRequest:
       type: object
       properties:
@@ -14299,6 +16647,10 @@ components:
           minLength: 1
           description: Swap to another SKU (e.g. power).
           maxLength: 60
+        lenses:
+          allOf:
+          - $ref: '#/components/schemas/LensesInputRequest'
+          description: Change a frame's prescription lenses
         reorder_every_days:
           type: integer
           nullable: true
@@ -15059,8 +17411,9 @@ components:
         * `ar` - ar
     Prescription:
       type: object
-      description: 'A saved power profile ("Mine", "Sara''s") that fills the power
-        picker. Not a medical record: no document.'
+      description: |-
+        A saved prescription ("Mine", "Sara's"): fills the lens power picker, and makes prescription glasses. Typed,
+        uploaded as a photo or PDF, or both; an optician checks it before any glasses are made.
       properties:
         id:
           type: integer
@@ -15078,6 +17431,69 @@ components:
           format: decimal
           pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
           nullable: true
+        right_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        left_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        right_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        left_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        right_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        left_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
         prescriber_name:
           type: string
           maxLength: 120
@@ -15089,13 +17505,52 @@ components:
           type: string
           format: date
           nullable: true
+        file_id:
+          type: integer
+          nullable: true
+          description: An upload from /me/prescription-files
+        consented:
+          type: boolean
+          readOnly: true
+          description: '`consent` was given'
+        verification_status:
+          allOf:
+          - $ref: '#/components/schemas/VerificationStatusEnum'
+          readOnly: true
+        glasses_problem:
+          type: string
+          readOnly: true
+          description: Why it can't be used for prescription glasses today; empty
+            when it can
       required:
+      - consented
+      - glasses_problem
       - id
       - profile_name
+      - verification_status
+    PrescriptionFile:
+      type: object
+      properties:
+        id:
+          type: integer
+        content_type:
+          type: string
+      required:
+      - content_type
+      - id
+    PrescriptionFileUploadRequest:
+      type: object
+      properties:
+        file:
+          type: string
+          format: binary
+      required:
+      - file
     PrescriptionRequest:
       type: object
-      description: 'A saved power profile ("Mine", "Sara''s") that fills the power
-        picker. Not a medical record: no document.'
+      description: |-
+        A saved prescription ("Mine", "Sara's"): fills the lens power picker, and makes prescription glasses. Typed,
+        uploaded as a photo or PDF, or both; an optician checks it before any glasses are made.
       properties:
         profile_name:
           type: string
@@ -15111,6 +17566,69 @@ components:
           format: decimal
           pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
           nullable: true
+        right_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_cylinder:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        left_axis:
+          type: integer
+          maximum: 32767
+          minimum: 0
+          nullable: true
+        right_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_add:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        left_prism:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,2}(?:\.\d{0,2})?$
+          nullable: true
+        right_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        left_base:
+          oneOf:
+          - $ref: '#/components/schemas/PrismBaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        right_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        left_pd:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
         prescriber_name:
           type: string
           maxLength: 120
@@ -15122,6 +17640,15 @@ components:
           type: string
           format: date
           nullable: true
+        file_id:
+          type: integer
+          nullable: true
+          description: An upload from /me/prescription-files
+        consent:
+          type: boolean
+          writeOnly: true
+          description: Agrees that PRIMZEE's optician and lab may use it to make glasses
+            (needed for glasses)
       required:
       - profile_name
     PricedProduct:
@@ -15134,11 +17661,39 @@ components:
       required:
       - id
       - name
+    PrismBaseEnum:
+      enum:
+      - in
+      - out
+      - up
+      - down
+      type: string
+      description: |-
+        * `in` - In
+        * `out` - Out
+        * `up` - Up
+        * `down` - Down
     ProductCard:
       type: object
       properties:
         product_slug:
           type: string
+        product_kind:
+          allOf:
+          - $ref: '#/components/schemas/ProductKindEnum'
+          description: |-
+            Which card and page layout to use
+
+            * `lenses` - Lenses
+            * `glasses` - Glasses
+            * `lashes` - Lashes
+            * `general` - General
+        highlights:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: Codes in `attributes` to show beside the price
         product_name:
           type: string
           readOnly: true
@@ -15179,9 +17734,11 @@ components:
       - brand_name
       - compare_at_from
       - currency_code
+      - highlights
       - in_stock
       - media
       - price_from
+      - product_kind
       - product_name
       - product_slug
       - short_description
@@ -15191,6 +17748,22 @@ components:
       properties:
         product_slug:
           type: string
+        product_kind:
+          allOf:
+          - $ref: '#/components/schemas/ProductKindEnum'
+          description: |-
+            Which card and page layout to use
+
+            * `lenses` - Lenses
+            * `glasses` - Glasses
+            * `lashes` - Lashes
+            * `general` - General
+        highlights:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: Codes in `attributes` to show beside the price
         product_name:
           type: string
           readOnly: true
@@ -15235,16 +17808,24 @@ components:
           $ref: '#/components/schemas/CategoryCrumb'
         rating:
           $ref: '#/components/schemas/Rating'
+        item_details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemDetail'
+          readOnly: true
       required:
       - attributes
       - brand_name
       - category
       - compare_at_from
       - currency_code
+      - highlights
       - in_stock
+      - item_details
       - long_description
       - media
       - price_from
+      - product_kind
       - product_name
       - product_slug
       - rating
@@ -15271,6 +17852,18 @@ components:
       - product_id
       - product_name
       - views
+    ProductKindEnum:
+      enum:
+      - lenses
+      - glasses
+      - lashes
+      - general
+      type: string
+      description: |-
+        * `lenses` - Lenses
+        * `glasses` - Glasses
+        * `lashes` - Lashes
+        * `general` - General
     ProductPage:
       type: object
       properties:
@@ -15302,6 +17895,11 @@ components:
           type: string
         brand_name:
           type: string
+        category_name:
+          type: string
+        category_on:
+          type: boolean
+          description: 'False: shoppers can''t see it'
         product_status:
           type: string
         shade_count:
@@ -15331,6 +17929,8 @@ components:
           format: date-time
       required:
       - brand_name
+      - category_name
+      - category_on
       - id
       - image_url
       - price_max
@@ -15560,21 +18160,24 @@ components:
           maximum: 100000
           minimum: 1
         lot_number:
-          type: string
-          minLength: 1
-          description: As printed on the box
-          pattern: ^[A-Za-z0-9._/-]{1,40}$
+          description: As printed on the box; only lenses must have one
+          oneOf:
+          - type: string
+            default: ''
+            pattern: ^[A-Za-z0-9._/-]{1,40}$
+          - type: string
+            maxLength: 0
         expiry_date:
           type: string
           format: date
+          nullable: true
+          description: Needed when the category's expiry_rule is required
         shelf_id:
           type: integer
           nullable: true
           description: 'Empty: put away later'
       required:
-      - expiry_date
       - line_id
-      - lot_number
       - quantity
     PurchaseLine:
       type: object
@@ -15589,9 +18192,17 @@ components:
         variant_name:
           type: string
           readOnly: true
-        lens_power:
+        item_label:
           type: string
-          readOnly: true
+        expiry_rule:
+          allOf:
+          - $ref: '#/components/schemas/ExpiryRuleEnum'
+          description: |-
+            Whether a delivery needs a date
+
+            * `required` - Required
+            * `optional` - Optional
+            * `none` - None
         quantity:
           type: integer
         received_quantity:
@@ -15601,8 +18212,9 @@ components:
           format: decimal
           pattern: ^-?\d{0,11}(?:\.\d{0,3})?$
       required:
+      - expiry_rule
       - id
-      - lens_power
+      - item_label
       - product_name
       - quantity
       - received_quantity
@@ -16031,10 +18643,8 @@ components:
           type: string
         variant_name:
           type: string
-        power:
+        item_label:
           type: string
-          nullable: true
-          readOnly: true
         price:
           type: string
           format: decimal
@@ -16070,11 +18680,11 @@ components:
       - boxes
       - days_left
       - expiry_date
+      - item_label
       - lot_id
       - lot_number
       - markdown
       - per_day
-      - power
       - price
       - product_name
       - sell_by
@@ -16173,13 +18783,18 @@ components:
           maximum: 10000
           minimum: 1
         lot_number:
-          type: string
-          minLength: 1
-          description: As printed on the box
-          pattern: ^[A-Za-z0-9._/-]{1,40}$
+          description: As printed on the box; only lenses must have one
+          oneOf:
+          - type: string
+            default: ''
+            pattern: ^[A-Za-z0-9._/-]{1,40}$
+          - type: string
+            maxLength: 0
         expiry_date:
           type: string
           format: date
+          nullable: true
+          description: Needed when the category's expiry_rule is required
         unit_cost:
           type: string
           format: decimal
@@ -16193,8 +18808,6 @@ components:
           description: 'Empty: put away later'
       required:
       - code
-      - expiry_date
-      - lot_number
       - quantity
     ReceiveInputRequest:
       type: object
@@ -16684,7 +19297,11 @@ components:
         lens_power:
           type: string
           readOnly: true
+          description: Apps before 1.1 read this; use item_label
+        item_label:
+          type: string
       required:
+      - item_label
       - lens_power
       - product_name
       - product_slug
@@ -16770,7 +19387,7 @@ components:
           maxLength: 255
         unopened:
           type: boolean
-          description: Lenses can only be returned in unopened boxes.
+          description: The shopper confirms each item's return_condition
         refund_to:
           allOf:
           - $ref: '#/components/schemas/RefundToEnum'
@@ -16820,7 +19437,8 @@ components:
         sku_code:
           type: string
           minLength: 1
-          maxLength: 60
+          description: The item's line_key (or its SKU code)
+          maxLength: 80
         quantity:
           type: integer
           minimum: 1
@@ -16943,7 +19561,7 @@ components:
           type: string
           minLength: 1
           description: 'Any item of the order: the review is for its product'
-          maxLength: 60
+          maxLength: 80
         rating:
           type: integer
           maximum: 5
@@ -17544,7 +20162,8 @@ components:
           items:
             type: object
             additionalProperties: {}
-          description: '{category_id, attribute_code, is_required, is_variant_axis}'
+          description: '{category_id, attribute__attribute_code, is_required, is_variant_axis,
+            ...}'
       required:
       - attributes
       - brands
@@ -17968,10 +20587,14 @@ components:
             type: string
           readOnly: true
           description: 'e.g. {"lens_power": "-2", "pack_quantity": "2"}'
+        item_label:
+          type: string
+          description: 'What tells it apart, the same in every language: −2.00, 52-18-145'
       required:
       - attributes
       - compare_at_amount
       - currency_code
+      - item_label
       - price_amount
       - quantity_available
       - sku_code
@@ -17983,6 +20606,8 @@ components:
         variant_code:
           type: string
         variant_name:
+          type: string
+        item_label:
           type: string
         attributes:
           type: object
@@ -18012,6 +20637,7 @@ components:
       - available
       - barcode
       - compare_at_amount
+      - item_label
       - on_hand
       - price_amount
       - sku_code
@@ -18032,6 +20658,17 @@ components:
           type: string
         variant_name:
           type: string
+        item_label:
+          type: string
+        expiry_rule:
+          allOf:
+          - $ref: '#/components/schemas/ExpiryRuleEnum'
+          description: |-
+            Whether a delivery needs a date
+
+            * `required` - Required
+            * `optional` - Optional
+            * `none` - None
         attributes:
           type: object
           additionalProperties:
@@ -18075,6 +20712,8 @@ components:
       - attributes
       - available
       - barcode
+      - expiry_rule
+      - item_label
       - lot_count
       - lots
       - movements
@@ -18524,7 +21163,7 @@ components:
         actions:
           type: array
           items:
-            $ref: '#/components/schemas/ActionsEnum'
+            $ref: '#/components/schemas/StaffOrderActionsEnum'
           readOnly: true
           description: What this staff member can do next.
         cod_refusals:
@@ -18583,9 +21222,24 @@ components:
       - subtotal
       - total
       - wallet_amount
+    StaffOrderActionsEnum:
+      enum:
+      - pack
+      - ship
+      - deliver
+      - cancel
+      type: string
+      description: |-
+        * `pack` - pack
+        * `ship` - ship
+        * `deliver` - deliver
+        * `cancel` - cancel
     StaffOrderItem:
       type: object
       properties:
+        line_key:
+          type: string
+          description: Names the line in a return
         sku_code:
           type: string
         product_name:
@@ -18616,10 +21270,25 @@ components:
           additionalProperties:
             type: string
           readOnly: true
+        item_label:
+          type: string
+        product_kind:
+          $ref: '#/components/schemas/ProductKindEnum'
+        image_url:
+          type: string
+          readOnly: true
+        return_condition:
+          type: string
+          description: What the shopper confirms to return it
         reviewed:
           type: boolean
           readOnly: true
           description: The signed-in shopper has reviewed this product already
+        lenses:
+          allOf:
+          - $ref: '#/components/schemas/OrderLenses'
+          nullable: true
+          readOnly: true
         id:
           type: integer
         pickable_lots:
@@ -18634,11 +21303,17 @@ components:
       - color_hex
       - discount
       - id
+      - image_url
+      - item_label
+      - lenses
+      - line_key
       - line_total
       - pickable_lots
+      - product_kind
       - product_name
       - product_slug
       - quantity
+      - return_condition
       - reviewed
       - sku_code
       - unit_price
@@ -18976,7 +21651,7 @@ components:
           type: string
         variant_name:
           type: string
-        lens_power:
+        item_label:
           type: string
         available:
           type: integer
@@ -18984,7 +21659,7 @@ components:
           type: integer
       required:
       - available
-      - lens_power
+      - item_label
       - product_name
       - reorder_level
       - sku_code
@@ -19092,6 +21767,17 @@ components:
           type: string
         variant_name:
           type: string
+        item_label:
+          type: string
+        expiry_rule:
+          allOf:
+          - $ref: '#/components/schemas/ExpiryRuleEnum'
+          description: |-
+            Whether a delivery needs a date
+
+            * `required` - Required
+            * `optional` - Optional
+            * `none` - None
         attributes:
           type: object
           additionalProperties:
@@ -19121,6 +21807,8 @@ components:
       - attributes
       - available
       - barcode
+      - expiry_rule
+      - item_label
       - lot_count
       - next_expiry
       - on_hand
@@ -19316,7 +22004,7 @@ components:
           type: string
         variant_name:
           type: string
-        lens_power:
+        item_label:
           type: string
         sold:
           type: integer
@@ -19361,8 +22049,8 @@ components:
       - available
       - currency_code
       - days_left
+      - item_label
       - lead_time_days
-      - lens_power
       - on_order
       - order
       - product_name
@@ -19656,6 +22344,13 @@ components:
       - owed
       - paid
       - stock_received
+    SwitchInputRequest:
+      type: object
+      properties:
+        'on':
+          type: boolean
+      required:
+      - 'on'
     TextureInputRequest:
       type: object
       properties:
@@ -19738,10 +22433,14 @@ components:
         transfers:
           type: integer
           description: Stock transfers on the way between warehouses
+        glasses:
+          type: integer
+          description: Prescription glasses waiting for the optician (check or quality)
       required:
       - due_today
       - expiring_lots
       - follow_ups
+      - glasses
       - late_deliveries
       - low_stock
       - messages
@@ -20433,6 +23132,28 @@ components:
       - variant_code
       - variant_name
       - vto_available
+    VerificationStatusEnum:
+      enum:
+      - pending
+      - verified
+      - rejected
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `verified` - Verified
+        * `rejected` - Rejected
+    VisionTypeEnum:
+      enum:
+      - single
+      - bifocal
+      - progressive
+      - office
+      type: string
+      description: |-
+        * `single` - Single
+        * `bifocal` - Bifocal
+        * `progressive` - Progressive
+        * `office` - Office
     VtoConfig:
       type: object
       properties:

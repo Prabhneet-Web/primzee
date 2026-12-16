@@ -14,6 +14,7 @@ import { attr, detailLabel, highlightsOf, photosOf } from "@/lib/attributes";
 import { t } from "@/lib/format";
 
 import { BuyPanel, stockNote, type PdpProps, type PdpStrings, type Sku } from "./BuyPanel";
+import { LensPicker, useLenses } from "./Lenses";
 import { Spin360 } from "./Spin360";
 
 type Axis = { code: string; name: string; options: { value: string; label: string; hint: string }[] };
@@ -67,6 +68,7 @@ export function ItemView({ initialVersion = null, ...props }: PdpProps & { initi
   const [shot, setShot] = useState(0); // index in the photos, or -1 for the 360° view
   const [picks, setPicks] = useState<Record<string, string>>({});
   const pickers = useRef<HTMLDivElement>(null);
+  const lens = useLenses(product.product_slug, product.product_kind === "glasses", d.glasses);
   useEffect(() => {
     viewed(product.product_slug);
     count("product_view", product.product_slug);
@@ -257,21 +259,30 @@ export function ItemView({ initialVersion = null, ...props }: PdpProps & { initi
           </p>
         </div>
 
+        <LensPicker lang={lang} d={d} lens={lens} />
+
         <BuyPanel
           {...props}
           key={variant.variant_code}
           variant={variant}
-          chosen={[chosen]}
+          chosen={[lens.missing ? undefined : chosen]}
+          lenses={lens.lenses}
+          lensPrice={lens.price}
           quantityLabel={d.pdp.quantity}
           choose={
             missing
               ? t(d.pdp.chooseOption, { name: lang === "ar" ? missing.name : missing.name.toLowerCase() })
-              : d.pdp.outOfStock
+              : lens.missing && chosen?.quantity_available
+                ? lens.missing
+                : d.pdp.outOfStock
           }
           onChoose={() => {
-            const group = pickers.current?.querySelector(`[data-axis="${missing?.code}"]`) ?? pickers.current;
+            const group =
+              (missing && pickers.current?.querySelector(`[data-axis="${missing.code}"]`)) ||
+              (lens.missing && document.getElementById("lenses")) ||
+              pickers.current;
             group?.scrollIntoView({ block: "center" });
-            group?.querySelector("button")?.focus({ preventScroll: true });
+            group?.querySelector<HTMLElement>("button, input:not(:disabled)")?.focus({ preventScroll: true });
           }}
           added={t(d.bag.addedItem, { name: product.product_name })}
           flyFrom=".pdp__stage--item img"

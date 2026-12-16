@@ -51,7 +51,9 @@
     "languageLabel": "اقرأ بالعربية",
     "whatsapp": "Help on WhatsApp",
     "accountWallet": "Account, wallet {amount}",
-    "wallet": "Wallet"
+    "wallet": "Wallet",
+    "byCategory": "Shop by category",
+    "searchAll": "Search the shop…"
   },
   "footer": {
     "blurb": "Colour contact lenses in daily and monthly wear, made to look like you, only more so.",
@@ -120,7 +122,13 @@
     "care2Text": "Translucent edges blend into your own eye colour, even up close.",
     "care3": "Daily or monthly",
     "care3Text": "Fresh single-day pairs, or monthly lenses with a simple care routine.",
-    "offerFreeDelivery": "Free delivery"
+    "offerFreeDelivery": "Free delivery",
+    "catEyebrow": "Shop by category",
+    "catTitle": "Find your <em>look</em>",
+    "bestTitleAny": "Most-loved <em>picks</em>",
+    "bestTabsAny": "Filter bestsellers by category",
+    "bestCtaAny": "See all bestsellers",
+    "bestCtaCategory": "Shop all {category}"
   },
   "card": {
     "view": "View {brand} {name}, {price}",
@@ -132,7 +140,9 @@
     "comparing": "Comparing",
     "shadeGroup": "{name} shade",
     "tryOn": "Try on",
-    "tryOnShade": "Try on {shade} with your camera"
+    "tryOnShade": "Try on {shade} with your camera",
+    "addItem": "Add {brand} {name} to bag",
+    "versionGroup": "{name} options"
   },
   "shop": {
     "allShades": "All Shades",
@@ -142,13 +152,9 @@
     "bestLede": "The shades most ordered right now, most popular first.",
     "offersTitle": "Offers",
     "offersLede": "Shades below their usual price, while the offer lasts.",
-    "byFamily": "Filter by colour family",
-    "byWear": "Filter by wear",
-    "byEffect": "Filter by effect",
     "all": "All",
     "anyWear": "Any wear",
     "anyEffect": "Any effect",
-    "myPower": "My power",
     "anyPower": "Any power",
     "powerHelp": "Shows shades in stock in your power",
     "searchLabel": "Search the collection",
@@ -174,7 +180,17 @@
     "emptyTitle": "Nothing in this <em>shade</em> yet.",
     "emptyText": "Try another colour family, a wider price range or a different search.",
     "clear": "Clear refinements",
-    "loading": "Loading shades…"
+    "loading": "Loading…",
+    "categories": "Product categories",
+    "categoryOption": "{category}: {option}",
+    "searchTitle": "Search",
+    "filterBy": "Filter by {name}",
+    "moreFilters": "More filters",
+    "showMore": "Show more",
+    "bestLedeAny": "What's most ordered right now, most popular first.",
+    "offersLedeAny": "Below their usual price, while the offer lasts.",
+    "emptyTitleAny": "Nothing matches <em>yet</em>.",
+    "emptyTextAny": "Remove a filter, or try a wider price range or a different search."
   },
   "pdp": {
     "views": {
@@ -263,7 +279,26 @@
       "enhancing": "On dark brown eyes: a clear change that still looks natural.",
       "bold": "On dark brown eyes: a striking, bright change."
     },
-    "wornCaption": "Worn on dark brown eyes"
+    "wornCaption": "Worn on dark brown eyes",
+    "size": "Size",
+    "pair": "1 pair",
+    "pairs": "{n} pairs",
+    "frameColour": "Frame colour",
+    "version": "Version",
+    "photoN": "Photo {n} of {total}",
+    "onlyLeftItem": "Only {n} left",
+    "quantity": "Quantity",
+    "chooseOption": "Choose {name}",
+    "findSize": "Find my size",
+    "findSizeHelp": "Type the three numbers printed inside a pair that fits you, for example 52 18 145.",
+    "findSizeFound": "{size} is the closest to your pair.",
+    "measures": "Measurements",
+    "lengthMap": "Length map",
+    "careGlasses": "Put them on and take them off with both hands. Rinse the lenses with water, then dry them with the soft cloth. Keep them in their case, away from heat such as a car dashboard.",
+    "careLashesTitle": "Apply, remove and reuse",
+    "careLashes": "Measure the band against your lash line and trim the outer end. Put them on clean, dry lashes. To take them off, loosen the band with remover and peel gently from the outer corner. If yours are reusable, clean the band and keep them in their tray.",
+    "returnsDays": "Returns are accepted within {days} days of delivery.",
+    "moreLike": "You may also <em>like</em>"
   },
   "compare": {
     "eyebrow": "Side by side",
@@ -285,7 +320,10 @@
     "trayTitle": "Compare",
     "traySelected": "{n} of 2 selected",
     "trayClear": "Clear",
-    "limit": "You can compare two styles at a time"
+    "limit": "You can compare two styles at a time",
+    "titleAny": "Compare <em>favourites</em>",
+    "chooseAny": "Choose options",
+    "sameKind": "Compare two products of the same category. Clear the tray to start again."
   },
   "about": {
     "eyebrow": "About PRIMZEE",
@@ -370,7 +408,10 @@
     "walletApplied": "{amount} in your wallet is used at checkout.",
     "walletExpiring": "{amount} of it expires on {date}.",
     "walletBelowMin": "{amount} in your wallet. It can pay at checkout once it holds {least}.",
-    "unavailable": "No longer available. Remove it to continue."
+    "unavailable": "No longer available. Remove it to continue.",
+    "addedItem": "{name} added to your bag",
+    "withLenses": "Prescription lenses: {lenses}",
+    "lensesFor": "for {name}"
   },
   "checkout": {
     "title": "Checkout",
@@ -474,7 +515,9 @@
     "phoneHelpPlain": "The courier calls this number. Qatar numbers can be entered without +974.",
     "removePin": "Remove pin",
     "locationLookupFailed": "We couldn't look up your address. Type it instead.",
-    "payUnpaid": "Pay for order {number}"
+    "payUnpaid": "Pay for order {number}",
+    "termsAny": "I accept the <b>terms</b> and the <b>returns policy</b>.",
+    "makingDays": "Glasses made to your prescription take about {n} working days before they're sent. The dates below include them."
   },
   "order": {
     "confirmed": "Order confirmed",
@@ -530,7 +573,7 @@
     "returnDetails": "Tell us more (optional)",
     "returnUnopened": "The boxes are unopened and sealed.",
     "returnSend": "Send return request",
-    "returnNone": "Choose how many boxes to return.",
+    "returnNone": "Choose how many to return.",
     "returnSent": "Return request {n} received. We'll be in touch.",
     "all": "All orders",
     "signInToSee": "Sign in to see this order",
@@ -570,7 +613,7 @@
     "bankNote": "You paid in cash, so the refund comes by bank transfer. Where should it go?",
     "bankName": "Name on the bank account",
     "iban": "IBAN",
-    "collectOn": "We'll collect the boxes on {date}.",
+    "collectOn": "We'll collect your return on {date}.",
     "payOnDelivery": "Pay on delivery instead",
     "arrivesBy": "Arrives by {date}",
     "notPaid": "Payment not received",
@@ -583,7 +626,23 @@
     "returnOpened": "Opened lenses can't be returned, for hygiene. Only send boxes that are still sealed.",
     "returnPhoto": "Sorry about that. Send us a photo of the box and your order number within 48 hours, and we'll put it right.",
     "returnPhotoWhatsapp": "Send it on WhatsApp",
-    "returnPhotoContact": "Send it from the Contact page"
+    "returnPhotoContact": "Send it from the Contact page",
+    "returnTitleAny": "Return items",
+    "returnReady": "Everything I'm sending back meets these conditions.",
+    "lensStatus": {
+      "check": "Our optician is checking your prescription",
+      "question": "Our optician has a question",
+      "approved": "Prescription checked",
+      "at_lab": "Your lenses are being made",
+      "quality": "Final check of your glasses",
+      "ready": "Your glasses are ready",
+      "cancelled": "Cancelled"
+    },
+    "lensQuestion": "Our optician asks: {question}",
+    "lensAnswer": "Update your prescription, then send it back to us.",
+    "lensAnswerSend": "Send to our optician",
+    "lensAnswerSent": "Sent. Our optician will check it again.",
+    "returnMadeForYou": "Glasses made to your prescription can be returned only if they arrived damaged or not as ordered."
   },
   "account": {
     "eyebrow": "The PRIMZEE Club",
@@ -819,7 +878,42 @@
     "payBack": "Ask us to pay it back",
     "payBackAsked": "Asked. Our team will pay back {amount} and contact you.",
     "walletTerms": "Wallet, gift card and points terms",
-    "reorderEmptyPlain": "You have no reorder plans."
+    "reorderEmptyPlain": "You have no reorder plans.",
+    "sections": "Account sections",
+    "navShopping": "Shopping",
+    "navMoney": "Wallet and rewards",
+    "navSettings": "Settings",
+    "addressesEmpty": "No saved addresses yet",
+    "addressesText": "Save an address once and it fills in for you at checkout.",
+    "details": "Your details",
+    "viewOrder": "View order",
+    "rxSph": "SPH",
+    "rxCyl": "CYL",
+    "rxAxis": "AXIS",
+    "rxAddPower": "ADD",
+    "rxPrism": "Prism",
+    "rxBase": "Base",
+    "rxBases": {
+      "in": "In",
+      "out": "Out",
+      "up": "Up",
+      "down": "Down"
+    },
+    "rxCopy": "Copy the numbers as they're written. Leave a box empty if it's blank on your prescription.",
+    "rxMore": "ADD and prism, if your prescription has them",
+    "rxPd": "PD (distance between your pupils, mm)",
+    "rxPdHelp": "Usually written as PD. Two numbers, like 31/32? Choose “Each eye”.",
+    "rxPdOne": "One number",
+    "rxPdEach": "Each eye",
+    "rxIssued": "Eye test date (optional)",
+    "rxFile": "Photo or PDF of your prescription (optional)",
+    "rxFileHelp": "Our optician checks it against the numbers. Didn't type them? We'll read them from it.",
+    "rxFileAttached": "Attached",
+    "rxFileRemove": "Remove",
+    "rxFileBusy": "Uploading…",
+    "rxConsentGlasses": "I agree that PRIMZEE's optician and lab may use this prescription to make my glasses.",
+    "rxChecked": "Checked by our optician",
+    "rxConsentNeeded": "Tick the box to use this prescription for glasses."
   },
   "track": {
     "title": "Track your <em>order</em>",
@@ -929,5 +1023,47 @@
     "shareText": "A PRIMZEE gift card for you, worth {amount}. Your code: {code}. Use it at checkout: {url}. Valid until {date}.",
     "signInTitle": "Sign in to buy a gift card",
     "signInText": "The card's code stays in your account, so you can always send it on."
+  },
+  "notSold": {
+    "eyebrow": "Not on sale now",
+    "text": "Meanwhile, here's what other shoppers love.",
+    "cta": "Go to the shop"
+  },
+  "glasses": {
+    "title": "Lenses",
+    "frameOnly": "Frame only",
+    "withRx": "With my prescription",
+    "useTitle": "What are they for?",
+    "uses": {
+      "distance": "Distance",
+      "reading": "Reading",
+      "computer": "Computer",
+      "bifocal": "Bifocal",
+      "progressive": "Progressive",
+      "office": "Office"
+    },
+    "useHelp": {
+      "distance": "Driving, TV, everyday",
+      "reading": "Books and phone, up close",
+      "computer": "Screens at arm's length",
+      "bifocal": "Far on top, reading below, with a line",
+      "progressive": "Far to near, with no line",
+      "office": "Desk and screen"
+    },
+    "rxTitle": "Your prescription",
+    "signIn": "Sign in to add your prescription. We keep it in your account, for this order and the next.",
+    "signInButton": "Sign in",
+    "rxAdd": "Add a prescription",
+    "photoOnly": "Photo or PDF",
+    "lensTitle": "Choose your lenses",
+    "suggested": "Suggested for you",
+    "days": "Made in about {n} working days",
+    "included": "Included: {list}",
+    "extrasTitle": "Add to your lenses",
+    "oneTint": "One tint at most.",
+    "chooseUse": "Choose what they're for",
+    "chooseRx": "Add your prescription",
+    "chooseLenses": "Choose your lenses",
+    "promise": "Our optician checks your prescription before your lenses are made, and messages you if anything needs a look. Glasses made to your prescription can be returned only if they arrive damaged or not as ordered."
   }
 }

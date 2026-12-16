@@ -24,6 +24,7 @@ class ExpenseCategory(models.TextChoices):
     UTILITIES = "utilities"
     PROFESSIONAL = "professional"
     OTHER = "other"
+    LAB = "lab"  # prescription lenses the lab made: cost of goods sold, like the boxes shipped
     # Shipping and customs on stock deliveries: an asset (1250) until spread over the boxes they brought in.
     LANDED = "landed"
 

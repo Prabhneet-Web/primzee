@@ -43,7 +43,7 @@ ACCOUNTS: dict[str, tuple[str, str]] = {
     "2300": ("Tax payable", "liability"),
     "2500": ("Owed to suppliers", "liability"),
     "3000": ("Owner's money", "equity"),
-    "4000": ("Lens sales", "income"),
+    "4000": ("Product sales", "income"),
     "4010": ("Discounts", "contra"),
     "4015": ("Reward points used", "contra"),
     "4020": ("Returns", "contra"),
@@ -75,6 +75,7 @@ EXPENSE_ACCOUNT = {
     "utilities": "6070",
     "professional": "6080",
     "other": "6090",
+    "lab": "5000",
     "landed": "1250",  # spread over the boxes when their delivery is received (stock receipts' landed_cost)
 }
 CARD_METHODS = ("card", "apple_pay", "google_pay")

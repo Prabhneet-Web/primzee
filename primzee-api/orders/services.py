@@ -15,6 +15,8 @@ from core.errors import ApiError
 from core.i18n import localized
 from engagement.services import notify
 from inventory import services as stock
+from optical.models import MAKING
+from optical.services import close_jobs, line_problem, open_job
 from orders.models import CouponRedemption, Order, OrderAddress, OrderItem, OrderStatusHistory
 from payments.models import Payment
 from shopping.models import Cart
@@ -34,10 +36,19 @@ ALLOWED: dict[str, set[str]] = {
 CANCELLABLE = {"pending_payment", "paid", "processing"}  # by the shopper: before packing
 
 
+def shopper_can_cancel(order: Order) -> bool:
+    """Before packing, and before any prescription lenses on it are being made."""
+    return order.order_status in CANCELLABLE and not any(
+        item.lab_job.job_status in MAKING for item in order.items.all() if hasattr(item, "lab_job")
+    )
+
+
 def not_cancellable(order: Order) -> ApiError:
     """Why a shopper can't cancel, in words that fit where the order is."""
     status = order.order_status
-    if status in ("cancelled", "payment_failed"):
+    if status in CANCELLABLE:
+        message = _("The lenses for this order are already being made. Contact us to change it.")
+    elif status in ("cancelled", "payment_failed"):
         message = _("This order is already cancelled.")
     elif status == "shipped":
         message = _("This order is already on its way. Contact us to change it.")
@@ -47,6 +58,8 @@ def not_cancellable(order: Order) -> ApiError:
         message = _("This order is already being packed. Contact us to change it.")
     return ApiError("not_cancellable", message, 409)
 
+
+FAULTY = ("damaged", "wrong_item")  # the only reasons made-to-order glasses come back for
 
 _ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"  # no 0/O/1/I: read over the phone
 
@@ -100,6 +113,7 @@ def transition(order: Order, to: str, by=None, note: str = "") -> None:
         restore(order)
         refund_gift_card(order)
         refund_wallet(order)
+        close_jobs(order)
 
 
 def place_order(
@@ -132,7 +146,7 @@ def place_order(
         cart = Cart.objects.select_for_update().get(pk=cart.pk)
         items = list(cart_items(cart))
         if not items:
-            raise ApiError("empty_cart", _("Your bag is empty. Add a shade to continue."))
+            raise ApiError("empty_cart", _("Your bag is empty. Add something to continue."))
         gone = next((i for i in items if not sellable(i.sku)), None)
         if gone:  # switched off or archived by staff since it went in the bag
             raise ApiError(
@@ -142,6 +156,14 @@ def place_order(
                 409,
                 fields={"sku_code": ["unavailable"]},
             )
+        for i in items:
+            if problem := line_problem(i):  # expired, or the shop stopped offering them, since it went in the bag
+                raise ApiError(
+                    "lenses_unavailable",
+                    f"{localized(i.sku.variant.product, 'product_name')}: {problem}",
+                    409,
+                    fields={"sku_code": ["lenses"]},
+                )
         if use_points and user:  # one order at a time spends this shopper's points
             type(user).objects.select_for_update().filter(pk=user.pk).first()
         priced = quote(
@@ -216,7 +238,9 @@ def place_order(
                 403,
                 fields={"phone_number": ["not_verified"]},
             )
-        point, slot, address = _where(priced.method, address, pickup_point_id, delivery_date, delivery_slot_id)
+        point, slot, address = _where(
+            priced.method, address, pickup_point_id, delivery_date, delivery_slot_id, priced.making_days
+        )
         from shipping.delivery import arrives_by, same_day_reaches
 
         if priced.method and priced.method.estimated_days_max == 0 and not same_day_reaches(address.get("city", "")):
@@ -233,7 +257,7 @@ def place_order(
             user=user,
             customer_email=email,
             customer_phone=phone,
-            promised_by=arrives_by(priced.method, timezone.now(), delivery_date if slot else None),
+            promised_by=arrives_by(priced.method, timezone.now(), delivery_date if slot else None, priced.making_days),
             order_status="processing" if cod else "pending_payment",
             payment_status="unpaid",
             currency_code=priced.currency,
@@ -260,7 +284,7 @@ def place_order(
         expires = timezone.now() + timedelta(minutes=int(store_settings.get("reservation_minutes")))
         for line in priced.lines:
             sku = line.item.sku
-            OrderItem.objects.create(
+            item = OrderItem.objects.create(
                 order=order,
                 sku=sku,
                 product_name=sku.variant.product.product_name,
@@ -271,7 +295,10 @@ def place_order(
                 discount_amount=line.discount,
                 line_total_amount=line.total,
                 from_tryon=line.item.from_tryon,
+                prescription=line.item.prescription,
             )
+            if line.item.lens_package_id:
+                open_job(item, line.item)
             stock.reserve(order, sku, line.quantity, expires)  # any shortfall raises 409 and rolls everything back
         if priced.gift_card_amount:
             from payments.giftcards import spend
@@ -315,7 +342,7 @@ def place_order(
     return order
 
 
-def _where(method, address: dict, pickup_point_id, delivery_date, delivery_slot_id):
+def _where(method, address: dict, pickup_point_id, delivery_date, delivery_slot_id, making_days: int = 0):
     """The pickup point or delivery window the method needs, checked (inside the order's transaction)."""
     from shipping import delivery
     from shipping.models import DeliverySlot
@@ -333,7 +360,7 @@ def _where(method, address: dict, pickup_point_id, delivery_date, delivery_slot_
         return point, None, {**address, **snapshot, "latitude": None, "longitude": None}
     if not address.get("city"):
         raise ApiError("validation_failed", _("Enter your city."), fields={"city": ["required"]})
-    if not delivery.delivery_days(method):
+    if not delivery.delivery_days(method, making_days=making_days):
         return None, None, address
     # Lock the window's row: two shoppers can't both take its last place.
     slot = DeliverySlot.objects.select_for_update().filter(pk=delivery_slot_id, is_active=True).first()
@@ -343,7 +370,7 @@ def _where(method, address: dict, pickup_point_id, delivery_date, delivery_slot_
             _("Choose a delivery day and time."),
             fields={"delivery_slot_id": ["required"]},
         )
-    if not delivery.window_open(method, delivery_date, slot):
+    if not delivery.window_open(method, delivery_date, slot, making_days):
         raise ApiError(
             "delivery_window_full",
             _("That delivery time has just filled up. Choose another."),
@@ -372,7 +399,7 @@ def cancel(order: Order, *, by=None, reason: str = "", refund_to: str = "origina
     """Shoppers cancel before packing; staff any time before delivery. Stock goes back; a paid order gets a refund."""
     from payments.models import Refund
 
-    if by is not None and not by.is_staff and order.order_status not in CANCELLABLE:
+    if by is not None and not by.is_staff and not shopper_can_cancel(order):
         raise not_cancellable(order)
     with transaction.atomic():
         stock.release(order)
@@ -441,7 +468,17 @@ def request_return(
 
     from shipping.models import Return, ReturnItem
 
-    items = {item.sku_code: item for item in order.items.all()}
+    items: dict[str, OrderItem] = {}
+    for row in order.items.select_related("lab_job"):
+        items.setdefault(row.sku_code, row)  # apps from before prescription glasses send the SKU code alone
+        items[row.line_key] = row
+    made = [items[code] for code, _n in lines if code in items and hasattr(items[code], "lab_job")]
+    if made and reason_code not in FAULTY:
+        raise ApiError(
+            "made_to_order",
+            _("Glasses made with your prescription can only come back if something is wrong with them."),
+            fields={"reason_code": ["made_to_order"]},
+        )
     with transaction.atomic():
         ret = Return.objects.create(
             return_number="RET-" + new_order_number()[4:],

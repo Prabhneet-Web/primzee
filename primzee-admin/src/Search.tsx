@@ -79,10 +79,28 @@ const PLACES: Place[] = [
   },
   { title: t("Orders"), to: "/orders", permission: "orders.view" },
   { title: t("Orders to pack"), to: "/orders?status=processing", permission: "orders.view", words: "packing slips" },
+  {
+    title: t("Glasses to make"),
+    to: "/glasses",
+    permission: "prescriptions.check",
+    words: "optician check prescription lab work order",
+  },
   { title: t("Returns"), to: "/returns", permission: "returns.view" },
   { title: t("Refunds"), to: "/refunds", permission: "orders.refund", words: "money back bank transfer" },
   { title: t("Products"), to: "/catalog/products", permission: "catalog.view" },
   { title: t("New product"), to: "/catalog/products/new", permission: "catalog.update", words: "add create" },
+  {
+    title: t("Categories"),
+    to: "/catalog/categories",
+    permission: "catalog.view",
+    words: "lenses glasses eyelashes lashes frames switch on off sell",
+  },
+  {
+    title: t("Prescription lenses"),
+    to: "/catalog/lenses",
+    permission: "catalog.view|prescriptions.check",
+    words: "glasses lens packages index coatings tints treatments lab",
+  },
   { title: t("Stock"), to: "/inventory", permission: "inventory.view", words: "inventory boxes" },
   { title: t("Stock expiring soon"), to: "/inventory?tab=lots", permission: "inventory.view", words: "batches expiry" },
   {

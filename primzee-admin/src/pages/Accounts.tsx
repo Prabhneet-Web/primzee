@@ -77,7 +77,7 @@ export const ACCOUNT: Record<string, string> = {
   "2300": t("Tax payable"),
   "2500": t("Owed to suppliers"),
   "3000": t("Owner's money"),
-  "4000": t("Lens sales"),
+  "4000": t("Product sales"),
   "4010": t("Discounts"),
   "4015": t("Reward points used"),
   "4020": t("Returns"),
@@ -144,6 +144,7 @@ export const CATEGORY: Record<string, string> = {
   professional: t("Professional fees"),
   other: t("Other expenses"),
   landed: t("Shipping and customs on stock"),
+  lab: t("Lenses from the lab"),
 };
 
 export const KIND: Record<string, string> = {

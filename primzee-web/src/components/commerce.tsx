@@ -14,7 +14,7 @@ import { useShop } from "./providers";
 import { Icon, Rich } from "./ui";
 
 export type SignInOptions = { google: boolean; apple: boolean; whatsapp: boolean };
-type Line = { sku_code: string; quantity: number };
+type Line = { sku_code: string; quantity: number; lenses?: components["schemas"]["LensesInputRequest"] };
 type WalletSummary = components["schemas"]["Wallet"];
 export type Reorder = number; // subscribe & reorder: remind every N days
 
@@ -29,11 +29,12 @@ type Commerce = {
   bagOpen: boolean;
   openBag: () => void;
   add: (lines: Line[], from?: Element | null, reorderEveryDays?: Reorder, fromTryOn?: boolean) => Promise<boolean>;
-  update: (sku: string, quantity: number, replaceWith?: string, reorder?: Reorder | null) => Promise<void>;
+  // `key` is the line's line_key: its SKU code, or for glasses with prescription lenses "SKU~line".
+  update: (key: string, quantity: number, replaceWith?: string, reorder?: Reorder | null) => Promise<void>;
   /** The stepper: the number shows at once; see `setQuantity` in the provider. */
-  setQuantity: (sku: string, quantity: number) => void;
+  setQuantity: (key: string, quantity: number) => void;
   wanted: Record<string, number>;
-  remove: (sku: string) => Promise<void>;
+  remove: (key: string) => Promise<void>;
   setCoupon: (code: string | null) => Promise<string>;
   signIn: SignInOptions;
   /** How shoppers get messages now ("email", "whatsapp"); empty: none yet, so nothing promises a message. */
@@ -251,17 +252,38 @@ export function CommerceProvider({
 
   // Removed at once, with Undo on the toast (it puts the same boxes back), as in the app.
   const remove = useCallback(
-    async (sku: string) => {
-      const line = bag?.lines.find((l) => l.sku_code === sku);
+    async (key: string) => {
+      const line = bag?.lines.find((l) => l.line_key === key);
       const { data } = await client.DELETE("/api/v1/store/cart/items/{sku_code}", {
-        params: { path: { sku_code: sku } },
+        params: { path: { sku_code: key } },
       });
       if (!data) return;
       setBag(data);
+      const lenses = line?.lenses;
       if (line)
         toast(t(d.removed, { name: line.product_name }), {
           label: d.undo,
-          run: () => void add([{ sku_code: sku, quantity: line.quantity }], null, line.reorder_every_days ?? undefined),
+          run: () =>
+            void add(
+              [
+                {
+                  sku_code: line.sku_code,
+                  quantity: line.quantity,
+                  ...(lenses?.prescription_id
+                    ? {
+                        lenses: {
+                          use: lenses.use as components["schemas"]["LensUseEnum"],
+                          package_id: lenses.package_id,
+                          extra_ids: lenses.extra_ids,
+                          prescription_id: lenses.prescription_id,
+                        },
+                      }
+                    : {}),
+                },
+              ],
+              null,
+              line.reorder_every_days ?? undefined,
+            ),
         });
     },
     [bag, add, toast, d.removed, d.undo],
@@ -482,7 +504,8 @@ export function LineItem({
   remove: Commerce["remove"];
 }) {
   const { reorderDays, setQuantity, wanted, channels } = useCommerce();
-  const quantity = wanted[line.sku_code] ?? line.quantity;
+  const quantity = wanted[line.line_key] ?? line.quantity;
+  const lenses = line.product_kind === "lenses";
   return (
     <div className={`line${compact ? " line--sm" : ""}`}>
       <Link
@@ -508,6 +531,20 @@ export function LineItem({
               : `${line.variant_name} · ${itemLabel(line)} · `}
           {t(d.each, { price: money(line.unit_price, lang) })}
         </p>
+        {line.lenses && (
+          <p className="line__meta">
+            {t(d.withLenses, {
+              lenses: [line.lenses.package_name, line.lenses.lens_index, ...line.lenses.extras].join(" · "),
+            })}
+            {line.lenses.prescription_name &&
+              ` · ${t(d.lensesFor, { name: `\u2068${line.lenses.prescription_name}\u2069` })}`}
+          </p>
+        )}
+        {line.lenses?.problem && (
+          <p className="field__err" role="status">
+            {line.lenses.problem}
+          </p>
+        )}
         {line.quantity_available === 0 && (
           <p className="field__err" role="status">
             {d.unavailable}
@@ -527,7 +564,7 @@ export function LineItem({
                 value={line.reorder_every_days ?? ""}
                 onChange={(e) =>
                   update(
-                    line.sku_code,
+                    line.line_key,
                     line.quantity,
                     undefined,
                     e.target.value ? (Number(e.target.value) as Reorder) : null,
@@ -552,7 +589,7 @@ export function LineItem({
               type="button"
               aria-label={d.decrease}
               disabled={quantity <= 1}
-              onClick={() => setQuantity(line.sku_code, quantity - 1)}
+              onClick={() => setQuantity(line.line_key, quantity - 1)}
             >
               <Icon name="minus" size={14} />
             </button>
@@ -561,12 +598,12 @@ export function LineItem({
               type="button"
               aria-label={d.increase}
               disabled={quantity >= Math.min(20, line.quantity_available)}
-              onClick={() => setQuantity(line.sku_code, quantity + 1)}
+              onClick={() => setQuantity(line.line_key, quantity + 1)}
             >
               <Icon name="plus" size={14} />
             </button>
           </div>
-          <button type="button" className="textbtn textbtn--danger" onClick={() => remove(line.sku_code)}>
+          <button type="button" className="textbtn textbtn--danger" onClick={() => remove(line.line_key)}>
             <Icon name="close" size={16} /> {d.remove}
           </button>
         </div>
@@ -630,7 +667,7 @@ function BagDrawer({
         <div className="drawer__body" data-lenis-prevent>
           {bag && bag.lines.length ? (
             bag.lines.map((line) => (
-              <LineItem key={line.sku_code} lang={lang} d={d} line={line} update={update} remove={remove} compact />
+              <LineItem key={line.line_key} lang={lang} d={d} line={line} update={update} remove={remove} compact />
             ))
           ) : (
             <div className="drawer__empty">

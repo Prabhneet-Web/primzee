@@ -4,7 +4,7 @@ import uuid
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils.translation import gettext as _
 
 from catalog.models import Sku
@@ -47,10 +47,11 @@ def find_cart(user, token: str | None, *, create: bool = False) -> Cart | None:
 
 
 def _merge(guest: Cart, into: Cart) -> None:
-    for item in guest.items.all():
+    for item in guest.items.filter(lens_package=None):  # lenses need an account, so a guest bag has none
         line, made = CartItem.objects.get_or_create(
             cart=into,
             sku=item.sku,
+            lens_package=None,
             defaults={"quantity": item.quantity, "reorder_every_days": item.reorder_every_days},
         )
         if not made:
@@ -95,10 +96,24 @@ def _sku(code: str) -> Sku:
     return sku
 
 
-def _check_stock(sku: Sku, quantity: int) -> None:
-    left = stock.available(sku)
+def _check_stock(sku: Sku, quantity: int, cart: Cart, line: CartItem | None = None) -> None:
+    """`quantity` on this line, plus what the bag's other lines hold of the same item (a frame with two pairs of
+    lenses is two lines)."""
+    others = cart.items.filter(sku=sku)
+    if line is not None:
+        others = others.exclude(pk=line.pk)
+    left = max(0, stock.available(sku) - (others.aggregate(n=Sum("quantity"))["n"] or 0))
     if quantity > left:
         raise stock.insufficient(sku, left)
+
+
+def _line(cart: Cart, key: str) -> CartItem | None:
+    """A bag line by CartItem.line_key. A plain SKU code also finds glasses with lenses (apps from before them)."""
+    code, _sep, pk = key.partition("~")
+    lines = CartItem.objects.select_for_update(of=("self",)).filter(cart=cart, sku__sku_code=code)
+    if pk:
+        return lines.filter(pk=int(pk) if pk.isdigit() else 0).first()
+    return lines.order_by("-lens_package_id").first()  # PostgreSQL sorts "no lenses" first when descending
 
 
 @transaction.atomic
@@ -111,9 +126,10 @@ def add_items(
 
     for code, quantity in lines:
         sku = _sku(code)
-        line = CartItem.objects.select_for_update().filter(cart=cart, sku=sku).first()
+        every = reorder_every_days if sku.variant.product.category.can_reorder else None  # a frame isn't used up
+        line = CartItem.objects.select_for_update().filter(cart=cart, sku=sku, lens_package=None).first()
         wanted = min(MAX_PER_LINE, (line.quantity if line else 0) + quantity)
-        _check_stock(sku, wanted)
+        _check_stock(sku, wanted, cart, line)
         if line:
             line.quantity = wanted
             line.reorder_every_days = every or line.reorder_every_days
@@ -129,37 +145,63 @@ def add_items(
 
 
 @transaction.atomic
-def update_item(cart: Cart, code: str, quantity: int, replace_with: str | None = None) -> None:
-    """Sets a line's quantity; replace_with swaps the SKU (e.g. a different power), merging if already in the bag."""
-    line = CartItem.objects.select_for_update().filter(cart=cart, sku__sku_code=code).first()
+def add_glasses(cart: Cart, user, code: str, quantity: int, lenses: dict, from_tryon: bool = False) -> None:
+    """A frame made up with prescription lenses: always a line of its own (`lenses`: optical.services.set_lenses)."""
+    from engagement.services import count
+    from optical.services import set_lenses
+
+    sku = _sku(code)
+    _check_stock(sku, quantity, cart)
+    set_lenses(CartItem(cart=cart, sku=sku, quantity=quantity, from_tryon=from_tryon), user, **lenses)
+    count("bag_add", sku.variant.product_id)
+    if from_tryon:
+        count("tryon_add", sku.variant.product_id)
+
+
+@transaction.atomic
+def update_item(
+    cart: Cart, key: str, quantity: int, replace_with: str | None = None, lenses: dict | None = None, user=None
+) -> CartItem:
+    """Sets a line's quantity; replace_with swaps the SKU (e.g. a different power), merging if already in the bag;
+    `lenses` changes a frame's prescription lenses."""
+    from optical.services import set_lenses
+
+    line = _line(cart, key)
     if line is None:
         raise ApiError("not_in_cart", _("That item isn't in your bag any more."), 404)
-    if replace_with and replace_with != code:
+    if replace_with and replace_with != line.sku.sku_code:
         target = _sku(replace_with)
-        existing = CartItem.objects.filter(cart=cart, sku=target).first()
+        existing = (
+            None if line.lens_package_id else CartItem.objects.filter(cart=cart, sku=target, lens_package=None).first()
+        )
         wanted = min(MAX_PER_LINE, quantity + (existing.quantity if existing else 0))
-        _check_stock(target, wanted)
+        _check_stock(target, wanted, cart, existing)
         if existing:
             existing.quantity = wanted
             existing.save(update_fields=["quantity", "updated_at"])
             line.delete()
-        else:
-            line.sku, line.quantity = target, wanted
-            line.save(update_fields=["sku", "quantity", "updated_at"])
-        return
-    _check_stock(line.sku, quantity)
+            return existing
+        line.sku, line.quantity = target, wanted
+        line.save(update_fields=["sku", "quantity", "updated_at"])
+        return line
+    _check_stock(line.sku, quantity, cart, line)
     line.quantity = quantity
     line.save(update_fields=["quantity", "updated_at"])
+    if lenses:
+        set_lenses(line, user, **lenses)
+    return line
 
 
-def set_reorder(cart: Cart, code: str, days: int | None) -> None:
+def set_reorder(line: CartItem, days: int | None) -> None:
     """Turns "subscribe & reorder" on (every `days`) or off (None) for one bag line."""
-    if not CartItem.objects.filter(cart=cart, sku__sku_code=code).update(reorder_every_days=days):
-        raise ApiError("not_in_cart", _("That item isn't in your bag any more."), 404)
+    line.reorder_every_days = days
+    line.save(update_fields=["reorder_every_days", "updated_at"])
 
 
-def remove_item(cart: Cart, code: str) -> None:
-    CartItem.objects.filter(cart=cart, sku__sku_code=code).delete()
+@transaction.atomic
+def remove_item(cart: Cart, key: str) -> None:
+    if line := _line(cart, key):
+        line.delete()
 
 
 def set_coupon(cart: Cart, code: str | None, user=None) -> None:
@@ -181,7 +223,8 @@ def set_coupon(cart: Cart, code: str | None, user=None) -> None:
         if coupon.promotion.promotion_type == "wallet_credit":
             problem = _("This code adds credit to your wallet: add it in your account, under Wallet.")
         else:
-            subtotal = sum((i.sku.price_amount * i.quantity for i in cart.items.select_related("sku")), Decimal(0))
+            rows = cart.items.select_related("sku", "lens_package")
+            subtotal = sum((i.unit_price * i.quantity for i in rows), Decimal(0))
             minimum = coupon.promotion.minimum_order_amount
             problem = coupon_problem(coupon, subtotal, user, user.phone_number if user else "")
             if minimum and subtotal < minimum:

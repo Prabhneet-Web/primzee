@@ -18,7 +18,7 @@ from administration.models import StoreSetting
 
 PAYMENT_METHODS = ["card", "apple_pay", "google_pay", "cash_on_delivery"]
 # The home page's building blocks, in their default order. Their words and images are in Website text.
-HOME_SECTIONS = ["hero", "ticker", "families", "bestsellers", "tryon", "offer", "recent"]
+HOME_SECTIONS = ["hero", "ticker", "categories", "families", "bestsellers", "tryon", "offer", "recent"]
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]  # date.weekday() order
 
 DEFAULTS: dict[str, Any] = {
@@ -40,6 +40,9 @@ DEFAULTS: dict[str, Any] = {
     "ونرسل لكِ علبة جديدة.",
     "cod_max_refusals": 2,  # cash deliveries a phone refused before COD stops being offered to it (0: never)
     "cod_fee_amount": 0,
+    "cod_prescription_glasses": False,  # made for one person, so a refused parcel can't be sold again
+    "prescription_valid_months": 24,  # since the eye test, when no expiry date is given (0: any age)
+    "prescription_keep_months": 36,  # prescription photos are deleted after this long (0: kept)
     "support_whatsapp": "",
     "support_email": "care@primzee.com",
     "licence_number": "",  # MoCI e-commerce licence, shown in the footer
@@ -212,6 +215,12 @@ FIELDS: dict[str, Field] = {
         0,
         1000,
     ),
+    "cod_prescription_glasses": Field(
+        "payments",
+        gettext_lazy("Cash on delivery for prescription glasses"),
+        gettext_lazy("Off: glasses made for one person are paid for online, as they can't be sold again if refused."),
+        "boolean",
+    ),
     "same_day_cutoff": Field(
         "delivery",
         gettext_lazy("Same-day delivery cutoff"),
@@ -268,6 +277,22 @@ FIELDS: dict[str, Field] = {
         "integer",
         0,
         365,
+    ),
+    "prescription_valid_months": Field(
+        "orders",
+        gettext_lazy("Prescriptions are valid for (months)"),
+        gettext_lazy("Counted from the eye test, for prescriptions with no expiry date. 0: any age."),
+        "integer",
+        0,
+        120,
+    ),
+    "prescription_keep_months": Field(
+        "orders",
+        gettext_lazy("Keep prescription photos for (months)"),
+        gettext_lazy("Uploaded photos and PDFs are deleted after this long. 0: keep them."),
+        "integer",
+        0,
+        120,
     ),
     "reservation_minutes": Field(
         "orders",

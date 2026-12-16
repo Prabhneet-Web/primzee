@@ -50,18 +50,25 @@ def days_off() -> Callable[[date], bool]:
     return lambda day: day.isoformat() in set(holidays) or WEEKDAYS[day.weekday()] in set(closed)
 
 
-def arrives_by(method: ShippingMethod | None, placed: datetime, chosen_day: date | None = None) -> date | None:
+def _working_days(day: date, n: int) -> date:
+    """`n` working days after `day` (holidays and days off skipped)."""
+    off = days_off()
+    while n > 0:
+        day += timedelta(days=1)
+        n -= not off(day)
+    return day
+
+
+def arrives_by(
+    method: ShippingMethod | None, placed: datetime, chosen_day: date | None = None, making_days: int = 0
+) -> date | None:
     """The day an order should arrive, promised when it's placed: the window's day if one was chosen; else the
-    method's longest time in working days (holidays and days off skipped). None for pickup."""
+    method's longest time in working days, after `making_days` to make any prescription glasses. None for pickup."""
     if chosen_day:
         return chosen_day
     if method is None or is_pickup(method):
         return None
-    day, left, off = placed.astimezone(DOHA).date(), method.estimated_days_max, days_off()
-    while left > 0:
-        day += timedelta(days=1)
-        left -= not off(day)
-    return day
+    return _working_days(placed.astimezone(DOHA).date(), making_days + method.estimated_days_max)
 
 
 def same_day_reaches(city: str) -> bool:
@@ -76,8 +83,8 @@ def same_day_reaches(city: str) -> bool:
     return any(plain(a[lang]) in typed for a in areas for lang in ("en", "ar") if a.get(lang))
 
 
-def _dates(method: ShippingMethod, today: date) -> list[date]:
-    first = today + timedelta(days=method.estimated_days_min)
+def _dates(method: ShippingMethod, today: date, making_days: int = 0) -> list[date]:
+    first = _working_days(today, making_days) + timedelta(days=method.estimated_days_min)
     wanted = int(store_settings.get("delivery_days_ahead"))
     days = (first + timedelta(days=i) for i in range(wanted + 30))  # slack for days off and holidays
     off = days_off()
@@ -90,15 +97,16 @@ def _open(slot: DeliverySlot, day: date, now: datetime, taken: int) -> bool:
     return starts - lead > now and (slot.capacity_per_day is None or taken < slot.capacity_per_day)
 
 
-def delivery_days(method: ShippingMethod | None, now: datetime | None = None) -> list[Day]:
-    """The days and windows checkout offers for `method`; [] when it takes no window."""
+def delivery_days(method: ShippingMethod | None, now: datetime | None = None, making_days: int = 0) -> list[Day]:
+    """The days and windows checkout offers for `method`; [] when it takes no window. `making_days`: working days
+    before prescription glasses in the bag are ready to go."""
     if method is None or method.carrier_code != "primzee":
         return []
     slots = _slots()
     if not slots:
         return []
     now = (now or timezone.now()).astimezone(DOHA)
-    dates = _dates(method, now.date())
+    dates = _dates(method, now.date(), making_days)
     from orders.models import Order
 
     taken = Counter(
@@ -116,12 +124,12 @@ def delivery_days(method: ShippingMethod | None, now: datetime | None = None) ->
     ]
 
 
-def window_open(method: ShippingMethod, day: date, slot: DeliverySlot) -> bool:
+def window_open(method: ShippingMethod, day: date, slot: DeliverySlot, making_days: int = 0) -> bool:
     """At placement, after locking the slot row: still offered, and not filled meanwhile."""
     from orders.models import Order
 
     now = timezone.now().astimezone(DOHA)
-    if day not in _dates(method, now.date()):
+    if day not in _dates(method, now.date(), making_days):
         return False
     taken = Order.objects.filter(delivery_date=day, delivery_slot=slot).exclude(order_status__in=CLOSED_ORDERS).count()
     return _open(slot, day, now, taken)

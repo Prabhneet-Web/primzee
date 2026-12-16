@@ -407,6 +407,7 @@ body.hdr-hidden .pdp__info,body.hdr-hidden .summary{top:24px}
 .mini__q{position:absolute;top:-7px;inset-inline-end:-7px;width:22px;height:22px;border-radius:50%;background:var(--gold);color:var(--ink);font-size:12px;display:grid;place-items:center}
 .mini b{display:block;font:var(--hw) 19px/1.2 var(--serif);letter-spacing:-.02em}
 .mini small{font-size:13px}
+.mini small+small{display:block}
 .coupon{display:flex;gap:8px;margin:22px 0 6px}
 .coupon .btn{min-height:54px;padding:0 22px}
 .coupon-on{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:20px 0 4px;padding:12px 14px;border:1px dashed var(--gold);font-size:14px;color:var(--fg-2)}

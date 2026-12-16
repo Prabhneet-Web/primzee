@@ -6,10 +6,14 @@ import {
   CloseCircleOutlined,
   DollarOutlined,
   EditOutlined,
+  ExperimentOutlined,
+  FileSearchOutlined,
   GiftOutlined,
   InboxOutlined,
   MailOutlined,
+  QuestionCircleOutlined,
   RollbackOutlined,
+  SafetyCertificateOutlined,
   SendOutlined,
   StopOutlined,
   WhatsAppOutlined,
@@ -19,7 +23,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
 
-import { locale, t } from "./i18n";
+import { lang, locale, t } from "./i18n";
 
 const qar = new Intl.NumberFormat(locale, { style: "currency", currency: "QAR", maximumFractionDigits: 2 });
 
@@ -214,6 +218,35 @@ export const RETURN_REASON: Record<string, string> = {
   wrong_item: t("Sent the wrong item"),
   changed_mind: t("Changed their mind"),
   other: t("Something else"),
+};
+
+/** Where a pair of prescription glasses is, for staff (optical.models.JobStatus). */
+export const JOB_STATUS: Record<string, Look> = {
+  check: { label: t("To check"), color: "warning", icon: <FileSearchOutlined aria-hidden /> },
+  question: { label: t("Waiting for the customer"), color: "default", icon: <QuestionCircleOutlined aria-hidden /> },
+  approved: { label: t("To send to the lab"), color: "processing", icon: <SendOutlined aria-hidden /> },
+  at_lab: { label: t("At the lab"), color: "purple", icon: <ExperimentOutlined aria-hidden /> },
+  quality: { label: t("Back: quality check"), color: "warning", icon: <SafetyCertificateOutlined aria-hidden /> },
+  ready: { label: t("Ready to pack"), color: "success", icon: <CheckCircleOutlined aria-hidden /> },
+  cancelled: { label: t("Cancelled"), color: "default", icon: <StopOutlined aria-hidden /> },
+};
+
+/** What the glasses are for (optical.models.LensUse). */
+export const LENS_USE: Record<string, string> = {
+  distance: t("Distance"),
+  reading: t("Reading"),
+  computer: t("Computer (arm's length)"),
+  bifocal: t("Bifocal"),
+  progressive: t("Progressive"),
+  office: t("Office (desk and near)"),
+};
+
+/** How the lenses are made (optical.models.Vision). */
+export const VISION: Record<string, string> = {
+  single: t("Single vision"),
+  bifocal: t("Bifocal"),
+  progressive: t("Progressive"),
+  office: t("Office"),
 };
 
 export const CARRIER: Record<string, string> = {

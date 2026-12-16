@@ -10,6 +10,7 @@ from content import views as content
 from core.views import health
 from engagement import views as engagement
 from identity import account
+from optical import views as optical
 from orders import views as orders
 from payments import store as gift_cards
 from payments import views as payments
@@ -22,6 +23,7 @@ store = [
     path("categories", catalog.CategoryListView.as_view()),
     path("products", catalog.ProductListView.as_view()),
     path("products/<slug:product_slug>", catalog.ProductDetailView.as_view()),
+    path("products/<slug:product_slug>/lenses", optical.LensOptionsView.as_view()),
     path("products/<slug:product_slug>/reviews", engagement.ReviewListView.as_view()),
     path("products/<slug:product_slug>/questions", engagement.QuestionListView.as_view()),
     path("questions", engagement.AskView.as_view()),
@@ -39,6 +41,7 @@ store = [
     path("orders/<str:order_number>/cancel", orders.CancelOrderView.as_view()),
     path("orders/<str:order_number>/returns", orders.ReturnRequestView.as_view()),
     path("orders/<str:order_number>/reviews", orders.ReviewView.as_view()),
+    path("orders/<str:order_number>/glasses/<int:job_id>/answer", optical.AnswerView.as_view()),
     path("order-lookup", orders.OrderLookupView.as_view()),
     path("me", account.MeView.as_view()),
     path("me/data-export", account.DataExportView.as_view()),
@@ -50,6 +53,8 @@ store = [
     path("address-from-location", AddressFromLocationView.as_view()),
     path("me/addresses/<int:address_id>", account.AddressView.as_view()),
     path("me/prescriptions", account.PrescriptionsView.as_view()),
+    path("me/prescription-files", account.PrescriptionFilesView.as_view()),
+    path("me/prescription-files/<int:file_id>", account.PrescriptionFileView.as_view()),
     path("me/reorders", shopping.ReorderPlansView.as_view()),
     path("me/reorders/<int:plan_id>", shopping.ReorderPlanView.as_view()),
     path("me/reorders/<int:plan_id>/refill", shopping.RefillPlanView.as_view()),

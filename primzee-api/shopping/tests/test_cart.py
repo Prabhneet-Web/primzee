@@ -149,7 +149,8 @@ def test_two_requests_right_after_sign_in_keep_the_bag():
 
 def test_cart_reads_are_a_fixed_number_of_queries(api, django_assert_max_num_queries):
     token = add(api, (OLIVE_M2, 1), (DSM_P0, 1), ("PRZ-OLS-OLIVEGRE-M250-2", 1)).json()["cart_token"]
-    with django_assert_max_num_queries(15):  # 15: delivery days off and same-day areas, read once
+    # 16: delivery days off and same-day areas, read once; the lines' prescription lens extras, one query for all
+    with django_assert_max_num_queries(16):
         api.get("/api/v1/store/cart", HTTP_X_CART_TOKEN=token)
 
 

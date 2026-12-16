@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 
 from django.utils import timezone
+from django.utils.translation import get_language
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -9,11 +10,40 @@ from catalog.models import ProductKind
 from catalog.serializers import LocalizedCharField, attribute_value
 from catalog.services import line_photo
 from core.i18n import localized
+from optical.models import JobStatus
 from orders.models import Order
-from orders.services import CANCELLABLE
+from orders.services import shopper_can_cancel
+
+
+class OrderLensesSerializer(serializers.Serializer):
+    """A frame's prescription lenses, as ordered (copied when the order was placed), and how they're getting on."""
+
+    job_id = serializers.IntegerField(source="pk")
+    use = serializers.CharField(source="lens_use")
+    package_name = serializers.SerializerMethodField()
+    lens_index = serializers.DecimalField(max_digits=3, decimal_places=2)
+    material = serializers.CharField()
+    extras = serializers.SerializerMethodField()
+    price = serializers.DecimalField(
+        source="lens_price_amount", max_digits=12, decimal_places=3, help_text="Per pair, inside unit_price"
+    )
+    wearer_name = serializers.CharField()
+    status = serializers.ChoiceField(JobStatus.choices, source="job_status")
+    question = serializers.CharField(help_text="The optician's question; answer it with a corrected prescription")
+    prescription_id = serializers.IntegerField(
+        allow_null=True, help_text="The saved prescription they were ordered with; null once it's deleted"
+    )
+
+    def get_package_name(self, job) -> str:
+        return localized(job, "package_name")
+
+    def get_extras(self, job) -> list[str]:
+        ar = get_language() == "ar"
+        return [(e.get("name_ar") if ar else "") or e["name"] for e in job.extras]
 
 
 class OrderItemSerializer(serializers.Serializer):
+    line_key = serializers.CharField(help_text="Names the line in a return")
     sku_code = serializers.CharField()
     product_name = serializers.CharField()
     variant_name = serializers.CharField()
@@ -31,6 +61,11 @@ class OrderItemSerializer(serializers.Serializer):
         source="sku.variant.product.category.return_condition", help_text="What the shopper confirms to return it"
     )
     reviewed = serializers.SerializerMethodField(help_text="The signed-in shopper has reviewed this product already")
+    lenses = serializers.SerializerMethodField()
+
+    @extend_schema_field(OrderLensesSerializer(allow_null=True))
+    def get_lenses(self, item) -> dict | None:
+        return OrderLensesSerializer(item.lab_job).data if hasattr(item, "lab_job") else None
 
     def get_reviewed(self, item) -> bool:
         return item.sku.variant.product_id in self.context.get("reviewed", ())
@@ -199,7 +234,7 @@ class OrderSerializer(serializers.Serializer):
         return localized(order.delivery_slot, "slot_label") if order.delivery_slot else ""
 
     def get_can_cancel(self, order) -> bool:
-        return order.order_status in CANCELLABLE
+        return shopper_can_cancel(order)
 
     def get_collect_on(self, order) -> date | None:
         days = [r.collect_on for r in order.returns.all() if r.return_status == "approved" and r.collect_on]
@@ -231,9 +266,9 @@ def orders_with_details():
     from orders.models import OrderItem
 
     items = (
-        OrderItem.objects.select_related("sku__variant__product")
+        OrderItem.objects.select_related("sku__variant__product__category", "lab_job")
         .prefetch_related(
-            Prefetch("sku__attribute_values", queryset=SkuAttributeValue.objects.select_related("attribute")),
+            Prefetch("sku__attribute_values", queryset=SkuAttributeValue.objects.select_related("attribute", "option")),
             Prefetch(
                 "sku__variant__attribute_values",
                 queryset=VariantAttributeValue.objects.select_related("attribute", "option"),

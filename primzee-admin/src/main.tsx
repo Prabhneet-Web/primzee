@@ -40,6 +40,9 @@ const NewTransfer = lazy(() => import("./pages/Transfers").then((m) => ({ defaul
 const TransferPage = lazy(() => import("./pages/Transfers").then((m) => ({ default: m.TransferPage })));
 const Messages = lazy(() => import("./pages/Messages").then((m) => ({ default: m.Messages })));
 const FollowUps = lazy(() => import("./pages/FollowUps").then((m) => ({ default: m.FollowUps })));
+const GlassesQueue = lazy(() => import("./pages/Glasses").then((m) => ({ default: m.GlassesQueue })));
+const GlassesJob = lazy(() => import("./pages/Glasses").then((m) => ({ default: m.GlassesJob })));
+const LensSetup = lazy(() => import("./pages/Glasses").then((m) => ({ default: m.LensSetup })));
 const Refills = lazy(() => import("./pages/Refills").then((m) => ({ default: m.Refills })));
 const Deliveries = lazy(() => import("./pages/Deliveries").then((m) => ({ default: m.Deliveries })));
 const PurchaseOrders = lazy(() => import("./pages/Purchasing").then((m) => ({ default: m.PurchaseOrders })));

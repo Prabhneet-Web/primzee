@@ -8,6 +8,7 @@ PERMISSIONS = {
     "orders.view": "Look up orders",
     "orders.update": "Process, pack, ship, deliver and cancel orders",
     "orders.refund": "Refund payments",
+    "prescriptions.check": "Check prescriptions and run the lab jobs for glasses",
     "wallet.adjust": "Add wallet credit and take back promo and goodwill credit",
     "returns.view": "See return requests",
     "returns.create": "Open a return for a customer",
@@ -95,6 +96,8 @@ ROLES: dict[str, tuple[str, set[str]]] = {
             "messages.handle",
         },
     ),
+    # Prescriptions are health data: nobody else but a Super Admin opens them.
+    "optician": ("Optician", {"dashboard.view", "orders.view", "prescriptions.check", "catalog.view"}),
 }
 
 

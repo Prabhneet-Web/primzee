@@ -6,7 +6,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
+import { RxForm, type Prescription } from "@/components/account/Prescriptions";
 import { Field } from "@/components/Field";
+import { Sheet } from "@/components/Sheet";
 import { SuccessMark } from "@/components/SuccessMark";
 import { ItemPic } from "@/components/illustrations";
 import { useShop } from "@/components/providers";
@@ -17,7 +19,10 @@ import { client, messageOf, type ApiError, type Order } from "@/lib/client";
 import { itemLabel, money, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
-export type OrderStrings = Pick<Dictionary, "order" | "bag" | "common" | "notFound" | "checkout" | "error" | "account">;
+export type OrderStrings = Pick<
+  Dictionary,
+  "order" | "bag" | "common" | "notFound" | "checkout" | "error" | "account" | "pdp"
+>;
 
 /** Guests reach their order with the signed token from checkout or tracking (kept for the browser session). */
 export const orderTokens = {
@@ -209,8 +214,8 @@ export function OrderView({
   const requestReturn = async (form: HTMLFormElement) => {
     const f = new FormData(form);
     const items = order.items
-      .filter((i) => Number(f.get(i.sku_code)) > 0)
-      .map((i) => ({ sku_code: i.sku_code, quantity: Number(f.get(i.sku_code)) }));
+      .filter((i) => Number(f.get(i.line_key)) > 0)
+      .map((i) => ({ sku_code: i.line_key, quantity: Number(f.get(i.line_key)) }));
     if (!items.length) {
       setReturnError(o.returnNone);
       form.querySelector<HTMLInputElement>("input[type=number]")?.focus();
@@ -324,7 +329,7 @@ export function OrderView({
             <Rich text={o.items} />
           </h2>
           {order.items.map((item) => (
-            <div className="mini" key={item.sku_code}>
+            <div className="mini" key={item.line_key}>
               <span className="mini__img">
                 <ItemPic kind={item.product_kind} hex={item.color_hex} image={item.image_url} />
                 <span className="mini__q">{item.quantity}</span>
@@ -332,11 +337,11 @@ export function OrderView({
               <div>
                 <b>{item.product_name}</b>
                 <small className="muted">
-                  {item.variant_name} ·{" "}
-                  {item.attributes.lens_power === "0" ? d.bag.noPower : power(item.attributes.lens_power ?? "0")}
+                  {item.variant_name} · {itemLabel(item, item.attributes.lens_power, d.bag.noPower)}
                 </small>
               </div>
               <span className="price">{money(Number(item.unit_price) * item.quantity, lang)}</span>
+              {item.lenses && <GlassesLine number={number} lenses={item.lenses} d={d} onAnswered={load} />}
               {me &&
                 ["delivered", "partially_returned"].includes(order.order_status) &&
                 (item.reviewed ? (
@@ -609,15 +614,16 @@ export function OrderView({
                 void requestReturn(e.currentTarget);
               }}
             >
-              <h3 className="panel__sub">{o.returnTitle}</h3>
+              <h3 className="panel__sub">{onlyLenses ? o.returnTitle : o.returnTitleAny}</h3>
+              {order.items.some((i) => i.lenses) && <p className="notice">{o.returnMadeForYou}</p>}
               {order.items.map((item) => (
-                <label key={item.sku_code} className="field">
+                <label key={item.line_key} className="field">
                   <span>
                     {item.product_name} · {item.variant_name} ·{" "}
                     {itemLabel(item, item.attributes.lens_power, d.bag.noPower)}
                   </span>
                   <input
-                    name={item.sku_code}
+                    name={item.line_key}
                     type="number"
                     min={0}
                     max={item.quantity}
@@ -827,5 +833,62 @@ function RefundChoice({
         </span>
       </label>
     </fieldset>
+  );
+}
+
+type OrderLenses = NonNullable<Order["items"][number]["lenses"]>;
+
+/** A pair made to the shopper's prescription: what's on it, how it's getting on, and the optician's question (answered
+ *  by correcting the prescription it was ordered with, then sending it back). */
+function GlassesLine({
+  number,
+  lenses,
+  d,
+  onAnswered,
+}: {
+  number: string;
+  lenses: OrderLenses;
+  d: OrderStrings;
+  onAnswered: () => unknown;
+}) {
+  const { toast } = useShop();
+  const o = d.order;
+  const [rx, setRx] = useState<Prescription | null | undefined>(undefined); // undefined: the form is closed
+  const open = async () => {
+    const { data } = await client.GET("/api/v1/store/me/prescriptions");
+    setRx(data?.find((p) => p.id === lenses.prescription_id) ?? null);
+  };
+  const answer = async (saved: Prescription) => {
+    const { error } = await client.POST("/api/v1/store/orders/{order_number}/glasses/{job_id}/answer", {
+      params: { path: { order_number: number, job_id: lenses.job_id } },
+      body: { prescription_id: saved.id },
+    });
+    if (error) return toast(messageOf(error, d.bag.failed));
+    setRx(undefined);
+    toast(o.lensAnswerSent);
+    void onAnswered();
+  };
+  return (
+    <div className="lensjob">
+      <small className="muted">
+        {t(d.bag.withLenses, { lenses: [lenses.package_name, lenses.lens_index, ...lenses.extras].join(" · ") })}
+        {lenses.wearer_name && ` · ${t(d.bag.lensesFor, { name: `\u2068${lenses.wearer_name}\u2069` })}`}
+      </small>
+      <span className="tag">{o.lensStatus[lenses.status]}</span>
+      {lenses.status === "question" && (
+        <div className="notice" role="status">
+          <p>{t(o.lensQuestion, { question: lenses.question })}</p>
+          <p>{o.lensAnswer}</p>
+          <button type="button" className="btn btn--ghost" onClick={() => void open()}>
+            {d.account.rxEdit}
+          </button>
+        </div>
+      )}
+      <Sheet title={d.account.rxEdit} close={d.common.close} open={rx !== undefined} onClose={() => setRx(undefined)}>
+        {rx !== undefined && (
+          <RxForm d={d} now={rx} glasses onCancel={() => setRx(undefined)} onSaved={(saved) => void answer(saved)} />
+        )}
+      </Sheet>
+    </div>
   );
 }

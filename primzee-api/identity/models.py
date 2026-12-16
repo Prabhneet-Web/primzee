@@ -231,7 +231,59 @@ class UserSession(models.Model):
         return f"{self.client_platform} session of user {self.user_id}"
 
 
-class Prescription(models.Model):
+class PrismBase(models.TextChoices):
+    """Which way a prism's thick edge faces."""
+
+    IN = "in"
+    OUT = "out"
+    UP = "up"
+    DOWN = "down"
+
+
+def _power(digits: int = 4, places: int = 2) -> models.DecimalField:
+    return models.DecimalField(max_digits=digits, decimal_places=places, null=True, blank=True)
+
+
+class RxValues(models.Model):
+    """What an eye test gives, per eye (OD is the right, OS the left). A saved prescription holds it, and so does each
+    pair of glasses made from one (optical.LabJob): a later edit never changes glasses already ordered."""
+
+    right_sphere, left_sphere = _power(), _power()
+    right_cylinder, left_cylinder = _power(), _power()
+    right_axis = models.PositiveSmallIntegerField(null=True, blank=True)
+    left_axis = models.PositiveSmallIntegerField(null=True, blank=True)
+    right_add, left_add = _power(), _power()
+    right_prism, left_prism = _power(), _power()
+    right_base = models.CharField(max_length=4, choices=PrismBase.choices, blank=True, default="", db_default="")
+    left_base = models.CharField(max_length=4, choices=PrismBase.choices, blank=True, default="", db_default="")
+    # Pupillary distance in mm: one number for both eyes, or one per eye (from the middle of the nose).
+    pd, right_pd, left_pd = _power(4, 1), _power(4, 1), _power(4, 1)
+
+    class Meta:
+        abstract = True
+
+
+RX_FIELDS = [f.name for f in RxValues._meta.local_fields]
+
+
+class PrescriptionFile(models.Model):
+    """A photo or PDF of a prescription. Private health data: kept in the database and read only through the API, by
+    its owner or by staff who check prescriptions (each look is logged); the image CDN never sees it.
+    ponytail: bytes in PostgreSQL; a private bucket when they reach a few GB."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="prescription_files")
+    content_type = models.CharField(max_length=30)
+    content = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True, db_default=Now())
+
+    class Meta:
+        db_table = "prescription_files"
+
+    def __str__(self) -> str:
+        return f"prescription file {self.pk}"
+
+
+class Prescription(RxValues):
     class Status(models.TextChoices):
         PENDING = "pending"
         VERIFIED = "verified"
@@ -239,12 +291,12 @@ class Prescription(models.Model):
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="prescriptions")
     profile_name = models.CharField(max_length=60, blank=True, default="", db_default="")  # "Mine", "Sara's"
-    right_sphere = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
-    left_sphere = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
     prescriber_name = models.CharField(max_length=120, blank=True, default="", db_default="")
     issued_on = models.DateField(null=True, blank=True)
     expires_on = models.DateField(null=True, blank=True)
-    document_url = models.CharField(max_length=500, blank=True, default="", db_default="")
+    document_url = models.CharField(max_length=500, blank=True, default="", db_default="")  # unused: see `file`
+    file = models.ForeignKey(PrescriptionFile, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    consented_at = models.DateTimeField(null=True, blank=True)  # agreed that staff and the lab may use it
     verification_status = models.CharField(
         max_length=10, choices=Status.choices, default="pending", db_default="pending"
     )

@@ -36,10 +36,14 @@ import { Link, useParams } from "react-router";
 import { client, unwrap, type ApiFailure, type Schemas } from "../api";
 import { useCan } from "../auth";
 import {
+  CARRIER,
+  CHANNEL,
   day,
+  itemLabel,
+  JOB_STATUS,
+  LENS_USE,
   money,
   ORDER_STATUS,
-  CHANNEL,
   PAYMENT_METHOD,
   PAYMENT_STATUS,
   Phone,
@@ -120,6 +124,7 @@ export function OrderDetail() {
       unwrap(client.GET("/api/v1/admin/orders/{order_number}", { params: { path: { order_number: number } } })),
   });
   const act = useAction(number);
+  const allowed = useCan();
   const { modal } = App.useApp();
   const [dialog, setDialog] = useState<"pack" | "ship" | "cancel" | null>(null);
 
@@ -232,6 +237,30 @@ export function OrderDetail() {
                         <Typography.Text type="secondary" className="num">
                           {i.sku_code}
                         </Typography.Text>
+                        {i.lenses && (
+                          <Flex vertical gap={4} align="start" style={{ marginTop: 4 }}>
+                            <span>
+                              {t("Prescription lenses: {lenses}", {
+                                lenses: [
+                                  i.lenses.package_name,
+                                  i.lenses.lens_index,
+                                  LENS_USE[i.lenses.use],
+                                  ...i.lenses.extras,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · "),
+                              })}
+                              {i.lenses.wearer_name ? ` · ${t("for {name}", { name: i.lenses.wearer_name })}` : ""}
+                            </span>
+                            {allowed("prescriptions.check") ? (
+                              <Link to={`/glasses/${i.lenses.job_id}`}>
+                                <StatusTag status={i.lenses.status} of={JOB_STATUS} />
+                              </Link>
+                            ) : (
+                              <StatusTag status={i.lenses.status} of={JOB_STATUS} />
+                            )}
+                          </Flex>
+                        )}
                       </Flex>
                     ),
                   },

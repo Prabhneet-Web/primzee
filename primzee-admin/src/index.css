@@ -1263,3 +1263,57 @@ h1.ant-typography.num {
   font-weight: 700;
   letter-spacing: -0.01em;
 }
+
+/* Prescription glasses (pages/Glasses.tsx): the OD/OS grid, the way a written prescription reads. */
+.rx-grid {
+  display: grid;
+  grid-template-columns: minmax(84px, auto) repeat(6, minmax(84px, 1fr));
+  gap: 8px;
+  align-items: center;
+  overflow-x: auto;
+  padding-block-end: 4px;
+}
+.rx-grid > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.rx-grid__row {
+  display: contents;
+}
+@media print {
+  .print-only.work-order {
+    display: block;
+    font-size: 13pt;
+  }
+  .work-order h1 {
+    font-size: 18pt;
+    margin: 0 0 4pt;
+  }
+  .work-order h2 {
+    font-size: 13pt;
+    margin: 14pt 0 4pt;
+  }
+  .work-order table {
+    border-collapse: collapse;
+    width: 100%;
+    direction: ltr;
+  }
+  .work-order th,
+  .work-order td {
+    border: 1px solid #000;
+    padding: 6pt;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+}
+fieldset.rx-grid {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+/* Powers keep their sign in front in Arabic ("−2.50", not "2.50−"). */
+.ant-input-number.ltr input {
+  direction: ltr;
+}

@@ -30,6 +30,7 @@ LOCAL_APPS = [
     "catalog",
     "tryon",
     "inventory",
+    "optical",
     "shopping",
     "shipping",
     "orders",
@@ -174,6 +175,9 @@ SPECTACULAR_SETTINGS = {
         "TransferKindEnum": "accounting.models.TransferKind",  # courier / gateway payouts, owner money
         "GiftCardStatusEnum": "payments.models.GiftCardStatus",
         "ReorderIntervalEnum": [(30, 30), (60, 60), (90, 90)],  # subscribe & reorder: 30, 60 or 90 days
+        "PrismBaseEnum": "identity.models.PrismBase",
+        "LensUseEnum": "optical.models.LensUse",
+        "LabJobStatusEnum": "optical.models.JobStatus",
     },
     # HTTP docs are staff-only outside dev; codegen uses `manage.py spectacular --file` instead.
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny" if DEBUG else "rest_framework.permissions.IsAdminUser"],

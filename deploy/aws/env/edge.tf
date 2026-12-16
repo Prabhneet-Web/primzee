@@ -86,6 +86,7 @@ resource "aws_cloudfront_response_headers_policy" "admin" {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", # Ant Design writes its styles at run time
         "font-src 'self' https://fonts.gstatic.com",
         "img-src 'self' data: blob: https://${var.cdn_host} https://${var.tryon_host}",
+        "frame-src blob:", # a prescription PDF, opened from the API, shows in a frame
         "connect-src 'self' https://${var.api_host}",
         "object-src 'none'",
         "base-uri 'self'",

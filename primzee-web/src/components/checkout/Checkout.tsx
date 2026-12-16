@@ -381,7 +381,7 @@ export function Checkout({
   const lines = (
     <>
       {quote.lines.map((l) => (
-        <div className="mini" key={l.sku_code}>
+        <div className="mini" key={l.line_key}>
           <span className="mini__img">
             <ItemPic kind={l.product_kind} hex={l.color_hex} image={l.image_url} />
             <span className="mini__q">
@@ -395,8 +395,13 @@ export function Checkout({
               {l.product_name}
             </b>
             <small className="muted">
-              {l.variant_name} · {powerOf(l.attributes.lens_power)}
+              {l.variant_name} · {itemLabel(l, l.attributes.lens_power, d.bag.noPower)}
             </small>
+            {l.lenses && (
+              <small className="muted">
+                {t(d.bag.withLenses, { lenses: [l.lenses.package_name, l.lenses.lens_index].join(" · ") })}
+              </small>
+            )}
           </div>
           <span className="price">{money(Number(l.unit_price) * l.quantity, lang)}</span>
         </div>
@@ -529,6 +534,7 @@ export function Checkout({
             <span>2</span>
             {c.delivery}
           </legend>
+          {quote.making_days > 0 && <p className="note">{t(c.makingDays, { n: quote.making_days })}</p>}
           <div className="ship ship--list">
             {quote.shipping_options.map((o) => (
               <label key={o.method_code}>

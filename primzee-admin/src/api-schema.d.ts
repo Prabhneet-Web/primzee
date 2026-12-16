@@ -166,7 +166,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description What to order, per box size and power. ?export=csv downloads the list. */
+        /** @description What to order, per item. ?export=csv downloads the list. */
         get: operations["admin_accounts_analytics_reorder_retrieve"];
         put?: never;
         post?: never;
@@ -945,6 +945,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        get: operations["admin_categories_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/categories/{category_id}": {
         parameters: {
             query?: never;
@@ -955,6 +975,40 @@ export interface paths {
         get?: never;
         /** @description Edit a category's name and shop intro (EN/AR). Found missing in the 2026-11-22 QA: only Django admin could. */
         put: operations["admin_categories_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/{category_id}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What switching a category off touches, for the question staff are asked first. */
+        get: operations["admin_categories_impact_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/{category_id}/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Turns a category on or off for shoppers. Safe to repeat; two people at once take turns. */
+        put: operations["admin_categories_switch_update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1544,6 +1598,232 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/lab-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        get: operations["admin_lab_jobs_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lab-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        get: operations["admin_lab_jobs_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        patch: operations["admin_lab_jobs_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/lab-jobs/{job_id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The job's next step: approve | ask | send | arrived | inspect. */
+        post: operations["admin_lab_jobs_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lab-jobs/{job_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        get: operations["admin_lab_jobs_file_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Everything the shop offers for prescription glasses, on one screen. */
+        get: operations["admin_lenses_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lenses/extras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        post: operations["admin_lenses_extras_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lenses/extras/{extra_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        delete: operations["admin_lenses_extras_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        patch: operations["admin_lenses_extras_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/lenses/laboratories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        post: operations["admin_lenses_laboratories_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lenses/laboratories/{lab_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        patch: operations["admin_lenses_laboratories_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/lenses/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        post: operations["admin_lenses_packages_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lenses/packages/{package_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        delete: operations["admin_lenses_packages_destroy"];
+        options?: never;
+        head?: never;
+        /**
+         * @description Each HTTP method names the permission it needs, or a tuple of which any one will do; no entry means nobody may
+         *     call it (fail closed).
+         */
+        patch: operations["admin_lenses_packages_partial_update"];
+        trace?: never;
+    };
     "/api/v1/admin/me": {
         parameters: {
             query?: never;
@@ -2054,6 +2334,26 @@ export interface paths {
          */
         put: operations["admin_products_update"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{product_id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Adds items to glasses, lashes and anything else that isn't a lens (those use the generator). Items already
+         *     there keep their prices and stock.
+         */
+        post: operations["admin_products_items_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3716,6 +4016,7 @@ export interface paths {
         delete: operations["store_cart_items_destroy"];
         options?: never;
         head?: never;
+        /** @description `sku_code` is the line's `line_key` (a plain SKU code finds it too). */
         patch: operations["store_cart_items_partial_update"];
         trace?: never;
     };
@@ -4006,6 +4307,39 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["store_me_phone_verify_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store/me/prescription-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description A photo or PDF of a prescription, uploaded before it's saved to one (file_id). Private: never on the CDN. */
+        post: operations["store_me_prescription_files_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store/me/prescription-files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["store_me_prescription_files_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4363,6 +4697,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store/orders/{order_number}/glasses/{job_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description The optician asked about the prescription: the shopper answers with a corrected one, and it's checked again. */
+        post: operations["store_orders_glasses_answer_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/store/orders/{order_number}/payments": {
         parameters: {
             query?: never;
@@ -4471,6 +4822,22 @@ export interface paths {
         };
         /** @description Catalogue reads: no auth, no cookies, cacheable by the CDN (responses vary by Accept-Language). */
         get: operations["store_products_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store/products/{product_slug}/lenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["store_products_lenses_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4691,14 +5058,6 @@ export interface components {
          */
         ActionEnum: "close" | "reopen";
         /**
-         * @description * `pack` - pack
-         *     * `ship` - ship
-         *     * `deliver` - deliver
-         *     * `cancel` - cancel
-         * @enum {string}
-         */
-        ActionsEnum: "pack" | "ship" | "deliver" | "cancel";
-        /**
          * @description * `active` - Active
          *     * `inactive` - Inactive
          * @enum {string}
@@ -4803,7 +5162,10 @@ export interface components {
             ends_at?: string | null;
             is_active?: boolean;
         };
-        /** @description What shoppers read: the name, and the intro the shop shows above "All shades". */
+        /**
+         * @description What shoppers read: the name, the intro above the list, the picture, what they confirm to return something,
+         *     and the safety note on its product pages.
+         */
         AdminCategory: {
             readonly id: number;
             readonly category_slug: string;
@@ -4811,13 +5173,30 @@ export interface components {
             category_name_ar?: string;
             description?: string;
             description_ar?: string;
+            image_url?: string;
+            return_condition?: string;
+            return_condition_ar?: string;
+            safety_note?: string;
+            safety_note_ar?: string;
+            readonly product_kind: components["schemas"]["ProductKindEnum"];
+            readonly expiry_rule: components["schemas"]["ExpiryRuleEnum"];
+            readonly can_reorder: boolean;
+            readonly is_active: boolean;
         };
-        /** @description What shoppers read: the name, and the intro the shop shows above "All shades". */
+        /**
+         * @description What shoppers read: the name, the intro above the list, the picture, what they confirm to return something,
+         *     and the safety note on its product pages.
+         */
         AdminCategoryRequest: {
             category_name: string;
             category_name_ar?: string;
             description?: string;
             description_ar?: string;
+            image_url?: string;
+            return_condition?: string;
+            return_condition_ar?: string;
+            safety_note?: string;
+            safety_note_ar?: string;
         };
         AdminCoupon: {
             coupon_code: string;
@@ -5200,6 +5579,7 @@ export interface components {
             data_type: components["schemas"]["DataTypeEnum"];
             attribute_scope: components["schemas"]["AttributeScopeEnum"];
             unit_code?: string;
+            is_multiple?: boolean;
             options: components["schemas"]["AdminOption"][];
         };
         AttributeValue: {
@@ -5562,14 +5942,20 @@ export interface components {
             payment_methods: components["schemas"]["PaymentMethodEnum"][];
             /** Format: decimal */
             free_shipping_from: string | null;
+            /** @description Working days to make prescription glasses before they can leave */
+            making_days: number;
             /** Format: uuid */
             cart_token: string | null;
         };
         CartItemInputRequest: {
             sku_code: string;
             quantity: number;
+            /** @description Glasses only: made up with prescription lenses, a line of its own */
+            lenses?: components["schemas"]["LensesInputRequest"];
         };
         CartLine: {
+            /** @description Names the line in /cart/items/{sku_code} */
+            line_key: string;
             sku_code: string;
             quantity: number;
             reorder_every_days: number | null;
@@ -5591,7 +5977,11 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            item_label: string;
+            product_kind: components["schemas"]["ProductKindEnum"];
+            can_reorder: boolean;
             readonly image_url: string;
+            readonly lenses: components["schemas"]["LineLenses"] | null;
         };
         CashLine: {
             account: string;
@@ -5618,6 +6008,19 @@ export interface components {
             category_slug: string;
             readonly category_name: string;
             parent: components["schemas"]["CategoryRef"] | null;
+            /**
+             * @description Which product page layout to use
+             *
+             *     * `lenses` - Lenses
+             *     * `glasses` - Glasses
+             *     * `lashes` - Lashes
+             *     * `general` - General
+             */
+            product_kind: components["schemas"]["ProductKindEnum"];
+            /** @description Offer a repeat delivery */
+            can_reorder: boolean;
+            readonly return_condition: string;
+            readonly safety_note: string;
         };
         /**
          * @description * `rent` - Rent
@@ -5630,18 +6033,53 @@ export interface components {
          *     * `utilities` - Utilities
          *     * `professional` - Professional
          *     * `other` - Other
+         *     * `lab` - Lab
          *     * `landed` - Landed
          * @enum {string}
          */
-        CategoryEnum: "rent" | "salaries" | "marketing" | "courier" | "payment_fees" | "packaging" | "software" | "utilities" | "professional" | "other" | "landed";
+        CategoryEnum: "rent" | "salaries" | "marketing" | "courier" | "payment_fees" | "packaging" | "software" | "utilities" | "professional" | "other" | "lab" | "landed";
         CategoryRef: {
             category_slug: string;
             readonly category_name: string;
+        };
+        /**
+         * @description What shoppers read: the name, the intro above the list, the picture, what they confirm to return something,
+         *     and the safety note on its product pages.
+         */
+        CategoryRow: {
+            readonly id: number;
+            readonly category_slug: string;
+            category_name: string;
+            category_name_ar?: string;
+            description?: string;
+            description_ar?: string;
+            image_url?: string;
+            return_condition?: string;
+            return_condition_ar?: string;
+            safety_note?: string;
+            safety_note_ar?: string;
+            readonly product_kind: components["schemas"]["ProductKindEnum"];
+            readonly expiry_rule: components["schemas"]["ExpiryRuleEnum"];
+            readonly can_reorder: boolean;
+            readonly is_active: boolean;
+            readonly always_on: boolean;
+            readonly live_count: number;
+            readonly draft_count: number;
+            /** @description Live products with a box to sell */
+            readonly in_stock_count: number;
+            /** @description Live shades or versions the try-on can show */
+            readonly tryon_count: number;
+            off_views?: number;
         };
         CategoryTree: {
             category_slug: string;
             readonly category_name: string;
             readonly description: string;
+            /** @description Staff's picture; until there is one, a worn product photo */
+            readonly image_url: string;
+            product_kind: components["schemas"]["ProductKindEnum"];
+            /** @description Live products, subcategories included; never 0 */
+            product_count: number;
             readonly children: components["schemas"]["CategoryTree"][];
         };
         Change: {
@@ -5716,6 +6154,8 @@ export interface components {
             payment_methods: components["schemas"]["PaymentMethodEnum"][];
             /** Format: decimal */
             free_shipping_from: string | null;
+            /** @description Working days to make prescription glasses before they can leave */
+            making_days: number;
             /** @description Empty: the chosen method takes no window. */
             readonly delivery_days: components["schemas"]["DeliveryDay"][];
             /** @description The signed-in shopper's points; null when off or signed out. */
@@ -5839,7 +6279,7 @@ export interface components {
             sku_code: string;
             readonly product_name: string;
             readonly variant_name: string;
-            readonly lens_power: string;
+            item_label: string;
             lot_id: number;
             lot_number: string;
             /** Format: date */
@@ -6164,13 +6604,16 @@ export interface components {
          *     * `tryon_open` - tryon_open
          *     * `search_empty` - search_empty
          *     * `power_sold_out` - power_sold_out
+         *     * `category_off` - category_off
          * @enum {string}
          */
-        EventEnum: "visit" | "product_view" | "checkout" | "tryon_open" | "search_empty" | "power_sold_out";
+        EventEnum: "visit" | "product_view" | "checkout" | "tryon_open" | "search_empty" | "power_sold_out" | "category_off";
         EventInputRequest: {
             event: components["schemas"]["EventEnum"];
-            /** @description With product_view, power_sold_out */
+            /** @description With product_view, power_sold_out, or a category_off product page */
             product_slug?: string;
+            /** @description With a category_off listing page */
+            category_slug?: string;
         };
         Expense: {
             readonly id: number;
@@ -6215,6 +6658,19 @@ export interface components {
             readonly sellable: boolean;
         };
         /**
+         * @description * `required` - Required
+         *     * `optional` - Optional
+         *     * `none` - None
+         * @enum {string}
+         */
+        ExpiryRuleEnum: "required" | "optional" | "none";
+        /**
+         * @description * `coating` - Coating
+         *     * `tint` - Tint
+         * @enum {string}
+         */
+        ExtraGroupEnum: "coating" | "tint";
+        /**
          * @description * `barcode` - barcode
          *     * `price` - price
          *     * `compare_at` - compare_at
@@ -6227,7 +6683,20 @@ export interface components {
             attribute_name: string;
             data_type: string;
             unit_code: string;
+            /**
+             * @description lead: pills above the list; blank: not offered
+             *
+             *     * `lead` - Lead
+             *     * `main` - Main
+             *     * `more` - More
+             */
+            filter_place: components["schemas"]["FilterPlaceEnum"] | components["schemas"]["BlankEnum"];
             options: components["schemas"]["FilterOption"][];
+        };
+        FilterBrand: {
+            brand_slug: string;
+            brand_name: string;
+            product_count: number;
         };
         FilterOption: {
             value: string;
@@ -6242,8 +6711,16 @@ export interface components {
             image_url: string;
             product_count: number;
         };
+        /**
+         * @description * `lead` - Lead
+         *     * `main` - Main
+         *     * `more` - More
+         * @enum {string}
+         */
+        FilterPlaceEnum: "lead" | "main" | "more";
         Filters: {
             attributes: components["schemas"]["Filter"][];
+            brands: components["schemas"]["FilterBrand"][];
             /** Format: decimal */
             price_min: string | null;
             /** Format: decimal */
@@ -6395,6 +6872,10 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        GlassesAnswerInputRequest: {
+            /** @description The corrected prescription, saved in the account */
+            prescription_id: number;
+        };
         /**
          * @description * `contact` - contact
          *     * `payments` - payments
@@ -6474,6 +6955,18 @@ export interface components {
             /** Format: decimal */
             discount_value: string;
         };
+        Impact: {
+            /** @description Live products that disappear */
+            products: number;
+            /** @description Bags used in the last 30 days that hold one */
+            bags: number;
+            /** @description Orders not delivered yet; they carry on as normal */
+            open_orders: number;
+            /** @description Menu and footer links that hide */
+            links: number;
+            /** @description Banners now showing that hide */
+            banners: number;
+        };
         ImportInputRequest: {
             lines: components["schemas"]["ImportLineRequest"][];
         };
@@ -6513,6 +7006,30 @@ export interface components {
          * @enum {string}
          */
         ItemConditionEnum: "unopened" | "opened" | "damaged";
+        ItemDetail: {
+            attribute_code: string;
+            attribute_name: string;
+            /** @description The shopper picks by it: curl, length, pack size */
+            is_choice: boolean;
+            values: components["schemas"]["ItemDetailValue"][];
+        };
+        ItemDetailValue: {
+            /** @description As in a SKU's `attributes` */
+            value: string;
+            value_label: string;
+            description: string;
+        };
+        ItemsInputRequest: {
+            variant_codes: string[];
+            /** @description One per size or length, e.g. {"lash_curl": "c", "lash_length": 12, "lash_pack": 1} */
+            items: {
+                [key: string]: unknown;
+            }[];
+            /** Format: decimal */
+            price_amount: string;
+            /** Format: decimal */
+            compare_at_amount?: string | null;
+        };
         JournalEntry: {
             /** Format: date */
             on: string;
@@ -6562,6 +7079,191 @@ export interface components {
             /** Format: decimal */
             cost_per_new_customer: string | null;
         };
+        /** @description One job: the prescription as the lab will make it, the measurements, and what's still missing. */
+        LabJob: {
+            readonly id: number;
+            readonly order_number: string;
+            readonly order_status: string;
+            /** Format: date-time */
+            readonly placed_at: string;
+            /** Format: date */
+            readonly promised_by: string | null;
+            readonly job_status: components["schemas"]["LabJobStatusEnum"];
+            readonly lens_use: string;
+            readonly vision_type: string;
+            readonly package_name: string;
+            /** Format: decimal */
+            readonly lens_index: string;
+            readonly product_name: string;
+            readonly variant_name: string;
+            readonly item_label: string;
+            readonly quantity: number;
+            wearer_name?: string;
+            /** @default  */
+            readonly laboratory_name: string;
+            lab_reference?: string;
+            /** Format: date */
+            due_on?: string | null;
+            readonly question: string;
+            readonly remakes: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+            /** Format: decimal */
+            right_sphere?: string | null;
+            /** Format: decimal */
+            left_sphere?: string | null;
+            /** Format: decimal */
+            right_cylinder?: string | null;
+            /** Format: decimal */
+            left_cylinder?: string | null;
+            right_axis?: number | null;
+            left_axis?: number | null;
+            /** Format: decimal */
+            right_add?: string | null;
+            /** Format: decimal */
+            left_add?: string | null;
+            /** Format: decimal */
+            right_prism?: string | null;
+            /** Format: decimal */
+            left_prism?: string | null;
+            right_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            left_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: decimal */
+            pd?: string | null;
+            /** Format: decimal */
+            right_pd?: string | null;
+            /** Format: decimal */
+            left_pd?: string | null;
+            measurements?: components["schemas"]["Measurements"];
+            prescriber_name?: string;
+            /** Format: date */
+            issued_on?: string | null;
+            /** Format: date */
+            expires_on?: string | null;
+            laboratory_id?: number | null;
+            readonly material: string;
+            readonly extras: string[];
+            /** Format: decimal */
+            readonly lens_price: string;
+            /** @description What the package is made in */
+            readonly sphere_range: string;
+            readonly has_file: boolean;
+            /** @default  */
+            readonly prescription_status: string;
+            readonly customer_name: string;
+            readonly customer_phone: string;
+            /** @description The frame's sizes and what it takes, as the lab needs them */
+            readonly frame: {
+                [key: string]: string;
+            };
+            /** @description What stops approval, by field */
+            readonly problems: {
+                [key: string]: string;
+            };
+            readonly actions: components["schemas"]["LabJobActionsEnum"][];
+            /** @default  */
+            readonly checked_by: string;
+            /** Format: date-time */
+            readonly checked_at: string | null;
+            /** @default  */
+            readonly inspected_by: string;
+            /** Format: date-time */
+            readonly inspected_at: string | null;
+            readonly remake_reason: string;
+        };
+        LabJobActionInputRequest: {
+            /** @description ask */
+            question?: string;
+            /** @description send */
+            laboratory_id?: number;
+            /** @description send */
+            lab_reference?: string;
+            /**
+             * Format: date
+             * @description send
+             */
+            due_on?: string;
+            /** @description inspect */
+            passed?: boolean;
+            /** @description inspect: what's wrong */
+            reason?: string;
+        };
+        /**
+         * @description * `approve` - approve
+         *     * `ask` - ask
+         *     * `send` - send
+         *     * `arrived` - arrived
+         *     * `inspect` - inspect
+         * @enum {string}
+         */
+        LabJobActionsEnum: "approve" | "ask" | "send" | "arrived" | "inspect";
+        LabJobPage: {
+            count: number;
+            next: string | null;
+            previous: string | null;
+            results: components["schemas"]["LabJobRow"][];
+            /** @description Jobs per status */
+            counts: {
+                [key: string]: number;
+            };
+        };
+        LabJobRow: {
+            readonly id: number;
+            readonly order_number: string;
+            readonly order_status: string;
+            /** Format: date-time */
+            readonly placed_at: string;
+            /** Format: date */
+            readonly promised_by: string | null;
+            readonly job_status: components["schemas"]["LabJobStatusEnum"];
+            readonly lens_use: string;
+            readonly vision_type: string;
+            readonly package_name: string;
+            /** Format: decimal */
+            readonly lens_index: string;
+            readonly product_name: string;
+            readonly variant_name: string;
+            readonly item_label: string;
+            readonly quantity: number;
+            readonly wearer_name: string;
+            /** @default  */
+            readonly laboratory_name: string;
+            readonly lab_reference: string;
+            /** Format: date */
+            readonly due_on: string | null;
+            readonly question: string;
+            readonly remakes: number;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /**
+         * @description * `check` - Check
+         *     * `question` - Question
+         *     * `approved` - Approved
+         *     * `at_lab` - At Lab
+         *     * `quality` - Quality
+         *     * `ready` - Ready
+         *     * `cancelled` - Cancelled
+         * @enum {string}
+         */
+        LabJobStatusEnum: "check" | "question" | "approved" | "at_lab" | "quality" | "ready" | "cancelled";
+        Laboratory: {
+            readonly id: number;
+            lab_name: string;
+            contact_name?: string;
+            phone_number?: string;
+            email?: string;
+            note?: string;
+            is_active?: boolean;
+        };
+        LaboratoryRequest: {
+            lab_name: string;
+            contact_name?: string;
+            phone_number?: string;
+            email?: string;
+            note?: string;
+            is_active?: boolean;
+        };
         LateOrder: {
             order_number: string;
             order_status: string;
@@ -6603,9 +7305,199 @@ export interface components {
             /** @description Name or email when signed in; empty for a guest */
             customer: string;
         };
+        LensExtra: {
+            id: number;
+            readonly extra_name: string;
+            readonly description: string;
+            /** @description coating: any number; tint: one at most */
+            extra_group: string;
+            /** Format: decimal */
+            price: string;
+        };
+        LensExtraAdmin: {
+            readonly id: number;
+            extra_name: string;
+            extra_name_ar?: string;
+            description?: string;
+            description_ar?: string;
+            extra_group?: components["schemas"]["ExtraGroupEnum"];
+            /** Format: decimal */
+            price_amount?: string;
+            sort_order?: number;
+            is_active?: boolean;
+        };
+        LensExtraAdminRequest: {
+            extra_name: string;
+            extra_name_ar?: string;
+            description?: string;
+            description_ar?: string;
+            extra_group?: components["schemas"]["ExtraGroupEnum"];
+            /** Format: decimal */
+            price_amount?: string;
+            sort_order?: number;
+            is_active?: boolean;
+        };
+        LensOptions: {
+            /** @description The frame can be made up with prescription lenses */
+            prescription_ready: boolean;
+            /** @description Deep enough for bifocal and progressive lenses */
+            progressive_ready: boolean;
+            /** Format: decimal */
+            max_power: string | null;
+            /** @description What it can be made for, with lenses on offer */
+            uses: components["schemas"]["LensUseEnum"][];
+            packages: components["schemas"]["LensPackage"][];
+            /** @description Why the chosen prescription can't be used */
+            prescription_problem: string;
+        };
+        LensPackage: {
+            id: number;
+            readonly package_name: string;
+            readonly description: string;
+            vision_type: components["schemas"]["VisionTypeEnum"];
+            /** Format: decimal */
+            lens_index: string;
+            material: string;
+            /**
+             * Format: decimal
+             * @description Per pair, on top of the frame
+             */
+            price: string;
+            /** @description Working days before the glasses can leave */
+            days_to_make: number;
+            included: components["schemas"]["LensExtra"][];
+            /** @description Can be added, for their price */
+            extras: components["schemas"]["LensExtra"][];
+            /** @description Why they can't be made for this frame and prescription */
+            readonly problem: string;
+            /** @description The ones to point at for this prescription */
+            readonly suggested: boolean;
+        };
+        LensPackageAdmin: {
+            readonly id: number;
+            package_name: string;
+            package_name_ar?: string;
+            description?: string;
+            description_ar?: string;
+            vision_type?: components["schemas"]["VisionTypeEnum"];
+            /** Format: decimal */
+            lens_index: string;
+            material?: string;
+            /** Format: decimal */
+            price_amount: string;
+            /** Format: decimal */
+            cost_amount?: string | null;
+            /** Format: decimal */
+            sphere_min?: string;
+            /** Format: decimal */
+            sphere_max?: string;
+            /** Format: decimal */
+            cylinder_max?: string;
+            /** Format: decimal */
+            prism_max?: string;
+            /** Format: decimal */
+            suggest_from?: string | null;
+            days_to_make?: number;
+            /** @description Who usually makes them */
+            laboratory?: number | null;
+            /** @description In the price */
+            included?: number[];
+            /** @description Offered for their own price */
+            extras?: number[];
+            sort_order?: number;
+            is_active?: boolean;
+            /**
+             * @description Bag lines with these lenses now
+             * @default 0
+             */
+            readonly in_bags: number;
+            /**
+             * @description Pairs ordered with them
+             * @default 0
+             */
+            readonly ordered: number;
+        };
+        LensPackageAdminRequest: {
+            package_name: string;
+            package_name_ar?: string;
+            description?: string;
+            description_ar?: string;
+            vision_type?: components["schemas"]["VisionTypeEnum"];
+            /** Format: decimal */
+            lens_index: string;
+            material?: string;
+            /** Format: decimal */
+            price_amount: string;
+            /** Format: decimal */
+            cost_amount?: string | null;
+            /** Format: decimal */
+            sphere_min?: string;
+            /** Format: decimal */
+            sphere_max?: string;
+            /** Format: decimal */
+            cylinder_max?: string;
+            /** Format: decimal */
+            prism_max?: string;
+            /** Format: decimal */
+            suggest_from?: string | null;
+            days_to_make?: number;
+            /** @description Who usually makes them */
+            laboratory?: number | null;
+            /** @description In the price */
+            included?: number[];
+            /** @description Offered for their own price */
+            extras?: number[];
+            sort_order?: number;
+            is_active?: boolean;
+        };
+        LensSetup: {
+            packages: components["schemas"]["LensPackageAdmin"][];
+            extras: components["schemas"]["LensExtraAdmin"][];
+            laboratories: components["schemas"]["Laboratory"][];
+        };
+        /**
+         * @description * `distance` - Distance
+         *     * `reading` - Reading
+         *     * `computer` - Computer
+         *     * `bifocal` - Bifocal
+         *     * `progressive` - Progressive
+         *     * `office` - Office
+         * @enum {string}
+         */
+        LensUseEnum: "distance" | "reading" | "computer" | "bifocal" | "progressive" | "office";
+        /** @description Prescription lenses for a frame (signed-in shoppers: the prescription is saved in their account). */
+        LensesInputRequest: {
+            use: components["schemas"]["LensUseEnum"];
+            package_id: number;
+            extra_ids?: number[];
+            prescription_id: number;
+        };
         LineCountRequest: {
             line_id: number;
             counted: number | null;
+        };
+        /** @description A frame's prescription lenses on a bag line; their price is inside the line's unit_price. */
+        LineLenses: {
+            use: string;
+            package_id: number;
+            readonly package_name: string;
+            vision_type: string;
+            /** Format: decimal */
+            lens_index: string;
+            readonly extra_ids: number[];
+            /** @description Included ones and the ones added, by name */
+            readonly extras: string[];
+            prescription_id?: number | null;
+            /** @default  */
+            prescription_name: string;
+            /**
+             * Format: decimal
+             * @description Per pair
+             */
+            price: string;
+            days_to_make: number;
+            /** @description Why they can't be ordered as they are; empty when fine */
+            readonly problem: string;
         };
         LinkedOrder: {
             order_number: string;
@@ -6667,9 +7559,7 @@ export interface components {
             sku_code: string;
             product_name: string;
             variant_name: string;
-            readonly attributes: {
-                [key: string]: string;
-            };
+            item_label: string;
             lot_number: string;
             /** Format: date */
             expiry_date: string;
@@ -6757,6 +7647,42 @@ export interface components {
             readonly sign_in_methods: string[];
             /** @description Google / Apple accounts connected, with their email */
             readonly identities: components["schemas"]["ConnectedAccount"][];
+        };
+        /** @description Taken by the optician (the doc's "optical measurement data"), in mm and degrees. */
+        Measurements: {
+            /** Format: decimal */
+            near_pd?: string | null;
+            /**
+             * Format: decimal
+             * @description Fitting or segment height
+             */
+            right_height?: string | null;
+            /** Format: decimal */
+            left_height?: string | null;
+            /** Format: decimal */
+            vertex_distance?: string | null;
+            /** Format: decimal */
+            pantoscopic_tilt?: string | null;
+            /** Format: decimal */
+            wrap_angle?: string | null;
+        };
+        /** @description Taken by the optician (the doc's "optical measurement data"), in mm and degrees. */
+        MeasurementsRequest: {
+            /** Format: decimal */
+            near_pd?: string | null;
+            /**
+             * Format: decimal
+             * @description Fitting or segment height
+             */
+            right_height?: string | null;
+            /** Format: decimal */
+            left_height?: string | null;
+            /** Format: decimal */
+            vertex_distance?: string | null;
+            /** Format: decimal */
+            pantoscopic_tilt?: string | null;
+            /** Format: decimal */
+            wrap_angle?: string | null;
         };
         Media: {
             media_url: string;
@@ -7117,6 +8043,8 @@ export interface components {
             total: string;
         };
         OrderItem: {
+            /** @description Names the line in a return */
+            line_key: string;
             sku_code: string;
             product_name: string;
             variant_name: string;
@@ -7132,8 +8060,35 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            item_label: string;
+            product_kind: components["schemas"]["ProductKindEnum"];
+            readonly image_url: string;
+            /** @description What the shopper confirms to return it */
+            return_condition: string;
             /** @description The signed-in shopper has reviewed this product already */
             readonly reviewed: boolean;
+            readonly lenses: components["schemas"]["OrderLenses"] | null;
+        };
+        /** @description A frame's prescription lenses, as ordered (copied when the order was placed), and how they're getting on. */
+        OrderLenses: {
+            job_id: number;
+            use: string;
+            readonly package_name: string;
+            /** Format: decimal */
+            lens_index: string;
+            material: string;
+            readonly extras: string[];
+            /**
+             * Format: decimal
+             * @description Per pair, inside unit_price
+             */
+            price: string;
+            wearer_name: string;
+            status: components["schemas"]["LabJobStatusEnum"];
+            /** @description The optician's question; answer it with a corrected prescription */
+            question: string;
+            /** @description The saved prescription they were ordered with; null once it's deleted */
+            prescription_id: number | null;
         };
         OrderLookupRequest: {
             order_number: string;
@@ -7284,6 +8239,98 @@ export interface components {
             compare_at_amount?: string | null;
             sku_status?: components["schemas"]["ActiveStatusEnum"];
         };
+        /** @description One job: the prescription as the lab will make it, the measurements, and what's still missing. */
+        PatchedLabJobRequest: {
+            wearer_name?: string;
+            lab_reference?: string;
+            /** Format: date */
+            due_on?: string | null;
+            /** Format: decimal */
+            right_sphere?: string | null;
+            /** Format: decimal */
+            left_sphere?: string | null;
+            /** Format: decimal */
+            right_cylinder?: string | null;
+            /** Format: decimal */
+            left_cylinder?: string | null;
+            right_axis?: number | null;
+            left_axis?: number | null;
+            /** Format: decimal */
+            right_add?: string | null;
+            /** Format: decimal */
+            left_add?: string | null;
+            /** Format: decimal */
+            right_prism?: string | null;
+            /** Format: decimal */
+            left_prism?: string | null;
+            right_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            left_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: decimal */
+            pd?: string | null;
+            /** Format: decimal */
+            right_pd?: string | null;
+            /** Format: decimal */
+            left_pd?: string | null;
+            measurements?: components["schemas"]["MeasurementsRequest"];
+            prescriber_name?: string;
+            /** Format: date */
+            issued_on?: string | null;
+            /** Format: date */
+            expires_on?: string | null;
+            laboratory_id?: number | null;
+        };
+        PatchedLaboratoryRequest: {
+            lab_name?: string;
+            contact_name?: string;
+            phone_number?: string;
+            email?: string;
+            note?: string;
+            is_active?: boolean;
+        };
+        PatchedLensExtraAdminRequest: {
+            extra_name?: string;
+            extra_name_ar?: string;
+            description?: string;
+            description_ar?: string;
+            extra_group?: components["schemas"]["ExtraGroupEnum"];
+            /** Format: decimal */
+            price_amount?: string;
+            sort_order?: number;
+            is_active?: boolean;
+        };
+        PatchedLensPackageAdminRequest: {
+            package_name?: string;
+            package_name_ar?: string;
+            description?: string;
+            description_ar?: string;
+            vision_type?: components["schemas"]["VisionTypeEnum"];
+            /** Format: decimal */
+            lens_index?: string;
+            material?: string;
+            /** Format: decimal */
+            price_amount?: string;
+            /** Format: decimal */
+            cost_amount?: string | null;
+            /** Format: decimal */
+            sphere_min?: string;
+            /** Format: decimal */
+            sphere_max?: string;
+            /** Format: decimal */
+            cylinder_max?: string;
+            /** Format: decimal */
+            prism_max?: string;
+            /** Format: decimal */
+            suggest_from?: string | null;
+            days_to_make?: number;
+            /** @description Who usually makes them */
+            laboratory?: number | null;
+            /** @description In the price */
+            included?: number[];
+            /** @description Offered for their own price */
+            extras?: number[];
+            sort_order?: number;
+            is_active?: boolean;
+        };
         PatchedMeRequest: {
             first_name?: string;
             last_name?: string;
@@ -7297,18 +8344,47 @@ export interface components {
             message_status?: components["schemas"]["MessageStatusEnum"];
             assigned_to_id?: number | null;
         };
-        /** @description A saved power profile ("Mine", "Sara's") that fills the power picker. Not a medical record: no document. */
+        /**
+         * @description A saved prescription ("Mine", "Sara's"): fills the lens power picker, and makes prescription glasses. Typed,
+         *     uploaded as a photo or PDF, or both; an optician checks it before any glasses are made.
+         */
         PatchedPrescriptionRequest: {
             profile_name?: string;
             /** Format: decimal */
             right_sphere?: string | null;
             /** Format: decimal */
             left_sphere?: string | null;
+            /** Format: decimal */
+            right_cylinder?: string | null;
+            /** Format: decimal */
+            left_cylinder?: string | null;
+            right_axis?: number | null;
+            left_axis?: number | null;
+            /** Format: decimal */
+            right_add?: string | null;
+            /** Format: decimal */
+            left_add?: string | null;
+            /** Format: decimal */
+            right_prism?: string | null;
+            /** Format: decimal */
+            left_prism?: string | null;
+            right_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            left_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: decimal */
+            pd?: string | null;
+            /** Format: decimal */
+            right_pd?: string | null;
+            /** Format: decimal */
+            left_pd?: string | null;
             prescriber_name?: string;
             /** Format: date */
             issued_on?: string | null;
             /** Format: date */
             expires_on?: string | null;
+            /** @description An upload from /me/prescription-files */
+            file_id?: number | null;
+            /** @description Agrees that PRIMZEE's optician and lab may use it to make glasses (needed for glasses) */
+            consent?: boolean;
         };
         PatchedRecordInputRequest: {
             lines?: components["schemas"]["LineCountRequest"][];
@@ -7348,6 +8424,8 @@ export interface components {
             quantity?: number;
             /** @description Swap to another SKU (e.g. power). */
             replace_with?: string;
+            /** @description Change a frame's prescription lenses */
+            lenses?: components["schemas"]["LensesInputRequest"];
             /** @description Change or (null) stop subscribe & reorder. */
             reorder_every_days?: number | null;
         };
@@ -7689,7 +8767,10 @@ export interface components {
          * @enum {string}
          */
         PreferredLanguageEnum: "en" | "ar";
-        /** @description A saved power profile ("Mine", "Sara's") that fills the power picker. Not a medical record: no document. */
+        /**
+         * @description A saved prescription ("Mine", "Sara's"): fills the lens power picker, and makes prescription glasses. Typed,
+         *     uploaded as a photo or PDF, or both; an optician checks it before any glasses are made.
+         */
         Prescription: {
             readonly id: number;
             profile_name: string;
@@ -7697,31 +8778,116 @@ export interface components {
             right_sphere?: string | null;
             /** Format: decimal */
             left_sphere?: string | null;
+            /** Format: decimal */
+            right_cylinder?: string | null;
+            /** Format: decimal */
+            left_cylinder?: string | null;
+            right_axis?: number | null;
+            left_axis?: number | null;
+            /** Format: decimal */
+            right_add?: string | null;
+            /** Format: decimal */
+            left_add?: string | null;
+            /** Format: decimal */
+            right_prism?: string | null;
+            /** Format: decimal */
+            left_prism?: string | null;
+            right_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            left_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: decimal */
+            pd?: string | null;
+            /** Format: decimal */
+            right_pd?: string | null;
+            /** Format: decimal */
+            left_pd?: string | null;
             prescriber_name?: string;
             /** Format: date */
             issued_on?: string | null;
             /** Format: date */
             expires_on?: string | null;
+            /** @description An upload from /me/prescription-files */
+            file_id?: number | null;
+            /** @description `consent` was given */
+            readonly consented: boolean;
+            readonly verification_status: components["schemas"]["VerificationStatusEnum"];
+            /** @description Why it can't be used for prescription glasses today; empty when it can */
+            readonly glasses_problem: string;
         };
-        /** @description A saved power profile ("Mine", "Sara's") that fills the power picker. Not a medical record: no document. */
+        PrescriptionFile: {
+            id: number;
+            content_type: string;
+        };
+        PrescriptionFileUploadRequest: {
+            /** Format: binary */
+            file: string;
+        };
+        /**
+         * @description A saved prescription ("Mine", "Sara's"): fills the lens power picker, and makes prescription glasses. Typed,
+         *     uploaded as a photo or PDF, or both; an optician checks it before any glasses are made.
+         */
         PrescriptionRequest: {
             profile_name: string;
             /** Format: decimal */
             right_sphere?: string | null;
             /** Format: decimal */
             left_sphere?: string | null;
+            /** Format: decimal */
+            right_cylinder?: string | null;
+            /** Format: decimal */
+            left_cylinder?: string | null;
+            right_axis?: number | null;
+            left_axis?: number | null;
+            /** Format: decimal */
+            right_add?: string | null;
+            /** Format: decimal */
+            left_add?: string | null;
+            /** Format: decimal */
+            right_prism?: string | null;
+            /** Format: decimal */
+            left_prism?: string | null;
+            right_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            left_base?: components["schemas"]["PrismBaseEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: decimal */
+            pd?: string | null;
+            /** Format: decimal */
+            right_pd?: string | null;
+            /** Format: decimal */
+            left_pd?: string | null;
             prescriber_name?: string;
             /** Format: date */
             issued_on?: string | null;
             /** Format: date */
             expires_on?: string | null;
+            /** @description An upload from /me/prescription-files */
+            file_id?: number | null;
+            /** @description Agrees that PRIMZEE's optician and lab may use it to make glasses (needed for glasses) */
+            consent?: boolean;
         };
         PricedProduct: {
             id: number;
             name: string;
         };
+        /**
+         * @description * `in` - In
+         *     * `out` - Out
+         *     * `up` - Up
+         *     * `down` - Down
+         * @enum {string}
+         */
+        PrismBaseEnum: "in" | "out" | "up" | "down";
         ProductCard: {
             product_slug: string;
+            /**
+             * @description Which card and page layout to use
+             *
+             *     * `lenses` - Lenses
+             *     * `glasses` - Glasses
+             *     * `lashes` - Lashes
+             *     * `general` - General
+             */
+            product_kind: components["schemas"]["ProductKindEnum"];
+            /** @description Codes in `attributes` to show beside the price */
+            readonly highlights: string[];
             readonly product_name: string;
             brand_name: string;
             readonly short_description: string;
@@ -7737,6 +8903,17 @@ export interface components {
         };
         ProductDetail: {
             product_slug: string;
+            /**
+             * @description Which card and page layout to use
+             *
+             *     * `lenses` - Lenses
+             *     * `glasses` - Glasses
+             *     * `lashes` - Lashes
+             *     * `general` - General
+             */
+            product_kind: components["schemas"]["ProductKindEnum"];
+            /** @description Codes in `attributes` to show beside the price */
+            readonly highlights: string[];
             readonly product_name: string;
             brand_name: string;
             readonly short_description: string;
@@ -7753,6 +8930,7 @@ export interface components {
             requires_prescription: boolean;
             category: components["schemas"]["CategoryCrumb"];
             rating: components["schemas"]["Rating"];
+            readonly item_details: components["schemas"]["ItemDetail"][];
         };
         ProductInterest: {
             product_id: number;
@@ -7762,6 +8940,14 @@ export interface components {
             /** @description Boxes in orders taken */
             boxes: number;
         };
+        /**
+         * @description * `lenses` - Lenses
+         *     * `glasses` - Glasses
+         *     * `lashes` - Lashes
+         *     * `general` - General
+         * @enum {string}
+         */
+        ProductKindEnum: "lenses" | "glasses" | "lashes" | "general";
         ProductPage: {
             count: number;
             next: string | null;
@@ -7773,6 +8959,9 @@ export interface components {
             product_name: string;
             product_slug: string;
             brand_name: string;
+            category_name: string;
+            /** @description False: shoppers can't see it */
+            category_on: boolean;
             product_status: string;
             shade_count: number;
             sku_count: number;
@@ -7893,10 +9082,13 @@ export interface components {
         PurchaseDeliveryLineRequest: {
             line_id: number;
             quantity: number;
-            /** @description As printed on the box */
-            lot_number: string;
-            /** Format: date */
-            expiry_date: string;
+            /** @description As printed on the box; only lenses must have one */
+            lot_number?: string;
+            /**
+             * Format: date
+             * @description Needed when the category's expiry_rule is required
+             */
+            expiry_date?: string | null;
             /** @description Empty: put away later */
             shelf_id?: number | null;
         };
@@ -7905,7 +9097,15 @@ export interface components {
             sku_code: string;
             readonly product_name: string;
             readonly variant_name: string;
-            readonly lens_power: string;
+            item_label: string;
+            /**
+             * @description Whether a delivery needs a date
+             *
+             *     * `required` - Required
+             *     * `optional` - Optional
+             *     * `none` - None
+             */
+            expiry_rule: components["schemas"]["ExpiryRuleEnum"];
             quantity: number;
             received_quantity: number;
             /** Format: decimal */
@@ -8100,7 +9300,7 @@ export interface components {
             sku_code: string;
             product_name: string;
             variant_name: string;
-            readonly power: string | null;
+            item_label: string;
             /** Format: decimal */
             price: string;
             /** Format: date */
@@ -8160,10 +9360,13 @@ export interface components {
             /** @description SKU code or barcode, as scanned */
             code: string;
             quantity: number;
-            /** @description As printed on the box */
-            lot_number: string;
-            /** Format: date */
-            expiry_date: string;
+            /** @description As printed on the box; only lenses must have one */
+            lot_number?: string;
+            /**
+             * Format: date
+             * @description Needed when the category's expiry_rule is required
+             */
+            expiry_date?: string | null;
             /**
              * Format: decimal
              * @description What one box cost (QAR), from the supplier invoice. Profit and stock value use it.
@@ -8370,7 +9573,9 @@ export interface components {
             readonly product_name: string;
             product_slug: string;
             readonly variant_name: string;
+            /** @description Apps before 1.1 read this; use item_label */
             readonly lens_power: string;
+            item_label: string;
         };
         Return: {
             return_number: string;
@@ -8404,7 +9609,7 @@ export interface components {
             reason_code: components["schemas"]["ReasonCodeEnum"];
             /** @default  */
             reason: string;
-            /** @description Lenses can only be returned in unopened boxes. */
+            /** @description The shopper confirms each item's return_condition */
             unopened: boolean;
             /**
              * @description wallet: instant store credit (account holders)
@@ -8431,6 +9636,7 @@ export interface components {
             item_condition: string;
         };
         ReturnItemInputRequest: {
+            /** @description The item's line_key (or its SKU code) */
             sku_code: string;
             quantity: number;
         };
@@ -8701,7 +9907,7 @@ export interface components {
                 [key: string]: unknown;
             }[];
             attributes: components["schemas"]["AttributeSetup"][];
-            /** @description {category_id, attribute_code, is_required, is_variant_axis} */
+            /** @description {category_id, attribute__attribute_code, is_required, is_variant_axis, ...} */
             rules: {
                 [key: string]: unknown;
             }[];
@@ -8860,11 +10066,14 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            /** @description What tells it apart, the same in every language: −2.00, 52-18-145 */
+            item_label: string;
         };
         SkuRow: {
             sku_code: string;
             variant_code: string;
             variant_name: string;
+            item_label: string;
             readonly attributes: {
                 [key: string]: string;
             };
@@ -8883,6 +10092,15 @@ export interface components {
             product_id: number;
             product_name: string;
             variant_name: string;
+            item_label: string;
+            /**
+             * @description Whether a delivery needs a date
+             *
+             *     * `required` - Required
+             *     * `optional` - Optional
+             *     * `none` - None
+             */
+            expiry_rule: components["schemas"]["ExpiryRuleEnum"];
             readonly attributes: {
                 [key: string]: string;
             };
@@ -9111,7 +10329,7 @@ export interface components {
             /** @description Null for a guest */
             customer_id: number | null;
             /** @description What this staff member can do next. */
-            readonly actions: components["schemas"]["ActionsEnum"][];
+            readonly actions: components["schemas"]["StaffOrderActionsEnum"][];
             /** @description Cash deliveries this phone refused before (orders sent back unpaid), this one excluded */
             readonly cod_refusals: number;
             /** @description The account holder's name; empty for a guest */
@@ -9119,7 +10337,17 @@ export interface components {
             /** @description Google Maps at the delivery pin, when they dropped one */
             readonly map_url: string | null;
         };
+        /**
+         * @description * `pack` - pack
+         *     * `ship` - ship
+         *     * `deliver` - deliver
+         *     * `cancel` - cancel
+         * @enum {string}
+         */
+        StaffOrderActionsEnum: "pack" | "ship" | "deliver" | "cancel";
         StaffOrderItem: {
+            /** @description Names the line in a return */
+            line_key: string;
             sku_code: string;
             product_name: string;
             variant_name: string;
@@ -9135,8 +10363,14 @@ export interface components {
             readonly attributes: {
                 [key: string]: string;
             };
+            item_label: string;
+            product_kind: components["schemas"]["ProductKindEnum"];
+            readonly image_url: string;
+            /** @description What the shopper confirms to return it */
+            return_condition: string;
             /** @description The signed-in shopper has reviewed this product already */
             readonly reviewed: boolean;
+            readonly lenses: components["schemas"]["OrderLenses"] | null;
             id: number;
             /** @description Every warehouse's, first-expiring first, then in shelf order; only while the order is to pack. */
             readonly pickable_lots: components["schemas"]["Lot"][];
@@ -9281,7 +10515,7 @@ export interface components {
             sku_code: string;
             product_name: string;
             variant_name: string;
-            lens_power: string;
+            item_label: string;
             available: number;
             reorder_level: number;
         };
@@ -9327,6 +10561,15 @@ export interface components {
             product_id: number;
             product_name: string;
             variant_name: string;
+            item_label: string;
+            /**
+             * @description Whether a delivery needs a date
+             *
+             *     * `required` - Required
+             *     * `optional` - Optional
+             *     * `none` - None
+             */
+            expiry_rule: components["schemas"]["ExpiryRuleEnum"];
             readonly attributes: {
                 [key: string]: string;
             };
@@ -9412,7 +10655,7 @@ export interface components {
             sku_code: string;
             product_name: string;
             variant_name: string;
-            lens_power: string;
+            item_label: string;
             /** @description Boxes ordered in the last 90 days */
             sold: number;
             /** @description Boxes that will sell before their sell-by date at this pace, less those held for orders */
@@ -9543,6 +10786,9 @@ export interface components {
             /** Format: date */
             last_activity: string | null;
         };
+        SwitchInputRequest: {
+            on: boolean;
+        };
         TextureInputRequest: {
             texture_url: string;
             /** Format: decimal */
@@ -9580,6 +10826,8 @@ export interface components {
             follow_ups: number;
             /** @description Stock transfers on the way between warehouses */
             transfers: number;
+            /** @description Prescription glasses waiting for the optician (check or quality) */
+            glasses: number;
         };
         TopCustomer: {
             name: string;
@@ -9868,6 +11116,21 @@ export interface components {
             readonly vto_available: boolean;
             skus: components["schemas"]["Sku"][];
         };
+        /**
+         * @description * `pending` - Pending
+         *     * `verified` - Verified
+         *     * `rejected` - Rejected
+         * @enum {string}
+         */
+        VerificationStatusEnum: "pending" | "verified" | "rejected";
+        /**
+         * @description * `single` - Single
+         *     * `bifocal` - Bifocal
+         *     * `progressive` - Progressive
+         *     * `office` - Office
+         * @enum {string}
+         */
+        VisionTypeEnum: "single" | "bifocal" | "progressive" | "office";
         VtoConfig: {
             sdk_url: string;
             client_code: string;
@@ -10324,7 +11587,7 @@ export interface operations {
     admin_accounts_analytics_profit_retrieve: {
         parameters: {
             query?: {
-                by?: "code" | "customer" | "delivery" | "payment" | "power" | "product" | "shade";
+                by?: "category" | "code" | "customer" | "delivery" | "payment" | "power" | "product" | "shade";
                 export?: "csv";
                 from?: string;
                 to?: string;
@@ -11509,6 +12772,25 @@ export interface operations {
             };
         };
     };
+    admin_categories_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRow"][];
+                };
+            };
+        };
+    };
     admin_categories_update: {
         parameters: {
             query?: never;
@@ -11530,6 +12812,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminCategory"];
+                };
+            };
+        };
+    };
+    admin_categories_impact_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Impact"];
+                };
+            };
+        };
+    };
+    admin_categories_switch_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRow"];
                 };
             };
         };
@@ -12403,6 +13731,326 @@ export interface operations {
             };
         };
     };
+    admin_lab_jobs_list: {
+        parameters: {
+            query?: {
+                /** @description Order number or wearer */
+                q?: string;
+                /** @description Default: check */
+                status?: "approved" | "at_lab" | "cancelled" | "check" | "quality" | "question" | "ready";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabJobPage"];
+                };
+            };
+        };
+    };
+    admin_lab_jobs_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabJob"];
+                };
+            };
+        };
+    };
+    admin_lab_jobs_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedLabJobRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabJob"];
+                };
+            };
+        };
+    };
+    admin_lab_jobs_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                action: string;
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LabJobActionInputRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabJob"];
+                };
+            };
+        };
+    };
+    admin_lab_jobs_file_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    admin_lenses_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensSetup"];
+                };
+            };
+        };
+    };
+    admin_lenses_extras_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LensExtraAdminRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensExtraAdmin"];
+                };
+            };
+        };
+    };
+    admin_lenses_extras_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extra_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    admin_lenses_extras_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                extra_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedLensExtraAdminRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensExtraAdmin"];
+                };
+            };
+        };
+    };
+    admin_lenses_laboratories_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaboratoryRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Laboratory"];
+                };
+            };
+        };
+    };
+    admin_lenses_laboratories_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lab_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedLaboratoryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Laboratory"];
+                };
+            };
+        };
+    };
+    admin_lenses_packages_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LensPackageAdminRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensPackageAdmin"];
+                };
+            };
+        };
+    };
+    admin_lenses_packages_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                package_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    admin_lenses_packages_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                package_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedLensPackageAdminRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensPackageAdmin"];
+                };
+            };
+        };
+    };
     admin_me_retrieve: {
         parameters: {
             query?: never;
@@ -13224,6 +14872,8 @@ export interface operations {
     admin_products_list: {
         parameters: {
             query?: {
+                /** @description Category slug */
+                category?: string;
                 page?: number;
                 page_size?: number;
                 q?: string;
@@ -13310,6 +14960,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminProduct"];
+                };
+            };
+        };
+    };
+    admin_products_items_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemsInputRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Generated"];
                 };
             };
         };
@@ -13955,7 +15630,7 @@ export interface operations {
             query?: {
                 export?: "csv";
                 from?: string;
-                group?: "day" | "payment" | "power" | "product" | "shade";
+                group?: "category" | "day" | "payment" | "power" | "product" | "shade";
                 to?: string;
             };
             header?: never;
@@ -16360,6 +18035,50 @@ export interface operations {
             };
         };
     };
+    store_me_prescription_files_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PrescriptionFileUploadRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrescriptionFile"];
+                };
+            };
+        };
+    };
+    store_me_prescription_files_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
     store_me_prescriptions_list: {
         parameters: {
             query?: never;
@@ -16925,6 +18644,31 @@ export interface operations {
             };
         };
     };
+    store_orders_glasses_answer_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+                order_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlassesAnswerInputRequest"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     store_orders_payments_create: {
         parameters: {
             query?: never;
@@ -17047,6 +18791,8 @@ export interface operations {
                 attributes?: {
                     [key: string]: string;
                 };
+                /** @description Brand slugs, comma-separated. */
+                brand?: string;
                 /** @description Category slug; includes subcategories. */
                 category?: string;
                 /** @description A product slug to leave out (related products). */
@@ -17100,6 +18846,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProductDetail"];
+                };
+            };
+        };
+    };
+    store_products_lenses_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Check them against this saved prescription */
+                prescription_id?: number;
+                /** @description Only the lenses for this use */
+                use?: "bifocal" | "computer" | "distance" | "office" | "progressive" | "reading";
+            };
+            header?: never;
+            path: {
+                product_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LensOptions"];
                 };
             };
         };

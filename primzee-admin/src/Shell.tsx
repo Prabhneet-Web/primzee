@@ -8,7 +8,9 @@ import {
   ContainerOutlined,
   DatabaseOutlined,
   DownOutlined,
+  ExperimentOutlined,
   EyeOutlined,
+  FileSearchOutlined,
   FileTextOutlined,
   FlagOutlined,
   FontSizeOutlined,
@@ -86,6 +88,13 @@ const GROUPS: { title?: string; items: Section[] }[] = [
         icon: <ShoppingOutlined aria-hidden />,
         permission: "orders.view",
         badge: (d) => d.to_pack + d.to_ship,
+      },
+      {
+        path: "/glasses",
+        label: t("Glasses to make"),
+        icon: <FileSearchOutlined aria-hidden />,
+        permission: "prescriptions.check",
+        badge: (d) => d.glasses,
       },
       { path: "/deliveries", label: t("Deliveries"), icon: <CarOutlined aria-hidden />, permission: "orders.view" },
       {

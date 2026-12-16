@@ -15,6 +15,7 @@ from core.pagination import PagePagination
 from core.parsers import query_date, query_int
 from inventory.models import InventoryLot
 from inventory.services import pickable_lots, sellable_from
+from optical.models import DONE, LabJob
 from orders import services
 from orders.models import Order, OrderAddress, OrderItem, OrderStatus
 from orders.serializers import OrderItemSerializer, OrderSerializer, ShipmentSerializer, orders_with_details
@@ -227,7 +228,9 @@ class StaffOrderSerializer(OrderSerializer):
     @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(["pack", "ship", "deliver", "cancel"])))
     def get_actions(self, order) -> list[str]:
         allowed = "orders.update" in permission_codes(self.context["request"].user)
-        return NEXT_ACTIONS.get(order.order_status, []) if allowed else []
+        actions = NEXT_ACTIONS.get(order.order_status, []) if allowed else []
+        making = any(i.lab_job.job_status not in DONE for i in order.items.all() if hasattr(i, "lab_job"))
+        return [a for a in actions if a != "pack"] if making else actions  # glasses are packed after their check
 
 
 def staff_orders():
@@ -251,8 +254,11 @@ def packable_in(warehouse_id: int) -> list[int]:
     """Orders to pack whose every box can be picked in this warehouse (its pickable batches cover each line).
     ponytail: worked out in Python over the open orders; fine until there are hundreds of them."""
     need: dict[int, dict[int, int]] = {}
-    for order_id, sku_id, quantity in OrderItem.objects.filter(order__order_status="processing").values_list(
-        "order_id", "sku_id", "quantity"
+    making = LabJob.objects.exclude(job_status__in=DONE).values("order_item__order")
+    for order_id, sku_id, quantity in (
+        OrderItem.objects.filter(order__order_status="processing")
+        .exclude(order__in=making)
+        .values_list("order_id", "sku_id", "quantity")
     ):
         line = need.setdefault(order_id, {})
         line[sku_id] = line.get(sku_id, 0) + quantity

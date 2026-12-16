@@ -7,9 +7,13 @@ import { useCommerce, type Reorder } from "@/components/commerce";
 import { useShop } from "@/components/providers";
 import { Icon } from "@/components/ui";
 import type { Locale, ProductDetail } from "@/lib/api";
+import type { components } from "@/lib/api-schema";
 import { money, t } from "@/lib/format";
 
-export type PdpStrings = Pick<Dictionary, "pdp" | "common" | "card" | "bag" | "tryOn">;
+export type PdpStrings = Pick<
+  Dictionary,
+  "pdp" | "common" | "card" | "bag" | "tryOn" | "glasses" | "account" | "error"
+>;
 export type Sku = ProductDetail["variants"][number]["skus"][number];
 export type PdpProps = {
   lang: Locale;
@@ -45,6 +49,8 @@ export function BuyPanel({
   flyFrom,
   image,
   fromTryOn = false,
+  lenses = null,
+  lensPrice = 0,
 }: PdpProps & {
   variant: ProductDetail["variants"][number];
   chosen: (Sku | undefined)[];
@@ -55,6 +61,8 @@ export function BuyPanel({
   flyFrom: string; // selector of the picture that flies to the bag
   image?: string; // for the compare tray (lenses are drawn there)
   fromTryOn?: boolean;
+  lenses?: components["schemas"]["LensesInputRequest"] | null; // a frame made up with prescription lenses
+  lensPrice?: number; // theirs, per pair
 }) {
   const { wished, toggleWish, compare, toggleCompare, toast } = useShop();
   const { add, me, reorderDays, channels } = useCommerce();
@@ -72,14 +80,16 @@ export function BuyPanel({
     return () => removeEventListener("scroll", update);
   }, []);
   const ready = chosen.every((s) => s && s.quantity_available >= qty);
-  const unit = Number(chosen[0]?.price_amount ?? product.price_from ?? 0);
+  const unit = Number(chosen[0]?.price_amount ?? product.price_from ?? 0) + lensPrice;
   const total = unit * qty * chosen.length;
   const isWished = wished(variant.variant_code);
   const comparing = compare.some((c) => c.slug === product.product_slug);
 
   const addToBag = async () => {
     setBusy(true);
-    const lines = chosen.flatMap((s) => (s ? [{ sku_code: s.sku_code, quantity: qty }] : []));
+    const lines = chosen.flatMap((s) =>
+      s ? [{ sku_code: s.sku_code, quantity: qty, ...(lenses ? { lenses } : {}) }] : [],
+    );
     if (await add(lines, document.querySelector(flyFrom), reorder ?? undefined, fromTryOn)) toast(added);
     setBusy(false);
   };

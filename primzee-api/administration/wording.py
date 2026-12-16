@@ -36,6 +36,7 @@ NAMES = {
     "wallet.credited": gettext_lazy("Credit added to the wallet"),
     "wallet.expiring": gettext_lazy("Wallet credit expiring"),
     "points.expiring": gettext_lazy("Points expiring"),
+    "glasses.question": gettext_lazy("Prescription glasses: the optician's question"),
     "question.answered": gettext_lazy("Question answered"),
 }
 

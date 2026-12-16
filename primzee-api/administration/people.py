@@ -582,6 +582,7 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
         SupplierPrice,
         Warehouse,
     )
+    from optical.models import LabJob, Laboratory, LensExtra, LensPackage
     from orders.models import Order
     from payments.models import GiftCard, Refund
     from shipping.models import DeliverySlot, PickupPoint, Return, ShippingMethod
@@ -601,6 +602,13 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
     shade = lambda v: f"{localized(v.product, 'product_name')} · {localized(v, 'variant_name')}"  # noqa: E731
     found: dict[str, tuple] = {
         "orders": (load(Order), lambda o: (o.order_number, "order", o.order_number)),
+        "lab_jobs": (  # the order's number only: never the prescription itself
+            load(LabJob, "order_item__order"),
+            lambda j: (j.order_item.order.order_number, "lab_job", j.pk),
+        ),
+        "lens_packages": (load(LensPackage), lambda p: (localized(p, "package_name"), "lenses", p.pk)),
+        "lens_extras": (load(LensExtra), lambda e: (localized(e, "extra_name"), "lenses", e.pk)),
+        "laboratories": (load(Laboratory), lambda lab: (lab.lab_name, "lenses", lab.pk)),
         "returns": (load(Return), lambda r: (r.return_number, "return", r.return_number)),
         "refunds": (
             load(Refund, "order"),

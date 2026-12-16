@@ -16,11 +16,12 @@ from rest_framework.response import Response
 
 from administration import store_settings
 from administration.staff import StaffView, permission_codes
-from catalog.models import Sku, SkuAttributeValue, VariantAttributeValue
+from catalog.models import Sku, VariantAttributeValue
 from core.i18n import localized
 from engagement.models import ContactMessage, ProductQuestion, ProductReview
 from inventory.models import InventoryItem, InventoryLot, PurchaseOrder, StockTransfer
 from inventory.services import sellable_from
+from optical.models import LabJob
 from orders.models import Order, OrderAddress, OrderItem
 from payments.models import GiftCard, Payment, Refund
 from shipping.models import Return
@@ -236,6 +237,7 @@ class TodoSerializer(serializers.Serializer):
     late_deliveries = serializers.IntegerField(help_text="Purchase orders sent and past their expected date")
     follow_ups = serializers.IntegerField(help_text="My follow-ups due today or overdue")
     transfers = serializers.IntegerField(help_text="Stock transfers on the way between warehouses")
+    glasses = serializers.IntegerField(help_text="Prescription glasses waiting for the optician (check or quality)")
 
 
 class NotReadySerializer(serializers.Serializer):
@@ -326,6 +328,9 @@ def _todo(user) -> dict:
         "messages": ContactMessage.objects.filter(message_status="new").count(),
         "follow_ups": mine_due(user),
         "transfers": StockTransfer.objects.filter(transfer_status="on_the_way").count(),
+        "glasses": LabJob.objects.filter(
+            job_status__in=["check", "approved", "quality"], order_item__order__order_status="processing"
+        ).count(),
         "late_deliveries": PurchaseOrder.objects.filter(
             po_status__in=("sent", "partly_received"), expected_on__lt=timezone.localdate()
         ).count(),

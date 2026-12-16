@@ -13,6 +13,7 @@ from core.errors import ApiError
 from engagement.services import notify
 from inventory import services as stock
 from inventory.models import InventoryLot
+from optical.services import waiting
 from orders.models import Order
 from orders.services import transition
 from payments.models import Payment
@@ -23,6 +24,12 @@ def pack(order: Order, picks: list[tuple[int, int, int]], by=None) -> Shipment:
     """`picks` is (order_item_id, lot_id, quantity). Every box of the order must come from a named lot."""
     with transaction.atomic():
         order = Order.objects.select_for_update().get(pk=order.pk)
+        if waiting(order):
+            raise ApiError(
+                "lenses_not_ready",
+                _("The prescription glasses in this order aren't ready. Pack it after their quality check."),
+                409,
+            )
         items = {item.pk: item for item in order.items.all()}
         lots = InventoryLot.objects.select_related("inventory_item").in_bulk([lot_id for _, lot_id, _ in picks])
         covered: dict[int, int] = defaultdict(int)

@@ -257,7 +257,7 @@ class CancelOrderView(APIView):
     )
     def post(self, request, order_number: str):
         order = _owned_order(request, order_number)
-        if order.order_status not in services.CANCELLABLE:
+        if not services.shopper_can_cancel(order):
             raise services.not_cancellable(order)
         services.cancel(
             order,
@@ -298,7 +298,7 @@ class OrderLookupView(APIView):
 
 
 class ReturnItemInput(serializers.Serializer):
-    sku_code = serializers.CharField(max_length=60)
+    sku_code = serializers.CharField(max_length=80, help_text="The item's line_key (or its SKU code)")
     quantity = serializers.IntegerField(min_value=1)
 
 
@@ -306,7 +306,7 @@ class ReturnInput(serializers.Serializer):
     items = serializers.ListField(child=ReturnItemInput(), allow_empty=False, max_length=20)
     reason_code = serializers.ChoiceField(ReturnReason.choices, default="other")
     reason = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
-    unopened = serializers.BooleanField(help_text="Lenses can only be returned in unopened boxes.")
+    unopened = serializers.BooleanField(help_text="The shopper confirms each item's return_condition")
     refund_to = serializers.ChoiceField(
         ["original", "wallet"], default="original", help_text="wallet: instant store credit (account holders)"
     )
@@ -384,7 +384,7 @@ class ReturnRequestView(APIView):
 
 
 class ReviewInput(serializers.Serializer):
-    sku_code = serializers.CharField(max_length=60, help_text="Any item of the order: the review is for its product")
+    sku_code = serializers.CharField(max_length=80, help_text="Any item of the order: the review is for its product")
     rating = serializers.IntegerField(min_value=1, max_value=5)
     review_title = serializers.CharField(max_length=120, allow_blank=True, required=False, default="")
     review_body = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
@@ -409,7 +409,7 @@ class ReviewView(APIView):
         order = _owned_order(request, order_number)
         if order.user_id != request.user.pk or order.order_status not in ("delivered", "partially_returned"):
             raise ApiError("not_reviewable", _("You can review products once your order has been delivered."), 409)
-        item = next((i for i in order.items.all() if i.sku_code == v["sku_code"]), None)
+        item = next((i for i in order.items.all() if i.sku_code == v["sku_code"].partition("~")[0]), None)
         if item is None:
             raise ApiError("not_in_order", _("That item isn't in this order."), fields={"sku_code": ["unknown"]})
         product = item.sku.variant.product

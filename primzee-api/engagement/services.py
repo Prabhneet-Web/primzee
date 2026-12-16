@@ -22,7 +22,7 @@ DEFAULTS = {
     "order.delivered": (_("Order {order_number} delivered"), _("Order {order_number} has been delivered.")),
     "return.approved": (
         _("Return approved for {order_number}"),
-        _("We've approved your return for order {order_number}. We'll contact you to collect the unopened boxes."),
+        _("We've approved your return for order {order_number}. We'll contact you to collect the items."),
     ),
     "return.rejected": (
         _("Return request for {order_number}"),
@@ -33,7 +33,7 @@ DEFAULTS = {
         _("It's time to replace your {label}. Fresh lenses keep your eyes comfortable.\n\nYour reminders: {url}"),
     ),
     "reorder.due": (
-        _("Time to reorder your lenses"),
+        _("Time to reorder"),
         _("Your {items} are due. Your bag is one tap away: {url}\n\nYou pay at checkout as usual."),
     ),
     "gift_card.received": (
@@ -70,6 +70,13 @@ DEFAULTS = {
         _(
             "Your {points} points (worth {value}) expire on {date}. Order before then to keep them, and use them "
             "at checkout.\n\nYour points: {url}"
+        ),
+    ),
+    "glasses.question": (
+        _("A question about the prescription for order {order_number}"),
+        _(
+            "Before we make your glasses, our optician needs to check something:\n\n{question}\n\n"
+            "Update your prescription and send it from your order: {url}"
         ),
     ),
     "question.answered": (
