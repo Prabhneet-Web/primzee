@@ -31,7 +31,8 @@ def test_textures_reach_the_vto_only_when_published(api, settings, tmp_path, dja
     response = api.get("/api/v1/store/vto/catalog")
     assert response["Cache-Control"] == "no-store"  # the deploy right after Publish reads this version, not a copy
     catalog = response.json()
-    assert set(catalog) == {"version", "contacts", "lashes"} and catalog["version"] == published["catalog_version"]
+    assert set(catalog) == {"version", "contacts", "lashes", "frames"}
+    assert catalog["version"] == published["catalog_version"]
     olive = next(c for c in catalog["contacts"] if c["sku"] == shade)
     assert olive == {
         "sku": shade,
@@ -93,6 +94,42 @@ def test_a_lash_style_joins_the_try_on_with_its_strip(settings, tmp_path, django
     switch(owner, "eyelashes", False)  # off: the next publish takes it out of the try-on
     published, inputs = publish()
     assert published["item_count"] == 30 and "lashes" not in inputs  # a lenses-only publish, as before lashes
+
+
+def test_a_frame_colour_joins_the_try_on_with_its_model(settings, tmp_path, django_capture_on_commit_callbacks):
+    """A live frame colour with a frame model goes to the try-on beside the lenses, while Glasses is on."""
+    from catalog.tests.test_categories import glasses, switch
+
+    settings.MEDIA_ROOT, settings.VTO_DEPLOY_TOKEN = tmp_path, "github-token"
+    owner, editor = staff("super_admin", "owner@example.com"), staff("operations_manager")
+    glasses(owner)
+    switch(owner, "glasses", True)
+    row = next(s for s in editor.get("/api/v1/admin/tryon").json()["shades"] if s["variant_code"] == "FR-DOH-BLACK")
+    assert row["product_kind"] == "glasses" and row["texture_url"] is None
+
+    model = {"texture_url": "/frames/primzee/fr-doh-black/v1.glb", "opacity": "0.9", "is_active": True}
+    strip = {**model, "texture_url": "/lashes/primzee/wispy/v1.webp"}
+    assert editor.put("/api/v1/admin/tryon/FR-DOH-BLACK", strip, format="json").status_code == 400  # a strip on a frame
+    assert editor.put("/api/v1/admin/tryon/PRZ-OLS-OLIVEGRE", model, format="json").status_code == 400  # and back
+    assert editor.put("/api/v1/admin/tryon/FR-DOH-BLACK", model, format="json").status_code == 200
+    assert editor.get("/api/v1/admin/tryon").json()["unpublished_changes"] is True
+
+    def publish():
+        with (
+            mock.patch("tryon.tasks.urllib.request.urlopen") as urlopen,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            published = editor.post("/api/v1/admin/tryon/publish").json()
+        return published, json.loads(urlopen.call_args.args[0].data)["inputs"]
+
+    published, inputs = publish()
+    frame = {"sku": "FR-DOH-BLACK", "name": "Doha Round", "texture": model["texture_url"]}
+    assert published["item_count"] == 31 and json.loads(inputs["frames"]) == [frame]  # 30 shades and the frame
+    assert "lashes" not in inputs and len(json.loads(inputs["contacts"])) == 30
+
+    switch(owner, "glasses", False)  # off: the next publish takes it out of the try-on
+    published, inputs = publish()
+    assert published["item_count"] == 30 and "frames" not in inputs
 
 
 def test_the_shop_finds_a_product_by_shade_code(api):

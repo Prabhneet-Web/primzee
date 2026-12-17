@@ -1,9 +1,9 @@
-"""PRIMZEE Admin, try-on (tryon.publish): a lens texture per shade and a lash strip per lash style, then Publish,
-which deploys the VTO app.
+"""PRIMZEE Admin, try-on (tryon.publish): a lens texture per shade, a lash strip per lash style and a frame model per
+frame colour, then Publish, which deploys the VTO app.
 
 The admin page reads the VTO directly for its texture list (/c/<client>/textures.json: lens textures under /contacts/,
-lash strips under /lashes/) and for the version it serves (/c/<client>/catalog.json `contactsVersion`), so it can say
-when a publish is live.
+lash strips under /lashes/, frame models under /frames/) and for the version it serves (/c/<client>/catalog.json
+`contactsVersion`), so it can say when a publish is live.
 """
 
 import re
@@ -24,7 +24,9 @@ from tryon.models import VtoAsset, VtoCatalogPublication
 
 
 class TryOnShadeSerializer(serializers.Serializer):
-    product_kind = serializers.CharField(help_text="lenses (a lens texture) or lashes (a lash strip)")
+    product_kind = serializers.CharField(
+        help_text="lenses (a lens texture), lashes (a lash strip) or glasses (a frame model)"
+    )
     variant_code = serializers.CharField()
     variant_name = serializers.CharField()
     product_name = serializers.CharField()
@@ -66,7 +68,7 @@ class TryOnView(StaffView):
         variants = (
             ProductVariant.objects.select_related("product__category", "vto_asset")
             .prefetch_related(colours)
-            .filter(product__category__product_kind__in=["lenses", "lashes"])  # frames join in phase 4
+            .filter(product__category__product_kind__in=list(TEXTURES))
             .exclude(product__product_status="archived")
             .order_by("product__product_name", "sort_order")
         )
@@ -98,8 +100,13 @@ class TryOnView(StaffView):
                     "publications": VtoCatalogPublication.objects.select_related("published_by_user").order_by("-pk")[
                         :10
                     ],
-                    # A snapshot from before lashes has none: the same as an empty list.
-                    "unpublished_changes": live != {"contacts": last.get("contacts"), "lashes": last.get("lashes", [])},
+                    # A snapshot from before lashes or frames has none: the same as an empty list.
+                    "unpublished_changes": live
+                    != {
+                        "contacts": last.get("contacts"),
+                        "lashes": last.get("lashes", []),
+                        "frames": last.get("frames", []),
+                    },
                 }
             ).data
         )
@@ -112,10 +119,11 @@ class TextureInput(serializers.Serializer):
 
 
 # The try-on only loads its own versioned files (it refuses other addresses for security): a lens texture for a shade,
-# a straightened strip for a lash style.
+# a straightened strip for a lash style, a frame model (built from the product photo) for a frame colour.
 TEXTURES = {
     "lenses": (r"/contacts/[a-z0-9-]+/[a-z0-9-]+/v\d+\.(png|webp)", "Pick one of the try-on's lens textures."),
     "lashes": (r"/lashes/[a-z0-9-]+/[a-z0-9-]+/v\d+\.(png|webp)", "Pick one of the try-on's lash strips."),
+    "glasses": (r"/frames/[a-z0-9-]+/[a-z0-9-]+/v\d+\.glb", "Pick one of the try-on's frames."),
 }
 
 

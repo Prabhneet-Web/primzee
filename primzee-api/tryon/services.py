@@ -1,10 +1,11 @@
-"""The try-on catalogue: PRIMZEE's live shades as the VTO app's `contacts` list and its live lash styles as `lashes`
-(sku = PRIMZEE variant code).
+"""The try-on catalogue: PRIMZEE's live shades as the VTO app's `contacts` list, its live lash styles as `lashes` and
+its live frame colours as `frames` (sku = PRIMZEE variant code).
 
 Publish saves a numbered snapshot (storage: vto/<client>/catalog-v<N>.json, served at GET /api/v1/store/vto/catalog)
 and starts the VTO's deploy with that list in the request (tasks.deploy_vto), so PRIMZEE needs no public address for
 it. The VTO build checks every lens and deploys; shoppers then load the VTO's own catalog.json. The VTO keeps its
-frames, textures (lens textures and straightened lash strips), brand colour and allowed websites.
+textures (lens textures, straightened lash strips and frame models built from product photos), brand colour and allowed
+websites.
 """
 
 import json
@@ -27,7 +28,8 @@ def path(client: str, version: int) -> str:
 
 
 def catalog() -> dict:
-    """Every active texture on a live shade (lenses) or lash style of a live product in a category that's on."""
+    """Every active texture on a live shade (lenses), lash style or frame colour of a live product in a category that's
+    on."""
     assets = (
         VtoAsset.objects.filter(
             is_active=True,
@@ -39,8 +41,15 @@ def catalog() -> dict:
         .order_by("variant__product__product_name", "variant__sort_order")
     )
     lenses = [a for a in assets if a.variant.product.category.product_kind == "lenses"]
-    lashes = [a for a in assets if a.variant.product.category.product_kind == "lashes"]  # frames join in phase 4
-    versions = Counter(a.variant.product_id for a in lashes)
+    lashes = [a for a in assets if a.variant.product.category.product_kind == "lashes"]
+    frames = [a for a in assets if a.variant.product.category.product_kind == "glasses"]
+    versions = Counter(a.variant.product_id for a in lashes + frames)
+
+    def named(a: VtoAsset) -> str:  # the version's name only when its product has several in the try-on
+        return a.variant.product.product_name + (
+            f" {a.variant.variant_name}" if versions[a.variant.product_id] > 1 else ""
+        )
+
     return {
         "contacts": [
             {
@@ -53,15 +62,9 @@ def catalog() -> dict:
             for a in lenses
         ],
         # The VTO adds each strip's shape (its ratio, curl and button picture) from its own import, by texture.
-        "lashes": [
-            {
-                "sku": a.variant.variant_code,
-                "name": a.variant.product.product_name
-                + (f" {a.variant.variant_name}" if versions[a.variant.product_id] > 1 else ""),
-                "texture": a.texture_url,
-            }
-            for a in lashes
-        ],
+        "lashes": [{"sku": a.variant.variant_code, "name": named(a), "texture": a.texture_url} for a in lashes],
+        # Each frame colour on one of the VTO's frame models (texture = its .glb), which brings its size and lenses.
+        "frames": [{"sku": a.variant.variant_code, "name": named(a), "texture": a.texture_url} for a in frames],
     }
 
 
@@ -80,13 +83,13 @@ def publish(by=None) -> VtoCatalogPublication:
     publication = VtoCatalogPublication.objects.create(
         client_code=client,
         catalog_version=version,
-        item_count=len(data["contacts"]) + len(data["lashes"]),
+        item_count=len(data["contacts"]) + len(data["lashes"]) + len(data["frames"]),
         publication_status=status,
         published_by_user=by,
     )
     if status == "succeeded":
         transaction.on_commit(
-            lambda: deploy_vto.delay(publication.client_code, version, data["contacts"], data["lashes"])
+            lambda: deploy_vto.delay(publication.client_code, version, data["contacts"], data["lashes"], data["frames"])
         )
     return publication
 

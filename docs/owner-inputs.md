@@ -38,6 +38,7 @@ into the server settings.
 | 16 | **Native Arabic read-through** | All Arabic is a draft: website, app, admin and messages. A native speaker checks it, including the feminine voice for shoppers. |
 | 17 | **A photo of a lens box barcode** | So staff can scan batch and expiry with a phone camera. |
 | 18 | **Supplier certificates** | For the certificate store per product and batch. |
+| 18a | **Frame photos for the try-on** | 25 of the 45 frames are in the try-on, each built from its shop photo at its real size. The other 20: **a new front photo** (straight on, plain white background, at least 1600 px wide, arms folded away so they don't show through the lenses) for Classic Black Wayfarer, Glossy Black Cat Eye, Black & Orange Kids Glasses, Rose Gold Round (its thin bridge was lost) and Baby Sunglasses with Strap (without the strap). **Check the printed size** of Carrera Black Sunglasses: its photo reads lenses wider than 62 mm. **A 3D model (GLB) from the maker** for frames a photo can't show: dark lenses that merge into a black frame, rimless, shield and wrap-around frames, and a white that comes out grey: Black & Gold Clubmaster, Black Sunglasses with Gold, Glossy Black Square, Luxury Geometric Black, Diamond Butterfly, Gucci Glossy Black Round, Christian Dior Monogram, Black Wraparound Sports, Vibrant Sport Kids, Cartier Luxury Gold Rimless, Rimless Gold, Rimless Silver Black and Oval Glossy White. **Pink Heart Sunglasses** wait for a pink lens tint in the try-on (developer). |
 
 ## 4. Legal answers (with your lawyer)
 

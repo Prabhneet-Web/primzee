@@ -1095,8 +1095,8 @@ export const AR: Record<string, string> = {
   "Lower lets more of the natural eye show through: natural shades sit around 80–90%.":
     "القيمة الأقل تُظهر المزيد من لون العين الطبيعي: الألوان الطبيعية حوالي 80–90%.",
   "Show a Try on button for this shade": "إظهار زر التجربة لهذا اللون",
-  "Which lens image each shade, and which strip each lash style, shows in the virtual try-on. Shoppers see changes after you publish.":
-    "صورة العدسة لكل لون وشريط الرموش لكل نمط في التجربة الافتراضية. يرى المتسوقون التغييرات بعد النشر.",
+  "Which lens image, lash strip or frame each product shows in the virtual try-on. Shoppers see changes after you publish.":
+    "صورة العدسة أو شريط الرموش أو الإطار الذي يظهر لكل منتج في التجربة الافتراضية. يرى المتسوقون التغييرات بعد النشر.",
   Lashes: "الرموش",
   "Lash style": "نمط الرموش",
   "Lash strip": "شريط الرموش",
@@ -1107,6 +1107,14 @@ export const AR: Record<string, string> = {
   "New lash strips are added by your developer and appear here once they're live.":
     "يضيف المطوّر أشرطة الرموش الجديدة وتظهر هنا بعد نشرها.",
   "Show a Try on button for this lash style": "إظهار زر التجربة لهذا النمط من الرموش",
+  "Couldn't load the try-on's list of frames, so only the ones already in use are shown.":
+    "تعذّر تحميل قائمة الإطارات، لذا تظهر فقط المستخدمة حالياً.",
+  "The frame as built from its product photo. The try-on fits it to the shopper's face at its real size.":
+    "الإطار كما بُني من صورة المنتج. التجربة الافتراضية تضعه على وجه المتسوق بمقاسه الحقيقي.",
+  "New frames are built by your developer from the product photo and appear here once they're live.":
+    "يبني المطوّر الإطارات الجديدة من صورة المنتج وتظهر هنا بعد نشرها.",
+  "Show a Try on button for this frame colour": "إظهار زر التجربة للون هذا الإطار",
+  Glasses: "النظارات",
   "{n} photos. Add at least {min} for the 360° view to show.": "{n} صورة. أضف {min} على الأقل ليظهر عرض 360°.",
   "{n} photos.": "{n} صورة.",
   "{created} items created. {existing} were already there and weren't changed.":
