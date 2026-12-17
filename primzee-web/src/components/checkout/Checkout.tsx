@@ -323,9 +323,11 @@ export function Checkout({
     });
     if (!order) {
       const refusal = (error as ApiError | undefined)?.error;
-      // Lost on the way back, the order may exist: the retry sends the same key and gets that order, not a second.
-      if (refusal?.code !== "network") idempotency.current = "";
       setBusy(false);
+      // Lost on the way back, the order may exist and the bag be empty: keep the form, and the retry sends the same
+      // key and gets that order, not a second.
+      if (refusal?.code === "network") return fail({}, messageOf(error, d.bag.failed));
+      idempotency.current = "";
       setRequote((n) => n + 1); // sold out, cut-off passed, total changed: show what's true now
       void reloadBag();
       // Signed out in another tab: the bag here belongs to the account, so the API sees an empty guest bag.
@@ -550,15 +552,18 @@ export function Checkout({
                 />
                 <span>
                   <b>{o.method_name}</b>
-                  <small>
-                    {o.estimated_days_max === 0
-                      ? c.today
-                      : o.estimated_days_max === 1
-                        ? c.nextDay
-                        : o.estimated_days_min === o.estimated_days_max
-                          ? t(c.daysExact, { n: o.estimated_days_max })
-                          : t(c.days, { min: o.estimated_days_min, max: o.estimated_days_max })}
-                  </small>
+                  {/* An option that can't be chosen says why instead (as the app) */}
+                  {(o.available || !o.note) && (
+                    <small>
+                      {o.estimated_days_max === 0
+                        ? c.today
+                        : o.estimated_days_max === 1
+                          ? c.nextDay
+                          : o.estimated_days_min === o.estimated_days_max
+                            ? t(c.daysExact, { n: o.estimated_days_max })
+                            : t(c.days, { min: o.estimated_days_min, max: o.estimated_days_max })}
+                    </small>
+                  )}
                   {o.note && <small>{o.note}</small>}
                 </span>
                 <span className="ship__price">{Number(o.amount) ? money(o.amount, lang) : c.free}</span>

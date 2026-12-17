@@ -15,7 +15,7 @@ import { SignIn, useSignInWays } from "@/components/SignIn";
 import { Crumbs, EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { client, messageOf, type ApiError, type Order } from "@/lib/client";
+import { client, messageOf, referral, type ApiError, type Order } from "@/lib/client";
 import { itemLabel, money, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
@@ -90,7 +90,7 @@ export function OrderView({
   codUpTo?: number | null;
   confirmation?: boolean;
 }) {
-  const { add, me, wallet, setCoupon } = useCommerce();
+  const { add, me, wallet } = useCommerce();
   const cancelDialog = useRef<HTMLDialogElement>(null);
   const ways = useSignInWays(d.account, lang);
   const { toast } = useShop();
@@ -589,11 +589,10 @@ export function OrderView({
                   disabled={adding}
                   onClick={async () => {
                     // A fresh page, not router.push: checkout reads ?pay= on its first render, and the bag drawer
-                    // add() opened doesn't come along. The order's code goes back on too.
+                    // add() opened doesn't come along. Checkout puts the order's code back on, or says why it can't.
                     setAdding(true);
-                    const added = await add(again(order));
-                    if (added && order.coupon_code) await setCoupon(order.coupon_code);
-                    if (!added) return setAdding(false);
+                    if (!(await add(again(order)))) return setAdding(false);
+                    if (order.coupon_code) referral.keep(order.coupon_code);
                     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- on purpose, above
                     location.assign(`/${lang}/checkout?pay=cash_on_delivery`);
                   }}

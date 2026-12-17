@@ -122,7 +122,10 @@ class OrderController extends GetxController {
   Future<void> payCashInstead() async {
     await buyAgain();
     final code = order.value?['coupon_code'];
-    if (code is String && code.isNotEmpty) await CartService.to.applyCoupon(code); // the order's code goes back on
+    if (code is String && code.isNotEmpty) {
+      final problem = await CartService.to.applyCoupon(code); // the order's code goes back on, or we say why not
+      if (problem.isNotEmpty) showToast(problem);
+    }
     if (CartService.to.cart.value?.lines.isNotEmpty ?? false) {
       Get.toNamed(AppRoutes.checkout, arguments: 'cash_on_delivery');
     }
