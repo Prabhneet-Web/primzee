@@ -1,11 +1,11 @@
 import { EyeInvisibleOutlined, PlusOutlined } from "@ant-design/icons";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Flex, Input, Segmented, Select, Table, Tag, Typography } from "antd";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { categoryName, money } from "../format";
+import { categoryName, DeleteButton, money } from "../format";
 import { t } from "../i18n";
 import { DownloadSheet, UploadSheet } from "./CatalogSheet";
 import { ErrorState } from "../states";
@@ -24,6 +24,7 @@ export const imageSrc = (url?: string | null) => (url?.startsWith("/") ? `${SHOP
 export function Products() {
   const can = useCan();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const page = Number(params.get("page") ?? 1);
   const query = {
@@ -176,6 +177,34 @@ export function Products() {
                 p.price_min === p.price_max ? money(p.price_min) : `${money(p.price_min)} – ${money(p.price_max)}`,
             },
             { title: t("Boxes in stock"), dataIndex: "stock", align: "right", className: "num", render: (n) => n ?? 0 },
+            ...(can("catalog.update")
+              ? [
+                  {
+                    title: "",
+                    onCell: () => ({ onClick: (e: React.MouseEvent) => e.stopPropagation() }), // the row opens the product
+                    render: (_: unknown, p: Row) => (
+                      <DeleteButton
+                        iconOnly
+                        name={p.product_name}
+                        detail={t(
+                          "Its versions, items and photos go too. This can't be undone. A product with orders, stock or purchase orders can't be deleted: archive it instead.",
+                        )}
+                        onDelete={() =>
+                          unwrap(
+                            client.DELETE("/api/v1/admin/products/{product_id}", {
+                              params: { path: { product_id: p.id } },
+                            }),
+                          )
+                        }
+                        onDone={() => {
+                          void queryClient.invalidateQueries({ queryKey: ["products"] });
+                          void queryClient.invalidateQueries({ queryKey: ["categories"] });
+                        }}
+                      />
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       )}

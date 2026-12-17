@@ -2334,7 +2334,11 @@ export interface paths {
          */
         put: operations["admin_products_update"];
         post?: never;
-        delete?: never;
+        /**
+         * @description Removes a product made by mistake or never sold, with its versions, items and photos. One that was ordered,
+         *     stocked or bought from a supplier stays for those records (the database protects them): archive it instead.
+         */
+        delete: operations["admin_products_destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -15001,6 +15005,26 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminProduct"];
                 };
+            };
+        };
+    };
+    admin_products_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

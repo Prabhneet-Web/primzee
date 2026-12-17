@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 10:43+0300\n"
+"POT-Creation-Date: 2026-12-17 11:47+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -961,19 +961,27 @@ msgid ""
 msgstr ""
 "لهذا المنتج أصناف، لذا لا يمكن تغيير قسمه. أنشئ منتجاً جديداً في القسم الصحيح."
 
-#: administration/catalog.py:577
+#: administration/catalog.py:576
+msgid ""
+"This product has orders, stock or purchase orders, so it stays for those "
+"records. Archive it instead: shoppers stop seeing it."
+msgstr ""
+"لهذا المنتج طلبات أو مخزون أو أوامر شراء، لذا يبقى لأجل هذه السجلات. "
+"أرشِفه بدلًا من ذلك: لن يراه المتسوقون."
+
+#: administration/catalog.py:598
 msgid "Give it a new code, e.g. PRZ-OLS-HONEY."
 msgstr "أعطِه رمزاً جديداً، مثل PRZ-OLS-HONEY."
 
-#: administration/catalog.py:691 administration/catalog.py:796
+#: administration/catalog.py:712 administration/catalog.py:817
 msgid "The 'was' price must be higher than the price, or empty."
 msgstr "يجب أن يكون سعر «قبل الخصم» أعلى من السعر، أو فارغاً."
 
-#: administration/catalog.py:787
+#: administration/catalog.py:808
 msgid "Choose a price, a 'was' price or on/off to change."
 msgstr "اختر سعراً أو سعر «قبل الخصم» أو التشغيل/الإيقاف لتغييره."
 
-#: administration/catalog.py:807
+#: administration/catalog.py:828
 msgid ""
 "Some of these items have a 'was' price at or below the new price. Clear the "
 "'was' price too, or set a lower price."

@@ -1305,6 +1305,7 @@ export const AR: Record<string, string> = {
   "sent the refund for order {target}": "· إرسال استرداد الطلب {target}",
   "confirmed the bank transfer for order {target}": "· تأكيد التحويل البنكي للطلب {target}",
   "added product {target}": "· إضافة المنتج {target}",
+  "deleted product {target}": "· حذف المنتج {target}",
   "changed product {target}": "· تعديل المنتج {target}",
   "added powers and box sizes to {target}": "· إضافة قوى وأحجام علب إلى {target}",
   "changed prices or availability for {target}": "· تعديل الأسعار أو التوفر لـ {target}",
@@ -3243,4 +3244,6 @@ export const AR: Record<string, string> = {
   "The lenses for this order are already being made.": "بدأ صنع عدسات هذا الطلب بالفعل.",
   "Cancelling also cancels the glasses job here, but the lab isn't told. Contact the lab yourself.":
     "الإلغاء يُلغي مهمة تصنيع النظارة هنا أيضًا، لكن المعمل لا يُبلَّغ. تواصل مع المعمل بنفسك.",
+  "Its versions, items and photos go too. This can't be undone. A product with orders, stock or purchase orders can't be deleted: archive it instead.":
+    "تُحذف معه نسخه وأصنافه وصوره. لا يمكن التراجع عن ذلك. المنتج الذي له طلبات أو مخزون أو أوامر شراء لا يُحذف: أرشِفه بدلًا من ذلك.",
 };
