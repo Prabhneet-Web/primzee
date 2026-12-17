@@ -19,6 +19,11 @@ const SHORT: Record<string, string> = {
 };
 const PATHS = ["color_family", "replacement_schedule"]; // lenses: a colour has its own page, and so does daily/monthly
 
+/** A shade fits the filters when each of its own details that's filtered on is the one chosen (a lens's colour family:
+ *  a collection on the Blue page can have violet shades too). Product details were matched by the API. */
+export const fits = (pick: ShopState["pick"], v: { attributes: { attribute_code: string; value: string }[] }) =>
+  v.attributes.every((a) => !pick[a.attribute_code] || a.value === pick[a.attribute_code]);
+
 /** The first filter row's attribute: colour family, frame shape, lash style. */
 export const leadOf = (filters: Filter[]) => filters.find((f) => f.filter_place === "lead");
 

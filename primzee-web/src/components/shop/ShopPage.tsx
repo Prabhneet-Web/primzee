@@ -24,7 +24,7 @@ import { alternates } from "@/lib/seo";
 
 import { NotSold } from "./NotSold";
 import { ShopBar } from "./ShopBar";
-import { leadOf, parseShop, shopUrl, VIEWS, type ShopState } from "./state";
+import { fits, leadOf, parseShop, shopUrl, VIEWS, type ShopState } from "./state";
 import { Skeleton } from "@/components/Skeleton";
 
 type Params = Promise<Record<string, string | string[] | undefined>>;
@@ -276,6 +276,11 @@ export async function ShopPage({ facet, sub, searchParams }: { facet?: string; s
             Array.from({ length: Math.max(0, pages - 1) }, (_, i) => getProducts(lang, { ...query, page: i + 2 })),
           );
           const results = [...start, ...more.flatMap((m) => m.results)];
+          // Filters, a search or a price narrowed the list: its Try on buttons open the try-on on just these (sdk.js).
+          const narrowed = Object.values(state.pick).some(Boolean) || state.q || state.max;
+          const tryOnly = narrowed
+            ? results.flatMap((p) => p.variants.filter((v) => v.vto_available && fits(state.pick, v)))
+            : [];
           return (
             <>
               <ShopBar
@@ -288,9 +293,13 @@ export async function ShopPage({ facet, sub, searchParams }: { facet?: string; s
                 price={price}
               />
               <div className="wrap section-sm">
-                <div className={`grid${category && !shades ? " grid--wide" : ""}`} id="shopgrid">
+                <div
+                  className={`grid${category && !shades ? " grid--wide" : ""}`}
+                  id="shopgrid"
+                  data-vto-only={tryOnly.map((v) => v.variant_code).join(" ") || undefined}
+                >
                   {results.length ? (
-                    <ProductGrid products={results} d={d} />
+                    <ProductGrid products={results} d={d} pick={state.pick} />
                   ) : (
                     <>
                       {/* A search that found nothing is demand the shop missed (Analytics); not filters alone. */}

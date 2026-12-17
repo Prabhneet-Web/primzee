@@ -56,6 +56,15 @@ class ShopController extends GetxController {
   final missing = RxnString();
 
   final results = <Product>[].obs;
+
+  /// With a colour family chosen, each card starts on a shade of it, as the website's: a collection on the Blue page
+  /// can have violet shades too, and showed its first one.
+  Map<String, String> get shades => {
+    if (family.value != null)
+      for (final p in results)
+        if (p.variants.where((v) => v.attr('color_family')?.value == family.value).firstOrNull case final v?)
+          p.slug: v.code,
+  };
   final count = 0.obs;
   final loading = true.obs;
   final failed = false.obs;

@@ -229,6 +229,31 @@ void main() {
     expect(find.text(plain(t('notFound.title'))), findsNothing);
   });
 
+  testWidgets("A colour family: each card starts on a shade of it, not its collection's first", (tester) async {
+    Map<String, Object> shade(String code, String family) => {
+      'variant_code': code,
+      'variant_name': code,
+      'color_hex': '#839298',
+      'attributes': [attr('color_family', family, family)],
+      'in_stock': true,
+    };
+    await start(tester, {
+      ...routes(several: false),
+      '/api/v1/store/products': {
+        'count': 1,
+        'results': [
+          {
+            ...product('silver-mist', 'lenses', lens),
+            'variants': [shade('Amethyst', 'violet'), shade('Icy Gray', 'gray')],
+          },
+        ],
+      },
+    });
+    AppRoutes.openLink('/en/shop/gray');
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<ProductCard>(find.byType(ProductCard)).map((c) => c.shade), contains('Icy Gray'));
+  });
+
   testWidgets('A glasses card shows its packshot whole and its highlights', (tester) async {
     await start(tester, routes());
     AppRoutes.openShop('glasses');

@@ -241,7 +241,7 @@ class ShopScreen extends GetView<ShopController> {
                 action: OutlinedButton(onPressed: controller.clear, child: Text(caps(t('shop.clear')))),
               )
             else
-              ProductGrid(controller.results),
+              ProductGrid(controller.results, shades: controller.shades),
           ];
         },
       ),

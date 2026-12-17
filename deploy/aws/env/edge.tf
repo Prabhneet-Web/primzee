@@ -87,7 +87,7 @@ resource "aws_cloudfront_response_headers_policy" "admin" {
         "font-src 'self' https://fonts.gstatic.com",
         "img-src 'self' data: blob: https://${var.cdn_host} https://${var.tryon_host}",
         "frame-src blob:", # a prescription PDF, opened from the API, shows in a frame
-        "connect-src 'self' https://${var.api_host}",
+        "connect-src 'self' https://${var.api_host} https://${var.tryon_host}", # Try-on page: the version live, its pictures
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
