@@ -10,6 +10,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 
 from administration.people import _page
+from administration.search import phone_part
 from administration.staff import StaffView, audit
 from engagement.models import ContactMessage, ContactNote, MessageStatus
 from identity.models import User
@@ -76,7 +77,7 @@ class MessagesView(StaffView):
             rows = rows.filter(
                 Q(name__icontains=q)
                 | Q(email__icontains=q)
-                | Q(phone_number__contains=q)
+                | Q(phone_number__contains=phone_part(q))
                 | Q(order_number__icontains=q)
                 | Q(message__icontains=q)
             )

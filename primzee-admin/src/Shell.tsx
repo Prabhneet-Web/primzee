@@ -5,9 +5,12 @@ import {
   BgColorsOutlined,
   CarOutlined,
   CloseOutlined,
+  ContainerOutlined,
   DatabaseOutlined,
   DownOutlined,
+  ExperimentOutlined,
   EyeOutlined,
+  FileSearchOutlined,
   FileTextOutlined,
   FlagOutlined,
   FontSizeOutlined,
@@ -27,7 +30,9 @@ import {
   RollbackOutlined,
   ScanOutlined,
   SettingOutlined,
+  SwapOutlined,
   ShoppingOutlined,
+  ShopOutlined,
   StarOutlined,
   TagsOutlined,
   TeamOutlined,
@@ -47,6 +52,7 @@ import { useLeaveGuard } from "./format";
 import { Search } from "./Search";
 import { lang, setLang, t } from "./i18n";
 import { AppLoading, Loading, TopBar } from "./loading";
+import { Logo } from "./Logo";
 import { ErrorState, NoAccess } from "./states";
 
 type Todo = Schemas["Todo"];
@@ -83,6 +89,13 @@ const GROUPS: { title?: string; items: Section[] }[] = [
         permission: "orders.view",
         badge: (d) => d.to_pack + d.to_ship,
       },
+      {
+        path: "/glasses",
+        label: t("Glasses to make"),
+        icon: <FileSearchOutlined aria-hidden />,
+        permission: "prescriptions.check",
+        badge: (d) => d.glasses,
+      },
       { path: "/deliveries", label: t("Deliveries"), icon: <CarOutlined aria-hidden />, permission: "orders.view" },
       {
         path: "/returns",
@@ -109,12 +122,37 @@ const GROUPS: { title?: string; items: Section[] }[] = [
         icon: <AppstoreOutlined aria-hidden />,
         permission: "catalog.view",
       },
+      {
+        path: "/catalog/categories",
+        label: t("Categories"),
+        icon: <ShopOutlined aria-hidden />,
+        permission: "catalog.view",
+      },
+      {
+        path: "/catalog/lenses",
+        label: t("Prescription lenses"),
+        icon: <ExperimentOutlined aria-hidden />,
+        permission: "catalog.view",
+      },
       { path: "/inventory", label: t("Stock"), icon: <DatabaseOutlined aria-hidden />, permission: "inventory.view" },
       {
         path: "/inventory/receive",
         label: t("Receive stock"),
         icon: <ScanOutlined aria-hidden />,
         permission: "inventory.update",
+      },
+      {
+        path: "/inventory/warehouses",
+        label: t("Warehouses"),
+        icon: <ContainerOutlined aria-hidden />,
+        permission: "inventory.view",
+      },
+      {
+        path: "/inventory/transfers",
+        label: t("Transfers"),
+        icon: <SwapOutlined aria-hidden />,
+        permission: "inventory.view",
+        badge: (d) => d.transfers,
       },
       {
         path: "/purchase-orders",
@@ -202,6 +240,12 @@ const GROUPS: { title?: string; items: Section[] }[] = [
         path: "/content/text",
         label: t("Website text"),
         icon: <FontSizeOutlined aria-hidden />,
+        permission: "content.update",
+      },
+      {
+        path: "/content/messages",
+        label: t("Messages to customers"),
+        icon: <MailOutlined aria-hidden />,
         permission: "content.update",
       },
       {
@@ -347,7 +391,7 @@ export function Shell() {
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
       >
         <div className="sider-brand">
-          <span className="wordmark">PRIMZEE</span>
+          <Logo tone="white" />
           <small>{t("ADMIN")}</small>
         </div>
         <nav aria-label={t("Sections")}>
@@ -442,7 +486,8 @@ export function Shell() {
           </Flex>
         </Layout.Header>
         <Layout.Content style={{ padding: screens.md ? "28px 32px" : "20px 16px" }}>
-          <main id="main" style={{ maxWidth: 1440, marginInline: "auto" }}>
+          {/* Layout.Content is the page's one main landmark; this is only the skip link's target. */}
+          <div id="main" tabIndex={-1} style={{ maxWidth: 1440, marginInline: "auto", outline: "none" }}>
             {sections.length ? (
               <Suspense fallback={<Loading shape="page" />}>
                 <Outlet />
@@ -450,7 +495,7 @@ export function Shell() {
             ) : (
               <NoAccess title={t("Your account has no admin role yet. Ask the owner to give you one.")} />
             )}
-          </main>
+          </div>
         </Layout.Content>
       </Layout>
       <Modal

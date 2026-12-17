@@ -10,10 +10,11 @@ test("a new product: draft, a shade, generated powers, prices, live, archived", 
   const slug = `e2e-glow-${stamp}`;
   await page.goto("/catalog/products");
   await page.getByRole("button", { name: "New product" }).click();
+  await page.getByRole("link", { name: /^Lenses/ }).click(); // what are you adding?
   await page.getByLabel("Name (English)").fill(`E2E Glow ${stamp}`);
   await page.getByLabel("Address").fill(slug);
   await page.getByLabel("Replacement").click();
-  await page.getByTitle("Monthly").click();
+  await page.getByTitle("Monthly", { exact: true }).click();
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByText("Product created as a draft. Add its shades next.")).toBeVisible();
   await expect(page).toHaveURL(/tab=shades/);

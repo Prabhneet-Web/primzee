@@ -6,9 +6,10 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import { cartToken } from "@/lib/client";
+import { deliveryLine, paymentList } from "@/lib/delivery";
 import { money, t } from "@/lib/format";
 
-import { LineItem, useCommerce, WalletNote } from "./commerce";
+import { LineItem, ToCheckout, useCommerce, WalletNote } from "./commerce";
 import { EmptyState, Icon, Rich } from "./ui";
 import { Skeleton } from "@/components/Skeleton";
 
@@ -16,10 +17,13 @@ export function BagView({
   lang,
   d,
   crumbs,
+  offerCode = "",
 }: {
   lang: Locale;
   d: Pick<Dictionary, "bag" | "pdp" | "home" | "checkout">;
   crumbs: ReactNode;
+  /** The home page's welcome-offer code (Settings), suggested while no code is on the bag. */
+  offerCode?: string;
 }) {
   const { me, bag, update, remove } = useCommerce();
   const b = d.bag;
@@ -28,6 +32,7 @@ export function BagView({
   const n = bag?.item_count ?? 0;
   const threshold = Number(bag?.free_shipping_from ?? 0);
   const left = threshold - Number(bag?.subtotal ?? 0) + Number(bag?.discount ?? 0);
+  const delivery = bag ? deliveryLine(d, lang, bag.shipping_options, bag.free_shipping_from) : null;
 
   return (
     <>
@@ -60,7 +65,7 @@ export function BagView({
           <div>
             <div className="lines">
               {bag.lines.map((line) => (
-                <LineItem key={line.sku_code} lang={lang} d={b} line={line} update={update} remove={remove} />
+                <LineItem key={line.line_key} lang={lang} d={b} line={line} update={update} remove={remove} />
               ))}
             </div>
             <Link className="link" style={{ marginTop: 22 }} href={`/${lang}/shop`}>
@@ -96,20 +101,27 @@ export function BagView({
               <span className="price">{money(Number(bag.subtotal) - Number(bag.discount), lang)}</span>
             </div>
             <WalletNote lang={lang} d={b} />
-            <Link className="btn btn--block" href={`/${lang}/checkout`}>
-              <Icon name="lock" size={16} /> {b.checkout}
-            </Link>
+            <ToCheckout lang={lang} d={b} lines={bag.lines} />
             <ul className="assure">
+              {delivery && (
+                <li>
+                  <Icon name="truck" /> {delivery}
+                </li>
+              )}
               <li>
-                <Icon name="truck" /> {d.pdp.freeDelivery}
-              </li>
-              <li>
-                <Icon name="shield" /> {d.pdp.secure}
+                <Icon name="shield" />{" "}
+                {t(d.pdp.secure, {
+                  methods: paymentList(
+                    d,
+                    lang,
+                    bag.payment_methods.filter((m) => m !== "cash_on_delivery" || bag.cod_available),
+                  ),
+                })}
               </li>
             </ul>
-            {!bag.coupon_code && (
+            {!bag.coupon_code && offerCode && (
               <p className="note" style={{ marginTop: 18 }}>
-                {d.home.codeUse}
+                {t(d.home.codeUse, { code: offerCode })}
               </p>
             )}
           </aside>

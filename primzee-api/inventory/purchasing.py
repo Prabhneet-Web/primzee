@@ -197,9 +197,15 @@ def _shares(lines: list[tuple[int, Decimal, int]], extra: Decimal) -> dict[int, 
 
 
 def receive(
-    po: PurchaseOrder, deliveries: list[dict], extra: Decimal = Decimal(0), by=None, rate: Decimal | None = None
+    po: PurchaseOrder,
+    deliveries: list[dict],
+    extra: Decimal = Decimal(0),
+    by=None,
+    rate: Decimal | None = None,
+    warehouse=None,
 ) -> PurchaseOrder:
-    """A delivery against the order: each {line_id, quantity, lot_number, expiry_date} lands as stock owed to the
+    """A delivery against the order, into `warehouse` (default: the first): each {line_id, quantity, lot_number,
+    expiry_date, shelf (optional)} lands as stock owed to the
     supplier at the order's price in QAR (at `rate`, the day's exchange rate, else the order's), plus its share of
     `extra` shipping and customs in QAR (from "Stock costs to spread")."""
     with transaction.atomic():
@@ -219,7 +225,7 @@ def receive(
                 _("Enter today's exchange rate: QAR for one %(currency)s.") % {"currency": po.currency_code},
                 fields={"exchange_rate": ["required"]},
             )
-        lines = {line.pk: line for line in po.lines.select_related("sku")}
+        lines = {line.pk: line for line in po.lines.select_related("sku__variant__product__category")}
         unknown = [d["line_id"] for d in deliveries if d["line_id"] not in lines]
         if unknown:
             raise ApiError("unknown_line", _("Some lines aren't on this order any more. Reload and try again."), 404)
@@ -238,6 +244,8 @@ def receive(
                 po.supplier,
                 landed=shares[line.pk] if extra else None,
                 purchase_order=po,
+                warehouse=warehouse,
+                shelf=d.get("shelf"),
             )
             PurchaseOrderLine.objects.filter(pk=line.pk).update(
                 received_quantity=F("received_quantity") + d["quantity"]

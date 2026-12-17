@@ -13,9 +13,36 @@ from django.db.models.lookups import Exact
 
 from core.models import Timestamped, in_choices
 
+# Arabic letters written more than one way, made one for search: alef with hamza or madda, taa marbuta, alef
+# maqsura; the tatweel (ـ) is dropped. Used on the stored text and on what the shopper types (catalog.services).
+ARABIC_VARIANTS, ARABIC_PLAIN = "أإآةىـ", "اااهي"
+
+
+def plain_arabic(expression) -> Func:
+    return Func(expression, models.Value(ARABIC_VARIANTS), models.Value(ARABIC_PLAIN), function="translate")
+
+
+class ProductKind(models.TextChoices):
+    """Which product page, item form and wording a category uses. "general" covers any other vertical."""
+
+    LENSES = "lenses"
+    GLASSES = "glasses"
+    LASHES = "lashes"
+    GENERAL = "general"
+
+
+class ExpiryRule(models.TextChoices):
+    REQUIRED = "required"
+    OPTIONAL = "optional"
+    NONE = "none"  # never asked: frames don't expire
+
 
 class Category(Timestamped):
-    """A self-parented tree: a subcategory is a category with a parent."""
+    """A self-parented tree: a subcategory is a category with a parent.
+
+    is_active is the shop's switch (Admin > Categories): off hides the category everywhere shoppers look, and
+    deletes nothing. ponytail: a subcategory is switched with its parent, so every check reads this one flag.
+    """
 
     parent_category = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="children"
@@ -25,12 +52,30 @@ class Category(Timestamped):
     category_slug = models.SlugField(max_length=100, unique=True)
     description = models.TextField(blank=True, default="", db_default="")
     description_ar = models.TextField(blank=True, default="", db_default="")
+    image_url = models.CharField(max_length=500, blank=True, default="", db_default="")
     sort_order = models.IntegerField(default=0, db_default=0)
     is_active = models.BooleanField(default=True, db_default=True)
+    product_kind = models.CharField(
+        max_length=10, choices=ProductKind.choices, default=ProductKind.GENERAL, db_default=ProductKind.GENERAL
+    )
+    expiry_rule = models.CharField(
+        max_length=10, choices=ExpiryRule.choices, default=ExpiryRule.OPTIONAL, db_default=ExpiryRule.OPTIONAL
+    )
+    can_reorder = models.BooleanField(default=False, db_default=False)  # runs out, so "subscribe" and reminders fit
+    return_condition = models.CharField(max_length=200, blank=True, default="", db_default="")
+    return_condition_ar = models.CharField(max_length=200, blank=True, default="", db_default="")
+    safety_note = models.TextField(blank=True, default="", db_default="")
+    safety_note_ar = models.TextField(blank=True, default="", db_default="")
+    # Visits to its pages since it was last switched off: demand the shop can see before switching it on.
+    off_views = models.PositiveIntegerField(default=0, db_default=0)
 
     class Meta:
         db_table = "categories"
         verbose_name_plural = "categories"
+        constraints = [
+            in_choices("categories_product_kind_check", "product_kind", ProductKind),
+            in_choices("categories_expiry_rule_check", "expiry_rule", ExpiryRule),
+        ]
 
     def __str__(self) -> str:
         return self.category_name
@@ -73,6 +118,7 @@ class Attribute(models.Model):
     attribute_scope = models.CharField(max_length=10, choices=AttributeScope.choices)
     unit_code = models.CharField(max_length=10, blank=True, default="", db_default="")
     is_filterable = models.BooleanField(default=False, db_default=False)
+    is_multiple = models.BooleanField(default=False, db_default=False)  # several options at once (occasions)
     sort_order = models.IntegerField(default=0, db_default=0)
 
     class Meta:
@@ -112,6 +158,14 @@ class AttributeOption(models.Model):
         return f"{self.attribute_id}:{self.option_code}"
 
 
+class FilterPlace(models.TextChoices):
+    """Where the shop offers a filter. Blank: it isn't offered."""
+
+    LEAD = "lead"  # the pills above the list: colour family, frame shape, lash style
+    MAIN = "main"
+    MORE = "more"
+
+
 class CategoryAttribute(models.Model):
     """Which attributes a category uses, which are required, and which split a product into variants or SKUs."""
 
@@ -119,6 +173,8 @@ class CategoryAttribute(models.Model):
     attribute = models.ForeignKey(Attribute, on_delete=models.PROTECT, related_name="category_attributes")
     is_required = models.BooleanField(default=False, db_default=False)
     is_variant_axis = models.BooleanField(default=False, db_default=False)
+    filter_place = models.CharField(max_length=10, choices=FilterPlace.choices, blank=True, default="", db_default="")
+    is_highlight = models.BooleanField(default=False, db_default=False)  # shown beside the price
 
     class Meta:
         db_table = "category_attributes"
@@ -151,8 +207,13 @@ class Product(Timestamped):
     )
     requires_prescription = models.BooleanField(default=False, db_default=False)
     search_vector = models.GeneratedField(
+        # Arabic is indexed with its common spellings made one (see ARABIC_VARIANTS), as phones type it.
         expression=SearchVector(
-            "product_name", "short_description", "product_name_ar", "short_description_ar", config="simple"
+            "product_name",
+            "short_description",
+            plain_arabic(F("product_name_ar")),
+            plain_arabic(F("short_description_ar")),
+            config="simple",
         ),
         output_field=SearchVectorField(),
         db_persist=True,
@@ -212,7 +273,11 @@ class ProductAttributeValue(AttributeValue):
         db_table = "product_attribute_values"
         constraints = [
             *AttributeValue.Meta.constraints,
-            models.UniqueConstraint(fields=["product", "attribute"], name="product_attribute_values_unique"),
+            # One row per detail, or one per option where several fit (Attribute.is_multiple; editing.set_values).
+            models.UniqueConstraint(
+                fields=["product", "attribute"], condition=Q(option=None), name="product_attribute_values_unique"
+            ),
+            models.UniqueConstraint(fields=["product", "attribute", "option"], name="product_attribute_options_unique"),
         ]
         indexes = [models.Index(fields=["attribute", "option"], name="product_attr_values_filter_idx")]
 
@@ -265,6 +330,8 @@ class Sku(Timestamped):
 
     variant = models.ForeignKey(ProductVariant, on_delete=models.CASCADE, related_name="skus")
     sku_code = models.CharField(max_length=60, unique=True)
+    # What tells it apart on every screen, in any language: "−2.00", "52-18-145", "C · 12 mm" (catalog.editing).
+    item_label = models.CharField(max_length=60, blank=True, default="", db_default="")
     barcode = models.CharField(max_length=32, unique=True, null=True, blank=True)
     price_amount = models.DecimalField(max_digits=12, decimal_places=3)
     compare_at_amount = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
@@ -329,6 +396,7 @@ class ProductMedia(models.Model):
     alt_text_ar = models.CharField(max_length=200, blank=True, default="", db_default="")
     sort_order = models.IntegerField(default=0, db_default=0)
     is_primary = models.BooleanField(default=False, db_default=False)
+    dark_eyes = models.BooleanField(default=False, db_default=False)  # a worn photo truly shot on dark brown eyes
 
     class Meta:
         db_table = "product_media"

@@ -26,3 +26,34 @@ export function power(value: string): string {
   const fixed = Math.abs(n).toFixed(2);
   return `\u2066${n < 0 ? `−${fixed}` : n > 0 ? `+${fixed}` : fixed}\u2069`;
 }
+
+/** What a bag or order line's item is, short: "−2.00", "52-18-145", "C · 12 mm" (left to right in Arabic too, as
+ * power() above); a lens without power says so. */
+export const itemLabel = (line: { item_label: string }, lensPower?: string, noPower = "") =>
+  lensPower === "0" ? noPower : `\u2066${line.item_label}\u2069`;
+
+/** "10 mm, 12 mm": each value isolated, so a list of Latin measurements keeps its order inside Arabic; a number and its
+ * unit stay on one line. */
+export const listOf = (lang: Locale, values: string[]) =>
+  values.map((v) => `\u2068${v.replace(/(\d) /g, "$1\u00a0")}\u2069`).join(lang === "ar" ? "، " : ", ");
+
+/** Arabic-Indic and Persian digits (an Arabic keyboard) as 0-9, as the API reads them. */
+export const latinDigits = (raw: string) =>
+  raw.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) & 0xf));
+
+/** A WhatsApp chat with the store, the message ready to send; "" when Settings has no number (the link hides). */
+export const whatsappLink = (number: string, text: string) => {
+  const digits = number.replace(/\D/g, "");
+  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : "";
+};
+
+/** The payment methods staff switched on that this browser can use: Apple Pay only where Safari offers it, no
+ * Google Pay on an iPhone or iPad. A wallet the device can't use would end on the payment page with nothing to pay
+ * with. Run in the browser (before then, every method). */
+export function onThisDevice<T extends string>(methods: T[]): T[] {
+  if (typeof window === "undefined") return methods;
+  const apple = "ApplePaySession" in window;
+  const ios =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+  return methods.filter((m) => (m === "apple_pay" ? apple : m === "google_pay" ? !ios : true));
+}

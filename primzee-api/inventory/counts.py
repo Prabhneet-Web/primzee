@@ -9,20 +9,28 @@ from django.utils.translation import gettext as _
 
 from core.errors import ApiError
 from inventory import services as stock
-from inventory.models import InventoryLot, InventoryMovement, StockCount, StockCountLine
+from inventory.models import WALK, InventoryLot, InventoryMovement, StockCount, StockCountLine
 
 
-def start(product_ids: list[int], note: str = "", by=None) -> StockCount:
-    """Every batch of these products with boxes on the shelf (recalled ones are counted too: they're still there)."""
-    lots = list(
-        InventoryLot.objects.filter(
-            inventory_item__sku__variant__product_id__in=product_ids, quantity_on_hand__gt=0
-        ).order_by("inventory_item__sku__sku_code", "expiry_date", "pk")
-    )
-    if not lots:
-        raise ApiError("nothing_to_count", _("These products have no boxes on the shelf to count."), 409)
+def start(product_ids: list[int], note: str = "", by=None, warehouse=None, aisle: str = "") -> StockCount:
+    """Every batch row with boxes on the shelf, of these products and/or in this warehouse (and aisle), in shelf
+    order. Recalled ones are counted too: they're still there."""
+    lots = InventoryLot.objects.filter(quantity_on_hand__gt=0)
+    if product_ids:
+        lots = lots.filter(inventory_item__sku__variant__product_id__in=product_ids)
+    if warehouse is not None:
+        lots = lots.filter(inventory_item__warehouse=warehouse)
+        if aisle:
+            lots = lots.filter(shelf__aisle=aisle)
+    if not product_ids and warehouse is None:
+        raise ApiError("nothing_to_count", _("Choose products or a warehouse to count."))
+    if not lots.exists():
+        raise ApiError("nothing_to_count", _("There are no boxes on the shelf to count there."), 409)
+    lots = lots.order_by("inventory_item__warehouse_id", *WALK, "inventory_item__sku__sku_code", "expiry_date", "pk")
     with transaction.atomic():
-        count = StockCount.objects.create(note=note, created_by=by)
+        count = StockCount.objects.create(
+            note=note, created_by=by, warehouse=warehouse, aisle=aisle if warehouse else ""
+        )
         StockCountLine.objects.bulk_create(
             StockCountLine(stock_count=count, inventory_lot=lot, expected=lot.quantity_on_hand) for lot in lots
         )
@@ -46,6 +54,13 @@ def add_batch(count: StockCount, lot: InventoryLot) -> StockCountLine:
     products = set(
         count.lines.values_list("inventory_lot__inventory_item__sku__variant__product_id", flat=True).distinct()
     )
+    if count.warehouse_id and lot.inventory_item.warehouse_id != count.warehouse_id:
+        raise ApiError(
+            "not_in_count",
+            _("Batch %(lot)s is in another warehouse. Count it in a count of that warehouse.")
+            % {"lot": lot.lot_number},
+            409,
+        )
     if lot.inventory_item.sku.variant.product_id not in products:
         raise ApiError(
             "not_in_count",
@@ -62,11 +77,13 @@ def empty_batches(count: StockCount):
     """Batches of the counted products the count doesn't list (the system holds none of them)."""
     products = count.lines.values_list("inventory_lot__inventory_item__sku__variant__product_id", flat=True)
     listed = count.lines.values_list("inventory_lot_id", flat=True)
+    rows = InventoryLot.objects.filter(inventory_item__sku__variant__product_id__in=products)
+    if count.warehouse_id:
+        rows = rows.filter(inventory_item__warehouse_id=count.warehouse_id)
     return (
-        InventoryLot.objects.filter(inventory_item__sku__variant__product_id__in=products)
-        .exclude(pk__in=listed)
-        .select_related("inventory_item__sku")
-        .order_by("inventory_item__sku__sku_code", "-expiry_date")
+        rows.exclude(pk__in=listed)
+        .select_related("inventory_item__sku", "inventory_item__warehouse", "shelf")
+        .order_by("inventory_item__sku__sku_code", "-expiry_date", *WALK)
     )
 
 

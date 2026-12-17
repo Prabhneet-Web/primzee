@@ -71,11 +71,15 @@ def test_product_detail_has_shades_skus_and_capped_stock(api, django_assert_max_
         response = api.get(f"{PRODUCTS}/puralenses-olive-story")
     product = response.json()
     assert response["Cache-Control"] == "public, max-age=60"
-    assert product["category"] == {
-        "category_slug": "coloured-lenses",
-        "category_name": "Coloured Lenses",
-        "parent": {"category_slug": "contact-lenses", "category_name": "Contact Lenses"},
-    }
+    category = product["category"]
+    assert (category["category_slug"], category["category_name"], category["parent"]) == (
+        "coloured-lenses",
+        "Lenses",
+        None,
+    )
+    assert (
+        category["product_kind"] == "lenses" and category["can_reorder"] and "unopened" in category["return_condition"]
+    )
     olive = product["variants"][0]
     assert olive["variant_code"] == "PRZ-OLS-OLIVEGRE" and len(olive["skus"]) == 24
     by_power = {s["attributes"]["lens_power"]: s for s in olive["skus"]}
@@ -108,9 +112,9 @@ def test_filters_offer_only_options_in_use_with_counts(api):
 
 def test_categories_banners_and_app_config(api, settings):
     tree = api.get("/api/v1/store/categories").json()
-    assert tree[0]["category_slug"] == "contact-lenses" and tree[0]["children"][0]["category_slug"] == "coloured-lenses"
+    assert [(c["category_slug"], c["product_count"], c["children"]) for c in tree] == [("coloured-lenses", 10, [])]
     strip = api.get("/api/v1/store/banners", {"placement": "home_strip"}, HTTP_ACCEPT_LANGUAGE="ar").json()
-    assert strip[0]["banner_title"].startswith("استخدم الرمز PRIMZEE10")
+    assert strip[0]["banner_title"].startswith("استخدمي الرمز PRIMZEE10")
     config = api.get("/api/v1/store/app-config").json()
     assert config["vto"] == {"sdk_url": f"{settings.VTO_BASE_URL}/v1/sdk.js", "client_code": "primzee"}
     assert "cash_on_delivery" in config["payment_methods"] and config["sign_in"]["google"] is False

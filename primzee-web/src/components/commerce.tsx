@@ -7,14 +7,14 @@ import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { cartToken, client, hasSession, messageOf, type Cart, type Me } from "@/lib/client";
-import { money, power, t } from "@/lib/format";
+import { itemLabel, money, power, t } from "@/lib/format";
 
-import { LensSvg } from "./illustrations";
+import { ItemPic } from "./illustrations";
 import { useShop } from "./providers";
 import { Icon, Rich } from "./ui";
 
 export type SignInOptions = { google: boolean; apple: boolean; whatsapp: boolean };
-type Line = { sku_code: string; quantity: number };
+type Line = { sku_code: string; quantity: number; lenses?: components["schemas"]["LensesInputRequest"] };
 type WalletSummary = components["schemas"]["Wallet"];
 export type Reorder = number; // subscribe & reorder: remind every N days
 
@@ -29,10 +29,16 @@ type Commerce = {
   bagOpen: boolean;
   openBag: () => void;
   add: (lines: Line[], from?: Element | null, reorderEveryDays?: Reorder, fromTryOn?: boolean) => Promise<boolean>;
-  update: (sku: string, quantity: number, replaceWith?: string, reorder?: Reorder | null) => Promise<void>;
-  remove: (sku: string) => Promise<void>;
+  // `key` is the line's line_key: its SKU code, or for glasses with prescription lenses "SKU~line".
+  update: (key: string, quantity: number, replaceWith?: string, reorder?: Reorder | null) => Promise<void>;
+  /** The stepper: the number shows at once; see `setQuantity` in the provider. */
+  setQuantity: (key: string, quantity: number) => void;
+  wanted: Record<string, number>;
+  remove: (key: string) => Promise<void>;
   setCoupon: (code: string | null) => Promise<string>;
   signIn: SignInOptions;
+  /** How shoppers get messages now ("email", "whatsapp"); empty: none yet, so nothing promises a message. */
+  channels: string[];
   // Choices staff set in PRIMZEE Admin › Settings › Lists (days).
   reorderDays: number[];
   reminderDays: number[];
@@ -73,6 +79,7 @@ export function CommerceProvider({
   lang,
   d,
   signIn,
+  channels,
   reorderDays,
   reminderDays,
   children,
@@ -80,6 +87,7 @@ export function CommerceProvider({
   lang: Locale;
   d: Dictionary["bag"];
   signIn: SignInOptions;
+  channels: string[];
   reorderDays: number[];
   reminderDays: number[];
   children: ReactNode;
@@ -203,12 +211,83 @@ export function CommerceProvider({
     [toast, d.failed],
   );
 
-  const remove = useCallback(async (sku: string) => {
-    const { data } = await client.DELETE("/api/v1/store/cart/items/{sku_code}", {
-      params: { path: { sku_code: sku } },
-    });
-    if (data) setBag(data);
-  }, []);
+  // Quick clicks on + add up, as in the app: the number shows at once (`wanted`), and each line sends its changes
+  // one at a time, always the newest (clicks while one is on its way become one more request). Before, two quick
+  // clicks both sent "one more than now" and the second was lost.
+  const [wanted, setWanted] = useState<Record<string, number>>({});
+  const wantedNow = useRef<Record<string, number>>({});
+  const sending = useRef(new Set<string>());
+  const setQuantity = useCallback(
+    (sku: string, quantity: number) => {
+      const done = (n: number) => {
+        if (wantedNow.current[sku] !== n) return;
+        const rest = { ...wantedNow.current };
+        delete rest[sku];
+        wantedNow.current = rest;
+        setWanted(rest);
+      };
+      wantedNow.current = { ...wantedNow.current, [sku]: quantity };
+      setWanted(wantedNow.current);
+      if (sending.current.has(sku)) return;
+      sending.current.add(sku);
+      void (async () => {
+        for (let n = wantedNow.current[sku]; n !== undefined; n = wantedNow.current[sku]) {
+          const { data, error } = await client.PATCH("/api/v1/store/cart/items/{sku_code}", {
+            params: { path: { sku_code: sku } },
+            body: { quantity: n },
+          });
+          if (data) {
+            setBag(data);
+            done(n);
+          } else {
+            toast(messageOf(error, d.failed)); // refused (the last boxes just sold…): the bag as the API holds it
+            done(wantedNow.current[sku]);
+          }
+        }
+        sending.current.delete(sku);
+      })();
+    },
+    [toast, d.failed],
+  );
+
+  // Removed at once, with Undo on the toast (it puts the same boxes back), as in the app.
+  const remove = useCallback(
+    async (key: string) => {
+      const line = bag?.lines.find((l) => l.line_key === key);
+      const { data } = await client.DELETE("/api/v1/store/cart/items/{sku_code}", {
+        params: { path: { sku_code: key } },
+      });
+      if (!data) return;
+      setBag(data);
+      const lenses = line?.lenses;
+      if (line)
+        toast(t(d.removed, { name: line.product_name }), {
+          label: d.undo,
+          run: () =>
+            void add(
+              [
+                {
+                  sku_code: line.sku_code,
+                  quantity: line.quantity,
+                  ...(lenses?.prescription_id
+                    ? {
+                        lenses: {
+                          use: lenses.use as components["schemas"]["LensUseEnum"],
+                          package_id: lenses.package_id,
+                          extra_ids: lenses.extra_ids,
+                          prescription_id: lenses.prescription_id,
+                        },
+                      }
+                    : {}),
+                },
+              ],
+              null,
+              line.reorder_every_days ?? undefined,
+            ),
+        });
+    },
+    [bag, add, toast, d.removed, d.undo],
+  );
 
   const setCoupon = useCallback(
     async (code: string | null) => {
@@ -237,9 +316,12 @@ export function CommerceProvider({
       openBag: () => setBagOpen(true),
       add,
       update,
+      setQuantity,
+      wanted,
       remove,
       setCoupon,
       signIn,
+      channels,
       reorderDays,
       reminderDays,
     }),
@@ -254,9 +336,12 @@ export function CommerceProvider({
       bagOpen,
       add,
       update,
+      setQuantity,
+      wanted,
       remove,
       setCoupon,
       signIn,
+      channels,
       reorderDays,
       reminderDays,
     ],
@@ -278,6 +363,35 @@ export function CommerceProvider({
   );
 }
 
+/** The bag's way to checkout. It waits while a line can't be bought (sold out, or its category switched off): the line
+ *  says to remove it, and the order would be refused at the very last step. */
+export function ToCheckout({
+  lang,
+  d,
+  lines,
+  onClick,
+}: {
+  lang: Locale;
+  d: Dictionary["bag"];
+  lines: CartLine[];
+  onClick?: () => void;
+}) {
+  const label = (
+    <>
+      <Icon name="lock" size={16} /> {d.checkout}
+    </>
+  );
+  return lines.some((l) => l.quantity_available === 0) ? (
+    <button type="button" className="btn btn--block" disabled>
+      {label}
+    </button>
+  ) : (
+    <Link className="btn btn--block" href={`/${lang}/checkout`} onClick={onClick}>
+      {label}
+    </Link>
+  );
+}
+
 /** Signed in with credit: checkout uses the wallet by itself, so say so before they get there. */
 export function WalletNote({ lang, d }: { lang: Locale; d: Dictionary["bag"] }) {
   const { wallet } = useCommerce();
@@ -287,7 +401,9 @@ export function WalletNote({ lang, d }: { lang: Locale; d: Dictionary["bag"] }) 
     <p className="walletnote">
       <Icon name="wallet" size={18} />
       <span>
-        {t(d.walletApplied, { amount: money(wallet.balance, lang) })}
+        {Number(wallet.balance) < Number(wallet.min_use)
+          ? t(d.walletBelowMin, { amount: money(wallet.balance, lang), least: money(wallet.min_use, lang) })
+          : t(d.walletApplied, { amount: money(wallet.balance, lang) })}
         {soon && (
           <b>
             {" "}
@@ -387,7 +503,9 @@ export function LineItem({
   update: Commerce["update"];
   remove: Commerce["remove"];
 }) {
-  const { reorderDays } = useCommerce();
+  const { reorderDays, setQuantity, wanted, channels } = useCommerce();
+  const quantity = wanted[line.line_key] ?? line.quantity;
+  const lenses = line.product_kind === "lenses";
   return (
     <div className={`line${compact ? " line--sm" : ""}`}>
       <Link
@@ -395,7 +513,7 @@ export function LineItem({
         href={`/${lang}/p/${line.product_slug}?shade=${line.variant_code}`}
         aria-label={line.product_name}
       >
-        <LensSvg hex={line.color_hex} />
+        <ItemPic kind={line.product_kind} hex={line.color_hex} image={line.image_url} />
       </Link>
       <div>
         <div className="line__top">
@@ -403,61 +521,89 @@ export function LineItem({
             <span className="brandtag">{line.brand_name}</span>
             {line.product_name}
           </h3>
-          <span className="price">{money(line.line_total, lang)}</span>
+          <span className="price">{money(Number(line.unit_price) * line.quantity, lang)}</span>
         </div>
         <p className="line__meta">
-          {line.attributes.pack_quantity ? `${t(d.lensesPerBox, { n: line.attributes.pack_quantity })} · ` : ""}
+          {line.attributes.pack_quantity
+            ? `${t(d.lensesPerBox, { n: line.attributes.pack_quantity })} · `
+            : lenses
+              ? ""
+              : `${line.variant_name} · ${itemLabel(line)} · `}
           {t(d.each, { price: money(line.unit_price, lang) })}
         </p>
-        <Suspense fallback={<div className="cfg" />}>
-          <LineConfig line={line} d={d} update={update} />
-        </Suspense>
-        <label className="cfg__reorder">
-          <span>{d.reorderLabel}</span>
-          <span className="select">
-            <select
-              value={line.reorder_every_days ?? ""}
-              onChange={(e) =>
-                update(
-                  line.sku_code,
-                  line.quantity,
-                  undefined,
-                  e.target.value ? (Number(e.target.value) as Reorder) : null,
-                )
-              }
-            >
-              <option value="">{d.oneTime}</option>
-              {[...new Set([...reorderDays, ...(line.reorder_every_days ? [line.reorder_every_days] : [])])].map(
-                (n) => (
-                  <option key={n} value={n}>
-                    {t(d.reorderEvery, { n })}
-                  </option>
-                ),
-              )}
-            </select>
-          </span>
-        </label>
+        {line.lenses && (
+          <p className="line__meta">
+            {t(d.withLenses, {
+              lenses: [line.lenses.package_name, line.lenses.lens_index, ...line.lenses.extras].join(" · "),
+            })}
+            {line.lenses.prescription_name &&
+              ` · ${t(d.lensesFor, { name: `\u2068${line.lenses.prescription_name}\u2069` })}`}
+          </p>
+        )}
+        {line.lenses?.problem && (
+          <p className="field__err" role="status">
+            {line.lenses.problem}
+          </p>
+        )}
+        {line.quantity_available === 0 && (
+          <p className="field__err" role="status">
+            {d.unavailable}
+          </p>
+        )}
+        {/* Glasses, lashes: another size or colour is picked on its page (the photo links there). */}
+        {lenses && (
+          <Suspense fallback={<div className="cfg" />}>
+            <LineConfig line={line} d={d} update={update} />
+          </Suspense>
+        )}
+        {((channels.length > 0 && line.can_reorder) || line.reorder_every_days) && (
+          <label className="cfg__reorder">
+            <span>{d.reorderLabel}</span>
+            <span className="select">
+              <select
+                value={line.reorder_every_days ?? ""}
+                onChange={(e) =>
+                  update(
+                    line.line_key,
+                    line.quantity,
+                    undefined,
+                    e.target.value ? (Number(e.target.value) as Reorder) : null,
+                  )
+                }
+              >
+                <option value="">{d.oneTime}</option>
+                {[...new Set([...reorderDays, ...(line.reorder_every_days ? [line.reorder_every_days] : [])])].map(
+                  (n) => (
+                    <option key={n} value={n}>
+                      {t(d.reorderEvery, { n })}
+                    </option>
+                  ),
+                )}
+              </select>
+            </span>
+          </label>
+        )}
         <div className="line__actions">
           <div className={`stepper${compact ? " stepper--sm" : ""}`}>
             <button
               type="button"
               aria-label={d.decrease}
-              disabled={line.quantity <= 1}
-              onClick={() => update(line.sku_code, line.quantity - 1)}
+              disabled={quantity <= 1}
+              onClick={() => setQuantity(line.line_key, quantity - 1)}
             >
               <Icon name="minus" size={14} />
             </button>
-            <output aria-live="polite">{line.quantity}</output>
+            <output aria-live="polite">{quantity}</output>
             <button
               type="button"
               aria-label={d.increase}
-              disabled={line.quantity >= Math.min(20, line.quantity_available)}
-              onClick={() => update(line.sku_code, line.quantity + 1)}
+              disabled={quantity >= Math.min(20, line.quantity_available)}
+              onClick={() => setQuantity(line.line_key, quantity + 1)}
             >
               <Icon name="plus" size={14} />
             </button>
           </div>
-          <button type="button" className="textbtn textbtn--danger" onClick={() => remove(line.sku_code)}>
+          <button type="button" className="textbtn textbtn--danger" onClick={() => remove(line.line_key)}>
             <Icon name="close" size={16} /> {d.remove}
           </button>
         </div>
@@ -521,7 +667,7 @@ function BagDrawer({
         <div className="drawer__body" data-lenis-prevent>
           {bag && bag.lines.length ? (
             bag.lines.map((line) => (
-              <LineItem key={line.sku_code} lang={lang} d={d} line={line} update={update} remove={remove} compact />
+              <LineItem key={line.line_key} lang={lang} d={d} line={line} update={update} remove={remove} compact />
             ))
           ) : (
             <div className="drawer__empty">
@@ -543,9 +689,7 @@ function BagDrawer({
             </div>
             <p className="note">{d.note}</p>
             <WalletNote lang={lang} d={d} />
-            <Link className="btn btn--block" href={`/${lang}/checkout`} onClick={onClose}>
-              <Icon name="lock" size={16} /> {d.checkout}
-            </Link>
+            <ToCheckout lang={lang} d={d} lines={bag.lines} onClick={onClose} />
             <Link className="link" href={`/${lang}/bag`} onClick={onClose}>
               {d.viewFull}
             </Link>

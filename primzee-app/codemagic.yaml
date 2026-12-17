@@ -1,0 +1,88 @@
+# Store builds for the PRIMZEE shopper app. A tag `app-v1.0.0+2` (from `make release`) builds both stores.
+# Codemagic → Team → Environment variables, group `primzee_app`: API_URL, SITE_URL, VTO_URL (the live addresses).
+# Signing: the Android upload keystore `primzee_upload_keystore`, the App Store Connect key `primzee_asc_key`,
+# and the Google Play service account in group `google_play` (LAUNCH.md).
+workflows:
+  android-release:
+    name: Android → Play closed testing
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    working_directory: primzee-app
+    environment:
+      flutter: 3.47.6
+      java: 17
+      android_signing:
+        - primzee_upload_keystore
+      groups:
+        - primzee_app
+        - google_play
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: 'app-v*'
+          include: true
+    scripts:
+      - name: Write key.properties for Gradle signing
+        script: |
+          echo "storePassword=$CM_KEYSTORE_PASSWORD" > android/key.properties
+          echo "keyPassword=$CM_KEY_PASSWORD" >> android/key.properties
+          echo "keyAlias=$CM_KEY_ALIAS" >> android/key.properties
+          echo "storeFile=$CM_KEYSTORE_PATH" >> android/key.properties
+      - name: Get packages
+        script: flutter pub get
+      - name: Check
+        script: flutter analyze && flutter test
+      - name: Build AAB
+        script: |
+          flutter build appbundle --release --obfuscate --split-debug-info=build/symbols \
+            --dart-define=API_URL=$API_URL --dart-define=SITE_URL=$SITE_URL --dart-define=VTO_URL=$VTO_URL
+    artifacts:
+      - build/app/outputs/bundle/release/*.aab
+      - build/app/outputs/mapping/release/mapping.txt
+      - build/symbols/**
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: alpha # closed testing
+        submit_as_draft: true
+
+  ios-release:
+    name: iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    working_directory: primzee-app
+    integrations:
+      app_store_connect: primzee_asc_key
+    environment:
+      flutter: 3.47.6
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.primzee.app
+      groups:
+        - primzee_app
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: 'app-v*'
+          include: true
+    scripts:
+      - name: Get packages
+        script: flutter pub get
+      - name: Signing files
+        script: xcode-project use-profiles
+      - name: Build IPA
+        script: |
+          flutter build ipa --release --obfuscate --split-debug-info=build/symbols \
+            --export-options-plist=/Users/builder/export_options.plist \
+            --dart-define=API_URL=$API_URL --dart-define=SITE_URL=$SITE_URL --dart-define=VTO_URL=$VTO_URL
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/symbols/**
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

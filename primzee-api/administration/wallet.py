@@ -5,8 +5,10 @@ goodwill credit; orders.refund to pay refund or top-up credit back to how the cu
 from datetime import timedelta
 from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import Count, F, Min, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
@@ -14,6 +16,7 @@ from rest_framework.response import Response
 
 from administration.people import _page
 from administration.reports import _csv, _period
+from administration.search import phone_part
 from administration.staff import StaffView, audit, permission_codes
 from core.errors import ApiError
 from identity.models import User
@@ -24,6 +27,7 @@ from wallet.models import GIVEN, SPEND_ORDER, CreditRequest, WalletLot, WalletTr
 
 class WalletLotSerializer(serializers.ModelSerializer):
     can_pay_back = serializers.SerializerMethodField(help_text="Refund or top-up credit left, paid by card or cash")
+    pays_back_by_bank = serializers.SerializerMethodField(help_text="From a cash order: paying back needs a bank IBAN")
 
     class Meta:
         model = WalletLot
@@ -37,10 +41,15 @@ class WalletLotSerializer(serializers.ModelSerializer):
             "note",
             "created_at",
             "can_pay_back",
+            "pays_back_by_bank",
         ]
 
     def get_can_pay_back(self, lot) -> bool:
         return lot.lot_status == "active" and lot.balance_amount > 0 and services.paid_with(lot) is not None
+
+    def get_pays_back_by_bank(self, lot) -> bool:
+        payment = services.paid_with(lot)
+        return payment is not None and payment.payment_method == "cash_on_delivery"
 
 
 class TransactionSerializer(serializers.Serializer):
@@ -114,16 +123,27 @@ def _wallet(user) -> dict:
 
 
 class WalletAdjustInput(serializers.Serializer):
-    amount = serializers.DecimalField(
-        max_digits=12, decimal_places=3, help_text="Positive adds; negative takes back promo and goodwill credit"
+    amount = serializers.DecimalField(  # whole dirhams: a card gateway can't refund or charge less
+        max_digits=11, decimal_places=2, help_text="Positive adds; negative takes back promo and goodwill credit"
     )
     note = serializers.CharField(max_length=255, help_text="Why: the customer sees it.")
     expires_on = serializers.DateField(required=False, allow_null=True, help_text="Added credit only")
 
     def validate_amount(self, value: Decimal) -> Decimal:
         if value == 0:
-            raise serializers.ValidationError("Enter an amount to add (e.g. 50) or remove (e.g. -50).")
+            raise serializers.ValidationError(_("Enter an amount to add (e.g. 50) or remove (e.g. -50)."))
         return value
+
+    def validate_expires_on(self, value):
+        if value is not None and value <= timezone.localdate():  # it would be gone before the customer saw it
+            raise serializers.ValidationError(_("Pick a day after today, or leave it empty."))
+        return value
+
+
+def closed(user) -> None:
+    """Credit or points for an account that's closed (erased or switched off) could never be used."""
+    if not user.is_active:
+        raise ApiError("account_closed", _("This customer's account is closed, so nothing can be added to it."), 409)
 
 
 class CustomerWalletView(StaffView):
@@ -136,24 +156,48 @@ class CustomerWalletView(StaffView):
     @extend_schema(request=WalletAdjustInput, responses=CustomerWalletSerializer, tags=["admin"])
     def post(self, request, user_id: int):
         """Add credit (goodwill, with an optional expiry) or take back promo and goodwill credit. Audited."""
-        user = get_object_or_404(User, pk=user_id, is_staff=False)
         data = WalletAdjustInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        if v["amount"] > 0 and needs_second_person(v["amount"]):
-            asked = CreditRequest.objects.create(
-                user=user, amount=v["amount"], note=v["note"], expires_on=v.get("expires_on"), requested_by=request.user
-            )
-            audit(request, "wallet.credit_requested", user, {"amount": str(v["amount"]), "request": asked.pk})
-            return Response(CustomerWalletSerializer(_wallet(user)).data, status=202)
-        if v["amount"] > 0:
-            services.credit(
-                user, "goodwill", v["amount"], expires_on=v.get("expires_on"), note=v["note"], by=request.user
-            )
-        else:
-            services.adjust(user, -v["amount"], v["note"], request.user)
-        audit(request, "wallet.adjust", user, {"amount": str(v["amount"]), "note": v["note"]})
+        with transaction.atomic():
+            # The customer row is locked, so credit split into pieces sent at once is counted one after the other.
+            user = get_object_or_404(User.objects.select_for_update(), pk=user_id, is_staff=False)
+            if v["amount"] > 0:
+                closed(user)
+            # Credit split into small pieces still adds up: what this customer was given, or is waiting for a second
+            # person, in the last day counts too.
+            since = timezone.now() - timedelta(days=1)
+            given = WalletLot.objects.filter(user=user, source="goodwill", created_at__gte=since).aggregate(
+                n=Sum("initial_amount")
+            )["n"] or Decimal(0)
+            waiting = CreditRequest.objects.filter(user=user, decided_at__isnull=True, created_at__gte=since).aggregate(
+                n=Sum("amount")
+            )["n"] or Decimal(0)
+            if v["amount"] > 0 and needs_second_person(v["amount"] + given + waiting):
+                asked = CreditRequest.objects.create(
+                    user=user,
+                    amount=v["amount"],
+                    note=v["note"],
+                    expires_on=v.get("expires_on"),
+                    requested_by=request.user,
+                )
+                audit(request, "wallet.credit_requested", user, {"amount": str(v["amount"]), "request": asked.pk})
+                return Response(CustomerWalletSerializer(_wallet(user)).data, status=202)
+            if v["amount"] > 0:
+                services.credit(
+                    user, "goodwill", v["amount"], expires_on=v.get("expires_on"), note=v["note"], by=request.user
+                )
+            else:
+                services.adjust(user, -v["amount"], v["note"], request.user)
+            audit(request, "wallet.adjust", user, {"amount": str(v["amount"]), "note": v["note"]})
         return Response(CustomerWalletSerializer(_wallet(user)).data)
+
+
+class PayBackInput(serializers.Serializer):
+    refund_account_name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    refund_iban = serializers.CharField(
+        max_length=40, required=False, allow_blank=True, default="", help_text="Needed for credit from a cash order"
+    )
 
 
 class PayBackView(StaffView):
@@ -162,10 +206,20 @@ class PayBackView(StaffView):
 
     permissions = {"POST": "orders.refund"}
 
-    @extend_schema(request=None, responses=CustomerWalletSerializer, tags=["admin"])
+    @extend_schema(request=PayBackInput, responses=CustomerWalletSerializer, tags=["admin"])
     def post(self, request, lot_id: int):
+        from orders.views import valid_iban
+
         lot = get_object_or_404(WalletLot, pk=lot_id)
-        refund = services.pay_back(lot, request.user)
+        data = PayBackInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        name, typed = " ".join(data.validated_data["refund_account_name"].split()), data.validated_data["refund_iban"]
+        iban = valid_iban(typed)
+        if typed and not iban:
+            raise serializers.ValidationError(
+                {"refund_iban": [_("Enter a valid IBAN, like QA58 DOHB 0000 1234 5678 90AB CDEF G.")]}
+            )
+        refund = services.pay_back(lot, request.user, (name, iban))
         audit(request, "wallet.withdraw", lot, {"refund": refund.pk, "amount": str(refund.refund_amount)})
         return Response(CustomerWalletSerializer(_wallet(lot.user)).data)
 
@@ -339,7 +393,7 @@ class WalletsView(StaffView):
                 Q(user__first_name__icontains=q)
                 | Q(user__last_name__icontains=q)
                 | Q(user__email__icontains=q)
-                | Q(user__phone_number__contains=q)
+                | Q(user__phone_number__contains=phone_part(q))
             )
         if (source := p.get("source")) in SPEND_ORDER:
             rows = rows.filter(user__in=services.usable().filter(source=source).values("user"))
@@ -445,7 +499,6 @@ class DecideView(StaffView):
     @extend_schema(tags=["admin"], request=DecideInput, responses=CreditRequestSerializer)
     def post(self, request, request_id: int):
         from django.db import transaction
-        from django.utils import timezone
 
         data = DecideInput(data=request.data)
         data.is_valid(raise_exception=True)
@@ -462,6 +515,14 @@ class DecideView(StaffView):
                     _("You asked for this credit, so someone else must approve it."),
                     409,
                 )
+            if data.validated_data["approve"]:
+                closed(asked.user)
+                if asked.expires_on and asked.expires_on <= timezone.localdate():
+                    raise ApiError(
+                        "expiry_passed",
+                        _("This credit's expiry date has passed. Reject it and ask again with a later date."),
+                        409,
+                    )
             asked.approved, asked.decided_by, asked.decided_at = (
                 data.validated_data["approve"],
                 request.user,

@@ -1,0 +1,26 @@
+{
+  // PRIMZEE app in VS Code (Run and Debug). The Simulator reaches the API on this Mac at localhost; a real phone on
+  // the same Wi-Fi reaches it by the Mac's Bonjour name. Start the API with `runserver 0.0.0.0:8000` for phones.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "PRIMZEE app (Simulator)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "primzee-app",
+      "program": "lib/main.dart"
+    },
+    {
+      "name": "PRIMZEE app (my phone)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "primzee-app",
+      "program": "lib/main.dart",
+      "args": [
+        "--dart-define=API_URL=http://Prabhneets-Mac-mini.local:8000",
+        "--dart-define=SITE_URL=http://Prabhneets-Mac-mini.local:3000",
+        "--dart-define=VTO_URL=http://Prabhneets-Mac-mini.local:5180"
+      ]
+    }
+  ]
+}

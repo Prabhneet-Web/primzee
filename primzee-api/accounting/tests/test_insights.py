@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from django.db.models import F
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -11,6 +12,7 @@ from accounting.analytics import year_before
 from accounting.models import Expense, Supplier
 from accounting.tests.test_analytics import ACC, cod, deliver
 from administration.tests.test_admin_orders import client_for, staff
+from administration.tests.test_admin_returns import BANK
 from identity.models import User
 from inventory.models import InventoryItem, InventoryLot
 from orders import services
@@ -75,10 +77,12 @@ def test_operations_time_deliveries_and_count_returns_areas_and_left_bags(api):
     deliver(admin, slow)
     Order.objects.filter(pk=order.pk).update(placed_at=timezone.now() - timedelta(hours=26))
     # Standard delivery promises 5 days: one taken 8 days ago arrived late, one still waiting is late now.
-    Order.objects.filter(pk__in=[slow.pk, waiting.pk]).update(placed_at=timezone.now() - timedelta(days=8))
+    Order.objects.filter(pk__in=[slow.pk, waiting.pk]).update(
+        placed_at=timezone.now() - timedelta(days=8), promised_by=F("promised_by") - timedelta(days=8)
+    )
     asked = api.post(
         f"/api/v1/store/orders/{order.order_number}/returns",
-        {"items": [{"sku_code": SKU, "quantity": 1}], "reason_code": "comfort", "unopened": True},
+        {"items": [{"sku_code": SKU, "quantity": 1}], "reason_code": "comfort", "unopened": True, **BANK},
         format="json",
         HTTP_X_ORDER_TOKEN=services.order_token(order),
     )
@@ -188,7 +192,7 @@ def test_each_table_downloads_and_unknown_ones_are_refused():
         ("marketing", "campaigns", "From,Orders,Sales (QAR),New customers,Spend (QAR)"),
         ("operations", "speed", "Delivery,Orders,On time %"),
         ("operations", "late", "Order,Status,Delivery,Promised by"),
-        ("reorder", "csv", "SKU,Product,Shade,Power"),
+        ("reorder", "csv", "SKU,Product,Shade,Item"),
     ):
         got = finance.get(f"{ACC}/analytics/{path}", {**today, "export": table})
         assert got.status_code == 200 and got["Content-Type"].startswith("text/csv"), (path, table)

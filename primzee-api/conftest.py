@@ -23,6 +23,7 @@ def _isolated_cache(settings):
 def _plain_http(settings):
     """The test client speaks plain http; in production TLS ends at the proxy. Every other production setting stays."""
     settings.SECURE_SSL_REDIRECT = False
+    settings.WEB_REVALIDATE_URL = ""  # no real call to a website from .env (the content tests set their own)
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +31,15 @@ def _eager_tasks():
     from config.celery import app
 
     app.conf.task_always_eager = True
+
+
+@pytest.fixture(autouse=True)
+def _orders_without_whatsapp_check(monkeypatch):
+    """Live, every order needs its mobile confirmed by a WhatsApp code; tests about other things place plain guest
+    orders, so the check starts off here. Its own tests switch it on (orders/tests/test_orders.py)."""
+    from administration import store_settings
+
+    monkeypatch.setitem(store_settings.DEFAULTS, "verify_phone_for_orders", False)
 
 
 @pytest.fixture

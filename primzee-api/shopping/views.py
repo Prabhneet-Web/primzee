@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.db import transaction
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
@@ -11,7 +12,9 @@ from administration import store_settings
 from administration.store_settings import PAYMENT_METHODS
 from catalog.models import ProductVariant
 from catalog.serializers import ProductCardSerializer, attribute_value
+from core.errors import ApiError
 from core.i18n import localized
+from optical.models import LensUse
 from shopping import services
 from shopping.models import Cart, CartItem, ReorderPlan, Wishlist, WishlistItem
 from shopping.pricing import quote
@@ -20,9 +23,27 @@ from shopping.serializers import CartSerializer, CheckoutQuoteSerializer, cart_i
 CART_HEADER = "X-Cart-Token"
 
 
+class LensesInput(serializers.Serializer):
+    """Prescription lenses for a frame (signed-in shoppers: the prescription is saved in their account)."""
+
+    use = serializers.ChoiceField(LensUse.choices)
+    package_id = serializers.IntegerField()
+    extra_ids = serializers.ListField(child=serializers.IntegerField(), max_length=10, required=False, default=list)
+    prescription_id = serializers.IntegerField()
+
+
 class CartItemInput(serializers.Serializer):
     sku_code = serializers.CharField(max_length=60)
     quantity = serializers.IntegerField(min_value=1, max_value=services.MAX_PER_LINE)
+    lenses = LensesInput(required=False, help_text="Glasses only: made up with prescription lenses, a line of its own")
+
+
+def _lenses_user(request):
+    if not request.user.is_authenticated:
+        raise ApiError(
+            "sign_in_required", _("Sign in to add prescription lenses: your prescription is kept in your account."), 401
+        )
+    return request.user
 
 
 class ReorderInterval(serializers.IntegerField):
@@ -46,6 +67,7 @@ class AddItemsInput(serializers.Serializer):
 class UpdateItemInput(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1, max_value=services.MAX_PER_LINE)
     replace_with = serializers.CharField(max_length=60, required=False, help_text="Swap to another SKU (e.g. power).")
+    lenses = LensesInput(required=False, help_text="Change a frame's prescription lenses")
     reorder_every_days = ReorderInterval(
         required=False, allow_null=True, help_text="Change or (null) stop subscribe & reorder."
     )
@@ -117,26 +139,37 @@ class CartItemsView(StoreView):
     def post(self, request):
         data = AddItemsInput(data=request.data)
         data.is_valid(raise_exception=True)
-        cart = self.cart_for_write()
         v = data.validated_data
-        services.add_items(
-            cart, [(i["sku_code"], i["quantity"]) for i in v["items"]], v.get("reorder_every_days"), v["from_tryon"]
-        )
+        glasses = [i for i in v["items"] if i.get("lenses")]
+        user = _lenses_user(request) if glasses else None
+        cart = self.cart_for_write()
+        with transaction.atomic():
+            plain = [(i["sku_code"], i["quantity"]) for i in v["items"] if not i.get("lenses")]
+            if plain:
+                services.add_items(cart, plain, v.get("reorder_every_days"), v["from_tryon"])
+            for i in glasses:
+                services.add_glasses(cart, user, i["sku_code"], i["quantity"], i["lenses"], v["from_tryon"])
         return cart_response(request, cart, 201)
 
 
 class CartItemView(StoreView):
-    @extend_schema(request=UpdateItemInput, responses=CartSerializer, tags=["cart"])
+    @extend_schema(
+        request=UpdateItemInput,
+        responses=CartSerializer,
+        tags=["cart"],
+        description="`sku_code` is the line's `line_key` (a plain SKU code finds it too).",
+    )
     def patch(self, request, sku_code: str):
         data = UpdateItemInput(data=request.data)
         data.is_valid(raise_exception=True)
         cart = self.cart()
         if cart:
             v = data.validated_data
-            code = v.get("replace_with") or sku_code
-            services.update_item(cart, sku_code, v["quantity"], v.get("replace_with"))
-            if "reorder_every_days" in v:
-                services.set_reorder(cart, code, v["reorder_every_days"])
+            user = _lenses_user(request) if v.get("lenses") else None
+            with transaction.atomic():
+                line = services.update_item(cart, sku_code, v["quantity"], v.get("replace_with"), v.get("lenses"), user)
+                if "reorder_every_days" in v:
+                    services.set_reorder(line, v["reorder_every_days"])
         return cart_response(request, cart)
 
     @extend_schema(responses=CartSerializer, tags=["cart"])
@@ -153,7 +186,9 @@ class CartCouponView(StoreView):
         data = CouponInput(data=request.data)
         data.is_valid(raise_exception=True)
         cart = self.cart_for_write()
-        services.set_coupon(cart, data.validated_data["coupon_code"])
+        services.set_coupon(
+            cart, data.validated_data["coupon_code"], request.user if request.user.is_authenticated else None
+        )
         return cart_response(request, cart)
 
     @extend_schema(responses=CartSerializer, tags=["cart"])
@@ -244,7 +279,8 @@ class ReorderPlanItemSerializer(serializers.Serializer):
     product_name = serializers.SerializerMethodField()
     product_slug = serializers.CharField(source="sku.variant.product.product_slug")
     variant_name = serializers.SerializerMethodField()
-    lens_power = serializers.SerializerMethodField()
+    lens_power = serializers.SerializerMethodField(help_text="Apps before 1.1 read this; use item_label")
+    item_label = serializers.CharField(source="sku.item_label")
 
     def get_product_name(self, row) -> str:
         return localized(row.sku.variant.product, "product_name")
@@ -283,7 +319,7 @@ def _plans(user):
     from shopping.models import ReorderPlanItem
 
     rows = ReorderPlanItem.objects.select_related("sku__variant__product").prefetch_related(
-        Prefetch("sku__attribute_values", queryset=SkuAttributeValue.objects.select_related("attribute"))
+        Prefetch("sku__attribute_values", queryset=SkuAttributeValue.objects.select_related("attribute", "option"))
     )
     return (
         ReorderPlan.objects.filter(user=user)
@@ -398,6 +434,12 @@ class ReferralSerializer(serializers.Serializer):
     friends = serializers.IntegerField(help_text="Friends whose first order was delivered")
 
 
+class PointsOnTheWaySerializer(serializers.Serializer):
+    order_number = serializers.CharField()
+    points = serializers.IntegerField()
+    on = serializers.DateField(allow_null=True, help_text="The day they arrive; empty while a return is open")
+
+
 class RewardsSerializer(serializers.Serializer):
     enabled = serializers.BooleanField()
     balance = serializers.IntegerField()
@@ -411,6 +453,9 @@ class RewardsSerializer(serializers.Serializer):
     tiers = TierSerializer(many=True)
     history = PointsRowSerializer(many=True)
     referral = ReferralSerializer(allow_null=True)
+    pending = PointsOnTheWaySerializer(many=True, help_text="Delivered orders not final yet, soonest first")
+    pending_points = serializers.IntegerField()
+    expires_on = serializers.DateField(allow_null=True, help_text="When all the points go unless an order comes first")
 
 
 class RewardsView(APIView):
@@ -429,6 +474,7 @@ class RewardsView(APIView):
         user = request.user
         have, each = rewards.balance(user), Decimal(str(store_settings.get("point_value")))
         standing = rewards.standing(user)
+        coming = rewards.pending(user)
         code = rewards.referral_code(user) if rewards.enabled() else None
         return Response(
             RewardsSerializer(
@@ -444,6 +490,9 @@ class RewardsView(APIView):
                     "next_tier": standing.next_tier,
                     "tiers": RewardTier.objects.order_by("min_spend_12m", "pk"),
                     "history": user.points_entries.order_by("-created_at", "-pk")[:50],
+                    "pending": coming,
+                    "pending_points": sum(row["points"] for row in coming),
+                    "expires_on": rewards.expires_on(user, have),
                     "referral": code
                     and {
                         "code": code.coupon_code,

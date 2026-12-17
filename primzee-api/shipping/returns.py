@@ -4,6 +4,7 @@ Unopened boxes go back on the shelf in the lots they were shipped from (recall t
 Opened or damaged boxes are recorded and never re-enter stock.
 """
 
+from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
@@ -28,15 +29,32 @@ def _status(ret: Return, *allowed: str) -> None:
         )
 
 
-def approve(ret: Return) -> None:
-    _status(ret, "requested")
-    ret.return_status = "approved"
-    ret.save(update_fields=["return_status"])
+def _locked(ret: Return, *allowed: str) -> None:
+    """Re-read under a lock (call inside a transaction): pressed twice at once, or approved and rejected together, one
+    wins and the other finds the new state (one message to the shopper)."""
+    ret.refresh_from_db(from_queryset=Return.objects.select_for_update(of=("self",)))
+    _status(ret, *allowed)
+
+
+@transaction.atomic
+def approve(ret: Return, collect_on: date | None = None) -> None:
+    _locked(ret, "requested")
+    ret.return_status, ret.collect_on = "approved", collect_on
+    ret.save(update_fields=["return_status", "collect_on"])
     transaction.on_commit(lambda: notify(ret.order, "return.approved"))
 
 
+@transaction.atomic
+def collect_on(ret: Return, day: date | None) -> None:
+    """The day staff collect the boxes (or not known yet): the shopper sees it on the order page."""
+    _locked(ret, "approved")
+    ret.collect_on = day
+    ret.save(update_fields=["collect_on"])
+
+
+@transaction.atomic
 def reject(ret: Return) -> None:
-    _status(ret, "requested")
+    _locked(ret, "requested")
     ret.return_status, ret.resolved_at = "rejected", timezone.now()
     ret.save(update_fields=["return_status", "resolved_at"])
     transaction.on_commit(lambda: notify(ret.order, "return.rejected"))
@@ -45,15 +63,18 @@ def reject(ret: Return) -> None:
 def receive(ret: Return, conditions: dict[int, str], by=None) -> None:
     """The boxes are back: record each line's condition, restock the unopened ones, move the order on."""
     _status(ret, "approved")
-    items = list(ret.items.select_related("order_item"))
+    items = list(ret.items.select_related("order_item__lab_job"))
     if set(conditions) != {i.pk for i in items}:
         raise ApiError("conditions_missing", _("Record the condition of every returned line."))
     with transaction.atomic():
+        # Saved twice at once: the second waits here, then finds the return received (boxes restocked once).
+        ret.refresh_from_db(from_queryset=Return.objects.select_for_update(of=("self",)))
+        _status(ret, "approved")
         for item in items:
             item.item_condition = conditions[item.pk]
             item.save(update_fields=["item_condition"])
-            if item.item_condition != "unopened":
-                continue
+            if item.item_condition != "unopened" or hasattr(item.order_item, "lab_job"):
+                continue  # a frame cut for one person's prescription never goes back on the shelf
             left, lots = item.quantity, []
             for shipped in (
                 ShipmentItem.objects.filter(order_item=item.order_item).exclude(inventory_lot=None).order_by("pk")
@@ -99,13 +120,17 @@ def refund(ret: Return, by=None) -> list[Refund]:
     )
     if not paid:
         raise ApiError("nothing_paid", _("This order has no captured payment to refund."), 409)
-    left = sum(
-        (
-            i.order_item.line_total_amount / i.order_item.quantity * i.quantity
-            for i in ret.items.select_related("order_item")
-        ),
-        Decimal(0),
-    ).quantize(Decimal("0.001"))
+    # Each line's share is rounded on what's been refunded of it so far (cards are refunded in whole dirhams), so a
+    # line returned one box at a time adds up to exactly what it cost, never a dirham more.
+    refunded = ReturnItem.objects.filter(
+        return_request__refunds__in=Refund.objects.exclude(refund_status="failed")
+    ).exclude(return_request=ret)
+    left = Decimal(0)
+    for i in ret.items.select_related("order_item"):
+        line = i.order_item
+        before = refunded.filter(order_item=line).aggregate(n=Sum("quantity"))["n"] or 0
+        upto = (line.line_total_amount * (before + i.quantity) / line.quantity).quantize(Decimal("0.01"))
+        left += upto - (line.line_total_amount * before / line.quantity).quantize(Decimal("0.01"))
     made = []
     for payment in paid:
         back = (

@@ -1,6 +1,7 @@
 """Shopping domain: promotions and coupons, carts, wishlists (schema.sql @domain promotions + shopping)."""
 
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.postgres.functions import RandomUUID
@@ -9,6 +10,7 @@ from django.db.models import Q
 from django.db.models.functions import Now, Upper
 
 from core.models import Timestamped, in_choices
+from optical.models import LensUse
 
 
 class PromotionType(models.TextChoices):
@@ -108,18 +110,33 @@ class Cart(Timestamped):
 
 
 class CartItem(Timestamped):
-    """Prices are not stored here: they are read from skus at quote time."""
+    """Prices are not stored here: they are read from skus (and lens packages) at quote time.
+
+    With a lens package it is a frame made up with prescription lenses: a line of its own, as the same frame can be
+    in the bag twice, for two people or two uses."""
 
     cart = models.ForeignKey(Cart, on_delete=models.CASCADE, related_name="items")
     sku = models.ForeignKey("catalog.Sku", on_delete=models.CASCADE, related_name="+")
     quantity = models.IntegerField()
     reorder_every_days = models.PositiveSmallIntegerField(null=True, blank=True)  # "subscribe & reorder"
     from_tryon = models.BooleanField(default=False, db_default=False)  # added from the virtual try-on
+    lens_package = models.ForeignKey(
+        "optical.LensPackage", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    lens_use = models.CharField(max_length=12, choices=LensUse.choices, blank=True, default="", db_default="")
+    lens_extras = models.ManyToManyField(
+        "optical.LensExtra", blank=True, related_name="+", db_table="cart_item_lens_extras"
+    )
+    prescription = models.ForeignKey(
+        "identity.Prescription", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )  # gone when they delete it: the bag asks for another
 
     class Meta:
         db_table = "cart_items"
         constraints = [
-            models.UniqueConstraint(fields=["cart", "sku"], name="cart_items_cart_sku_unique"),
+            models.UniqueConstraint(
+                fields=["cart", "sku"], condition=Q(lens_package=None), name="cart_items_cart_sku_unique"
+            ),
             models.CheckConstraint(condition=Q(quantity__gte=1, quantity__lte=20), name="cart_items_quantity_range"),
             models.CheckConstraint(
                 # The offered intervals are a store setting; the database only keeps them sane.
@@ -131,6 +148,24 @@ class CartItem(Timestamped):
 
     def __str__(self) -> str:
         return f"{self.quantity} x sku {self.sku_id}"
+
+    @property
+    def line_key(self) -> str:
+        """How the bag names a line: its SKU code, and for glasses with lenses the line too."""
+        return f"{self.sku.sku_code}~{self.pk}" if self.lens_package_id else self.sku.sku_code
+
+    @property
+    def lens_price(self) -> Decimal:
+        """Per pair: the package, plus the extras it doesn't already include."""
+        if self.lens_package is None:
+            return Decimal(0)
+        included = {extra.pk for extra in self.lens_package.included.all()}
+        added = (extra.price_amount for extra in self.lens_extras.all() if extra.pk not in included)
+        return self.lens_package.price_amount + sum(added, Decimal(0))
+
+    @property
+    def unit_price(self) -> Decimal:
+        return self.sku.price_amount + self.lens_price
 
 
 class Wishlist(models.Model):
@@ -239,6 +274,7 @@ class PointsType(models.TextChoices):
     REVERSED = "reversed"  # earned on boxes that were returned
     REFERRAL = "referral"  # a friend's first order was delivered
     ADJUSTED = "adjusted"  # by staff, with a note
+    EXPIRED = "expired"  # no delivered order for points_expiry_months
 
 
 class PointsEntry(models.Model):

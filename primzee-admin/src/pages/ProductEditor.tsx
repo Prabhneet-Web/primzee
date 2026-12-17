@@ -1,4 +1,11 @@
-import { ArrowRightOutlined, DeleteOutlined, ExportOutlined, PlusOutlined } from "@ant-design/icons";
+import {
+  ArrowRightOutlined,
+  DeleteOutlined,
+  ExportOutlined,
+  EyeInvisibleOutlined,
+  PictureOutlined,
+  PlusOutlined,
+} from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -6,7 +13,9 @@ import {
   Breadcrumb,
   Button,
   Card,
+  Checkbox,
   Col,
+  Collapse,
   Drawer,
   Flex,
   Form,
@@ -31,7 +40,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { client, unwrap, type ApiFailure, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { money, power, useUnsaved } from "../format";
+import { categoryName, itemLabel, money, useUnsaved } from "../format";
 import { ImageUpload, uploadImage } from "./Media";
 import { BrandModal } from "./Options";
 import { imageSrc, PRODUCT_STATUS, SHOP } from "./Products";
@@ -43,13 +52,118 @@ type Product = Schemas["AdminProduct"];
 type Variant = Schemas["AdminVariant"];
 type Attribute = Schemas["AttributeSetup"];
 type Sku = Schemas["SkuRow"];
+type Setup = Schemas["Setup"];
 
-const ROLES = [
-  { value: "packshot", label: t("Box photo") },
-  { value: "eye_closeup", label: t("Eye close-up") },
-  { value: "model", label: t("Model wearing it") },
-  { value: "gallery", label: t("Gallery") },
-];
+/** What staff call things, by kind of product: a lens has shades and powers, a frame has colours and sizes. */
+const LENSES = {
+  details: t("Lens details"),
+  versions: t("Shades and photos"),
+  versionsHint: t("Each colour with its photos"),
+  items: t("Powers and prices"),
+  itemsHint: t("Which powers and box sizes, and their prices"),
+  version: t("Shade"),
+  allVersions: t("All shades"),
+  addVersion: t("Add shade"),
+  newVersion: t("New shade"),
+  saveVersion: t("Save shade"),
+  versionIntro: t("Each shade has its own colour, family and photos."),
+  versionCode: t("Shade code"),
+  versionCodeHint: t("Product code + shade, e.g. PRZ-HGL-HONEY."),
+  versionPhotos: t("Photos of this shade"),
+  sharedPhotos: t("Photos for every shade"),
+  item: t("Power"),
+  addItems: t("Add powers and box sizes"),
+  noItems: t("No powers yet. Add the powers and box sizes this product is sold in."),
+  created: t("Product created as a draft. Add its shades next."),
+  photos: [
+    { value: "packshot", label: t("Box photo") },
+    { value: "eye_closeup", label: t("Eye close-up") },
+    { value: "model", label: t("Model wearing it") },
+    { value: "gallery", label: t("Gallery") },
+  ],
+};
+type Words = typeof LENSES;
+const GLASSES: Words = {
+  details: t("Frame details"),
+  versions: t("Frame colours and photos"),
+  versionsHint: t("Each frame colour with its photos"),
+  items: t("Sizes and prices"),
+  itemsHint: t("Each size of the frame, and its price"),
+  version: t("Frame colour"),
+  allVersions: t("All frame colours"),
+  addVersion: t("Add frame colour"),
+  newVersion: t("New frame colour"),
+  saveVersion: t("Save frame colour"),
+  versionIntro: t("Name each frame colour yourself, e.g. Black or Tortoise. Shoppers pick it by its first photo."),
+  versionCode: t("Frame colour code"),
+  versionCodeHint: t("Product code + colour, e.g. PRZ-DOHA-BLACK."),
+  versionPhotos: t("Photos of this frame colour"),
+  sharedPhotos: t("Photos for every frame colour"),
+  item: t("Size"),
+  addItems: t("Add sizes"),
+  noItems: t("No sizes yet. Add the sizes this frame is sold in."),
+  created: t("Product created as a draft. Add its frame colours next."),
+  photos: [
+    { value: "packshot", label: t("Front") },
+    { value: "model", label: t("Model wearing it") },
+    { value: "gallery", label: t("Side or detail") },
+  ],
+};
+const GENERAL: Words = {
+  details: t("Product details"),
+  versions: t("Versions and photos"),
+  versionsHint: t("Often just one, with its photos"),
+  items: t("Items and prices"),
+  itemsHint: t("What it's sold as, and the price of each"),
+  version: t("Version"),
+  allVersions: t("All versions"),
+  addVersion: t("Add version"),
+  newVersion: t("New version"),
+  saveVersion: t("Save version"),
+  versionIntro: t("Most products have one version. Add more only if shoppers choose between them."),
+  versionCode: t("Version code"),
+  versionCodeHint: t("Product code + version, e.g. PRZ-WISPY-BLACK."),
+  versionPhotos: t("Photos of this version"),
+  sharedPhotos: t("Photos for every version"),
+  item: t("Item"),
+  addItems: t("Add items"),
+  noItems: t("No items yet. Add what this product is sold as."),
+  created: t("Product created as a draft. Add its version next."),
+  photos: [
+    { value: "packshot", label: t("Product photo") },
+    { value: "model", label: t("Model wearing it") },
+    { value: "gallery", label: t("Gallery") },
+  ],
+};
+const LASHES: Words = {
+  ...GENERAL,
+  details: t("Lash details"),
+  items: t("Lengths and prices"),
+  itemsHint: t("Each length, curl and pack, and its price"),
+  item: t("Curl and length"),
+  addItems: t("Add lengths and curls"),
+  noItems: t("No lengths yet. Add the lengths and curls this style is sold in."),
+  photos: [
+    { value: "packshot", label: t("Lash strip, flat") },
+    { value: "eye_closeup", label: t("Eye wearing it") },
+    { value: "model", label: t("Model wearing it") },
+    { value: "gallery", label: t("Gallery") },
+  ],
+};
+const WORDS: Record<string, Words> = { lenses: LENSES, glasses: GLASSES, lashes: LASHES, general: GENERAL };
+
+/** A category's fields of one scope, each with whether it's needed to go live. The ones shoppers filter by or see
+ *  beside the price come first; the rest are extras. */
+function fieldsOf(setup: Setup, categoryId: number | undefined, scope: Attribute["attribute_scope"]) {
+  return setup.attributes.flatMap((attribute) => {
+    const rule = setup.rules.find(
+      (r) => r.category_id === categoryId && r.attribute__attribute_code === attribute.attribute_code,
+    );
+    if (!rule || attribute.attribute_scope !== scope) return [];
+    const required = Boolean(rule.is_required);
+    return [{ attribute, required, main: required || Boolean(rule.filter_place) || Boolean(rule.is_highlight) }];
+  });
+}
 
 const fieldErrors = (form: FormInstance, error: ApiFailure) =>
   form.setFields(
@@ -67,6 +181,9 @@ function useSetup() {
   });
 }
 
+const optionName = (o: { option_label: string; option_label_ar?: string }) =>
+  (lang === "ar" && o.option_label_ar) || o.option_label;
+
 /** One input per attribute, by its type: a list of options, a number with its unit, yes/no or text. */
 function AttributeItem({
   attribute,
@@ -82,6 +199,16 @@ function AttributeItem({
   const rules = required
     ? [{ required: true, message: t("Add the {value}.", { value: lang === "ar" ? title : title.toLowerCase() }) }]
     : [];
+  if (attribute.is_multiple)
+    return (
+      <Form.Item name={name} label={label} rules={rules} extra={t("Pick all that fit.")}>
+        <Select
+          mode="multiple"
+          optionFilterProp="label"
+          options={attribute.options.map((o) => ({ value: o.option_code, label: optionName(o) }))}
+        />
+      </Form.Item>
+    );
   if (attribute.data_type === "boolean")
     return (
       <Form.Item
@@ -101,7 +228,7 @@ function AttributeItem({
           allowClear
           showSearch
           optionFilterProp="label"
-          options={attribute.options.map((o) => ({ value: o.option_code, label: o.option_label }))}
+          options={attribute.options.map((o) => ({ value: o.option_code, label: optionName(o) }))}
         />
       ) : attribute.data_type === "number" ? (
         <InputNumber stringMode style={{ width: "100%" }} />
@@ -112,11 +239,11 @@ function AttributeItem({
   );
 }
 
-type MediaRow = { media_role: string; media_url: string; alt_text: string; alt_text_ar: string };
+type MediaRow = { media_role: string; media_url: string; alt_text: string; alt_text_ar: string; dark_eyes?: boolean };
 const SPIN_MIN = 8; // fewer frames than this looks like a slideshow, not a turn: the website hides the 360° view
 
 /**
- * A 360° view: photos taken while the lens turns, uploaded together and played in file-name order (name them
+ * A 360° view: photos taken while the product turns, uploaded together and played in file-name order (name them
  * 01.jpg, 02.jpg …). They're kept with the shade's photos, as role "spin".
  */
 function SpinFrames({ name, form }: { name: string; form: FormInstance }) {
@@ -137,10 +264,9 @@ function SpinFrames({ name, form }: { name: string; form: FormInstance }) {
             ? frames.length < SPIN_MIN
               ? t("{n} photos. Add at least {min} for the 360° view to show.", { n: frames.length, min: SPIN_MIN })
               : t("{n} photos.", { n: frames.length })
-            : t(
-                "Upload {SPIN_MIN}–72 photos taken as the lens turns. They play in file-name order (01.jpg, 02.jpg …).",
-                { SPIN_MIN },
-              )}
+            : t("Upload {SPIN_MIN}–72 photos taken as it turns. They play in file-name order (01.jpg, 02.jpg …).", {
+                SPIN_MIN,
+              })}
         </Typography.Text>
         {frames.length > 0 && (
           <Flex gap={4} wrap aria-label={t("360° frames in order")}>
@@ -166,9 +292,7 @@ function SpinFrames({ name, form }: { name: string; form: FormInstance }) {
               Promise.all(ordered.map((f) => uploadImage(f)))
                 .then((assets) => {
                   replace(assets.map((a) => ({ media_role: "spin", media_url: a.url, alt_text: "", alt_text_ar: "" })));
-                  void message.success(
-                    t("{length} frames uploaded. Save the shade to publish them.", { length: assets.length }),
-                  );
+                  void message.success(t("{length} photos uploaded. Save to publish them.", { length: assets.length }));
                 })
                 .catch((e: Error) => void message.error(e.message))
                 .finally(() => setBusy(false));
@@ -191,11 +315,27 @@ function SpinFrames({ name, form }: { name: string; form: FormInstance }) {
 }
 
 /** Photos for a product or a shade: what they show, the image, and alt text for screen readers. */
-function MediaList({ name, form, spin = false }: { name: string; form: FormInstance; spin?: boolean }) {
+function MediaList({
+  name,
+  form,
+  kind,
+  spin = false,
+}: {
+  name: string;
+  form: FormInstance;
+  kind: string;
+  spin?: boolean;
+}) {
   return (
     <Form.List name={name}>
       {(fields, { add, remove }) => (
         <Flex vertical gap={8}>
+          {/* 360° frames show under SpinFrames, but each needs a field: Save and useWatch only see rows with fields. */}
+          {fields
+            .filter((field) => form.getFieldValue([name, field.name, "media_role"]) === "spin")
+            .map((field) => (
+              <Form.Item key={field.key} name={field.name} noStyle />
+            ))}
           {fields
             .filter((field) => form.getFieldValue([name, field.name, "media_role"]) !== "spin")
             .map((field) => (
@@ -216,7 +356,7 @@ function MediaList({ name, form, spin = false }: { name: string; form: FormInsta
                   <Flex vertical style={{ flex: 1, minWidth: 220 }}>
                     <Flex gap={8} wrap>
                       <Form.Item name={[field.name, "media_role"]} label={t("Shows")} style={{ minWidth: 170 }}>
-                        <Select options={ROLES} />
+                        <Select options={WORDS[kind].photos} />
                       </Form.Item>
                       <Form.Item
                         name={[field.name, "media_url"]}
@@ -243,6 +383,16 @@ function MediaList({ name, form, spin = false }: { name: string; form: FormInsta
                         <Input maxLength={200} dir="rtl" lang="ar" />
                       </Form.Item>
                     </Flex>
+                    <Form.Item noStyle shouldUpdate>
+                      {() =>
+                        kind === "lenses" &&
+                        ["eye_closeup", "model"].includes(form.getFieldValue([name, field.name, "media_role"])) && (
+                          <Form.Item name={[field.name, "dark_eyes"]} valuePropName="checked">
+                            <Checkbox>{t("Shot on dark brown eyes (the shop says so under this photo)")}</Checkbox>
+                          </Form.Item>
+                        )
+                      }
+                    </Form.Item>
                     <Flex gap={8}>
                       <ImageUpload
                         label={t("Upload")}
@@ -305,7 +455,7 @@ export function ProductEditor() {
     return (
       <>
         {crumbs}
-        <ErrorState error={failed} />
+        <ErrorState page error={failed} />
       </>
     );
   if (!setup.data || (!isNew && !product.data))
@@ -317,6 +467,16 @@ export function ProductEditor() {
     );
 
   const p = product.data;
+  const category =
+    setup.data.categories.find((c) => (p ? c.id === p.category_id : c.category_slug === params.get("category"))) ??
+    (setup.data.categories.length === 1 ? setup.data.categories[0] : undefined);
+  if (!category)
+    return (
+      <>
+        {crumbs}
+        <PickCategory categories={setup.data.categories} />
+      </>
+    );
   return (
     <>
       {crumbs}
@@ -325,13 +485,14 @@ export function ProductEditor() {
           <Typography.Title level={1} style={{ margin: 0 }}>
             {p?.product_name ?? t("New product")}
           </Typography.Title>
+          <Tag>{categoryName(category)}</Tag>
           {p && (
             <Tag color={PRODUCT_STATUS[p.product_status ?? "draft"][1]}>
               {PRODUCT_STATUS[p.product_status ?? "draft"][0]}
             </Tag>
           )}
         </Flex>
-        {p?.product_status === "active" && (
+        {p?.product_status === "active" && category.is_active && (
           <Button
             icon={<ExportOutlined aria-hidden />}
             href={`${SHOP}/en/p/${p.product_slug}`}
@@ -342,29 +503,83 @@ export function ProductEditor() {
           </Button>
         )}
       </Flex>
-      <Guide product={p} step={tab} onStep={(step) => setParams({ tab: step }, { replace: true })} />
+      {!category.is_active && (
+        <Alert
+          type="info"
+          showIcon
+          icon={<EyeInvisibleOutlined aria-hidden />}
+          style={{ marginTop: 16 }}
+          title={t("{name} is off: shoppers can't see this yet.", { name: categoryName(category) })}
+          action={<Link to="/catalog/categories">{t("Categories")}</Link>}
+        />
+      )}
+      <Guide
+        product={p}
+        kind={category.product_kind}
+        step={tab}
+        onStep={(step) => setParams({ tab: step }, { replace: true })}
+      />
       {tab === "details" || !p ? (
-        <Details product={p} setup={setup.data} />
+        <Details key={category.id} product={p} setup={setup.data} category={category} />
       ) : tab === "shades" ? (
-        <Shades product={p} setup={setup.data} />
+        <Shades product={p} setup={setup.data} kind={category.product_kind} />
       ) : tab === "skus" ? (
-        <Skus product={p} />
+        <Skus product={p} setup={setup.data} kind={category.product_kind} />
       ) : (
-        <GoLive product={p} onStep={(step) => setParams({ tab: step }, { replace: true })} />
+        <GoLive product={p} category={category} onStep={(step) => setParams({ tab: step }, { replace: true })} />
       )}
     </>
   );
 }
 
-const STEPS = [
+/** A new product starts with what it is: every later step asks only what that kind of product needs. */
+function PickCategory({ categories }: { categories: Setup["categories"] }) {
+  return (
+    <>
+      <Typography.Title level={1} style={{ marginTop: 0 }}>
+        {t("What are you adding?")}
+      </Typography.Title>
+      <div className="warehouse-cards">
+        {categories.map((c) => (
+          <Link key={c.id} to={`/catalog/products/new?category=${c.category_slug}`} className="pick-card">
+            {c.image_url ? (
+              <img className="category__photo" src={imageSrc(c.image_url)} alt="" />
+            ) : (
+              <span className="category__photo" aria-hidden>
+                <PictureOutlined />
+              </span>
+            )}
+            <span>
+              <strong>{categoryName(c)}</strong>
+              <small>{c.is_active ? t("On in the shop") : t("Off, hidden from shoppers")}</small>
+            </span>
+          </Link>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const steps = (kind: string) => [
   { key: "details", title: t("Name and details"), hint: t("What it's called and how it's described") },
-  { key: "shades", title: t("Shades and photos"), hint: t("Each colour with its photos") },
-  { key: "skus", title: t("Powers and prices"), hint: t("Which powers and box sizes, and their prices") },
+  { key: "shades", title: WORDS[kind].versions, hint: WORDS[kind].versionsHint },
+  { key: "skus", title: WORDS[kind].items, hint: WORDS[kind].itemsHint },
   { key: "live", title: t("Go live"), hint: t("Check it’s ready, then publish") },
 ];
 
 /** Adding a product, step by step: each step shows a tick once done, and any step can be opened again. */
-function Guide({ product: p, step, onStep }: { product?: Product; step: string; onStep: (step: string) => void }) {
+function Guide({
+  product: p,
+  kind,
+  step,
+  onStep,
+}: {
+  product?: Product;
+  kind: string;
+  step: string;
+  onStep: (step: string) => void;
+}) {
+  const STEPS = steps(kind);
   const done: Record<string, boolean> = {
     details: Boolean(p),
     shades: Boolean(p?.variants.some((v) => v.variant_status === "active")),
@@ -400,7 +615,15 @@ function Guide({ product: p, step, onStep }: { product?: Product; step: string; 
 }
 
 /** The last step: what's still missing (with a link to the step that fixes it), or the button to go live. */
-function GoLive({ product: p, onStep }: { product: Product; onStep: (step: string) => void }) {
+function GoLive({
+  product: p,
+  category,
+  onStep,
+}: {
+  product: Product;
+  category: Setup["categories"][number];
+  onStep: (step: string) => void;
+}) {
   const queryClient = useQueryClient();
   const can = useCan();
   const { message } = App.useApp();
@@ -416,7 +639,11 @@ function GoLive({ product: p, onStep }: { product: Product; onStep: (step: strin
       queryClient.setQueryData(["product", String(saved.id)], saved);
       void queryClient.invalidateQueries({ queryKey: ["products"] });
       void message.success(
-        saved.product_status === "active" ? t("It's on the website now.") : t("Taken off the website."),
+        saved.product_status !== "active"
+          ? t("Taken off the website.")
+          : category.is_active
+            ? t("It's on the website now.")
+            : t("It's live, and shows once the category is on."),
       );
     },
   });
@@ -429,12 +656,18 @@ function GoLive({ product: p, onStep }: { product: Product; onStep: (step: strin
       {live ? (
         <Result
           status="success"
-          title={t("It's on the website.")}
-          subTitle={t("Customers can find it in the shop and buy it.")}
+          title={category.is_active ? t("It's on the website.") : t("It's live, and waiting for its category.")}
+          subTitle={
+            category.is_active
+              ? t("Customers can find it in the shop and buy it.")
+              : t("Shoppers see it as soon as {name} is switched on in Categories.", { name: categoryName(category) })
+          }
           extra={[
-            <Button key="view" href={`${SHOP}/en/p/${p.product_slug}`} target="_blank" rel="noopener">
-              {t("View on site")}
-            </Button>,
+            category.is_active && (
+              <Button key="view" href={`${SHOP}/en/p/${p.product_slug}`} target="_blank" rel="noopener">
+                {t("View on site")}
+              </Button>
+            ),
             can("catalog.update") && (
               <Button key="off" danger loading={status.isPending} onClick={() => status.mutate("draft")}>
                 {t("Take it off the website")}
@@ -456,11 +689,13 @@ function GoLive({ product: p, onStep }: { product: Product; onStep: (step: strin
             ))}
           </ul>
           <Flex gap={8} wrap style={{ marginTop: 16 }}>
-            {STEPS.slice(0, 3).map((s) => (
-              <Button key={s.key} onClick={() => onStep(s.key)}>
-                {s.title}
-              </Button>
-            ))}
+            {steps(category.product_kind)
+              .slice(0, 3)
+              .map((s) => (
+                <Button key={s.key} onClick={() => onStep(s.key)}>
+                  {s.title}
+                </Button>
+              ))}
           </Flex>
         </>
       ) : (
@@ -481,7 +716,15 @@ function GoLive({ product: p, onStep }: { product: Product; onStep: (step: strin
   );
 }
 
-function Details({ product, setup }: { product?: Product; setup: Schemas["Setup"] }) {
+function Details({
+  product,
+  setup,
+  category: start,
+}: {
+  product?: Product;
+  setup: Setup;
+  category: Setup["categories"][number];
+}) {
   const can = useCan();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -489,7 +732,21 @@ function Details({ product, setup }: { product?: Product; setup: Schemas["Setup"
   const [form] = Form.useForm<Product>();
   const [, setDirty] = useUnsaved();
   const [addingBrand, setAddingBrand] = useState(false);
-  const attributes = setup.attributes.filter((a) => a.attribute_scope === "product");
+  // Its category can still change while it has no items; its fields follow.
+  const picked = Form.useWatch("category_id", form) ?? start.id;
+  const category = setup.categories.find((c) => c.id === picked) ?? start;
+  const kind = category.product_kind;
+  const fields = fieldsOf(setup, category.id, "product");
+  const hasItems = Boolean(product?.variants.some((v) => v.sku_count > 0));
+  const inputs = (list: typeof fields) => (
+    <Row gutter={12}>
+      {list.map(({ attribute: a, required }) => (
+        <Col key={a.attribute_code} xs={24} md={12}>
+          <AttributeItem attribute={a} name={["attributes", a.attribute_code]} required={required} />
+        </Col>
+      ))}
+    </Row>
+  );
   const save = useMutation({
     mutationFn: (body: Product) =>
       product
@@ -501,7 +758,7 @@ function Details({ product, setup }: { product?: Product; setup: Schemas["Setup"
       queryClient.setQueryData(["product", String(saved.id)], saved);
       void queryClient.invalidateQueries({ queryKey: ["products"] });
       setDirty(false);
-      void message.success(product ? t("Product saved.") : t("Product created as a draft. Add its shades next."));
+      void message.success(product ? t("Product saved.") : WORDS[kind].created);
       if (!product) navigate(`/catalog/products/${saved.id}?tab=shades`, { replace: true });
     },
     onError: (error) => fieldErrors(form, error),
@@ -517,7 +774,7 @@ function Details({ product, setup }: { product?: Product; setup: Schemas["Setup"
           product_status: "draft",
           attributes: {},
           media: [],
-          category_id: setup.categories[0]?.id,
+          category_id: start.id,
           brand_id: setup.brands[0]?.id,
         }
       }
@@ -587,26 +844,28 @@ function Details({ product, setup }: { product?: Product; setup: Schemas["Setup"
               </Col>
             </Row>
           </Card>
-          <Card title={t("Lens details")} style={{ marginBottom: 16 }}>
-            <Row gutter={12}>
-              {attributes.map((a) => (
-                <Col key={a.attribute_code} xs={24} md={12}>
-                  <AttributeItem
-                    attribute={a}
-                    name={["attributes", a.attribute_code]}
-                    required={setup.rules.some(
-                      (r) => r.attribute__attribute_code === a.attribute_code && r.is_required,
-                    )}
-                  />
-                </Col>
-              ))}
-            </Row>
+          <Card title={WORDS[kind].details} style={{ marginBottom: 16 }}>
+            {inputs(fields.filter((f) => f.main))}
+            {fields.some((f) => !f.main) && (
+              <Collapse
+                ghost
+                className="more-details"
+                items={[
+                  {
+                    key: "more",
+                    label: t("More details (optional)"),
+                    forceRender: true, // saved with the rest even while folded
+                    children: inputs(fields.filter((f) => !f.main)),
+                  },
+                ]}
+              />
+            )}
           </Card>
           <Card
-            title={t("Photos for every shade")}
+            title={WORDS[kind].sharedPhotos}
             extra={<Typography.Text type="secondary">{t("E.g. the box")}</Typography.Text>}
           >
-            <MediaList name="media" form={form} />
+            <MediaList name="media" form={form} kind={kind} />
           </Card>
         </Col>
         <Col xs={24} lg={8}>
@@ -635,8 +894,15 @@ function Details({ product, setup }: { product?: Product; setup: Schemas["Setup"
             >
               <Input prefix="/p/" maxLength={170} />
             </Form.Item>
-            <Form.Item name="category_id" label={t("Category")}>
-              <Select options={setup.categories.map((c) => ({ value: c.id, label: String(c.category_name) }))} />
+            <Form.Item
+              name="category_id"
+              label={t("Category")}
+              extra={hasItems ? t("Can't be changed once the product has items.") : undefined}
+            >
+              <Select
+                disabled={hasItems}
+                options={setup.categories.map((c) => ({ value: c.id, label: categoryName(c) }))}
+              />
             </Form.Item>
             <Form.Item
               name="brand_id"
@@ -668,37 +934,47 @@ function Details({ product, setup }: { product?: Product; setup: Schemas["Setup"
   );
 }
 
-function Shades({ product, setup }: { product: Product; setup: Schemas["Setup"] }) {
+function Shades({ product, setup, kind }: { product: Product; setup: Setup; kind: string }) {
+  const words = WORDS[kind];
   const can = useCan();
   const [editing, setEditing] = useState<Variant | "new" | null>(null);
   const colours = setup.attributes.find((a) => a.attribute_code === "lens_color")?.options ?? [];
   return (
     <>
       <Flex justify="space-between" align="center" style={{ marginBottom: 12 }}>
-        <Typography.Text type="secondary">{t("Each shade has its own colour, family and photos.")}</Typography.Text>
+        <Typography.Text type="secondary">{words.versionIntro}</Typography.Text>
         {can("catalog.update") && (
           <Button type="primary" icon={<PlusOutlined aria-hidden />} onClick={() => setEditing("new")}>
-            {t("Add shade")}
+            {words.addVersion}
           </Button>
         )}
       </Flex>
       <Row gutter={[12, 12]}>
         {product.variants.map((v) => {
+          const photo = kind !== "lenses" && v.media?.[0]?.media_url;
           const hex = colours.find((o) => o.option_code === v.attributes?.lens_color)?.color_hex;
           return (
             <Col key={v.variant_code} xs={24} sm={12} lg={8}>
               <Card size="small" hoverable onClick={() => can("catalog.update") && setEditing(v)}>
                 <Flex gap={12} align="center">
-                  <span
-                    aria-hidden
-                    style={{
-                      width: 36,
-                      height: 36,
-                      borderRadius: "50%",
-                      background: hex || "#ddd",
-                      border: "1px solid #E6E2E3",
-                    }}
-                  />
+                  {photo ? (
+                    <img
+                      src={imageSrc(photo)}
+                      alt=""
+                      style={{ width: 44, height: 44, objectFit: "cover", borderRadius: 4 }}
+                    />
+                  ) : (
+                    <span
+                      aria-hidden
+                      style={{
+                        width: 36,
+                        height: 36,
+                        borderRadius: "50%",
+                        background: hex || "#ddd",
+                        border: "1px solid #E6E2E3",
+                      }}
+                    />
+                  )}
                   <Flex vertical style={{ flex: 1 }}>
                     <Button
                       type="link"
@@ -722,7 +998,8 @@ function Shades({ product, setup }: { product: Product; setup: Schemas["Setup"] 
       {editing && (
         <ShadeDrawer
           product={product}
-          setup={setup}
+          fields={fieldsOf(setup, product.category_id, "variant")}
+          kind={kind}
           variant={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
         />
@@ -733,15 +1010,18 @@ function Shades({ product, setup }: { product: Product; setup: Schemas["Setup"] 
 
 function ShadeDrawer({
   product,
-  setup,
+  fields,
+  kind,
   variant,
   onClose,
 }: {
   product: Product;
-  setup: Schemas["Setup"];
+  fields: ReturnType<typeof fieldsOf>;
+  kind: string;
   variant: Variant | null;
   onClose: () => void;
 }) {
+  const words = WORDS[kind];
   const [form] = Form.useForm<Variant>();
   const queryClient = useQueryClient();
   const { message } = App.useApp();
@@ -771,12 +1051,12 @@ function ShadeDrawer({
     <Drawer
       open
       size="large"
-      title={variant ? variant.variant_name : t("New shade")}
+      title={variant ? variant.variant_name : words.newVersion}
       onClose={onClose}
       footer={
         <Flex justify="flex-end">
           <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            {t("Save shade")}
+            {words.saveVersion}
           </Button>
         </Flex>
       }
@@ -794,11 +1074,9 @@ function ShadeDrawer({
       >
         <Form.Item
           name="variant_code"
-          label={t("Shade code")}
-          extra={
-            variant ? t("Can't be changed: stock and orders use it.") : t("Product code + shade, e.g. PRZ-HGL-HONEY.")
-          }
-          rules={[{ required: true, message: t("Give the shade a code.") }]}
+          label={words.versionCode}
+          extra={variant ? t("Can't be changed: stock and orders use it.") : words.versionCodeHint}
+          rules={[{ required: true, message: t("Give it a code.") }]}
           normalize={(v: string) => v.toUpperCase()}
         >
           <Input disabled={!!variant} maxLength={40} />
@@ -808,7 +1086,7 @@ function ShadeDrawer({
             <Form.Item
               name="variant_name"
               label={t("Name (English)")}
-              rules={[{ required: true, message: t("Name the shade.") }]}
+              rules={[{ required: true, message: t("Name it.") }]}
             >
               <Input maxLength={120} />
             </Form.Item>
@@ -820,16 +1098,14 @@ function ShadeDrawer({
           </Col>
         </Row>
         <Row gutter={12}>
-          {setup.attributes
-            .filter((a) => a.attribute_scope === "variant")
-            .map((a) => (
-              <Col key={a.attribute_code} span={12}>
-                <AttributeItem attribute={a} name={["attributes", a.attribute_code]} required />
-              </Col>
-            ))}
+          {fields.map(({ attribute: a, required }) => (
+            <Col key={a.attribute_code} span={12}>
+              <AttributeItem attribute={a} name={["attributes", a.attribute_code]} required={required} />
+            </Col>
+          ))}
         </Row>
         <Flex gap={12}>
-          <Form.Item name="sort_order" label={t("Order")} extra={t("Lower shows first.")}>
+          <Form.Item name="sort_order" label={t("Position")} extra={t("Lower shows first.")}>
             <InputNumber min={0} max={999} />
           </Form.Item>
           <Form.Item
@@ -843,15 +1119,16 @@ function ShadeDrawer({
           </Form.Item>
         </Flex>
         <Typography.Title level={2} style={{ fontSize: 15 }}>
-          {t("Photos of this shade")}
+          {words.versionPhotos}
         </Typography.Title>
-        <MediaList name="media" form={form} spin />
+        <MediaList name="media" form={form} kind={kind} spin />
       </Form>
     </Drawer>
   );
 }
 
-function Skus({ product }: { product: Product }) {
+function Skus({ product, setup, kind }: { product: Product; setup: Setup; kind: string }) {
+  const words = WORDS[kind];
   const can = useCan();
   const editable = can("catalog.update");
   const queryClient = useQueryClient();
@@ -883,12 +1160,12 @@ function Skus({ product }: { product: Product }) {
     <>
       <Flex justify="space-between" wrap gap={8} style={{ marginBottom: 12 }}>
         <Select
-          aria-label={t("Shade")}
+          aria-label={words.version}
           value={shade}
           onChange={setShade}
           style={{ width: 220 }}
           options={[
-            { value: "", label: t("All shades") },
+            { value: "", label: words.allVersions },
             ...product.variants.map((v) => ({ value: v.variant_code ?? "", label: v.variant_name })),
           ]}
         />
@@ -899,14 +1176,14 @@ function Skus({ product }: { product: Product }) {
             disabled={!product.variants.length}
             onClick={() => setGenerating(true)}
           >
-            {t("Add powers and box sizes")}
+            {words.addItems}
           </Button>
         )}
       </Flex>
       {editable && selected.length > 0 && (
         <Card size="small" style={{ marginBottom: 12 }}>
           <Flex wrap gap={8} align="center">
-            <Typography.Text strong>{selected.length} selected</Typography.Text>
+            <Typography.Text strong>{t("{n} selected", { n: selected.length })}</Typography.Text>
             <Space.Compact>
               <InputNumber
                 aria-label={t("New price")}
@@ -950,16 +1227,20 @@ function Skus({ product }: { product: Product }) {
                   }
                 : undefined
             }
-            locale={{ emptyText: t("No powers yet. Add the powers and box sizes this product is sold in.") }}
+            locale={{ emptyText: words.noItems }}
             columns={[
-              { title: t("Shade"), dataIndex: "variant_name" },
-              { title: t("Power"), className: "num", render: (_, s) => power(s.attributes.lens_power) },
-              {
-                title: t("Lenses per box"),
-                align: "right",
-                className: "num",
-                render: (_, s) => s.attributes.pack_quantity ?? "—",
-              },
+              { title: words.version, dataIndex: "variant_name" },
+              { title: words.item, className: "num", render: (_, s) => itemLabel(s.item_label) },
+              ...(kind === "lenses"
+                ? [
+                    {
+                      title: t("Lenses per box"),
+                      align: "right" as const,
+                      className: "num",
+                      render: (_: unknown, s: Sku) => s.attributes.pack_quantity ?? "—",
+                    },
+                  ]
+                : []),
               { title: t("Price"), dataIndex: "price_amount", align: "right", className: "num", render: money },
               {
                 title: t("Was"),
@@ -984,17 +1265,45 @@ function Skus({ product }: { product: Product }) {
           />
         </div>
       )}
-      {generating && <GenerateModal product={product} onClose={() => setGenerating(false)} />}
+      {generating &&
+        (kind === "lenses" ? (
+          <GenerateModal product={product} onClose={() => setGenerating(false)} />
+        ) : (
+          <ItemsModal
+            product={product}
+            kind={kind}
+            fields={fieldsOf(setup, product.category_id, "sku")}
+            onClose={() => setGenerating(false)}
+          />
+        ))}
     </>
   );
+}
+
+/** After items are added: the lists refresh and a message says how many were new. */
+function useItemsAdded(product: Product, onClose: () => void) {
+  const queryClient = useQueryClient();
+  const { message } = App.useApp();
+  return (r: Schemas["Generated"]) => {
+    void queryClient.invalidateQueries({ queryKey: ["skus", product.id] });
+    void queryClient.invalidateQueries({ queryKey: ["product", String(product.id)] });
+    void message.success(
+      r.already_there
+        ? t("{created} items created. {existing} were already there and weren't changed.", {
+            created: r.created,
+            existing: r.already_there,
+          })
+        : t("{created} items created.", { created: r.created }),
+    );
+    onClose();
+  };
 }
 
 type GenerateValues = Schemas["GenerateInputRequest"];
 
 function GenerateModal({ product, onClose }: { product: Product; onClose: () => void }) {
   const [form] = Form.useForm<GenerateValues>();
-  const queryClient = useQueryClient();
-  const { message } = App.useApp();
+  const added = useItemsAdded(product, onClose);
   const generate = useMutation({
     mutationFn: (body: GenerateValues) =>
       unwrap(
@@ -1003,19 +1312,7 @@ function GenerateModal({ product, onClose }: { product: Product; onClose: () => 
           body,
         }),
       ),
-    onSuccess: (r) => {
-      void queryClient.invalidateQueries({ queryKey: ["skus", product.id] });
-      void queryClient.invalidateQueries({ queryKey: ["product", String(product.id)] });
-      void message.success(
-        r.already_there
-          ? t("{created} items created. {existing} were already there and weren't changed.", {
-              created: r.created,
-              existing: r.already_there,
-            })
-          : t("{created} items created.", { created: r.created }),
-      );
-      onClose();
-    },
+    onSuccess: added,
     onError: (error) => fieldErrors(form, error),
   });
   const values = Form.useWatch([], form);
@@ -1111,6 +1408,176 @@ function GenerateModal({ product, onClose }: { product: Product; onClose: () => 
           </Form.Item>
           <Form.Item name="lens_diameter" label={t("Diameter (mm)")}>
             <InputNumber stringMode step="0.1" />
+          </Form.Item>
+        </Flex>
+      </Form>
+    </Modal>
+  );
+}
+
+type ItemsValues = {
+  variant_codes: string[];
+  rows?: Record<string, string | number>[];
+  lash_curl?: string[];
+  lash_length?: (string | number)[];
+  lash_pack?: (string | number)[];
+  price_amount: string;
+  compare_at_amount?: string | null;
+};
+
+/** The items of a product that isn't a lens. A frame gets one row per size, as printed inside it; lashes get every
+ *  length × curl × pack ticked. */
+function ItemsModal({
+  product,
+  kind,
+  fields,
+  onClose,
+}: {
+  product: Product;
+  kind: string;
+  fields: ReturnType<typeof fieldsOf>;
+  onClose: () => void;
+}) {
+  const words = WORDS[kind];
+  const [form] = Form.useForm<ItemsValues>();
+  const curls = fields.find((f) => f.attribute.attribute_code === "lash_curl")?.attribute.options ?? [];
+  const items = (v: ItemsValues) =>
+    kind === "lashes"
+      ? (v.lash_curl ?? []).flatMap((lash_curl) =>
+          (v.lash_length ?? []).flatMap((lash_length) =>
+            (v.lash_pack ?? []).map((lash_pack) => ({ lash_curl, lash_length, lash_pack })),
+          ),
+        )
+      : (v.rows ?? []);
+  const add = useMutation({
+    mutationFn: (v: ItemsValues) =>
+      unwrap(
+        client.POST("/api/v1/admin/products/{product_id}/items", {
+          params: { path: { product_id: product.id } },
+          body: {
+            variant_codes: v.variant_codes,
+            items: items(v),
+            price_amount: v.price_amount,
+            compare_at_amount: v.compare_at_amount,
+          },
+        }),
+      ),
+    onSuccess: useItemsAdded(product, onClose),
+  });
+  const values = Form.useWatch([], form);
+  const count = values ? items(values).length * (values.variant_codes?.length ?? 0) : 0;
+  const numbers = (v: (string | number)[]) => v.map(Number).filter((n) => n > 0);
+  return (
+    <Modal
+      open
+      title={words.addItems}
+      okText={count ? t("Create up to {count} items", { count }) : t("Create items")}
+      confirmLoading={add.isPending}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      width={640}
+      destroyOnHidden
+    >
+      <Typography.Paragraph type="secondary">
+        {t("Items already there keep their price and stock. New ones start with no stock.")}
+      </Typography.Paragraph>
+      {add.error && <Alert type="error" showIcon title={add.error.message} style={{ marginBottom: 12 }} role="alert" />}
+      <Form<ItemsValues>
+        form={form}
+        layout="vertical"
+        preserve={false}
+        initialValues={{ variant_codes: product.variants.map((v) => v.variant_code), rows: [{}], lash_pack: [1] }}
+        onFinish={(v) => add.mutate(v)}
+      >
+        {product.variants.length > 1 ? (
+          <Form.Item
+            name="variant_codes"
+            label={words.version}
+            rules={[{ required: true, message: t("Pick at least one.") }]}
+          >
+            <Select
+              mode="multiple"
+              options={product.variants.map((v) => ({ value: v.variant_code ?? "", label: v.variant_name }))}
+            />
+          </Form.Item>
+        ) : (
+          <Form.Item name="variant_codes" hidden>
+            <Select mode="multiple" />
+          </Form.Item>
+        )}
+        {kind === "lashes" ? (
+          <>
+            <Form.Item
+              name="lash_curl"
+              label={t("Curls")}
+              rules={[{ required: true, message: t("Pick at least one.") }]}
+            >
+              <Select mode="multiple" options={curls.map((o) => ({ value: o.option_code, label: optionName(o) }))} />
+            </Form.Item>
+            <Form.Item
+              name="lash_length"
+              label={t("Lengths (mm)")}
+              extra={t("Type each length and press Enter: 10, 12, 14.")}
+              rules={[{ required: true, message: t("Add at least one length.") }]}
+              normalize={numbers}
+            >
+              <Select mode="tags" tokenSeparators={[",", " "]} />
+            </Form.Item>
+            <Form.Item
+              name="lash_pack"
+              label={t("Pairs per pack")}
+              extra={t("Type a number and press Enter for each pack size.")}
+              rules={[{ required: true, message: t("Add at least one pack size.") }]}
+              normalize={numbers}
+            >
+              <Select mode="tags" tokenSeparators={[",", " "]} />
+            </Form.Item>
+          </>
+        ) : (
+          <Form.List name="rows">
+            {(rows, { add: addRow, remove }) => (
+              <Flex vertical gap={12} style={{ marginBottom: 16 }}>
+                {rows.map((row, i) => (
+                  <Card
+                    key={row.key}
+                    size="small"
+                    title={`${words.item} ${i + 1}`}
+                    extra={
+                      rows.length > 1 && (
+                        <Button
+                          type="text"
+                          danger
+                          icon={<DeleteOutlined aria-hidden />}
+                          aria-label={t("Remove {name}", { name: `${words.item} ${i + 1}` })}
+                          onClick={() => remove(row.name)}
+                        />
+                      )
+                    }
+                  >
+                    <Row gutter={12}>
+                      {[...fields]
+                        .sort((a, b) => Number(b.required) - Number(a.required))
+                        .map(({ attribute: a, required }) => (
+                          <Col key={a.attribute_code} xs={12} sm={8}>
+                            <AttributeItem attribute={a} name={[row.name, a.attribute_code]} required={required} />
+                          </Col>
+                        ))}
+                    </Row>
+                  </Card>
+                ))}
+                <Button type="dashed" icon={<PlusOutlined aria-hidden />} onClick={() => addRow({})}>
+                  {t("Add another")}
+                </Button>
+              </Flex>
+            )}
+          </Form.List>
+        )}
+        <Flex gap={12} wrap>
+          <Form.Item name="price_amount" label={t("Price")} rules={[{ required: true, message: t("Set the price.") }]}>
+            <InputNumber min="0" stringMode precision={2} suffix="QAR" />
+          </Form.Item>
+          <Form.Item name="compare_at_amount" label={t("“Was” price (optional)")} extra={t("Shows a sale.")}>
+            <InputNumber min="0" stringMode precision={2} suffix="QAR" />
           </Form.Item>
         </Flex>
       </Form>

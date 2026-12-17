@@ -25,6 +25,11 @@ def _code(secret: str, step: int) -> str:
 def matching_step(secret: str, code: str, after: int | None, now: float | None = None) -> int | None:
     """The 30-second step `code` belongs to (now, or one either side for clock drift), if it's later than `after`:
     a code already used can't be used again."""
+    from identity.services import latin_digits
+
+    code = latin_digits(code.strip())  # an Arabic keyboard types ١٢٣٤٥٦
+    if not (code.isascii() and code.isdigit()):
+        return None  # compare_digest refuses other characters with a crash
     current = int((now if now is not None else time.time()) // STEP)
     for step in (current - 1, current, current + 1):
         if (after is None or step > after) and hmac.compare_digest(_code(secret, step), code):

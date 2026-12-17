@@ -29,8 +29,10 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { client, unwrap, type ApiFailure, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, money, useUnsaved } from "../format";
+import { BANNER_PLACE, day, money, useUnsaved } from "../format";
+import { HiddenTag } from "./Categories";
 import { ImageUpload } from "./Media";
+import { imageSrc } from "./Products";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
@@ -38,12 +40,6 @@ import { ErrorState } from "../states";
 type Banner = Schemas["AdminBanner"];
 type Promotion = Schemas["AdminPromotion"];
 type Coupon = Schemas["AdminCoupon"];
-
-const PLACEMENTS = {
-  home_hero: t("Home: hero slides"),
-  home_strip: t("Announcement strip (top of every page)"),
-  category_top: t("Shop: header"),
-} as const;
 
 /** Live / scheduled / ended / off, from the switch and the dates, with a label (never colour alone). */
 function Schedule({ active, starts, ends }: { active: boolean; starts?: string | null; ends?: string | null }) {
@@ -110,16 +106,26 @@ export function Banners() {
                     />
                   ) : null}
                   <Flex vertical>
-                    <span>{b.banner_title}</span>
+                    <Button
+                      type="link"
+                      style={{ padding: 0, height: "auto", justifyContent: "flex-start" }}
+                      onClick={() => setEditing(b)}
+                      disabled={!can("marketing.update")}
+                    >
+                      {b.banner_title}
+                    </Button>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       {b.link_url || t("No link")}
                     </Typography.Text>
+                    <span>
+                      <HiddenTag url={b.link_url} />
+                    </span>
                   </Flex>
                 </Flex>
               ),
             },
-            { title: t("Where"), render: (_, b) => PLACEMENTS[b.placement_code] },
-            { title: t("Order"), dataIndex: "sort_order", align: "right", className: "num" },
+            { title: t("Where"), render: (_, b) => BANNER_PLACE[b.placement_code] },
+            { title: t("Position"), dataIndex: "sort_order", align: "right", className: "num" },
             {
               title: t("Status"),
               render: (_, b) => <Schedule active={b.is_active ?? true} starts={b.starts_at} ends={b.ends_at} />,
@@ -231,7 +237,7 @@ function BannerDrawer({ banner, onClose }: { banner: Banner | null; onClose: () 
         <Form.Item name="placement_code" label={t("Where")}>
           <Radio.Group
             style={{ display: "flex", flexDirection: "column", gap: 6 }}
-            options={Object.entries(PLACEMENTS).map(([value, label]) => ({ value, label }))}
+            options={Object.entries(BANNER_PLACE).map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
         <Form.Item
@@ -242,35 +248,139 @@ function BannerDrawer({ banner, onClose }: { banner: Banner | null; onClose: () 
         >
           <Input maxLength={120} />
         </Form.Item>
-        <Form.Item name="banner_title_ar" label={t("Text (Arabic)")}>
+        <Form.Item
+          name="banner_title_ar"
+          label={t("Text (Arabic)")}
+          dependencies={["placement_code"]}
+          rules={[
+            ({ getFieldValue }) => ({
+              validator: (_, value?: string) =>
+                getFieldValue("placement_code") === "app_welcome" && !value?.trim()
+                  ? Promise.reject(
+                      new Error(t("App welcome slides need the Arabic headline too: it's the first screen.")),
+                    )
+                  : Promise.resolve(),
+            }),
+          ]}
+        >
           <Input maxLength={120} dir="rtl" lang="ar" />
         </Form.Item>
         <Form.Item noStyle shouldUpdate={(a, b) => a.placement_code !== b.placement_code}>
-          {() =>
-            form.getFieldValue("placement_code") !== "home_strip" && (
-              <Row gutter={12}>
-                <Col xs={24} md={12}>
-                  {image("image_url", t("Image"), t("Wide, at least 2000 px."))}
-                </Col>
-                <Col xs={24} md={12}>
-                  {image("image_url_ar", t("Image for Arabic (optional)"), t("Empty: the English image."), true)}
-                </Col>
-                <Col xs={24} md={12}>
-                  {image("mobile_image_url", t("Phone image (optional)"), t("Tall crop for phones."))}
-                </Col>
-              </Row>
-            )
-          }
-        </Form.Item>
-        <Form.Item
-          name="link_url"
-          label={t("Link")}
-          extra={t("A shop path like /shop/green or /p/puralenses-olive-story, or https://…")}
-        >
-          <Input maxLength={500} />
+          {() => {
+            const where = form.getFieldValue("placement_code");
+            // The app's welcome: one tall picture per slide, its text the headline, no link.
+            const welcome = where === "app_welcome";
+            return (
+              <>
+                {where !== "home_strip" && (
+                  <>
+                    {welcome && (
+                      <Form.Item noStyle shouldUpdate>
+                        {() => (
+                          <Flex gap={16} wrap style={{ marginBottom: 16 }}>
+                            {(["", "_ar"] as const).map((ar) => {
+                              const picture = form.getFieldValue(`image_url${ar}`) || form.getFieldValue("image_url");
+                              return (
+                                <figure key={ar} style={{ margin: 0 }}>
+                                  {/* A phone screen, as the app shows the slide: picture filling it, headline low */}
+                                  <div
+                                    style={{
+                                      position: "relative",
+                                      width: 150,
+                                      aspectRatio: "1290 / 2796",
+                                      overflow: "hidden",
+                                      border: "6px solid #111",
+                                      borderRadius: 24,
+                                      background: "#2a1a26",
+                                    }}
+                                  >
+                                    {picture && (
+                                      <img
+                                        src={imageSrc(picture)}
+                                        alt=""
+                                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                                      />
+                                    )}
+                                    <p
+                                      dir={ar ? "rtl" : "ltr"}
+                                      lang={ar ? "ar" : "en"}
+                                      style={{
+                                        position: "absolute",
+                                        insetInline: 0,
+                                        bottom: 0,
+                                        margin: 0,
+                                        padding: "40px 12px 18px",
+                                        color: "#fff",
+                                        fontWeight: 600,
+                                        lineHeight: 1.25,
+                                        background: "linear-gradient(transparent, rgba(0,0,0,.75))",
+                                      }}
+                                    >
+                                      {form.getFieldValue(`banner_title${ar}`) || "—"}
+                                    </p>
+                                  </div>
+                                  <figcaption style={{ marginTop: 6, fontSize: 12, textAlign: "center" }}>
+                                    {ar ? t("Arabic") : t("English")}
+                                  </figcaption>
+                                </figure>
+                              );
+                            })}
+                          </Flex>
+                        )}
+                      </Form.Item>
+                    )}
+                    {welcome && (
+                      <Alert
+                        type="info"
+                        showIcon
+                        style={{ marginBottom: 12 }}
+                        title={t(
+                          "Shown once, the first time someone opens the app: the slides in order (three works best). The text is the slide's headline. A slide without a picture is skipped.",
+                        )}
+                      />
+                    )}
+                    <Row gutter={12}>
+                      <Col xs={24} md={12}>
+                        {image(
+                          "image_url",
+                          t("Image"),
+                          welcome
+                            ? t("Tall, the shape of a phone screen (about 1290 × 2796 px).")
+                            : t("Wide, at least 2000 px."),
+                        )}
+                      </Col>
+                      <Col xs={24} md={12}>
+                        {image("image_url_ar", t("Image for Arabic (optional)"), t("Empty: the English image."), true)}
+                      </Col>
+                      {!welcome && (
+                        <Col xs={24} md={12}>
+                          {image("mobile_image_url", t("Phone image (optional)"), t("Tall crop for phones."))}
+                        </Col>
+                      )}
+                    </Row>
+                  </>
+                )}
+                {!welcome && (
+                  <Form.Item
+                    name="link_url"
+                    label={t("Link")}
+                    extra={
+                      where === "home_hero"
+                        ? t(
+                            "A product page like /p/puralenses-olive-story shows it in the slide's preview. With more than one category on, each takes a turn: the product joins its category's turn, and the first of its slides with an image is that turn's picture.",
+                          )
+                        : t("A shop path like /shop/green or /p/puralenses-olive-story, or https://…")
+                    }
+                  >
+                    <Input maxLength={500} />
+                  </Form.Item>
+                )}
+              </>
+            );
+          }}
         </Form.Item>
         <Flex gap={12} wrap>
-          <Form.Item name="sort_order" label={t("Order")} extra={t("Lower first.")}>
+          <Form.Item name="sort_order" label={t("Position")} extra={t("Lower first.")}>
             <InputNumber min={0} max={999} />
           </Form.Item>
           <Form.Item name="window" label={t("Show between (optional)")} extra={t("Doha time. Empty: always.")}>
@@ -331,7 +441,7 @@ export function Promotions() {
         {t("Discount codes and special offers. Customers type the code at checkout.")}
       </Typography.Paragraph>
       <Typography.Paragraph type="secondary">
-        A promotion is the discount; customers use it by typing one of its codes at checkout.
+        {t("A promotion is the discount; customers use it by typing one of its codes at checkout.")}
       </Typography.Paragraph>
       {promotions.error ? (
         <ErrorState error={promotions.error} retry={() => promotions.refetch()} />
@@ -445,7 +555,7 @@ export function PromotionEditor() {
     return (
       <>
         {crumbs}
-        <ErrorState error={promotion.error} />
+        <ErrorState page error={promotion.error} />
       </>
     );
   if (!isNew && !p)
@@ -630,7 +740,7 @@ export function PromotionEditor() {
                       [
                         c.usage_limit_total ? t("{n} uses", { n: c.usage_limit_total }) : t("Unlimited"),
                         t("{value} per customer", { value: c.usage_limit_per_user ?? 1 }),
-                        c.is_first_order_only && "first order only",
+                        c.is_first_order_only && t("first order only"),
                       ]
                         .filter(Boolean)
                         .join(" · "),

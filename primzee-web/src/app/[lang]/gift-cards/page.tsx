@@ -4,10 +4,11 @@ import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
 import { GiftCardBalance, GiftCardShop } from "@/components/giftcards/GiftCards";
 import { Crumbs, Rich } from "@/components/ui";
 import { getAppConfig } from "@/lib/catalog";
+import { alternates } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const d = await getDictionary();
-  return { title: d.gift.metaTitle, description: d.gift.lede };
+  const [d, lang] = await Promise.all([getDictionary(), getLocale()]);
+  return { title: d.gift.metaTitle, description: d.gift.lede, alternates: alternates(lang, "/gift-cards") };
 }
 
 export default async function GiftCards() {

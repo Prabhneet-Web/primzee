@@ -10,6 +10,7 @@ import type { Locale } from "@/lib/api";
 import { money, t } from "@/lib/format";
 
 import { useCommerce } from "./commerce";
+import { Logo } from "./Logo";
 import { useShop } from "./providers";
 import { TryOnLink } from "./TryOn";
 import { Icon } from "./ui";
@@ -18,14 +19,17 @@ export type Family = { value: string; label: string; hex: string; image: string 
 
 type Props = {
   lang: Locale;
-  d: Pick<Dictionary, "nav" | "common" | "footer">;
+  d: Pick<Dictionary, "nav" | "common" | "footer" | "info">;
   strip: string[];
+  categories: Shelf[]; // what the shop sells, first in every menu; empty while that's only Lenses
   families: Family[]; // the colour families staff keep in Admin › Colours and options: phone menu tiles, search
   links: NavItem[]; // staff-edited, after the colours
   linksEnd: NavItem[]; // staff-edited, before Try on and the icons
   tryOn?: { sku: string; href: string }; // a bestseller shade: the try-on opens there, else its page with a preview
+  whatsapp: string; // a chat with the store, the message ready ("" hides it)
 };
 type NavItem = { label: string; href: string };
+export type Shelf = NavItem & { image: string };
 
 const iris = (hex: string) => ({ "--c": hex }) as CSSProperties;
 
@@ -34,7 +38,10 @@ const iris = (hex: string) => ({ "--c": hex }) as CSSProperties;
  * links read it, each inside Suspense with a plain-link fallback; the rest of the header stays static.
  */
 function Current({ href, ...props }: ComponentProps<typeof Link> & { href: string }) {
-  return <Link href={href} aria-current={usePathname() === href ? "page" : undefined} {...props} />;
+  const path = usePathname();
+  // /shop/glasses/round is still Glasses; /shop is Lenses, not a page above the other categories.
+  const under = !/\/shop$/.test(href) && path.startsWith(`${href}/`);
+  return <Link href={href} aria-current={path === href ? "page" : under || undefined} {...props} />;
 }
 function NavLink(props: ComponentProps<typeof Link> & { href: string }) {
   return (
@@ -65,7 +72,7 @@ function LanguageLink(props: ComponentProps<"a"> & { lang: Locale }) {
   );
 }
 
-export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Props) {
+export function Header({ lang, d, strip, categories, families, links, linksEnd, tryOn, whatsapp }: Props) {
   const router = useRouter();
   const { wishCount } = useShop();
   const { bag, openBag, wallet } = useCommerce();
@@ -74,7 +81,9 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
   const [bar, setBar] = useState({ hidden: false, scrolled: false });
-  const items = [...links, ...linksEnd];
+  // With several categories they come first, and "All shades" goes: it's the same page as Lenses.
+  const own = [...links, ...linksEnd].filter((l) => !categories.some((c) => c.href === l.href));
+  const items = [...categories, ...own];
   const middle = Math.floor(items.length / 2); // All shades · Bestsellers · Try on · Offers · Gift cards · About
   const progress = useRef<HTMLSpanElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -147,7 +156,8 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
 
   const submitSearch = (form: HTMLFormElement) => {
     const q = String(new FormData(form).get("q") ?? "").trim();
-    router.push(`${base}/shop${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+    // A search looks through everything the shop sells.
+    router.push(`${base}/shop${q ? `${categories.length ? "/search" : ""}?q=${encodeURIComponent(q)}` : ""}`);
   };
 
   return (
@@ -182,9 +192,8 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
             >
               <Icon name="menu" size={22} />
             </button>
-            <Link className="logo" href={base} aria-label={d.common.homeLabel}>
-              <span className="logo__w">Primzee</span>
-              <span className="logo__s">{d.common.brandTagline}</span>
+            <Link className="header__logo" href={base}>
+              <Logo bar />
             </Link>
           </div>
           {/* Try on always sits in the middle of the menu, whatever links staff set (owner, 2026-11-22). */}
@@ -270,13 +279,13 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
               }}
             >
               <label className="sr-only" htmlFor="q">
-                {n.searchLabel}
+                {categories.length ? n.searchAll : n.searchLabel}
               </label>
               <input
                 id="q"
                 name="q"
                 type="search"
-                placeholder={n.searchPlaceholder}
+                placeholder={categories.length ? n.searchAll : n.searchPlaceholder}
                 autoComplete="off"
                 autoFocus
                 enterKeyHint="search"
@@ -287,12 +296,18 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
             </form>
             <div className="search__hints">
               <span className="eyebrow">{n.explore}</span>
-              {families.map((f) => (
-                <Link key={f.value} className="chip" href={`${base}/shop/${f.value}`}>
-                  <i className="iris" style={iris(f.hex)} />
-                  {f.label}
+              {categories.map((c) => (
+                <Link key={c.href} className="chip" href={c.href}>
+                  {c.label}
                 </Link>
               ))}
+              {!categories.length &&
+                families.map((f) => (
+                  <Link key={f.value} className="chip" href={`${base}/shop/${f.value}`}>
+                    <i className="iris" style={iris(f.hex)} />
+                    {f.label}
+                  </Link>
+                ))}
             </div>
           </div>
         )}
@@ -308,10 +323,7 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
           onClick={closeOnLink}
         >
           <div className="mmenu__top">
-            <span className="logo">
-              <span className="logo__w">Primzee</span>
-              <span className="logo__s">{d.common.brandTagline}</span>
-            </span>
+            <Logo tone="black" />
             <button
               type="button"
               className="iconbtn"
@@ -326,6 +338,21 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
             </button>
           </div>
           <nav aria-label={n.mobile}>
+            {categories.length > 0 && (
+              <>
+                <p className="eyebrow mmenu__label">{n.byCategory}</p>
+                <div className="mcats">
+                  {categories.map((c) => (
+                    <Link key={c.href} className="mcat" href={c.href}>
+                      <span className="mcat__img" aria-hidden="true">
+                        {c.image && <Image src={c.image} alt="" width={160} height={160} sizes="72px" />}
+                      </span>
+                      {c.label} <Icon name="arrow" size={16} />
+                    </Link>
+                  ))}
+                </div>
+              </>
+            )}
             <p className="eyebrow mmenu__label">{n.byColour}</p>
             <div className="mtiles">
               {families.map((f) => (
@@ -341,7 +368,7 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
               </Link>
             </div>
             <div className="mmenu__links">
-              {items
+              {own
                 .filter((l) => l.href !== `${base}/shop`)
                 .map((l) => (
                   <Link key={l.href} href={l.href}>
@@ -376,6 +403,11 @@ export function Header({ lang, d, strip, families, links, linksEnd, tryOn }: Pro
             <Link href={`${base}/help`}>
               {n.help} <Icon name="arrow" size={14} />
             </Link>
+            {whatsapp && (
+              <a href={whatsapp} target="_blank" rel="noopener noreferrer">
+                {d.info.whatsapp} <Icon name="chat" size={14} />
+              </a>
+            )}
             <LanguageLink lang={other} hrefLang={other}>
               {n.language} <Icon name="globe" size={14} />
             </LanguageLink>

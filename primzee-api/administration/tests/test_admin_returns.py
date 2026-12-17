@@ -12,6 +12,8 @@ from payments.models import Payment, Refund
 
 pytestmark = pytest.mark.django_db
 ADMIN = "/api/v1/admin"
+# Where a cash order's refund goes (asked of every cash return; ignored for card ones).
+BANK = {"refund_account_name": "Layla H", "refund_iban": "QA58 DOHB 0000 1234 5678 90AB CDEF G"}
 
 
 def delivered(order: Order) -> int:
@@ -48,7 +50,7 @@ def ask_return(api, order: Order, token: str, quantity: int = 1) -> str:
     sku = order.items.get().sku_code
     response = api.post(
         f"/api/v1/store/orders/{order.order_number}/returns",
-        {"items": [{"sku_code": sku, "quantity": quantity}], "reason": "Wrong shade", "unopened": True},
+        {"items": [{"sku_code": sku, "quantity": quantity}], "reason": "Wrong shade", "unopened": True, **BANK},
         format="json",
         HTTP_X_ORDER_TOKEN=token,
     )

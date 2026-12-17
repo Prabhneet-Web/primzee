@@ -31,6 +31,7 @@ def test_customers_are_found_and_data_requests_are_answered():
         data["profile"]["phone_number"] == shopper.phone_number
         and data["orders"][0]["order_number"] == order.order_number
     )
+    Order.objects.filter(pk=order.pk).update(order_status="delivered")  # not while it's on its way (QA BUG-API-13)
     assert admin.post(f"{ADMIN}/customers/{shopper.pk}/erase").status_code == 204
     shopper.refresh_from_db()
     assert shopper.phone_number is None and shopper.first_name == ""

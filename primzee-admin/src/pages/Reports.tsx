@@ -35,8 +35,9 @@ import { ErrorState } from "../states";
 
 const GROUPS = [
   { value: "day", label: t("By day") },
+  { value: "category", label: t("By category") },
   { value: "product", label: t("By product") },
-  { value: "shade", label: t("By shade") },
+  { value: "shade", label: t("By shade or colour") },
   { value: "power", label: t("By power") },
   { value: "payment", label: t("By payment") },
 ] as const;

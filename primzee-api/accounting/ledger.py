@@ -24,25 +24,28 @@ from django.db.models import Exists, Min, OuterRef, Q, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django.utils.timezone import localdate
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 
 ZERO = Decimal("0")
 TOUCH = Decimal("0.001")
 
 # code: (name, type). Types: asset, liability, equity, income, contra (reduces income), cost, expense.
+# gettext_noop: the four the self-check names in a sentence (accounting/views.py); CSVs stay in English.
 ACCOUNTS: dict[str, tuple[str, str]] = {
     "1000": ("Bank", "asset"),
     "1010": ("Cash on hand", "asset"),
     "1100": ("Payment gateway (not yet paid out)", "asset"),
-    "1110": ("Cash with couriers", "asset"),
-    "1200": ("Stock at cost", "asset"),
+    "1110": (gettext_noop("Cash with couriers"), "asset"),
+    "1200": (gettext_noop("Stock at cost"), "asset"),
     "1250": ("Stock costs to spread", "asset"),
     "2000": ("Customer payments in advance", "liability"),
-    "2100": ("Gift cards outstanding", "liability"),
-    "2200": ("Wallet balances", "liability"),
+    "2100": (gettext_noop("Gift cards outstanding"), "liability"),
+    "2200": (gettext_noop("Wallet balances"), "liability"),
     "2300": ("Tax payable", "liability"),
     "2500": ("Owed to suppliers", "liability"),
     "3000": ("Owner's money", "equity"),
-    "4000": ("Lens sales", "income"),
+    "4000": ("Product sales", "income"),
     "4010": ("Discounts", "contra"),
     "4015": ("Reward points used", "contra"),
     "4020": ("Returns", "contra"),
@@ -74,6 +77,7 @@ EXPENSE_ACCOUNT = {
     "utilities": "6070",
     "professional": "6080",
     "other": "6090",
+    "lab": "5000",
     "landed": "1250",  # spread over the boxes when their delivery is received (stock receipts' landed_cost)
 }
 CARD_METHODS = ("card", "apple_pay", "google_pay")
@@ -141,12 +145,16 @@ def _payments(start, end):
     )
     for pk, on, card, code, lot, number, payment_method, amount in rows:
         if card:
-            yield Entry(on, "gift_card_sold", _code(code), "Gift card sold", f"pay:{pk}").move("1100", "2100", amount)
+            yield Entry(on, "gift_card_sold", _code(code), _("Gift card sold"), f"pay:{pk}").move(
+                "1100", "2100", amount
+            )
         elif lot:
-            yield Entry(on, "wallet_top_up", f"WL-{lot}", "Wallet top-up", f"pay:{pk}").move("1100", "2200", amount)
+            yield Entry(on, "wallet_top_up", f"WL-{lot}", _("Wallet top-up"), f"pay:{pk}").move("1100", "2200", amount)
         elif number is not None:
             into = PAID_INTO.get(payment_method, "1100")
-            yield Entry(on, "payment", number, f"Paid: {payment_method}", f"pay:{pk}").move(into, "2000", amount)
+            yield Entry(on, "payment", number, _("Paid: %(method)s") % {"method": payment_method}, f"pay:{pk}").move(
+                into, "2000", amount
+            )
 
 
 def _delivered_on():
@@ -177,7 +185,7 @@ def _deliveries(start, end):
     )
     for pk, at, number, total, subtotal, discount, points, shipping, tax in rows:
         points = points or ZERO
-        e = Entry(localdate(at), "sale", number, "Delivered: sale recognised", f"sale:{pk}")
+        e = Entry(localdate(at), "sale", number, _("Delivered: sale recognised"), f"sale:{pk}")
         e.add("2000", debit=total)
         e.add("4010", debit=discount - points).add("4015", debit=points)
         e.add("4000", credit=subtotal).add("4100", credit=shipping).add("2300", credit=tax)
@@ -198,15 +206,15 @@ def _refunds(start, end):
         p, on = r.payment, localdate(r.completed_at)
         key = f"rf:{r.pk}"
         if p.gift_card_id:
-            e = Entry(on, "refund", _card(p.gift_card), "Gift card purchase refunded", key)
+            e = Entry(on, "refund", _card(p.gift_card), _("Gift card purchase refunded"), key)
             yield e.move("2100", "1100", r.refund_amount)
             continue
         if p.wallet_lot_id:
-            e = Entry(on, "refund", f"WL-{p.wallet_lot_id}", "Wallet top-up paid back", key)
+            e = Entry(on, "refund", f"WL-{p.wallet_lot_id}", _("Wallet top-up paid back"), key)
             yield e.move("2200", "1100", r.refund_amount)
             continue
         if r.paid_back_from_id:  # refund credit moved from the wallet to the card or bank: the order was refunded once
-            e = Entry(on, "refund", f"WL-{r.paid_back_from_id}", "Wallet credit paid back", key)
+            e = Entry(on, "refund", f"WL-{r.paid_back_from_id}", _("Wallet credit paid back"), key)
             yield e.move("2200", REFUNDED_FROM.get(p.payment_method, "1100"), r.refund_amount)
             continue
         order = r.order or p.order
@@ -215,9 +223,11 @@ def _refunds(start, end):
         )
         to = "4020" if after_delivery else "2000"
         frm = "2200" if r.refund_to == "wallet" else REFUNDED_FROM.get(p.payment_method, "1100")
-        memo = ("Return refunded" if after_delivery else "Cancelled: refunded") + (
-            " to wallet" if r.refund_to == "wallet" else ""
-        )
+        to_wallet = r.refund_to == "wallet"
+        if after_delivery:
+            memo = _("Return refunded to the wallet") if to_wallet else _("Return refunded")
+        else:
+            memo = _("Cancelled: refunded to the wallet") if to_wallet else _("Cancelled: refunded")
         yield Entry(on, "refund", order.order_number if order else "", memo, key).move(to, frm, r.refund_amount)
 
 
@@ -234,37 +244,41 @@ def _gift_cards(start, end):
     for t in rows:
         on, ref, amount, key = localdate(t.created_at), _card(t.gift_card), abs(t.amount), f"gct:{t.pk}"
         if t.entry_type == "voided" and not t.refunded:
-            yield Entry(on, "breakage", ref, "Gift card voided: balance kept", key).move("2100", "4200", amount)
+            yield Entry(on, "breakage", ref, _("Gift card voided: balance kept"), key).move("2100", "4200", amount)
         elif t.entry_type == "to_wallet":
-            yield Entry(on, "gift_card", ref, "Gift card moved into a wallet", key).move("2100", "2200", amount)
+            yield Entry(on, "gift_card", ref, _("Gift card moved into a wallet"), key).move("2100", "2200", amount)
         elif t.entry_type == "refunded" and t.order and t.order.order_status in ("cancelled", "payment_failed"):
             # cancelled before delivery: the card is topped back up directly (returns go through Refund rows)
-            e = Entry(on, "gift_card", t.order.order_number, "Cancelled: back on the gift card", key)
+            e = Entry(on, "gift_card", t.order.order_number, _("Cancelled: back on the gift card"), key)
             yield e.move("2000", "2100", amount)
         elif t.entry_type == "issued" and not t.paid:
-            yield Entry(on, "store_credit", ref, "Gift card given free", key).move("6025", "2100", amount)
+            yield Entry(on, "store_credit", ref, _("Gift card given free"), key).move("6025", "2100", amount)
     expired = GiftCard.objects.filter(card_status="active", balance_amount__gt=0, expires_on__lte=end)
     for card in expired.filter(expires_on__gte=start) if start else expired:
-        e = Entry(card.expires_on or end, "breakage", _card(card), "Gift card expired unused", f"gcx:{card.pk}")
+        e = Entry(card.expires_on or end, "breakage", _card(card), _("Gift card expired unused"), f"gcx:{card.pk}")
         yield e.move("2100", "4200", card.balance_amount)
 
 
 def _wallet(start, end):
-    from wallet.models import WalletTransaction
+    from wallet.models import GIVEN, WalletTransaction
 
     rows = WalletTransaction.objects.filter(_between(start, end, "created_at")).select_related("lot", "order")
     for t in rows:
         on, ref, amount, key = localdate(t.created_at), f"WL-{t.lot_id}", abs(t.amount), f"wt:{t.pk}"
-        if t.entry_type == "credited" and t.lot.source in ("promo", "goodwill"):
-            e = Entry(on, "store_credit", ref, f"Store credit given ({t.lot.source})", key)
-            yield e.move("6025", "2200", amount)
+        if t.entry_type == "credited" and t.lot.source in GIVEN:
+            memo = {
+                "promo": _("Store credit given (promo code)"),
+                "goodwill": _("Store credit given (goodwill)"),
+                "bonus": _("Store credit given (wallet bonus)"),
+            }[t.lot.source]
+            yield Entry(on, "store_credit", ref, memo, key).move("6025", "2200", amount)
         elif t.entry_type == "restored":
-            e = Entry(on, "wallet", t.order.order_number if t.order else ref, "Cancelled: back in the wallet", key)
+            e = Entry(on, "wallet", t.order.order_number if t.order else ref, _("Cancelled: back in the wallet"), key)
             yield e.move("2000", "2200", amount)
         elif t.entry_type == "expired":
-            yield Entry(on, "breakage", ref, "Wallet credit expired", key).move("2200", "4200", amount)
+            yield Entry(on, "breakage", ref, _("Wallet credit expired"), key).move("2200", "4200", amount)
         elif t.entry_type == "adjusted":
-            e = Entry(on, "store_credit", ref, "Wallet credit adjusted by staff", key)
+            e = Entry(on, "store_credit", ref, _("Wallet credit adjusted by staff"), key)
             yield e.move("6025", "2200", amount) if t.amount > 0 else e.move("2200", "6025", amount)
 
 
@@ -298,24 +312,28 @@ def _stock(start, end):
     for pk, happened, booked, qty, cost, kind, opening, note, sku, lot, supplier, landed in rows:
         on, value, key = booked or happened, abs(qty) * (cost or ZERO), f"mv:{pk}"
         ref = f"{sku} · {lot or ''}"
-        late = f" (on {happened.isoformat()}, cost added later)" if booked else ""
+        late = " " + _("(on %(date)s, cost added later)") % {"date": happened.isoformat()} if booked else ""
         if kind == "receipt":
             if opening:  # stock owned before costs were recorded: the owners' opening stock
-                yield Entry(on, "stock_in", ref, "Opening stock (cost added later)", key).move("1200", "3000", value)
+                yield Entry(on, "stock_in", ref, _("Opening stock (cost added later)"), key).move("1200", "3000", value)
             else:
-                memo = "Stock received" + (f" from {supplier}" if supplier else "") + late
+                memo = (
+                    _("Stock received from %(supplier)s") % {"supplier": supplier} if supplier else _("Stock received")
+                ) + late
                 yield Entry(on, "stock_in", ref, memo, key).move("1200", "2500", value)
                 if landed:
-                    memo = "Shipping and customs spread over the boxes"
+                    memo = _("Shipping and customs spread over the boxes")
                     yield Entry(on, "stock_in", ref, memo, f"ml:{pk}").move("1200", "1250", abs(qty) * landed)
         elif kind == "shipment":
-            yield Entry(on, "cost_of_sale", ref, "Boxes shipped: cost of sale" + late, key).move("5000", "1200", value)
+            yield Entry(on, "cost_of_sale", ref, _("Boxes shipped: cost of sale") + late, key).move(
+                "5000", "1200", value
+            )
         elif kind == "return":
-            yield Entry(on, "cost_of_sale", ref, "Boxes back on the shelf" + late, key).move("1200", "5000", value)
+            yield Entry(on, "cost_of_sale", ref, _("Boxes back on the shelf") + late, key).move("1200", "5000", value)
         elif qty < 0:
-            yield Entry(on, "write_off", ref, (note or "Stock written off") + late, key).move("5100", "1200", value)
+            yield Entry(on, "write_off", ref, (note or _("Stock written off")) + late, key).move("5100", "1200", value)
         else:
-            yield Entry(on, "write_off", ref, (note or "Stock found") + late, key).move("1200", "5100", value)
+            yield Entry(on, "write_off", ref, (note or _("Stock found")) + late, key).move("1200", "5100", value)
 
 
 def _expenses(start, end):
@@ -336,15 +354,21 @@ def _transfers(start, end):
     for t in rows:
         ref, e, key = t.reference or f"TR-{t.pk}", None, f"tr:{t.pk}"
         if t.kind == "cod_payout":
-            e = Entry(t.occurred_on, "transfer", ref, f"Courier paid over cash {t.carrier_code}".strip(), key)
+            e = Entry(
+                t.occurred_on,
+                "transfer",
+                ref,
+                (_("Courier paid over cash %(carrier)s") % {"carrier": t.carrier_code}).strip(),
+                key,
+            )
             e.add("1000", debit=t.amount).add("6030", debit=t.fee).add("1110", credit=t.amount + t.fee)
         elif t.kind == "gateway_payout":
-            e = Entry(t.occurred_on, "transfer", ref, "Card gateway paid out", key)
+            e = Entry(t.occurred_on, "transfer", ref, _("Card gateway paid out"), key)
             e.add("1000", debit=t.amount).add("6040", debit=t.fee).add("1100", credit=t.amount + t.fee)
         elif t.kind == "owner_in":
-            e = Entry(t.occurred_on, "transfer", ref, "Owner put money in", key).move("1000", "3000", t.amount)
+            e = Entry(t.occurred_on, "transfer", ref, _("Owner put money in"), key).move("1000", "3000", t.amount)
         elif t.kind == "owner_out":
-            e = Entry(t.occurred_on, "transfer", ref, "Owner took money out", key).move("3000", "1000", t.amount)
+            e = Entry(t.occurred_on, "transfer", ref, _("Owner took money out"), key).move("3000", "1000", t.amount)
         if e:
             yield e
 
@@ -367,9 +391,9 @@ def _supplier_payments(start, end):
     for p in rows.select_related("supplier", "bill"):
         ref = p.reference or (p.bill.bill_number if p.bill else "") or f"SP-{p.pk}"
         paid = "1000" if p.paid_from == "bank" else "1010"
-        yield Entry(p.paid_on, "supplier_payment", ref, f"Paid {p.supplier.name}", f"sp:{p.pk}").move(
-            "2500", paid, p.amount
-        )
+        yield Entry(
+            p.paid_on, "supplier_payment", ref, _("Paid %(supplier)s") % {"supplier": p.supplier.name}, f"sp:{p.pk}"
+        ).move("2500", paid, p.amount)
 
 
 def _adjustments(start, end):
@@ -730,6 +754,7 @@ def reconcile(today_totals: dict[str, Decimal]) -> list[dict]:
     """The books against the shop's own records, now. `today_totals`: totals of every entry through today.
     Each row: what the books say, what the records say. Anything over a dirham apart means a rule is missing."""
     from inventory.models import InventoryLot
+    from inventory.transfers import on_the_way
     from payments.models import GiftCard, Payment, Refund
     from wallet.models import WalletLot
 
@@ -744,7 +769,7 @@ def reconcile(today_totals: dict[str, Decimal]) -> list[dict]:
             for lot in InventoryLot.objects.filter(unit_cost__isnull=False)
         ),
         ZERO,
-    )
+    ) + sum((line.quantity * (line.from_lot.unit_cost or ZERO) for line in on_the_way()), ZERO)  # still ours
     cards = total(
         GiftCard.objects.filter(card_status="active").filter(Q(expires_on__isnull=True) | Q(expires_on__gt=today)),
         "balance_amount",

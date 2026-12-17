@@ -34,22 +34,28 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { client, unwrap, type ApiFailure, type Schemas } from "../api";
+import { useCan } from "../auth";
 import {
+  CARRIER,
+  CHANNEL,
   day,
+  itemLabel,
+  JOB_STATUS,
+  LENS_USE,
   money,
   ORDER_STATUS,
   PAYMENT_METHOD,
   PAYMENT_STATUS,
-  power,
+  Phone,
   SHIPMENT_STATUS,
   StatusTag,
   when,
-  CARRIER,
 } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { RecordNotes } from "../notes";
 import { ErrorState } from "../states";
+import { WarehouseSelect, shelfName, useHomeWarehouse, useWarehouses } from "../warehouse";
 
 /** A payment's own progress (an order's payment status is the summary in the header). */
 const PAYMENT_STEP: Record<string, string> = {
@@ -72,11 +78,12 @@ type Order = Schemas["StaffOrder"];
 type Item = Order["items"][number];
 type Pick = { lot_id: number; quantity: number };
 
-/** First-expiring lots first, spilling into the next lot when one runs short (the default a packer confirms). */
-export function fefo(item: Item): Pick[] {
+/** In one warehouse: first-expiring lots first, spilling into the next lot when one runs short (the default a
+ * packer confirms). */
+export function fefo(item: Item, warehouseId?: number): Pick[] {
   const picks: Pick[] = [];
   let left = item.quantity;
-  for (const lot of item.pickable_lots) {
+  for (const lot of item.pickable_lots.filter((l) => warehouseId === undefined || l.warehouse_id === warehouseId)) {
     if (left <= 0) break;
     const take = Math.min(left, lot.quantity_on_hand);
     picks.push({ lot_id: lot.id, quantity: take });
@@ -117,6 +124,7 @@ export function OrderDetail() {
       unwrap(client.GET("/api/v1/admin/orders/{order_number}", { params: { path: { order_number: number } } })),
   });
   const act = useAction(number);
+  const allowed = useCan();
   const { modal } = App.useApp();
   const [dialog, setDialog] = useState<"pack" | "ship" | "cancel" | null>(null);
 
@@ -132,6 +140,7 @@ export function OrderDetail() {
       <>
         {crumbs}
         <ErrorState
+          page
           error={order.error}
           retry={() => order.refetch()}
           title={t("There's no order {number}.", { number })}
@@ -228,11 +237,35 @@ export function OrderDetail() {
                         <Typography.Text type="secondary" className="num">
                           {i.sku_code}
                         </Typography.Text>
+                        {i.lenses && (
+                          <Flex vertical gap={4} align="start" style={{ marginTop: 4 }}>
+                            <span>
+                              {t("Prescription lenses: {lenses}", {
+                                lenses: [
+                                  i.lenses.package_name,
+                                  i.lenses.lens_index,
+                                  LENS_USE[i.lenses.use],
+                                  ...i.lenses.extras,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · "),
+                              })}
+                              {i.lenses.wearer_name ? ` · ${t("for {name}", { name: i.lenses.wearer_name })}` : ""}
+                            </span>
+                            {allowed("prescriptions.check") ? (
+                              <Link to={`/glasses/${i.lenses.job_id}`}>
+                                <StatusTag status={i.lenses.status} of={JOB_STATUS} />
+                              </Link>
+                            ) : (
+                              <StatusTag status={i.lenses.status} of={JOB_STATUS} />
+                            )}
+                          </Flex>
+                        )}
                       </Flex>
                     ),
                   },
-                  { title: t("Shade"), dataIndex: "variant_name" },
-                  { title: t("Power"), render: (_, i) => power(i.attributes.lens_power) },
+                  { title: t("Shade or colour"), dataIndex: "variant_name" },
+                  { title: t("Power or size"), render: (_, i) => itemLabel(i.item_label) },
                   { title: t("Boxes"), dataIndex: "quantity", align: "right", className: "num" },
                   { title: t("Unit"), dataIndex: "unit_price", align: "right", className: "num", render: money },
                   { title: t("Total"), dataIndex: "line_total", align: "right", className: "num", render: money },
@@ -264,6 +297,10 @@ export function OrderDetail() {
                   dataSource={s.items}
                   columns={[
                     { title: t("Item code"), dataIndex: "sku_code", className: "num" },
+                    {
+                      title: t("Packed from"),
+                      render: (_, r) => (r.warehouse_name ? `${r.warehouse_name} · ${shelfName(r.shelf_code)}` : "—"),
+                    },
                     { title: t("Batch"), dataIndex: "lot_number", className: "num" },
                     { title: t("Expires"), dataIndex: "expiry_date", render: day },
                     { title: t("Boxes"), dataIndex: "quantity", align: "right", className: "num" },
@@ -280,7 +317,11 @@ export function OrderDetail() {
                     <Flex vertical>
                       <span>
                         {ORDER_STATUS[h.to_status]?.label ?? h.to_status}
-                        {h.by ? ` · ${t("by {name}", { name: h.by })}` : ""}
+                        {h.by_customer
+                          ? ` · ${t("by the customer")}`
+                          : h.by
+                            ? ` · ${t("by {name}", { name: h.by })}`
+                            : ""}
                       </span>
                       {h.note && <Typography.Text type="secondary">{h.note}</Typography.Text>}
                     </Flex>
@@ -311,8 +352,8 @@ export function OrderDetail() {
                 size="small"
                 column={1}
                 items={[
-                  { label: t("Name"), children: address.recipient_name ?? "—" },
-                  { label: t("Mobile"), children: <a href={`tel:${o.customer_phone}`}>{o.customer_phone}</a> },
+                  { label: t("Buyer"), children: o.buyer_name || "—" },
+                  { label: t("Mobile"), children: <Phone number={o.customer_phone} /> },
                   {
                     label: t("Email"),
                     children: o.customer_email ? <a href={`mailto:${o.customer_email}`}>{o.customer_email}</a> : "—",
@@ -327,6 +368,9 @@ export function OrderDetail() {
                 column={1}
                 items={[
                   { label: t("Method"), children: o.shipping_method_name },
+                  ...(o.promised_by && !o.delivery_date
+                    ? [{ label: t("Arrives by"), children: dayjs(o.promised_by).format("ddd D MMM YYYY") }]
+                    : []),
                   ...(o.delivery_date
                     ? [
                         {
@@ -346,6 +390,8 @@ export function OrderDetail() {
                   ...(o.pickup_point
                     ? [{ label: t("Collected by"), children: `${address.recipient_name} · ${address.phone_number}` }]
                     : [
+                        { label: t("Receiver"), children: address.recipient_name || "—" },
+                        { label: t("Receiver's mobile"), children: <Phone number={address.phone_number} /> },
                         {
                           label: t("Address"),
                           children: [
@@ -359,6 +405,16 @@ export function OrderDetail() {
                             .join(", "),
                         },
                         { label: t("Directions"), children: address.address_line || "—" },
+                        {
+                          label: t("Pin"),
+                          children: o.map_url ? (
+                            <a href={o.map_url} target="_blank" rel="noreferrer">
+                              {t("Open in Maps")}
+                            </a>
+                          ) : (
+                            t("No pin dropped")
+                          ),
+                        },
                       ]),
                   { label: t("Note"), children: o.customer_note || "—" },
                 ]}
@@ -370,11 +426,38 @@ export function OrderDetail() {
                 column={1}
                 items={[
                   { label: t("Method"), children: PAYMENT_METHOD[o.payment_method] ?? "—" },
+                  { label: t("From"), children: CHANNEL[o.channel] ?? "—" },
                   { label: t("Subtotal"), children: <span className="num">{money(o.subtotal)}</span> },
-                  ...(Number(o.discount) > 0
-                    ? [{ label: t("Discount"), children: <span className="num">−{money(o.discount)}</span> }]
+                  ...(Number(o.discount) - Number(o.points_discount) > 0
+                    ? [
+                        {
+                          label: t("Discount"),
+                          children: (
+                            <span className="num">−{money(Number(o.discount) - Number(o.points_discount))}</span>
+                          ),
+                        },
+                      ]
                     : []),
-                  { label: t("Delivery"), children: <span className="num">{money(o.shipping)}</span> },
+                  ...(o.points_redeemed > 0
+                    ? [
+                        {
+                          label: t("Points ({n})", { n: o.points_redeemed }),
+                          children: <span className="num">−{money(o.points_discount)}</span>,
+                        },
+                      ]
+                    : []),
+                  {
+                    label: t("Delivery"),
+                    children: <span className="num">{money(Number(o.shipping) - Number(o.cod_fee))}</span>,
+                  },
+                  ...(Number(o.cod_fee) > 0
+                    ? [
+                        {
+                          label: t("Cash on delivery fee"),
+                          children: <span className="num">{money(o.cod_fee)}</span>,
+                        },
+                      ]
+                    : []),
                   {
                     label: t("Total"),
                     children: (
@@ -399,7 +482,10 @@ export function OrderDetail() {
                       </Typography.Text>
                     )}
                   </span>
-                  <Tag>{PAYMENT_STEP[p.payment_status] ?? p.payment_status}</Tag>
+                  <Flex gap={8} align="center">
+                    <span className="num">{money(p.amount)}</span>
+                    <Tag>{PAYMENT_STEP[p.payment_status] ?? p.payment_status}</Tag>
+                  </Flex>
                 </Flex>
               ))}
               {o.refunds.map((r, n) => (
@@ -429,11 +515,28 @@ export function OrderDetail() {
 
 type Act = ReturnType<typeof useAction>;
 
+/** Boxes of an item on this warehouse's shelves that can be packed. */
+const boxesIn = (item: Item, warehouseId?: number) =>
+  item.pickable_lots.filter((l) => l.warehouse_id === warehouseId).reduce((n, l) => n + l.quantity_on_hand, 0);
+
 function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: () => void }) {
-  const [picks, setPicks] = useState<Record<number, Pick[]>>(() =>
-    Object.fromEntries(order.items.map((i) => [i.id, fefo(i)])),
-  );
-  const set = (itemId: number, rows: Pick[]) => setPicks((p) => ({ ...p, [itemId]: rows }));
+  const can = useCan();
+  const [home, setHome] = useHomeWarehouse();
+  const warehouses = useWarehouses();
+  const active = (warehouses.data ?? []).filter((w) => w.is_active);
+  // Where every box is: this browser's warehouse if it can, else the first that can, else this browser's. Worked
+  // out on every render, so it's right once the warehouses have loaded.
+  const whole = (id?: number) => order.items.every((i) => boxesIn(i, id) >= i.quantity);
+  const [chosen, setChosen] = useState<number>();
+  const warehouse = chosen ?? (whole(home) ? home : (active.find((w) => whole(w.id))?.id ?? home));
+  const [edited, setEdited] = useState<Record<number, Pick[]> | null>(null);
+  const picks = edited ?? Object.fromEntries(order.items.map((i) => [i.id, fefo(i, warehouse)]));
+  const packIn = (id?: number) => {
+    setChosen(id);
+    if (id) setHome(id);
+    setEdited(null);
+  };
+  const set = (itemId: number, rows: Pick[]) => setEdited({ ...picks, [itemId]: rows });
   const complete = order.items.every((i) => (picks[i.id] ?? []).reduce((n, p) => n + p.quantity, 0) === i.quantity);
 
   return (
@@ -470,33 +573,76 @@ function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: 
     >
       <Typography.Paragraph type="secondary">
         {t(
-          "Take each box from the batch shown (the one that expires first comes first) and check the batch number on the box. Batches too close to expiry are never offered.",
+          "Take each box from the shelf and batch shown (the one that expires first comes first) and check the batch number on the box. Batches too close to expiry are never offered.",
         )}
       </Typography.Paragraph>
+      {active.length > 0 && (
+        <Form layout="vertical" component="div">
+          <Form.Item
+            label={t("Pack in")}
+            htmlFor="pack-in"
+            extra={t("All of an order's boxes are packed in one warehouse.")}
+          >
+            <WarehouseSelect id="pack-in" value={warehouse} onChange={packIn} />
+          </Form.Item>
+        </Form>
+      )}
       {act.error && <Alert type="error" showIcon title={act.error.message} style={{ marginBottom: 12 }} role="alert" />}
       <Flex vertical gap={12}>
         {order.items.map((item) => {
           const rows = picks[item.id] ?? [];
           const picked = rows.reduce((n, p) => n + p.quantity, 0);
-          const lots = item.pickable_lots;
+          const lots = item.pickable_lots.filter((l) => l.warehouse_id === warehouse);
+          const here = boxesIn(item, warehouse);
+          const name = active.find((w) => w.id === warehouse)?.warehouse_name ?? "";
+          const elsewhere = item.pickable_lots.length > lots.length;
           return (
             <Card
               key={item.id}
               size="small"
-              title={`${item.product_name} · ${item.variant_name} · ${power(item.attributes.lens_power)}`}
+              title={`${item.product_name} · ${item.variant_name} · ${itemLabel(item.item_label)}`}
               extra={
                 <Tag color={picked === item.quantity ? "success" : "warning"} className="num">
-                  {picked} of {item.quantity} boxes
+                  {t("{picked} of {quantity} boxes", { picked, quantity: item.quantity })}
                 </Tag>
               }
             >
-              {lots.length === 0 ? (
+              {here < item.quantity && elsewhere && (
                 <Alert
-                  type="error"
+                  type="warning"
                   showIcon
-                  title={t("No batch of this power can be packed")}
-                  description={t("Nothing in stock has enough shelf life. Receive new stock, or cancel the order.")}
+                  style={{ marginBottom: 8 }}
+                  title={
+                    item.quantity === 1
+                      ? t("{warehouse} doesn't have this box.", { warehouse: name })
+                      : t("{warehouse} has {n} of the {quantity} boxes.", {
+                          warehouse: name,
+                          n: here,
+                          quantity: item.quantity,
+                        })
+                  }
+                  description={
+                    !can("inventory.update") ? (
+                      t("Ask the stock team to move the rest here with a transfer.")
+                    ) : (
+                      <Link
+                        to={`/inventory/transfers/new?from=${item.pickable_lots.find((l) => l.warehouse_id !== warehouse)?.warehouse_id ?? ""}&to=${warehouse}&sku=${encodeURIComponent(item.sku_code)}`}
+                      >
+                        {t("Move the rest here with a transfer")}
+                      </Link>
+                    )
+                  }
                 />
+              )}
+              {lots.length === 0 ? (
+                !elsewhere && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    title={t("No batch of this item can be packed")}
+                    description={t("Nothing in stock has enough shelf life. Receive new stock, or cancel the order.")}
+                  />
+                )
               ) : (
                 <Flex vertical gap={8}>
                   {rows.map((row, n) => (
@@ -513,11 +659,18 @@ function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: 
                         }
                         options={lots.map((l) => ({
                           value: l.id,
-                          label: t("{lot_number} · expires {date} · {quantity_on_hand} on shelf", {
-                            lot_number: l.lot_number,
-                            date: day(l.expiry_date),
-                            quantity_on_hand: l.quantity_on_hand,
-                          }),
+                          label:
+                            l.lot_number === "NO-BATCH" // kept without a batch number (lashes, frames)
+                              ? t("{shelf} · {quantity_on_hand} there", {
+                                  shelf: shelfName(l.shelf_code),
+                                  quantity_on_hand: l.quantity_on_hand,
+                                })
+                              : t("{shelf} · batch {lot_number} · expires {date} · {quantity_on_hand} there", {
+                                  shelf: shelfName(l.shelf_code),
+                                  lot_number: l.lot_number,
+                                  date: day(l.expiry_date),
+                                  quantity_on_hand: l.quantity_on_hand,
+                                }),
                         }))}
                       />
                       <InputNumber
@@ -598,7 +751,9 @@ function ShipModal({ open, order, act, onClose }: { open: boolean; order: Order;
           name="tracking_number"
           extra={
             pickup
-              ? t("Pickup: leave empty. The customer is told the order is ready to collect.")
+              ? t(
+                  "Pickup: leave empty. A message tells the customer it's ready to collect, by WhatsApp or email where we have them.",
+                )
               : own
                 ? t("PRIMZEE same-day delivery: leave empty.")
                 : t("The courier's waybill (AWB) number.")
@@ -616,6 +771,8 @@ function ShipModal({ open, order, act, onClose }: { open: boolean; order: Order;
 function CancelModal({ open, order, act, onClose }: { open: boolean; order: Order; act: Act; onClose: () => void }) {
   const [form] = Form.useForm<{ reason: string }>();
   const packed = ["packed", "shipped"].includes(order.order_status);
+  // optical.models.MAKING: the lenses are at the lab, back for checking, or made
+  const making = order.items.some((i) => ["at_lab", "quality", "ready"].includes(i.lenses?.status ?? ""));
   return (
     <Modal
       open={open}
@@ -628,11 +785,22 @@ function CancelModal({ open, order, act, onClose }: { open: boolean; order: Orde
       onOk={() => form.submit()}
       destroyOnHidden
     >
+      {making && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={t("The lenses for this order are already being made.")}
+          description={t(
+            "Cancelling also cancels the glasses job here, but the lab isn't told. Contact the lab yourself.",
+          )}
+        />
+      )}
       <Typography.Paragraph>
         {packed
           ? t("The packed boxes go back on the shelf, into the batches they came from.")
           : t("Reserved stock is released for other customers.")}{" "}
-        {order.payment_status === "paid" && t("A refund request is created for finance.")} This can't be undone.
+        {order.payment_status === "paid" && t("A refund request is created for finance.")} {t("This can't be undone.")}
       </Typography.Paragraph>
       <Form
         form={form}

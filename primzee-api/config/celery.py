@@ -20,6 +20,8 @@ app.conf.beat_schedule = {
     # Lens replacement and reorder reminders, each morning (Doha 08:00 = 05:00 UTC).
     "send-lens-reminders": {"task": "engagement.tasks.send_due_reminders", "schedule": crontab(hour=5, minute=0)},
     "expire-wallet-credit": {"task": "wallet.tasks.expire_wallet_credit", "schedule": crontab(hour=21, minute=5)},
+    # Top-ups kept long enough earn their wallet bonus (Doha 00:20 = 21:20 UTC), after the expiry run.
+    "pay-wallet-bonuses": {"task": "wallet.tasks.pay_wallet_bonuses", "schedule": crontab(hour=21, minute=20)},
     # Closed months recomputed against their saved balances (Doha 03:30 = 00:30 UTC).
     "check-closed-books": {"task": "accounting.tasks.check_closed_books", "schedule": crontab(hour=0, minute=30)},
     "remind-expiring-wallet-credit": {
@@ -28,6 +30,16 @@ app.conf.beat_schedule = {
     },
     "send-gift-cards": {"task": "payments.tasks.send_due_gift_cards", "schedule": crontab(hour=5, minute=10)},
     "send-reorder-reminders": {"task": "shopping.tasks.send_due_reorders", "schedule": crontab(hour=5, minute=5)},
+    # Orders past their return window earn their points (Doha 02:30 = 23:30 UTC).
+    "finalize-points": {"task": "shopping.tasks.finalize_points", "schedule": crontab(hour=23, minute=30)},
+    # Points with no order for points_expiry_months expire (Doha 02:40); a reminder goes 30 days before (08:20).
+    "expire-points": {"task": "shopping.tasks.expire_points", "schedule": crontab(hour=23, minute=40)},
+    "remind-expiring-points": {"task": "shopping.tasks.remind_expiring_points", "schedule": crontab(hour=5, minute=20)},
+    # Prescription photos past the shop's keep time, and uploads nobody saved, are deleted (Doha 03:00 = 00:00 UTC).
+    "tidy-prescription-files": {
+        "task": "optical.tasks.tidy_prescription_files",
+        "schedule": crontab(hour=0, minute=0),
+    },
     # Last week's figures to finance staff: Sunday 08:00 Doha (05:00 UTC), the first day of Qatar's working week.
     "send-weekly-summary": {
         "task": "accounting.tasks.send_weekly_summary",

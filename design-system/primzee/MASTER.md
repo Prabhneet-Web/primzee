@@ -60,7 +60,7 @@ Components read tokens only. Never put raw hex in a component.
 | Section titles (`.h2`, `.title`) | `clamp(30px,3.2vw,46px)`; page titles (`.h-lg`, `.title--xl`) up to 56px |
 | Breakpoints checked | 375 / 768 / 1024 / 1440 |
 
-**Spacing rule (owner, 2026-11-22):** the mockup's 90–170px section padding read as empty. Two sections now sit about 100–160px apart, not 230–316px. Don't add section padding over 80px or headings over 56px. The hero keeps its own rules and is never changed.
+**Spacing rule (owner, 2026-11-22):** the mockup's 90–170px section padding read as empty. Two sections now sit about 100–160px apart, not 230–316px. Don't add section padding over 80px or headings over 56px. The hero keeps its own rules (Home hero, below).
 
 Use logical properties (`margin-inline`, `padding-inline-start`, `inset-inline-end`) everywhere so `/ar` RTL mirrors without overrides.
 
@@ -128,22 +128,46 @@ One primary (`.btn`) per view; secondary actions use `.btn--ghost` or `.link`.
 
 **Style:** Editorial luxury minimal. Noir and white bands, a plum accent, a serif display with italic emphasis, real photography, and a tight, even rhythm (see the spacing rule).
 
+### Logo (owner, 2026-12-16)
+
+The designer's files, never retyped: **white on dark** (header, footer, intro, gift card, the app at night), **black on light** (phone menu, Admin sign-in, packing slips, the app by day). No tagline beside it: it keeps clear space the height of its letters on every side, so the tagline sits lower in the footer and the intro.
+
+- Horizontal logo: 180px at its narrowest (200px from 1280px up). Below that the symbol stands alone, in its small-size drawing (phones under 375px, browser tabs, app icons: on `#0A0A0B`).
+- Stacked logo: the app's launch screen.
+- Use `<Logo>`: `primzee-web/src/components/Logo.tsx`, `primzee-admin/src/Logo.tsx`, `primzee-app/lib/widgets/logo.dart`. The images are the supplied PNGs trimmed and scaled (about 10 KB; the supplied SVGs are 2 MB).
+
 ### Page Pattern
 
 **Header (owner, 2026-11-22, replaces colour-first).** Logo at the start; then one row of text links that staff edit in Admin › Settings › Website (`header_links`, defaults All shades, Bestsellers, Offers, Gift cards, About); then language, search, account, wishlist and bag. **Try on always sits in the middle of the row**, whatever links staff set (the website inserts it at half the list). It is the menu's one action: a plum gradient pill with a soft glow, camera icon and label; below 1024px the row folds into the menu button and Try on stays in the bar as a plum circle. It opens the camera try-on when it has the shade, otherwise the shade's page with its preview. Bestsellers (`/shop/bestsellers`) and Offers (`/shop/offers`, only shades below their was-price, with the code chosen in Admin) are real pages; a colour picked inside one stays inside it (`?family=`). The colour families live in the shop filters, the phone menu tiles and the search panel, not the top row. Links never wrap.
 - The current page is marked (`aria-current`).
-- At 1240px and below the colours fold into the menu.
+- With seven or more links (Glasses and Eyelashes on) the row tightens at 1320px and folds at 1240px, so it never touches the logo or the wallet balance.
 - The phone bar keeps menu, logo, Try on, search and bag.
 - The phone menu leads with colour photo tiles.
 - Research behind it: every major coloured-lens shop leads with colour, and Baymard puts categories at the first level, not under "Shop". So there are no Daily/Monthly/Studio tabs; those are filters.
 
 **About (short and crisp, 2026-11-22):** four blocks only. (1) Breadcrumb, then the title, a one-line intro and two buttons (Explore the collection, Try on) beside the photo (Admin image slot `media.aboutStory`, shown 4:3). (2) The catalogue in numbers, taken from the API, never typed: shades, colour families, power range and the lowest price. (3) The philosophy beside the three principles as a list, each with an iris in one of the catalogue's colour-family colours. (4) One plum band with the quote and a single button. Don't add blocks that repeat the home page or the footer (colour grid, try-on band, help links).
 
-**Scrolling (2026-11-22):** every page opens at the top. `<html data-scroll-behavior="smooth">` lets Next turn the CSS smooth scroll off during page changes. Scroll anchoring is off on both html and body, because streamed results made the browser follow the footer down. A route whose page sits inside `<Suspense>` gives it a fallback with real height (an empty `.pagehead`), so Next has a top of the page to scroll to.
+**Scrolling (2026-11-22):** every page opens at the top. `<html data-scroll-behavior="smooth">` lets Next turn the CSS smooth scroll off during page changes. Scroll anchoring is off on both html and body, because streamed results made the browser follow the footer down. A route whose page sits inside `<Suspense>` gives it a fallback with real height (an empty `.pagehead` or `.shophead`), so Next has a top of the page to scroll to.
 
 **Home (lean):** hero (unchanged) → ticker → shop by colour → bestsellers → try-on band (`#try`) → offer band (`#offers`) → recently viewed. Staff switch and reorder these in Admin › Settings › Website.
 
-**Shop listing (owner, 2026-11-22: "minimize"):** one toolbar row at every width: the colour chips (the filter most shoppers use), then the result count, a **Filters (n)** button and Sort. Wear, look, suits dark eyes, power and price live only in the Filters panel (`<dialog>`): a side panel from the inline-end on wide screens, a bottom sheet on phones. It edits a draft that applies on "Show results". Each group is headed with the attribute's own name from the catalogue. Applied filters (and a search) show as removable chips under the row, only when there are any. No in-page search box: the header search leads to the same results. A "Shop: header" banner (Admin › Banners, `category_top`) shows under the page title only when staff place one: an 8:1 image (3:1 on phones, with its phone image), or a plum text strip; its link follows the menu-link rule. While results load, the toolbar and a screen of products keep their space, so the page never jumps (CLS 0). On a 1440×900 screen the first product starts at about 440px.
+**Home with Glasses or Eyelashes on (2026-12-17):** the page stays lens-first (the hero takes turns, below), and each other category that's on gets a spotlight band after the colour families (`spotlights`, `Spotlights` in `components/home/Sections.tsx`): a dark panel with the plum glow (its name, "Choose your *shape*" from its main filter, the Admin description, the main filter as round pictures, its count and lowest price, one button) beside its top three cards. The second band mirrors on wide screens; below 1100px the panel stacks above the cards, two cards on phones. The panel has no photo: the category tiles above already show it. With only Lenses on there are no bands.
+
+**Home hero, "Three acts" (owner, 2026-12-17):** with only Lenses on, the hero is exactly as designed. With more, each category that's on and has a picture takes a turn, Lenses first, then Admin's order:
+- Only the plum word changes ("Your eyes, *in any shade / frame / curl.*"), as a crossfade. The h1's text for screen readers names them all ("in any shade, frame or curl").
+- The picture crossfades. The card previews the category's products: the drawn lens and colour dots for lenses, the product photo and photo dots for the rest.
+- The tag, intro and buttons follow the turn. The facts row has one link per category; the ticker mixes shades with frame shapes and lash styles.
+- A glass pill at the picture's top corner holds the tabs (the category names) and a pause button (hidden under reduced motion). Choosing a tab or a dot stops the turns.
+- Every changing block keeps all its versions in one grid cell (`.hero__swap`, `.hero__word`), so nothing below it moves.
+- Staff control: words in Admin › Website text (`home.heroWord.*`, `home.heroCount.*`); products and pictures from hero slides linked to a product, else the category's top three and its Admin picture.
+
+**Shop listing (owner, 2026-12-16: full redesign):** a black header band with the category's photo and its main filter as round pictures, then one slim row (count, Filters, Sort), then the products. Rules: [pages/shop.md](pages/shop.md).
+
+**Account (owner, 2026-12-16: full redesign):** a black member band with the wallet and points, then the sections in a side list (a list screen on phones). Rules: [pages/account.md](pages/account.md).
+
+**Two black bands only:** `.shophead` and `.accthead` carry on from the black menu, with a plum glow at the inline-end. Other pages keep the plain `.pagehead`.
+
+**Side panel or bottom sheet (`components/Sheet.tsx`):** a native `<dialog>`, from the inline-end on wide screens, from the bottom on phones. For filters and for every add or edit form in the account. The title and buttons stay, the middle scrolls; Escape, the X and a tap outside close it.
 
 **Try-on on cards:** every product card has a small "Try on" pill at the top corner, opposite the leaf curve, for its shown shade. Like every `[data-vto-sku]` button it stays hidden until the try-on confirms that shade.
 
@@ -172,12 +196,13 @@ One primary (`.btn`) per view; secondary actions use `.btn--ghost` or `.link`.
 
 **Loading (`src/components/Skeleton.tsx`):**
 - Never an empty area. `<Skeleton shape="…" lang={lang}>` is built from the page's own layout classes (card, pdp, split, lines), so nothing moves when content arrives. Shapes:
-  - `shop` (head, chips, cards);
+  - `shop` (band, pictures, cards);
+  - `account` (side list, rows);
   - `grid`;
   - `pdp`;
   - `bag` (bag and checkout);
   - `order`;
-  - `rows` (account tabs);
+  - `rows` (account sections);
   - `page`.
 - **Timing:** it fades in after 250 ms. Screen readers hear "Loading…" once. The shimmer stops with reduced motion.
 - **Route screens:** `shop/loading.tsx` and `p/[slug]/loading.tsx` give instant feedback on navigation. They take the language from `getLocale()` (root params, safe to prerender); never `useParams()` in a fallback.

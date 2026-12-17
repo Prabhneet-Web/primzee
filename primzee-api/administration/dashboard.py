@@ -6,21 +6,22 @@ Money figures need reports.finance; everyone with dashboard.view sees counts and
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, F, Min, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, F, Max, Min, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import TruncDate, TruncHour
 from django.utils import timezone
-from django.utils.translation import get_language
+from django.utils.translation import get_language, ngettext
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 
 from administration import store_settings
 from administration.staff import StaffView, permission_codes
-from catalog.models import SkuAttributeValue, VariantAttributeValue
+from catalog.models import Sku, VariantAttributeValue
 from core.i18n import localized
 from engagement.models import ContactMessage, ProductQuestion, ProductReview
-from inventory.models import InventoryItem, InventoryLot, PurchaseOrder
+from inventory.models import InventoryItem, InventoryLot, PurchaseOrder, StockTransfer
 from inventory.services import sellable_from
+from optical.models import LabJob
 from orders.models import Order, OrderAddress, OrderItem
 from payments.models import GiftCard, Payment, Refund
 from shipping.models import Return
@@ -203,7 +204,7 @@ class StockAlertSerializer(serializers.Serializer):
     sku_code = serializers.CharField()
     product_name = serializers.CharField()
     variant_name = serializers.CharField()
-    lens_power = serializers.CharField()
+    item_label = serializers.CharField()
     available = serializers.IntegerField()
     reorder_level = serializers.IntegerField()
 
@@ -225,6 +226,8 @@ class TodoSerializer(serializers.Serializer):
     out_for_delivery = serializers.IntegerField()
     pending_payment = serializers.IntegerField()
     returns = serializers.IntegerField()
+    to_collect = serializers.IntegerField(help_text="Approved returns whose boxes haven't arrived")
+    due_today = serializers.IntegerField(help_text="Orders to pack that were promised for today or earlier")
     refunds = serializers.IntegerField()
     reviews = serializers.IntegerField()
     questions = serializers.IntegerField()
@@ -233,6 +236,14 @@ class TodoSerializer(serializers.Serializer):
     expiring_lots = serializers.IntegerField()
     late_deliveries = serializers.IntegerField(help_text="Purchase orders sent and past their expected date")
     follow_ups = serializers.IntegerField(help_text="My follow-ups due today or overdue")
+    transfers = serializers.IntegerField(help_text="Stock transfers on the way between warehouses")
+    glasses = serializers.IntegerField(help_text="Prescription glasses waiting for the optician (check or quality)")
+
+
+class NotReadySerializer(serializers.Serializer):
+    key = serializers.CharField(help_text="A setting key, or draft_pages")
+    label = serializers.CharField()  # type: ignore[assignment]  # a field named label, as the Admin reads it
+    link = serializers.CharField(help_text="Where in Admin to fill it")
 
 
 class DashboardSerializer(serializers.Serializer):
@@ -248,6 +259,50 @@ class DashboardSerializer(serializers.Serializer):
     stock_alerts = StockAlertSerializer(many=True)
     money_held = MoneyHeldSerializer(allow_null=True)
     todo = TodoSerializer()
+    not_ready = NotReadySerializer(
+        many=True, allow_null=True, help_text="Launch settings still blank (owners only; null for other staff)"
+    )
+
+
+# Blank on opening day, each turns a safeguard off: no WhatsApp help, no seller in the footer, deliveries promised on
+# holidays and days off, same-day anywhere in Qatar (R4-PM-05).
+LAUNCH = (
+    "support_whatsapp",
+    "company_name",
+    "company_cr",
+    "company_address",
+    "company_phone",
+    "licence_number",
+    "delivery_holidays",
+    "delivery_closed_days",
+    "same_day_areas",
+)
+
+
+def _not_ready() -> list[dict]:
+    from content.models import Page
+
+    fields = store_settings.FIELDS
+    rows = [
+        {"key": k, "label": str(fields[k].label), "link": f"/settings?section={fields[k].group}&focus={k}"}
+        for k in LAUNCH
+        if not store_settings.get(k)
+    ]
+    drafts = Page.objects.filter(is_published=True, show_draft_notice=True).count()
+    if drafts:
+        label = ngettext("%(n)d page still says Draft", "%(n)d pages still say Draft", drafts) % {"n": drafts}
+        rows.append({"key": "draft_pages", "label": label, "link": "/content/pages"})
+    return rows
+
+
+def _low_stock():
+    """Items at or below their low-stock alert, every warehouse together (one row per item)."""
+    return (
+        InventoryItem.objects.values("sku")
+        .annotate(on=Sum("quantity_on_hand"), held=Sum("quantity_reserved"), level=Max("reorder_level"))
+        .filter(on__lte=F("held") + F("level"))
+        .annotate(available=F("on") - F("held"))
+    )
 
 
 def _todo(user) -> dict:
@@ -265,20 +320,27 @@ def _todo(user) -> dict:
         "out_for_delivery": statuses.get("shipped", 0),
         "pending_payment": statuses.get("pending_payment", 0),
         "returns": Return.objects.filter(return_status="requested").count(),
+        "to_collect": Return.objects.filter(return_status="approved").count(),
+        "due_today": Order.objects.filter(order_status="processing", promised_by__lte=timezone.localdate()).count(),
         "refunds": Refund.objects.filter(refund_status__in=["requested", "processing"]).count(),
         "reviews": ProductReview.objects.filter(review_status="pending").count(),
         "questions": ProductQuestion.objects.filter(question_status="pending").count(),
         "messages": ContactMessage.objects.filter(message_status="new").count(),
         "follow_ups": mine_due(user),
+        "transfers": StockTransfer.objects.filter(transfer_status="on_the_way").count(),
+        "glasses": LabJob.objects.filter(
+            job_status__in=["check", "approved", "quality"], order_item__order__order_status="processing"
+        ).count(),
         "late_deliveries": PurchaseOrder.objects.filter(
             po_status__in=("sent", "partly_received"), expected_on__lt=timezone.localdate()
         ).count(),
-        "low_stock": InventoryItem.objects.filter(
-            quantity_on_hand__lte=F("quantity_reserved") + F("reorder_level")
-        ).count(),
-        "expiring_lots": InventoryLot.objects.filter(
+        "low_stock": _low_stock().count(),
+        "expiring_lots": InventoryLot.objects.filter(  # batches, not their shelves
             quantity_on_hand__gt=0, expiry_date__lt=sellable_from() + timedelta(days=30)
-        ).count(),
+        )
+        .values("inventory_item__sku", "lot_number")
+        .distinct()
+        .count(),
     }
 
 
@@ -378,17 +440,8 @@ class DashboardView(StaffView):
             :1
         ]
         recent = Order.objects.annotate(customer=Subquery(recipient)).order_by("-placed_at", "-pk")[:8]
-        low = (
-            InventoryItem.objects.filter(quantity_on_hand__lte=F("quantity_reserved") + F("reorder_level"))
-            .select_related("sku__variant__product")
-            .annotate(available=F("quantity_on_hand") - F("quantity_reserved"))
-            .order_by("available", "pk")[:6]
-        )
-        powers = dict(
-            SkuAttributeValue.objects.filter(
-                sku__in=[i.sku_id for i in low], attribute__attribute_code="lens_power"
-            ).values_list("sku_id", "value_number")
-        )
+        low = list(_low_stock().order_by("available", "sku")[:6])
+        skus = Sku.objects.select_related("variant__product").in_bulk([r["sku"] for r in low])
 
         data = {
             "days": days,
@@ -437,17 +490,18 @@ class DashboardView(StaffView):
             ],
             "stock_alerts": [
                 {
-                    "sku_code": i.sku.sku_code,
-                    "product_name": localized(i.sku.variant.product, "product_name"),
-                    "variant_name": localized(i.sku.variant, "variant_name"),
-                    "lens_power": str(powers.get(i.sku_id, "")),
-                    "available": max(0, i.available),
-                    "reorder_level": i.reorder_level,
+                    "sku_code": skus[r["sku"]].sku_code,
+                    "product_name": localized(skus[r["sku"]].variant.product, "product_name"),
+                    "variant_name": localized(skus[r["sku"]].variant, "variant_name"),
+                    "item_label": skus[r["sku"]].item_label,
+                    "available": max(0, r["available"]),
+                    "reorder_level": r["level"],
                 }
-                for i in low
+                for r in low
             ],
             "money_held": _money_held() if finance else None,
             "todo": _todo(request.user),
+            "not_ready": _not_ready() if "settings.update" in permission_codes(request.user) else None,
         }
         return Response(DashboardSerializer(data).data)
 

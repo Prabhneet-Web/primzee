@@ -41,7 +41,14 @@ export function ContactForm({
         const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
         setStatus("busy");
         const { error } = await client.POST("/api/v1/store/contact", {
-          body: { ...f, topic: f.topic ?? "", name: f.name ?? "", email: f.email ?? "", message: f.message ?? "" },
+          body: {
+            ...f,
+            topic: f.topic ?? "",
+            name: f.name ?? "",
+            email: f.email ?? "",
+            phone_number: f.phone_number ?? "",
+            message: f.message ?? "",
+          },
         });
         if (!error) return setStatus("sent");
         setStatus("idle");
@@ -60,9 +67,9 @@ export function ContactForm({
           id="email"
           label={d.email}
           type="email"
-          required
           inputMode="email"
           autoComplete="email"
+          help={d.emailOrPhone}
           error={errors.email}
         />
         <Field id="phone_number" label={d.phone} type="tel" inputMode="tel" autoComplete="tel" />

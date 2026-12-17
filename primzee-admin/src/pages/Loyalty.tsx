@@ -158,6 +158,7 @@ const CARD_STATUS: Record<string, [string, string]> = {
   pending_payment: [t("Awaiting payment"), "default"],
   active: [t("Active"), "success"],
   void: [t("Cancelled"), "error"],
+  used_up: [t("Used up"), "default"], // active with nothing left
 };
 
 /** Gift cards sold: what's left on each, who it's for, when it was emailed; resend or cancel one. */
@@ -234,14 +235,16 @@ export function GiftCards() {
                   </Button>
                 ),
               },
-              { title: t("For"), render: (_, c) => `${c.recipient_name} · ${c.recipient_email}` },
+              { title: t("For"), render: (_, c) => [c.recipient_name, c.recipient_email].filter(Boolean).join(" · ") },
               { title: t("From"), render: (_, c) => c.purchaser_name },
               { title: t("Value"), align: "right", className: "num", render: (_, c) => money(c.initial_amount) },
               { title: t("Left"), align: "right", className: "num", render: (_, c) => money(c.balance_amount) },
               {
                 title: t("Status"),
                 render: (_, c) => {
-                  const [label, color] = CARD_STATUS[c.card_status ?? ""] ?? [c.card_status, "default"];
+                  const status =
+                    c.card_status === "active" && Number(c.balance_amount) === 0 ? "used_up" : c.card_status;
+                  const [label, color] = CARD_STATUS[status ?? ""] ?? [c.card_status, "default"];
                   return <Tag color={color}>{label}</Tag>;
                 },
               },
@@ -314,12 +317,16 @@ function GiftCardDrawer({ id, onClose }: { id: number; onClose: () => void }) {
               { label: t("Code"), children: <span className="num">{c.code}</span> },
               { label: t("Value"), children: money(c.initial_amount) },
               { label: t("Left"), children: money(c.balance_amount) },
-              { label: t("For"), children: `${c.recipient_name} · ${c.recipient_email}` },
-              { label: t("From"), children: `${c.purchaser_name} · ${c.purchaser_email}` },
+              { label: t("For"), children: [c.recipient_name, c.recipient_email].filter(Boolean).join(" · ") },
+              { label: t("From"), children: [c.purchaser_name, c.purchaser_email].filter(Boolean).join(" · ") },
               { label: t("Message"), children: c.gift_message || "—" },
               {
                 label: t("Emailed"),
-                children: c.sent_at ? when(c.sent_at) : t("Scheduled for {send_on}", { send_on: c.send_on }),
+                children: !c.recipient_email
+                  ? t("Not emailed: the buyer has the code in their account and passes it on")
+                  : c.sent_at
+                    ? when(c.sent_at)
+                    : t("Scheduled for {send_on}", { send_on: c.send_on }),
               },
               { label: t("Valid until"), children: c.expires_on ?? t("Set when paid") },
               { label: t("Bought"), children: when(c.created_at) },
@@ -345,7 +352,7 @@ function GiftCardDrawer({ id, onClose }: { id: number; onClose: () => void }) {
             />
           </Card>
           <Flex gap={8} wrap>
-            {c.card_status === "active" && can("marketing.update") && (
+            {c.card_status === "active" && c.recipient_email && can("marketing.update") && (
               <Button icon={<SendOutlined aria-hidden />} loading={act.isPending} onClick={() => act.mutate("resend")}>
                 {t("Email again")}
               </Button>

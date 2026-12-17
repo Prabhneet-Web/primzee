@@ -1,0 +1,36 @@
+{
+  "bag": "الحقيبة",
+  "soon": "هذا الجزء من التطبيق قادم قريباً.",
+  "updateTitle": "إصدار جديد من PRIMZEE متاح",
+  "updateText": "حدّثي التطبيق من App Store أو Google Play لمتابعة التسوق.",
+  "cameraRefused": "الكاميرا متوقفة لتطبيق PRIMZEE. فعّليها من الإعدادات لتجربة الألوان.",
+  "tryOnPrivate": "تعمل على هاتفك. لا يُسجَّل أو يُرسل أي شيء.",
+  "addressesEmpty": "لا توجد عناوين محفوظة بعد",
+  "addressesEmptyText": "احفظي عنوانك مرة واحدة، ثم اختاريه عند الدفع.",
+  "orderUnsure": "لم نتمكّن من تأكيد طلبكِ. تحقّقي من طلباتكِ قبل المحاولة مرة أخرى.",
+  "tracking": {
+    "label_created": "تم تجهيز ملصق الشحن",
+    "picked_up": "استلمها المندوب",
+    "in_transit": "في الطريق إليكِ",
+    "out_for_delivery": "خرجت للتوصيل",
+    "delivered": "تم التوصيل",
+    "delivery_failed": "تعذّرت محاولة التوصيل",
+    "returned_to_sender": "في طريق العودة إلينا"
+  },
+  "shareCode": "شاركي الرمز",
+  "giftCardsBought": "بطاقات الهدايا التي اشتريتِها",
+  "appearance": "المظهر",
+  "appearances": {
+    "system": "مثل الهاتف",
+    "light": "فاتح",
+    "dark": "داكن"
+  },
+  "welcome": {
+    "skip": "تخطّي",
+    "next": "التالي",
+    "start": "ابدئي التسوّق",
+    "position": "{n} من {total}"
+  },
+  "locationBlocked": "الموقع متوقّف لتطبيق PRIMZEE. فعّليه من الإعدادات، أو اكتبي العنوان.",
+  "amountUnreadable": "اكتبي مبلغاً مثل 75.5."
+}

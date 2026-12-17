@@ -1,17 +1,18 @@
 import type { Metadata, Viewport } from "next";
 import { Almarai, Amiri, Manrope, Playfair_Display } from "next/font/google";
-import type { CSSProperties } from "react";
 
 import { CommerceProvider } from "@/components/commerce";
 import { CookieBanner } from "@/components/CookieBanner";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
+import { Logo } from "@/components/Logo";
 import { Motion } from "@/components/Motion";
 import { ShopProvider } from "@/components/providers";
 import { Visit } from "@/components/Track";
 import { TryOn } from "@/components/TryOn";
 import { tryOnTarget } from "@/lib/attributes";
-import { getAppConfig, getBanners, getFilters, getPages, getProducts } from "@/lib/catalog";
+import { getAppConfig, getBanners, getFilters, getPages, getProducts, getShelves, getYear } from "@/lib/catalog";
+import { t, whatsappLink } from "@/lib/format";
 import { siteLinks } from "@/lib/links";
 
 import "../globals.css";
@@ -52,7 +53,6 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://primzee.com"),
     title: { default: d.meta.title, template: "%s | PRIMZEE" },
     description: d.meta.description,
-    alternates: { languages: { en: "/en", ar: "/ar", "x-default": "/en" } },
     openGraph: { siteName: "PRIMZEE", locale: lang === "ar" ? "ar_QA" : "en_QA", type: "website" },
   };
 }
@@ -66,12 +66,14 @@ try{if(sessionStorage.getItem('primzee-intro')||matchMedia('(prefers-reduced-mot
 export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
   const lang = await getLocale();
   const d = await getDictionary();
-  const [strip, filters, featured, config, pages] = await Promise.all([
+  const [strip, filters, featured, config, pages, year, shelves] = await Promise.all([
     getBanners(lang, "home_strip"),
     getFilters(lang),
     getProducts(lang, { sort: "bestselling", page_size: 4 }),
     getAppConfig(lang),
     getPages(lang),
+    getYear(),
+    getShelves(lang),
   ]);
   const options = (code: string) => filters.attributes.find((a) => a.attribute_code === code)?.options ?? [];
   const families = options("color_family").map((o) => ({
@@ -102,6 +104,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
               apple: config.sign_in.apple && Boolean(process.env.NEXT_PUBLIC_APPLE_CLIENT_ID),
               whatsapp: config.sign_in.whatsapp,
             }}
+            channels={config.message_channels}
             reorderDays={config.reorder_intervals}
             reminderDays={config.reminder_intervals}
           >
@@ -110,10 +113,12 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
                 lang={lang}
                 d={d}
                 strip={strip.map((b) => b.banner_title)}
+                categories={shelves}
                 families={families}
                 links={siteLinks(lang, config.header_links)}
                 linksEnd={siteLinks(lang, config.header_links_end)}
                 tryOn={tryOnTarget(lang, featured.results)}
+                whatsapp={whatsappLink(config.support_whatsapp, t(d.common.whatsappHello))}
               />
               <main id="main" tabIndex={-1}>
                 {children}
@@ -121,11 +126,15 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
               <Footer
                 lang={lang}
                 d={d}
+                categories={shelves}
                 families={families}
                 wears={wears}
                 links={siteLinks(lang, config.footer_links)}
                 pages={pages}
                 licence={config.licence_number}
+                newsletter={config.message_channels.includes("email")}
+                company={config.company}
+                year={year}
               />
             </div>
             <CookieBanner d={d.cookies} privacyHref={`/${lang}/privacy#cookies`} />
@@ -135,13 +144,11 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
         </ShopProvider>
         <div id="intro" className="intro on-dark" aria-hidden="true">
           <div>
-            <p className="intro__word">
-              {"PRIMZEE".split("").map((ch, i) => (
-                <span key={i} style={{ "--i": i } as CSSProperties}>
-                  {ch}
-                </span>
-              ))}
-            </p>
+            <div className="intro__word">
+              <span>
+                <Logo />
+              </span>
+            </div>
             <span className="intro__bar">
               <i />
             </span>

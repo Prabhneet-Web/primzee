@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
@@ -39,10 +40,11 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
       />
     );
   if (!r) return <Skeleton shape="rows" lang={lang} />;
-  if (!r.enabled) return <EmptyState eyebrow={a.rewards} title={a.rewardsOff} text={a.rewardsOffText} action={null} />;
+  if (!r.enabled) return <EmptyState icon="star" title={a.rewardsOff} text={a.rewardsOffText} action={null} />;
 
   const n = (x: number) => x.toLocaleString(lang);
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB");
+  const day = (iso: string) => date(`${iso}T12:00:00`); // a calendar day: midday, so no time zone shifts it
   const next = r.next_tier;
   const progress = next ? Math.min(100, (Number(r.spend_12m) / Number(next.min_spend_12m)) * 100) : 100;
   const offer = r.referral
@@ -58,9 +60,9 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
   return (
     <div className="split">
       <div className="stack">
-        <section className="panel">
-          <p className="eyebrow">{r.tier ? r.tier.tier_name : a.rewards}</p>
-          <h2 className="h-lg">{t(a.pointsBalance, { n: n(r.balance) })}</h2>
+        <section className="panel panel--club on-dark">
+          {r.tier && <p className="eyebrow">{r.tier.tier_name}</p>}
+          <h3 className="h-lg">{t(a.pointsBalance, { n: n(r.balance) })}</h3>
           <p className="lede">
             {t(a.pointsWorth, { value: money(r.balance_value, lang) })} ·{" "}
             {t(a.pointsEarnRate, { n: r.points_per_qar * Number(r.tier?.earn_multiplier ?? 1) })}
@@ -94,13 +96,35 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
               ))}
             </ul>
           )}
+          {r.expires_on && <p className="note">{t(a.pointsExpire, { date: day(r.expires_on) })}</p>}
           <p className="note">{t(a.pointsHow, { min: n(r.min_redeem) })}</p>
+          <p className="note">
+            <Link href={`/${lang}/terms`}>{a.walletTerms}</Link>
+          </p>
+          {r.pending.length > 0 && (
+            <>
+              <h4 className="panel__sub">{a.pointsComing}</h4>
+              <ul className="ledger">
+                {r.pending.map((p) => (
+                  <li key={p.order_number}>
+                    <span>
+                      <b>{t(a.pointsComingRow, { points: n(p.points), order: p.order_number })}</b>
+                      <small className="muted">
+                        {p.on ? t(a.pointsComingOn, { date: day(p.on) }) : a.pointsComingReturn}
+                      </small>
+                    </span>
+                    <span className="price">+{n(p.points)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
 
         {r.referral && (
           <section className="panel">
             <p className="eyebrow">{a.referTitle}</p>
-            <h2>{t(a.referLede, { offer, points: n(r.referral.reward_points) })}</h2>
+            <h3>{t(a.referLede, { offer, points: n(r.referral.reward_points) })}</h3>
             <p className="refcode" aria-label={a.referCodeLabel}>
               {r.referral.code}
             </p>
@@ -137,7 +161,7 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
       </div>
 
       <section className="panel">
-        <h2>{a.pointsHistory}</h2>
+        <h3>{a.pointsHistory}</h3>
         {r.history.length ? (
           <ul className="ledger">
             {r.history.map((h, i) => (
@@ -161,7 +185,7 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
         )}
         {r.tiers.length > 0 && (
           <>
-            <h3 className="panel__sub">{a.tiersTitle}</h3>
+            <h4 className="panel__sub">{a.tiersTitle}</h4>
             <ul className="ledger">
               {r.tiers.map((tier) => (
                 <li key={tier.tier_name} aria-current={tier.tier_name === r.tier?.tier_name ? "true" : undefined}>

@@ -555,7 +555,7 @@ function Suppliers() {
         onRow={(r) => ({ onClick: () => setViewing(r.id), style: { cursor: "pointer" } })}
         locale={{
           emptyText: (
-            <Empty description={t("No suppliers yet. Add your lens supplier and anyone who sends you bills.")} />
+            <Empty description={t("No suppliers yet. Add your product suppliers and anyone who sends you bills.")} />
           ),
         }}
         columns={[

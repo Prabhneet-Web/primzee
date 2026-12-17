@@ -24,6 +24,7 @@ import { useNavigate } from "react-router";
 import { client, unwrap, type Schemas } from "./api";
 import { useCan } from "./auth";
 import type { TextEntry } from "./content";
+import { BANNER_PLACE } from "./format";
 import { lang, t } from "./i18n";
 
 type Hit = { id: string; group: string; icon: ReactNode; title: string; subtitle?: string; to: string };
@@ -78,10 +79,28 @@ const PLACES: Place[] = [
   },
   { title: t("Orders"), to: "/orders", permission: "orders.view" },
   { title: t("Orders to pack"), to: "/orders?status=processing", permission: "orders.view", words: "packing slips" },
+  {
+    title: t("Glasses to make"),
+    to: "/glasses",
+    permission: "prescriptions.check",
+    words: "optician check prescription lab work order",
+  },
   { title: t("Returns"), to: "/returns", permission: "returns.view" },
   { title: t("Refunds"), to: "/refunds", permission: "orders.refund", words: "money back bank transfer" },
   { title: t("Products"), to: "/catalog/products", permission: "catalog.view" },
   { title: t("New product"), to: "/catalog/products/new", permission: "catalog.update", words: "add create" },
+  {
+    title: t("Categories"),
+    to: "/catalog/categories",
+    permission: "catalog.view",
+    words: "lenses glasses eyelashes lashes frames switch on off sell",
+  },
+  {
+    title: t("Prescription lenses"),
+    to: "/catalog/lenses",
+    permission: "catalog.view|prescriptions.check",
+    words: "glasses lens packages index coatings tints treatments lab",
+  },
   { title: t("Stock"), to: "/inventory", permission: "inventory.view", words: "inventory boxes" },
   { title: t("Stock expiring soon"), to: "/inventory?tab=lots", permission: "inventory.view", words: "batches expiry" },
   {
@@ -112,6 +131,13 @@ const PLACES: Place[] = [
   { title: t("Refills due"), to: "/refills", permission: "customers.view", words: "run out reorder lenses remind" },
   { title: t("Stock counts"), to: "/inventory?tab=counts", permission: "inventory.view", words: "stocktake count" },
   {
+    title: t("Warehouses"),
+    to: "/inventory/warehouses",
+    permission: "inventory.view",
+    words: "warehouse shelves shelf location aisle rack put away labels",
+  },
+  { title: t("Transfers"), to: "/inventory/transfers", permission: "inventory.view", words: "transfer move send" },
+  {
     title: t("Supplier prices"),
     to: "/purchase-orders?tab=prices",
     permission: "inventory.view",
@@ -131,6 +157,12 @@ const PLACES: Place[] = [
   { title: t("Rewards"), to: "/marketing/rewards", permission: "settings.update", words: "points levels tiers" },
   { title: t("Gift cards"), to: "/marketing/gift-cards", permission: "marketing.view" },
   { title: t("Website text"), to: "/content/text", permission: "content.update", words: "words copy translation" },
+  {
+    title: t("Messages to customers"),
+    to: "/content/messages",
+    permission: "content.update",
+    words: "email whatsapp templates wording",
+  },
   { title: t("Pages"), to: "/content/pages", permission: "content.update", words: "faq legal privacy terms" },
   { title: t("Images"), to: "/content/media", permission: "content.update", words: "upload photos pictures" },
   { title: t("Shop settings"), to: "/settings", permission: "settings.update" },
@@ -154,13 +186,6 @@ const PLACES: Place[] = [
   },
   { title: t("Activity log"), to: "/audit", permission: "audit.view", words: "audit history who changed" },
 ];
-
-// Where a banner shows, in words (the API sends the placement code).
-const PLACEMENTS: Record<string, string> = {
-  home_hero: t("Home: hero slides"),
-  home_strip: t("Announcement strip (top of every page)"),
-  shop_header: t("Shop: header"),
-};
 
 /** What each kind of API hit opens, with its group name and icon. */
 const KINDS: Record<string, { group: string; icon: ReactNode; to: (key: string, q: string) => string }> = {
@@ -251,7 +276,7 @@ export function Search({ onDone }: { onDone?: () => void }) {
                   group: kind.group,
                   icon: kind.icon,
                   title: h.title,
-                  subtitle: h.kind === "banner" ? (PLACEMENTS[h.subtitle] ?? h.subtitle) : h.subtitle,
+                  subtitle: h.kind === "banner" ? (BANNER_PLACE[h.subtitle] ?? h.subtitle) : h.subtitle,
                   to: kind.to(h.key, words),
                 },
               ]

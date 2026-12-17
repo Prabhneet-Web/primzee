@@ -151,10 +151,8 @@ h3.ant-typography,
   font-weight: 600;
 }
 
-.wordmark {
-  font-family: "Playfair Display", Georgia, serif;
-  font-weight: 500;
-  letter-spacing: 0.18em;
+.logo {
+  display: block;
 }
 
 /* ui-ux-pro-max: a visible 2px focus ring everywhere, keyboard only. */
@@ -193,6 +191,11 @@ h3.ant-typography,
   }
 }
 
+/* Read-only fields: their prefix (QAR, /p/) stays readable (antd greys it to ~3:1). */
+.ant-input-affix-wrapper-disabled .ant-input-prefix,
+.ant-input-affix-wrapper-disabled .ant-input-suffix {
+  color: var(--muted);
+}
 /* antd greys empty-table and empty-state text to ~3:1; keep it at 4.5:1 (WCAG AA). */
 .ant-table-placeholder,
 .ant-empty-description {
@@ -227,13 +230,9 @@ h3.ant-typography,
 }
 .sider-brand {
   display: flex;
-  align-items: baseline;
+  flex-direction: column;
   gap: 10px;
-  padding: 22px 24px 18px;
-  color: #fff;
-}
-.sider-brand .wordmark {
-  font-size: 19px;
+  padding: 22px 24px 14px;
 }
 .sider-brand small {
   font-size: 11px;
@@ -340,6 +339,118 @@ h3.ant-typography,
 .facts b {
   font-size: 20px;
   font-weight: 600;
+}
+/* The same, as a definition list (warehouses, transfers). */
+.facts > div {
+  display: grid;
+}
+.facts dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* Warehouses: one card each, as many across as fit. */
+.warehouse-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+/* Categories: the picture beside each name, and what hides when one is switched off. */
+.category__photo {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: var(--plum-soft);
+  color: var(--plum);
+  font-size: 22px;
+}
+.category__photo--big {
+  width: 160px;
+  height: 160px;
+}
+.pick-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+}
+.pick-card:hover {
+  border-color: var(--plum);
+}
+.pick-card strong {
+  display: block;
+  font-size: 18px;
+}
+.pick-card small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.impact {
+  margin: 0 0 12px;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 6px;
+}
+
+/* Shelf labels: A4, 3 across and 7 down, each with the big code. */
+.labels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-width: 820px;
+}
+.label {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 14px 8px;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  background: #fff;
+  text-align: center;
+}
+.label__code {
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.label__where {
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 560px) {
+  .labels {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media print {
+  .labels {
+    max-width: none;
+    grid-template-columns: repeat(3, 1fr);
+    grid-auto-rows: calc((297mm - 20mm) / 7 - 2mm);
+    gap: 2mm;
+    padding: 10mm 8mm;
+  }
+  .label {
+    border-color: #999;
+    break-inside: avoid;
+    align-content: center;
+  }
 }
 .plain-list > li + li {
   padding-top: 12px;
@@ -595,10 +706,12 @@ main .ant-picker {
 .table-scroll .ant-table {
   min-width: 960px;
 }
-/* Any table wider than a phone scrolls inside its own box, never the page. */
+/* Any table wider than a phone scrolls inside its own box, never the page. Sideways only: overflow-x alone turns
+   overflow-y to auto as well, and a 1px rounding overflow then made the box a scroll area no key could reach. */
 .ant-table-wrapper {
   max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 /* Header search: grouped results with an icon, a title and a grey line under it. */
@@ -1075,7 +1188,7 @@ main .ant-picker {
 .state__actions {
   margin-block-start: 18px;
 }
-/* The whole screen: the wordmark above, the message in the middle, on the page colour. */
+/* The whole screen: the logo above, the message in the middle, on the page colour. */
 .state-screen {
   display: grid;
   grid-template-rows: auto 1fr;
@@ -1083,10 +1196,8 @@ main .ant-picker {
   padding: 28px 24px;
   background: radial-gradient(900px 420px at 50% 0%, #f3ecf1 0%, transparent 70%), var(--page);
 }
-.state-screen > .wordmark {
+.state-screen > .logo {
   justify-self: center;
-  font-size: 22px;
-  color: var(--ink);
 }
 .state-screen > main {
   display: grid;
@@ -1151,4 +1262,57 @@ h1.ant-typography.num {
   font-family: inherit;
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+/* Prescription glasses (pages/Glasses.tsx): the OD/OS grid, the way a written prescription reads. */
+.rx-grid {
+  display: grid;
+  grid-template-columns: minmax(84px, auto) repeat(6, minmax(72px, 1fr));
+  gap: 8px;
+  align-items: center;
+  padding-block-end: 4px;
+}
+.rx-grid > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.rx-grid__row {
+  display: contents;
+}
+@media print {
+  .print-only.work-order {
+    display: block;
+    font-size: 13pt;
+  }
+  .work-order h1 {
+    font-size: 18pt;
+    margin: 0 0 4pt;
+  }
+  .work-order h2 {
+    font-size: 13pt;
+    margin: 14pt 0 4pt;
+  }
+  .work-order table {
+    border-collapse: collapse;
+    width: 100%;
+    direction: ltr;
+  }
+  .work-order th,
+  .work-order td {
+    border: 1px solid #000;
+    padding: 6pt;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+}
+fieldset.rx-grid {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+/* Powers keep their sign in front in Arabic ("−2.50", not "2.50−"). */
+.ant-input-number.ltr input {
+  direction: ltr;
 }

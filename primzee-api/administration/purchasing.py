@@ -17,12 +17,20 @@ from accounting.insights import Reorder, reorder
 from accounting.models import Supplier
 from administration.people import _page
 from administration.staff import StaffView, audit
-from catalog.models import Product, Sku
+from catalog.models import ExpiryRule, Product, Sku
 from content.services import published
 from core.errors import ApiError
 from core.i18n import localized
 from inventory import purchasing
-from inventory.models import InventoryMovement, PurchaseOrder, PurchaseOrderLine, PurchaseOrderStatus, SupplierPrice
+from inventory.models import (
+    InventoryMovement,
+    PurchaseOrder,
+    PurchaseOrderLine,
+    PurchaseOrderStatus,
+    Shelf,
+    SupplierPrice,
+    Warehouse,
+)
 
 READ, WRITE = "inventory.view", "inventory.update"
 SEE_ORDERS = (READ, "reports.finance")  # finance pays for them: what's been ordered is money soon owed
@@ -90,7 +98,12 @@ class PurchaseLineSerializer(serializers.Serializer):
     sku_code = serializers.CharField(source="sku.sku_code")
     product_name = serializers.SerializerMethodField()
     variant_name = serializers.SerializerMethodField()
-    lens_power = serializers.SerializerMethodField()
+    item_label = serializers.CharField(source="sku.item_label")
+    expiry_rule = serializers.ChoiceField(
+        ExpiryRule.choices,
+        source="sku.variant.product.category.expiry_rule",
+        help_text="Whether a delivery needs a date",
+    )
     quantity = serializers.IntegerField()
     received_quantity = serializers.IntegerField()
     unit_cost = serializers.DecimalField(max_digits=14, decimal_places=3)
@@ -100,16 +113,6 @@ class PurchaseLineSerializer(serializers.Serializer):
 
     def get_variant_name(self, line) -> str:
         return localized(line.sku.variant, "variant_name")
-
-    def get_lens_power(self, line) -> str:
-        return next(
-            (
-                str(a.value_number)
-                for a in line.sku.attribute_values.all()
-                if a.attribute.attribute_code == "lens_power"
-            ),
-            "",
-        )
 
 
 class PurchaseDeliverySerializer(serializers.Serializer):
@@ -150,7 +153,7 @@ class PurchaseOrderSerializer(PurchaseOrderRowSerializer):
 
     @extend_schema_field(PurchaseLineSerializer(many=True))
     def get_lines(self, po) -> list[dict]:
-        lines = po.lines.select_related("sku__variant__product").prefetch_related("sku__attribute_values__attribute")
+        lines = po.lines.select_related("sku__variant__product__category")
         return list(PurchaseLineSerializer(lines.order_by("sku__sku_code"), many=True).data)
 
     @extend_schema_field(PurchaseDeliverySerializer(many=True))
@@ -402,11 +405,29 @@ class InvoiceView(StaffView):
 class PurchaseDeliveryLine(serializers.Serializer):
     line_id = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1, max_value=100000)
-    lot_number = serializers.RegexField(r"^[A-Za-z0-9._/-]{1,40}$", help_text="As printed on the box")
-    expiry_date = serializers.DateField()
+    lot_number = serializers.RegexField(
+        r"^[A-Za-z0-9._/-]{1,40}$",
+        required=False,
+        allow_blank=True,
+        default="",
+        help_text="As printed on the box; only lenses must have one",
+    )
+    expiry_date = serializers.DateField(
+        required=False, allow_null=True, default=None, help_text="Needed when the category's expiry_rule is required"
+    )
+    shelf_id = serializers.IntegerField(
+        required=False, allow_null=True, default=None, help_text="Empty: put away later"
+    )
 
 
 class PurchaseDeliveryInput(serializers.Serializer):
+    warehouse_id = serializers.PrimaryKeyRelatedField(
+        queryset=Warehouse.objects.filter(is_active=True),
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Where it was delivered; empty: the first warehouse",
+    )
     lines = serializers.ListField(child=PurchaseDeliveryLine(), min_length=1, max_length=500)
     extra_costs = serializers.DecimalField(
         max_digits=14,
@@ -437,12 +458,18 @@ class ReceiveView(StaffView):
         data = PurchaseDeliveryInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
+        shelves = Shelf.objects.in_bulk([x["shelf_id"] for x in v["lines"] if x["shelf_id"]])
+        if any(x["shelf_id"] and x["shelf_id"] not in shelves for x in v["lines"]):
+            raise ApiError("shelf_not_found", _("A shelf was switched off or removed. Reload and try again."))
+        for x in v["lines"]:
+            x["shelf"] = shelves.get(x["shelf_id"])
         po = purchasing.receive(
             get_object_or_404(PurchaseOrder, pk=po_id),
             v["lines"],
             v["extra_costs"],
             request.user,
             v.get("exchange_rate"),
+            v["warehouse_id"],
         )
         boxes = sum(x["quantity"] for x in v["lines"])
         audit(request, "purchase_order.receive", po, {"boxes": boxes, "extra_costs": str(v["extra_costs"])})

@@ -135,7 +135,7 @@ test.describe("as a super admin", () => {
 
 test("forgot password: the sign-in page says to ask an owner (no email reset)", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByText("Forgot your password? Ask an owner to set a new one for you in People.")).toBeVisible();
+  await expect(page.getByText("Forgot your password? Ask an owner to set a new one for you in Staff.")).toBeVisible();
   await expect(page.getByRole("link", { name: /Forgot/ })).toHaveCount(0);
   await expectAccessible(page);
 });

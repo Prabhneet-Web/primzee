@@ -4,17 +4,21 @@ from datetime import date
 
 from django.db.models import Count, OuterRef, Prefetch, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import get_language
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.response import Response
 
+from administration.search import phone_part
 from administration.staff import StaffView, audit, permission_codes
 from core.pagination import PagePagination
-from core.parsers import query_date
-from inventory.services import pickable_lots
+from core.parsers import query_date, query_int
+from inventory.models import InventoryLot
+from inventory.services import pickable_lots, sellable_from
+from optical.models import DONE, LabJob
 from orders import services
-from orders.models import Order, OrderAddress, OrderStatus
+from orders.models import Order, OrderAddress, OrderItem, OrderStatus
 from orders.serializers import OrderItemSerializer, OrderSerializer, ShipmentSerializer, orders_with_details
 from payments.models import Payment
 from shipping import services as fulfilment
@@ -35,6 +39,7 @@ class StaffOrderRowSerializer(serializers.Serializer):
     customer_phone = serializers.CharField()
     customer_email = serializers.CharField()
     item_count = serializers.IntegerField()
+    channel = serializers.CharField(help_text="web or app ('' for orders placed before it was recorded)")
     total = serializers.DecimalField(source="total_amount", max_digits=12, decimal_places=3)
     shipping_method_code = serializers.CharField(source="shipping_method.method_code")
     shipping_method_name = serializers.CharField(source="shipping_method.method_name")
@@ -42,6 +47,7 @@ class StaffOrderRowSerializer(serializers.Serializer):
     delivery_date = serializers.DateField(allow_null=True)
     delivery_window = serializers.SerializerMethodField()
     pickup_point_name = serializers.SerializerMethodField()
+    promised_by = serializers.DateField(allow_null=True, help_text="The day it should arrive")
 
     def get_delivery_window(self, order) -> str:
         return order.delivery_slot.slot_label if order.delivery_slot_id else ""
@@ -111,12 +117,15 @@ class LotSerializer(serializers.Serializer):
     lot_number = serializers.CharField()
     expiry_date = serializers.DateField()
     quantity_on_hand = serializers.IntegerField()
+    warehouse_id = serializers.IntegerField(source="inventory_item.warehouse_id")
+    warehouse_name = serializers.CharField(source="inventory_item.warehouse.warehouse_name")
+    shelf_code = serializers.CharField(source="shelf.code", allow_null=True, default=None)
 
 
 class StaffOrderItemSerializer(OrderItemSerializer):
     id = serializers.IntegerField()
     pickable_lots = serializers.SerializerMethodField(
-        help_text="First-expiring first; only while the order is to pack."
+        help_text="Every warehouse's, first-expiring first, then in shelf order; only while the order is to pack."
     )
 
     def to_representation(self, item):
@@ -130,13 +139,17 @@ class StaffOrderItemSerializer(OrderItemSerializer):
     def get_pickable_lots(self, item) -> list[dict]:
         if not self.context.get("to_pack"):
             return []
-        return list(LotSerializer(pickable_lots(item.sku_id)[:10], many=True).data)  # ponytail: a query per line
+        return list(LotSerializer(pickable_lots(item.sku_id)[:50], many=True).data)  # ponytail: a query per line
 
 
 class PickedSerializer(serializers.Serializer):
     sku_code = serializers.CharField(source="order_item.sku_code")
     lot_number = serializers.CharField(source="inventory_lot.lot_number", allow_null=True)
     expiry_date = serializers.DateField(source="inventory_lot.expiry_date", allow_null=True)
+    warehouse_name = serializers.CharField(
+        source="inventory_lot.inventory_item.warehouse.warehouse_name", allow_null=True, default=None
+    )
+    shelf_code = serializers.CharField(source="inventory_lot.shelf.code", allow_null=True, default=None)
     quantity = serializers.IntegerField()
 
 
@@ -150,7 +163,11 @@ class StaffHistorySerializer(serializers.Serializer):
     to_status = serializers.CharField()
     note = serializers.CharField()
     by = serializers.CharField(source="changed_by_user.email", allow_null=True, default=None)
+    by_customer = serializers.SerializerMethodField(help_text="The shopper did it (e.g. cancelled their own order)")
     at = serializers.DateTimeField(source="created_at")
+
+    def get_by_customer(self, row) -> bool:
+        return bool(row.changed_by_user_id and not row.changed_by_user.is_staff)
 
 
 class StaffPaymentSerializer(serializers.Serializer):
@@ -179,12 +196,24 @@ class StaffOrderSerializer(OrderSerializer):
     refunds = StaffRefundSerializer(many=True)  # type: ignore[assignment]
     customer_note = serializers.CharField()
     cancellation_reason = serializers.CharField()
+    channel = serializers.CharField(help_text="web or app")
     is_guest = serializers.SerializerMethodField()
     customer_id = serializers.IntegerField(source="user_id", allow_null=True, help_text="Null for a guest")
     actions = serializers.SerializerMethodField(help_text="What this staff member can do next.")
     cod_refusals = serializers.SerializerMethodField(
         help_text="Cash deliveries this phone refused before (orders sent back unpaid), this one excluded"
     )
+    buyer_name = serializers.SerializerMethodField(help_text="The account holder's name; empty for a guest")
+    map_url = serializers.SerializerMethodField(help_text="Google Maps at the delivery pin, when they dropped one")
+
+    def get_buyer_name(self, order) -> str:
+        return f"{order.user.first_name} {order.user.last_name}".strip() if order.user_id else ""
+
+    def get_map_url(self, order) -> str | None:
+        a = next((a for a in order.addresses.all() if a.address_type == "shipping"), None)
+        if a is None or a.latitude is None or a.longitude is None:
+            return None
+        return f"https://maps.google.com/?q={a.latitude},{a.longitude}"
 
     def get_cod_refusals(self, order) -> int:
         from shopping.pricing import cod_refusals
@@ -200,18 +229,54 @@ class StaffOrderSerializer(OrderSerializer):
     @extend_schema_field(serializers.ListField(child=serializers.ChoiceField(["pack", "ship", "deliver", "cancel"])))
     def get_actions(self, order) -> list[str]:
         allowed = "orders.update" in permission_codes(self.context["request"].user)
-        return NEXT_ACTIONS.get(order.order_status, []) if allowed else []
+        actions = NEXT_ACTIONS.get(order.order_status, []) if allowed else []
+        making = any(i.lab_job.job_status not in DONE for i in order.items.all() if hasattr(i, "lab_job"))
+        return [a for a in actions if a != "pack"] if making else actions  # glasses are packed after their check
 
 
 def staff_orders():
-    return orders_with_details().prefetch_related(
-        Prefetch(
-            "shipments__items",
-            queryset=ShipmentItem.objects.select_related("order_item", "inventory_lot").order_by("pk"),
-        ),
-        "status_history__changed_by_user",
-        "refunds",
+    return (
+        orders_with_details()
+        .select_related("user")
+        .prefetch_related(
+            Prefetch(
+                "shipments__items",
+                queryset=ShipmentItem.objects.select_related(
+                    "order_item", "inventory_lot__shelf", "inventory_lot__inventory_item__warehouse"
+                ).order_by("pk"),
+            ),
+            "status_history__changed_by_user",
+            "refunds",
+        )
     )
+
+
+def packable_in(warehouse_id: int) -> list[int]:
+    """Orders to pack whose every box can be picked in this warehouse (its pickable batches cover each line).
+    ponytail: worked out in Python over the open orders; fine until there are hundreds of them."""
+    need: dict[int, dict[int, int]] = {}
+    making = LabJob.objects.exclude(job_status__in=DONE).values("order_item__order")
+    for order_id, sku_id, quantity in (
+        OrderItem.objects.filter(order__order_status="processing")
+        .exclude(order__in=making)
+        .values_list("order_id", "sku_id", "quantity")
+    ):
+        line = need.setdefault(order_id, {})
+        line[sku_id] = line.get(sku_id, 0) + quantity
+    skus = {sku for lines in need.values() for sku in lines}
+    have = dict(
+        InventoryLot.objects.filter(
+            inventory_item__warehouse_id=warehouse_id,
+            inventory_item__sku_id__in=skus,
+            quantity_on_hand__gt=0,
+            expiry_date__gte=sellable_from(),
+            recalled_at__isnull=True,
+        )
+        .values("inventory_item__sku_id")
+        .annotate(n=Sum("quantity_on_hand"))
+        .values_list("inventory_item__sku_id", "n")
+    )
+    return [order for order, lines in need.items() if all(have.get(s, 0) >= q for s, q in lines.items())]
 
 
 def staff_order(request, order_number: str) -> Order:
@@ -240,6 +305,8 @@ class StaffOrdersView(StaffView):
             OpenApiParameter("group", str, enum=list(GROUPS), description="Also count and sum the orders by this"),
             OpenApiParameter("shipping_method", int, description="A delivery option's id"),
             OpenApiParameter("city", str),
+            OpenApiParameter("pack_in", int, description="Orders to pack whose boxes are all in this warehouse"),
+            OpenApiParameter("due", bool, description="Only orders promised for today or earlier"),
             OpenApiParameter("page", int),
             OpenApiParameter("page_size", int),
         ],
@@ -261,7 +328,9 @@ class StaffOrdersView(StaffView):
             orders = orders.filter(order_status__in=p["status"].split(","))
         if q := p.get("q", "").strip():
             orders = orders.filter(
-                Q(order_number__icontains=q) | Q(customer_phone__contains=q) | Q(customer_email__icontains=q)
+                Q(order_number__icontains=q)
+                | Q(customer_phone__contains=phone_part(q))
+                | Q(customer_email__icontains=q)
             )
         if placed_from := query_date(request, "placed_from"):
             orders = orders.filter(placed_at__date__gte=placed_from)
@@ -275,6 +344,10 @@ class StaffOrdersView(StaffView):
             orders = orders.filter(shipping_method_id=int(method))
         if city := p.get("city", "").strip():
             orders = orders.filter(addresses__address_type="shipping", addresses__city__iexact=city)
+        if warehouse := query_int(request, "pack_in", 0, 10**9):
+            orders = orders.filter(pk__in=packable_in(warehouse))
+        if p.get("due") in ("1", "true"):  # must leave now: promised for today, or already late
+            orders = orders.filter(promised_by__lte=timezone.localdate())
         ordering = {
             "placed_at": "placed_at",
             "total": "total_amount",

@@ -36,12 +36,13 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, DeleteButton, money, moneyIn, PO_STATUS, power, StatusTag, useUnsaved, when } from "../format";
+import { day, DeleteButton, itemLabel, money, moneyIn, PO_STATUS, StatusTag, useUnsaved, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { SavedViews } from "../views";
 import { RecordNotes } from "../notes";
 import { ErrorState } from "../states";
+import { ShelfSelect, WarehouseSelect, useHomeWarehouse, useWarehouses } from "../warehouse";
 
 type Row = Schemas["PurchaseOrderRow"];
 type Po = Schemas["PurchaseOrder"];
@@ -49,8 +50,8 @@ type Suggestion = Schemas["Suggestion"];
 type Price = Schemas["SupplierPrice"];
 
 const BUY = "inventory.update";
-const item = (l: { product_name: string; variant_name: string; lens_power: string }) =>
-  `${l.product_name} · ${l.variant_name} · ${power(l.lens_power || undefined)}`;
+const item = (l: { product_name: string; variant_name: string; item_label: string }) =>
+  `${l.product_name} · ${l.variant_name} · ${itemLabel(l.item_label)}`;
 
 function Late({ late }: { late: boolean }) {
   return late ? <Tag color="error">{t("Late")}</Tag> : null;
@@ -426,7 +427,7 @@ function Prices() {
       <Flex wrap gap={12} align="center" justify="space-between">
         <Typography.Paragraph type="secondary" style={{ margin: 0, flex: "1 1 320px" }}>
           {t(
-            "What each supplier charges a box of a product (every shade and power), how many days they take to deliver, and the fewest boxes of one item they take. Orders fill in these costs.",
+            "What each supplier charges a box of a product, how many days they take to deliver, and the fewest boxes of one item they take. Orders fill in these costs.",
           )}
         </Typography.Paragraph>
         {buying && (
@@ -600,7 +601,7 @@ function PriceDialog({
           <Form.Item
             name="min_boxes"
             label={t("Fewest boxes")}
-            tooltip={t("Of one item (shade and power) on an order.")}
+            tooltip={t("Of one item on an order.")}
             rules={[{ required: true }]}
             style={{ flex: "1 1 120px" }}
           >
@@ -658,7 +659,7 @@ export function PurchaseOrderPage() {
     return (
       <>
         {crumbs}
-        <ErrorState error={po.error} />
+        <ErrorState page error={po.error} />
       </>
     );
   if (!po.data)
@@ -994,7 +995,7 @@ function DraftEditor({
             notFoundContent={search.trim().length < 2 ? t("Type at least 2 letters.") : t("Nothing found.")}
             options={(found.data?.results ?? []).map((s) => ({
               value: s.sku_code,
-              label: `${s.product_name} · ${s.variant_name} · ${power(s.attributes.lens_power)} (${s.sku_code})`,
+              label: `${s.product_name} · ${s.variant_name} · ${itemLabel(s.item_label)} (${s.sku_code})`,
             }))}
             onSelect={(code: string | null, option) =>
               code &&
@@ -1126,10 +1127,12 @@ type Arriving = {
   line_id: number;
   label: string;
   code: string;
+  rule: Po["lines"][number]["expiry_rule"];
   left: number;
   quantity: number;
   lot: string;
   expiry: Dayjs | null;
+  shelf: number | null;
 };
 
 /** A delivery: boxes per line (what's still to come by default), their batch and expiry, and its shipping costs. */
@@ -1149,12 +1152,16 @@ function ReceiveDialog({
         line_id: l.id,
         label: item(l),
         code: l.sku_code,
+        rule: l.expiry_rule,
         left: l.quantity - l.received_quantity,
         quantity: l.quantity - l.received_quantity,
         lot: "",
         expiry: null,
+        shelf: null,
       })),
   );
+  const [warehouse, setWarehouse] = useHomeWarehouse();
+  const many = (useWarehouses().data?.filter((w) => w.is_active).length ?? 0) > 1;
   const [lot, setLot] = useState("");
   const [expiry, setExpiry] = useState<Dayjs | null>(null);
   const [extra, setExtra] = useState<number | null>(null);
@@ -1162,8 +1169,9 @@ function ReceiveDialog({
   const [rate, setRate] = useState<number | null>(po.exchange_rate ? Number(po.exchange_rate) : null);
   const arriving = rows
     .filter((r) => r.quantity > 0)
-    .map((r) => ({ ...r, lot: r.lot || lot, expiry: r.expiry ?? expiry }));
-  const missing = arriving.some((r) => !r.lot || !r.expiry);
+    // A frame has no batch or expiry, so the two fields that fill every line skip it.
+    .map((r) => (r.rule === "none" ? r : { ...r, lot: r.lot || lot, expiry: r.expiry ?? expiry }));
+  const missing = arriving.some((r) => r.rule === "required" && (!r.lot || !r.expiry));
   const boxes = arriving.reduce((n, r) => n + r.quantity, 0);
   const save = useMutation({
     mutationFn: () =>
@@ -1175,8 +1183,10 @@ function ReceiveDialog({
               line_id: r.line_id,
               quantity: r.quantity,
               lot_number: r.lot,
-              expiry_date: r.expiry?.format("YYYY-MM-DD") ?? "",
+              expiry_date: r.expiry?.format("YYYY-MM-DD") ?? null,
+              shelf_id: r.shelf,
             })),
+            warehouse_id: warehouse ?? null,
             extra_costs: String(extra ?? 0),
             ...(foreign && rate ? { exchange_rate: String(rate) } : {}),
           },
@@ -1206,6 +1216,18 @@ function ReceiveDialog({
       )}
       <Form layout="vertical" component="div">
         <Flex wrap gap={12} style={{ marginBottom: 12 }}>
+          {many && (
+            <Form.Item label={t("Delivered to")} htmlFor="po-warehouse" style={{ marginBottom: 0 }}>
+              <WarehouseSelect
+                id="po-warehouse"
+                value={warehouse}
+                onChange={(v) => {
+                  if (v) setWarehouse(v);
+                  setRows((all) => all.map((r) => ({ ...r, shelf: null }))); // shelves belong to a warehouse
+                }}
+              />
+            </Form.Item>
+          )}
           <Form.Item label={t("Batch number on the boxes")} htmlFor="po-lot" style={{ marginBottom: 0 }}>
             <Input
               id="po-lot"
@@ -1231,7 +1253,7 @@ function ReceiveDialog({
         size="small"
         pagination={false}
         dataSource={rows}
-        scroll={{ x: 760 }}
+        scroll={{ x: 900 }}
         columns={[
           {
             title: t("Item"),
@@ -1257,27 +1279,44 @@ function ReceiveDialog({
           },
           {
             title: t("Batch"),
-            render: (_, r, i) => (
-              <Input
-                aria-label={t("Batch of {code}", { code: r.code })}
-                value={r.lot}
-                placeholder={lot}
-                status={r.quantity && !(r.lot || lot) ? "error" : undefined}
-                onChange={(e) => set(i, { lot: e.target.value.trim() })}
-                style={{ width: 150 }}
-              />
-            ),
+            render: (_, r, i) =>
+              r.rule === "none" ? (
+                <Typography.Text type="secondary">{t("Not needed")}</Typography.Text>
+              ) : (
+                <Input
+                  aria-label={t("Batch of {code}", { code: r.code })}
+                  value={r.lot}
+                  placeholder={lot}
+                  status={r.quantity && r.rule === "required" && !(r.lot || lot) ? "error" : undefined}
+                  onChange={(e) => set(i, { lot: e.target.value.trim() })}
+                  style={{ width: 150 }}
+                />
+              ),
           },
           {
             title: t("Expiry"),
+            render: (_, r, i) =>
+              r.rule === "none" ? (
+                <Typography.Text type="secondary">{t("No expiry")}</Typography.Text>
+              ) : (
+                <DatePicker
+                  aria-label={t("Expiry of {code}", { code: r.code })}
+                  value={r.expiry}
+                  placeholder={expiry ? expiry.format("D MMM YYYY") : undefined}
+                  status={r.quantity && r.rule === "required" && !(r.expiry ?? expiry) ? "error" : undefined}
+                  onChange={(d) => set(i, { expiry: d })}
+                  format="D MMM YYYY"
+                />
+              ),
+          },
+          {
+            title: t("Shelf"),
             render: (_, r, i) => (
-              <DatePicker
-                aria-label={t("Expiry of {code}", { code: r.code })}
-                value={r.expiry}
-                placeholder={expiry ? expiry.format("D MMM YYYY") : undefined}
-                status={r.quantity && !(r.expiry ?? expiry) ? "error" : undefined}
-                onChange={(d) => set(i, { expiry: d })}
-                format="D MMM YYYY"
+              <ShelfSelect
+                ariaLabel={t("Shelf for {code}", { code: r.code })}
+                warehouseId={warehouse}
+                value={r.shelf}
+                onChange={(shelf) => set(i, { shelf })}
               />
             ),
           },
@@ -1322,7 +1361,7 @@ function ReceiveDialog({
       </Form>
       {missing && boxes > 0 && (
         <Typography.Paragraph type="danger" style={{ marginTop: 8, marginBottom: 0 }}>
-          {t("Every line with boxes needs a batch number and expiry date.")}
+          {t("Lenses need a batch number and expiry date on every line with boxes.")}
         </Typography.Paragraph>
       )}
     </Modal>

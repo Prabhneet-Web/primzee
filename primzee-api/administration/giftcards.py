@@ -2,17 +2,22 @@
 
 from django.db.models import Q, Sum
 from django.shortcuts import get_object_or_404
+from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 
 from administration.staff import StaffView, audit
+from core.errors import ApiError
 from core.pagination import PagePagination
 from payments import giftcards
 from payments.models import GiftCard
 
 
 class GiftCardRowSerializer(serializers.ModelSerializer):
+    # Never the whole code: anyone holding it can spend the card. Staff search by it here and resend it by email.
+    code = serializers.SerializerMethodField(help_text="Last 4 characters only")
+
     class Meta:
         model = GiftCard
         fields = [
@@ -31,6 +36,9 @@ class GiftCardRowSerializer(serializers.ModelSerializer):
             "expires_on",
             "created_at",
         ]
+
+    def get_code(self, card) -> str:
+        return f"…{card.code[-4:]}"
 
 
 class GiftCardTransactionSerializer(serializers.Serializer):
@@ -103,6 +111,11 @@ class ResendView(StaffView):
     @extend_schema(request=None, responses=GiftCardDetailSerializer, tags=["admin"])
     def post(self, request, card_id: int):
         card = get_object_or_404(GiftCard, pk=card_id, card_status="active")
+        if not card.recipient_email:
+            raise ApiError(
+                "no_recipient_email",
+                _("This card has no recipient email: the buyer has the code in their account and passes it on."),
+            )
         GiftCard.objects.filter(pk=card.pk).update(sent_at=None)
         giftcards.deliver(card.pk)
         audit(request, "gift_card.resend", card, {"to": card.recipient_email})

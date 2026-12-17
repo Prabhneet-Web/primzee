@@ -6,19 +6,24 @@ import {
   CloseCircleOutlined,
   DollarOutlined,
   EditOutlined,
+  ExperimentOutlined,
+  FileSearchOutlined,
   GiftOutlined,
   InboxOutlined,
   MailOutlined,
+  QuestionCircleOutlined,
   RollbackOutlined,
+  SafetyCertificateOutlined,
   SendOutlined,
   StopOutlined,
+  WhatsAppOutlined,
 } from "@ant-design/icons";
-import { App, Button, Tag } from "antd";
+import { App, Button, Flex, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlocker } from "react-router";
 
-import { locale, t } from "./i18n";
+import { lang, locale, t } from "./i18n";
 
 const qar = new Intl.NumberFormat(locale, { style: "currency", currency: "QAR", maximumFractionDigits: 2 });
 
@@ -51,7 +56,12 @@ const dateOnly = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone
 
 /** Store time (Doha), whatever the staff member's laptop is set to. */
 export const when = (iso: string | null | undefined) => (iso ? dateTime.format(new Date(iso)) : "—");
-export const day = (iso: string | null | undefined) => (iso ? dateOnly.format(new Date(iso)) : "—");
+/** Frames don't expire: the API keeps them under the year 9999 (inventory/services.py NO_EXPIRY). */
+export const day = (iso: string | null | undefined) =>
+  !iso ? "—" : iso.startsWith("9999") ? t("No expiry") : dateOnly.format(new Date(iso));
+
+export const expires = (iso: string) =>
+  iso.startsWith("9999") ? t("No expiry") : t("expires {date}", { date: day(iso) });
 
 /** "-2" -> "−2.00", "0" -> "0.00 (no power)". Isolated left-to-right so Arabic text can't flip the sign to the end. */
 export function power(value: string | undefined): string {
@@ -59,6 +69,12 @@ export function power(value: string | undefined): string {
   if (n === 0) return t("0.00 (no power)");
   return `\u2066${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(2)}\u2069`;
 }
+
+export const categoryName = (c: { category_name: string; category_name_ar?: string }) =>
+  (lang === "ar" && c.category_name_ar) || c.category_name;
+
+/** What tells one item from the next, as the API names it: "−2.00", "52-18-145", "C · 12 mm". */
+export const itemLabel = (label: string) => (label === "0.00" ? power("0") : `\u2066${label}\u2069`);
 
 type Look = { label: string; color: string; icon: ReactNode };
 
@@ -91,6 +107,17 @@ export const SHIPMENT_STATUS: Record<string, Look> = {
   returned_to_sender: { label: t("Back in stock"), color: "default", icon: <RollbackOutlined aria-hidden /> },
 };
 
+/** Where a banner shows (the API's placement codes). */
+export const BANNER_PLACE: Record<string, string> = {
+  home_hero: t("Home: hero slides"),
+  home_strip: t("Announcement strip (top of every page)"),
+  category_top: t("Shop: header"),
+  app_welcome: t("App: welcome slides (first open)"),
+};
+
+/** Where an order was placed. */
+export const CHANNEL: Record<string, string> = { web: t("Website"), app: t("App") };
+
 export const PAYMENT_METHOD: Record<string, string> = {
   card: t("Card"),
   apple_pay: t("Apple Pay"),
@@ -118,10 +145,12 @@ export function periodPresets(): { value: string; label: string; from: Dayjs; to
   ];
 }
 
-/** Where wallet credit came from. Promo and goodwill are what PRIMZEE gave; the rest is the customer's own money. */
+/** Where wallet credit came from. Promo, goodwill and bonus are what PRIMZEE gave; the rest is the customer's own
+ * money. */
 export const WALLET_SOURCE: Record<string, string> = {
   promo: t("Promotion credit"),
   goodwill: t("From PRIMZEE"),
+  bonus: t("Wallet bonus"),
   gift_card: t("Gift card"),
   refund: t("Refund"),
   top_up: t("Card top-up"),
@@ -165,6 +194,22 @@ export const customerName = (c: {
 }) => [c.first_name, c.last_name].filter(Boolean).join(" ") || c.phone_number || c.email || `#${c.id ?? c.user_id}`;
 
 /** Why boxes come back (the shopper picks one; their own words, if any, are shown beside it). */
+/** wa.me wants the number in digits only. */
+export const whatsapp = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
+
+/** A mobile to call, plus a WhatsApp chat with it. */
+export function Phone({ number }: { number: string | null | undefined }) {
+  if (!number) return <>—</>;
+  return (
+    <Flex gap={12} wrap align="center">
+      <a href={`tel:${number}`}>{number}</a>
+      <a href={whatsapp(number)} target="_blank" rel="noreferrer">
+        <WhatsAppOutlined aria-hidden /> {t("Message on WhatsApp")}
+      </a>
+    </Flex>
+  );
+}
+
 export const RETURN_REASON: Record<string, string> = {
   colour: t("Colour not as expected"),
   comfort: t("Not comfortable"),
@@ -173,6 +218,35 @@ export const RETURN_REASON: Record<string, string> = {
   wrong_item: t("Sent the wrong item"),
   changed_mind: t("Changed their mind"),
   other: t("Something else"),
+};
+
+/** Where a pair of prescription glasses is, for staff (optical.models.JobStatus). */
+export const JOB_STATUS: Record<string, Look> = {
+  check: { label: t("To check"), color: "warning", icon: <FileSearchOutlined aria-hidden /> },
+  question: { label: t("Waiting for the customer"), color: "default", icon: <QuestionCircleOutlined aria-hidden /> },
+  approved: { label: t("To send to the lab"), color: "processing", icon: <SendOutlined aria-hidden /> },
+  at_lab: { label: t("At the lab"), color: "purple", icon: <ExperimentOutlined aria-hidden /> },
+  quality: { label: t("Back: quality check"), color: "warning", icon: <SafetyCertificateOutlined aria-hidden /> },
+  ready: { label: t("Ready to pack"), color: "success", icon: <CheckCircleOutlined aria-hidden /> },
+  cancelled: { label: t("Cancelled"), color: "default", icon: <StopOutlined aria-hidden /> },
+};
+
+/** What the glasses are for (optical.models.LensUse). */
+export const LENS_USE: Record<string, string> = {
+  distance: t("Distance"),
+  reading: t("Reading"),
+  computer: t("Computer (arm's length)"),
+  bifocal: t("Bifocal"),
+  progressive: t("Progressive"),
+  office: t("Office (desk and near)"),
+};
+
+/** How the lenses are made (optical.models.Vision). */
+export const VISION: Record<string, string> = {
+  single: t("Single vision"),
+  bifocal: t("Bifocal"),
+  progressive: t("Progressive"),
+  office: t("Office"),
 };
 
 export const CARRIER: Record<string, string> = {

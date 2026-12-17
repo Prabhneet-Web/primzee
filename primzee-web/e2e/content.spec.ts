@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
-const API = "http://localhost:8000/api/v1";
+import { API as API_HOST } from "./shopper";
+
+const API = `${API_HOST}/api/v1`; // the API this run uses (the test stack locally), never a fixed port
 // The secret the API uses to tell the site to refresh; CI sets it, locally it's in .env.local.
 const SECRET =
   process.env.REVALIDATE_SECRET ?? /REVALIDATE_SECRET=(.+)/.exec(readFileSync(".env.local", "utf8"))?.[1] ?? "";

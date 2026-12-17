@@ -23,10 +23,11 @@ import { Link, useNavigate, useParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, money, power, useUnsaved, when } from "../format";
+import { expires, itemLabel, money, useUnsaved, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
+import { WarehouseSelect, shelfName } from "../warehouse";
 
 type Count = Schemas["Count"];
 type Line = Schemas["CountLine"];
@@ -82,7 +83,13 @@ export function StockCounts() {
               </Link>
             ),
           },
-          { title: t("Note"), dataIndex: "note", render: (v: string) => v || "—" },
+          {
+            title: t("What"),
+            render: (_, c) =>
+              [c.warehouse_name, c.aisle && t("aisle {aisle}", { aisle: c.aisle }), c.note]
+                .filter(Boolean)
+                .join(" · ") || "—",
+          },
           {
             title: t("Status"),
             render: (_, c) => {
@@ -107,12 +114,19 @@ function StartDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const [products, setProducts] = useState<number[]>([]);
   const [note, setNote] = useState("");
+  const [warehouse, setWarehouse] = useState<number | undefined>();
+  const [aisle, setAisle] = useState("");
   const options = useQuery({
     queryKey: ["supplier-prices"],
     queryFn: () => unwrap(client.GET("/api/v1/admin/supplier-prices")),
   });
   const start = useMutation({
-    mutationFn: () => unwrap(client.POST("/api/v1/admin/stock-counts", { body: { product_ids: products, note } })),
+    mutationFn: () =>
+      unwrap(
+        client.POST("/api/v1/admin/stock-counts", {
+          body: { product_ids: products, note, warehouse_id: warehouse ?? null, aisle: warehouse ? aisle : "" },
+        }),
+      ),
     onSuccess: (c) => navigate(`/inventory/counts/${c.id}`),
   });
   return (
@@ -120,7 +134,7 @@ function StartDialog({ onClose }: { onClose: () => void }) {
       open
       title={t("Start a count")}
       okText={t("Start")}
-      okButtonProps={{ disabled: !products.length, loading: start.isPending }}
+      okButtonProps={{ disabled: !products.length && !warehouse, loading: start.isPending }}
       onOk={() => start.mutate()}
       onCancel={onClose}
     >
@@ -128,10 +142,31 @@ function StartDialog({ onClose }: { onClose: () => void }) {
         <Alert type="error" showIcon role="alert" title={start.error.message} style={{ marginBottom: 12 }} />
       )}
       <Form layout="vertical" requiredMark={false}>
+        <Flex gap={12} wrap>
+          <Form.Item
+            label={t("Warehouse")}
+            htmlFor="count-warehouse"
+            extra={t("Count shelf by shelf, in walking order.")}
+          >
+            <WarehouseSelect id="count-warehouse" all value={warehouse} onChange={setWarehouse} />
+          </Form.Item>
+          {warehouse && (
+            <Form.Item label={t("Only aisle (optional)")} htmlFor="count-aisle">
+              <Input
+                id="count-aisle"
+                value={aisle}
+                maxLength={2}
+                placeholder="A"
+                onChange={(e) => setAisle(e.target.value.replace(/[^a-z]/gi, "").toUpperCase())}
+                style={{ width: 80 }}
+              />
+            </Form.Item>
+          )}
+        </Flex>
         <Form.Item
-          label={t("Products to count")}
+          label={warehouse ? t("Only these products (optional)") : t("Products to count")}
           htmlFor="count-products"
-          extra={t("Every batch of their shades and powers with boxes on the shelf is listed.")}
+          extra={t("Every batch of them with boxes on the shelf is listed.")}
         >
           <Select
             id="count-products"
@@ -218,7 +253,7 @@ export function StockCountPage() {
     return (
       <>
         {crumbs}
-        <ErrorState error={count.error} />
+        <ErrorState page error={count.error} />
       </>
     );
   if (!count.data)
@@ -240,7 +275,7 @@ export function StockCountPage() {
     (l) =>
       (!todo || (l.id in typed ? typed[l.id] : l.counted) == null) &&
       (!words ||
-        [l.product_name, l.variant_name, l.lens_power, l.sku_code, l.lot_number]
+        [l.product_name, l.variant_name, l.item_label.replace("−", "-"), l.sku_code, l.lot_number, l.shelf_code ?? ""]
           .join(" ")
           .toLowerCase()
           .includes(words)),
@@ -345,7 +380,7 @@ export function StockCountPage() {
       <Flex wrap gap={12} align="center" style={{ marginBottom: 12 }}>
         <Input.Search
           aria-label={t("Find a batch")}
-          placeholder={t("Shade, power, item code or batch")}
+          placeholder={t("Product, power or size, item code or batch")}
           allowClear
           value={find}
           onChange={(e) => setFind(e.target.value)}
@@ -370,7 +405,7 @@ export function StockCountPage() {
             onChange={(lotId: number | null) => lotId && addBatch.mutate(lotId)}
             options={c.empty_batches.map((b) => ({
               value: b.id,
-              label: `${b.lot_number} · ${b.sku_code} · ${t("expires {date}", { date: day(b.expiry_date) })}`,
+              label: `${b.lot_number} · ${b.sku_code} · ${shelfName(b.shelf_code)} · ${expires(b.expiry_date)}`,
             }))}
             style={{ width: 360, maxWidth: "100%" }}
           />
@@ -393,13 +428,16 @@ export function StockCountPage() {
             render: (_, l) => (
               <Flex vertical>
                 <span>
-                  {l.product_name} · {l.variant_name} · {power(l.lens_power || undefined)}
+                  {l.product_name} · {l.variant_name} · {itemLabel(l.item_label)}
                 </span>
                 <span style={{ fontSize: 12 }}>
                   <Link to={`/inventory/batches/${l.lot_id}`} style={{ textDecoration: "underline" }}>
                     {l.lot_number}
                   </Link>{" "}
-                  · {t("expires {date}", { date: day(l.expiry_date) })} · {l.sku_code}
+                  · {expires(l.expiry_date)} · {l.sku_code}
+                </span>
+                <span style={{ fontSize: 12 }}>
+                  <strong className="num">{shelfName(l.shelf_code)}</strong> · {l.warehouse_name}
                 </span>
               </Flex>
             ),

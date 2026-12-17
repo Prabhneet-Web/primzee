@@ -27,6 +27,7 @@ export const SECTIONS: Record<string, string> = {
   account: t("Account and sign-in"),
   track: t("Track an order"),
   wishlist: t("Wishlist"),
+  notSold: t("A category that's off"),
   cookies: t("Cookie banner"),
   info: t("Contact page and page notices"),
   media: t("Images"),

@@ -28,7 +28,11 @@ def catalog() -> dict:
     """Every active texture on a live shade of a live product."""
     assets = (
         VtoAsset.objects.filter(
-            is_active=True, variant__variant_status="active", variant__product__product_status="active"
+            is_active=True,
+            variant__variant_status="active",
+            variant__product__product_status="active",
+            variant__product__category__is_active=True,
+            variant__product__category__product_kind="lenses",  # frames and lashes join in phase 4
         )
         .select_related("variant__product")
         .order_by("variant__product__product_name", "variant__sort_order")
@@ -38,6 +42,7 @@ def catalog() -> dict:
             {
                 "sku": a.variant.variant_code,
                 "name": f"{a.variant.product.product_name} {a.variant.variant_name}",
+                "group": a.variant.product.product_name,  # the try-on picks a collection first, then its shades
                 "texture": a.texture_url,
                 "opacity": float(a.opacity),
             }
@@ -52,7 +57,10 @@ def publish(by=None) -> VtoCatalogPublication:
     status = "succeeded"
     try:
         snapshot = json.dumps({"version": version, **data}, ensure_ascii=False).encode()
-        default_storage.save(path(client, version), ContentFile(snapshot))
+        name = path(client, version)
+        if default_storage.exists(name):  # left over from before (a restored database): save would rename ours
+            default_storage.delete(name)
+        default_storage.save(name, ContentFile(snapshot))
     except OSError:
         status = "failed"  # ponytail: storage errors are logged as a failed publication; staff press Publish again
     publication = VtoCatalogPublication.objects.create(

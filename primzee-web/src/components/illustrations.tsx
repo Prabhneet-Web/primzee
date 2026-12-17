@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useId, type CSSProperties } from "react";
 
 /** Mixes two #rrggbb colours: t=0 -> a, t=1 -> b. */
@@ -159,6 +160,23 @@ export function LensSvg({ hex, label }: { hex: string; label?: string }) {
   );
 }
 
+/** A product's small picture in the bag, an order or the compare tray: the lens drawn in its shade, anything else in
+ *  its photo. */
+export function ItemPic({
+  kind,
+  hex,
+  image,
+  size = 120,
+}: {
+  kind?: string;
+  hex: string;
+  image?: string;
+  size?: number;
+}) {
+  if (!kind || kind === "lenses") return <LensSvg hex={hex} />;
+  return image ? <Image className="itempic" src={image} alt="" width={160} height={160} sizes={`${size}px`} /> : null;
+}
+
 /** The illustrated eye used by the Shade Studio and the product page's "Shade preview" view. */
 export function EyeSvg({ hex, evening = false, label }: { hex: string; evening?: boolean; label: string }) {
   const id = useId().replace(/:/g, "");
@@ -194,7 +212,8 @@ export function EyeSvg({ hex, evening = false, label }: { hex: string; evening?:
       <path className="eye__crease" d="M92 138C190 44 420 44 512 134" />
       <g clipPath={`url(#${id}-lid)`}>
         <rect width="600" height="360" fill={`url(#${id}-sc)`} />
-        <g className="eye__iris">
+        {/* Motion moves it by its transform, sometimes before this part has hydrated: not a mismatch. */}
+        <g className="eye__iris" suppressHydrationWarning>
           <circle cx="300" cy="180" r="96" fill={`url(#${id}-ir)`} />
           <Fibres />
           <circle cx="300" cy="180" r="52" className="eye__collar" />

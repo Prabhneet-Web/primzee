@@ -1,6 +1,7 @@
 """PRIMZEE Admin: customers (and their data requests), staff and roles, the audit log."""
 
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Sum
@@ -11,10 +12,12 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 
+from administration import store_settings
 from administration.dashboard import SOLD
 from administration.models import AuditLog
 from administration.reports import _csv
-from administration.staff import StaffView, audit
+from administration.search import phone_part
+from administration.staff import StaffView, audit, permission_codes
 from core.errors import ApiError
 from core.i18n import localized
 from core.pagination import PagePagination
@@ -93,9 +96,15 @@ class CustomerSerializer(CustomerRowSerializer):
     phone_verified_at = serializers.DateTimeField(allow_null=True)
     sign_in_methods = serializers.ListField(child=serializers.CharField())
     addresses = serializers.ListField(child=serializers.DictField())
-    prescriptions = serializers.ListField(child=serializers.DictField())
+    prescriptions = serializers.ListField(
+        child=serializers.DictField(),
+        help_text="The values only for staff who may open prescriptions (each look logged)",
+    )
     reorder_plans = serializers.ListField(child=serializers.DictField())
     points_balance = serializers.IntegerField()
+    points_value = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="What they're worth (QAR)")
+    points_on_the_way = serializers.IntegerField(help_text="From delivered orders that can still be returned")
+    points_expire_on = serializers.DateField(allow_null=True, help_text="Unless they order before then")
     reward_tier = serializers.CharField(allow_null=True)
     points_history = serializers.ListField(child=serializers.DictField())
     orders = CustomerOrderSerializer(many=True)
@@ -113,9 +122,19 @@ def _customers():
     )
 
 
-def _customer(user_id: int) -> dict:
+def _customer(request, user_id: int) -> dict:
     user = get_object_or_404(_customers(), pk=user_id)
     methods = list(user.identities.values_list("provider", flat=True))
+    # Prescriptions are health data: only staff who may open them see the values, and each look is logged.
+    rx = user.prescriptions.order_by("-pk")
+    if "prescriptions.check" in permission_codes(request.user):
+        prescriptions = list(
+            rx.values("profile_name", "right_sphere", "left_sphere", "prescriber_name", "expires_on", "created_at")
+        )
+        if prescriptions:
+            audit(request, "prescription.opened", user)
+    else:
+        prescriptions = list(rx.values("created_at"))
     return {
         **{f: getattr(user, f) for f in CUSTOMER_FIELDS},
         "preferred_language": user.preferred_language,
@@ -127,15 +146,14 @@ def _customer(user_id: int) -> dict:
                 "recipient_name", "phone_number", "city", "zone_number", "street_number", "building_number"
             )
         ),
-        "prescriptions": list(
-            user.prescriptions.order_by("-pk").values(
-                "profile_name", "right_sphere", "left_sphere", "prescriber_name", "expires_on", "created_at"
-            )
-        ),
+        "prescriptions": prescriptions,
         "reorder_plans": list(
             user.reorder_plans.exclude(plan_status="cancelled").values("interval_days", "next_due_on", "plan_status")
         ),
         "points_balance": rewards.balance(user),
+        "points_value": max(0, rewards.balance(user)) * Decimal(str(store_settings.get("point_value"))),
+        "points_on_the_way": sum(row["points"] for row in rewards.pending(user)),
+        "points_expire_on": rewards.expires_on(user),
         "reward_tier": getattr(rewards.standing(user).tier, "tier_name", None),
         "points_history": list(
             user.points_entries.order_by("-created_at", "-pk").values("points", "entry_type", "note", "created_at")[:20]
@@ -188,7 +206,7 @@ class CustomersView(StaffView):
                 Q(first_name__icontains=q)
                 | Q(last_name__icontains=q)
                 | Q(email__icontains=q)
-                | Q(phone_number__contains=q)
+                | Q(phone_number__contains=phone_part(q))
             )
         if segment := SEGMENTS.get(p.get("segment", "")):
             rows = rows.filter(segment())
@@ -208,7 +226,7 @@ class CustomersView(StaffView):
                         u.phone_number or "",
                         u.order_count,
                         u.spent or 0,
-                        u.last_order_at.date() if u.last_order_at else "",
+                        timezone.localdate(u.last_order_at) if u.last_order_at else "",  # Doha's day
                         u.wallet_balance or 0,
                         "yes" if u.marketing_opt_in_at else "no",
                         u.preferred_language,
@@ -231,7 +249,7 @@ class CustomerView(StaffView):
 
     @extend_schema(responses=CustomerSerializer, tags=["admin"])
     def get(self, request, user_id: int):
-        return Response(CustomerSerializer(_customer(user_id)).data)
+        return Response(CustomerSerializer(_customer(request, user_id)).data)
 
     @extend_schema(request=CustomerEdit, responses=CustomerSerializer, tags=["admin"])
     def put(self, request, user_id: int):
@@ -244,7 +262,7 @@ class CustomerView(StaffView):
         if not user.is_active:
             identity.revoke_sessions(user)
         audit(request, "customer.update", user, data.validated_data)
-        return Response(CustomerSerializer(_customer(user_id)).data)
+        return Response(CustomerSerializer(_customer(request, user_id)).data)
 
 
 class PointsInput(serializers.Serializer):
@@ -253,7 +271,7 @@ class PointsInput(serializers.Serializer):
 
     def validate_points(self, value: int) -> int:
         if value == 0:
-            raise serializers.ValidationError("Enter points to add (e.g. 200) or take away (e.g. -200).")
+            raise serializers.ValidationError(_("Enter points to add (e.g. 200) or take away (e.g. -200)."))
         return value
 
 
@@ -264,16 +282,29 @@ class CustomerPointsView(StaffView):
 
     @extend_schema(request=PointsInput, responses=CustomerSerializer, tags=["admin"])
     def post(self, request, user_id: int):
+        from administration.wallet import closed
+        from shopping import rewards
         from shopping.models import PointsEntry
 
         user = get_object_or_404(User, pk=user_id, is_staff=False)
         data = PointsInput(data=request.data)
         data.is_valid(raise_exception=True)
-        entry = PointsEntry.objects.create(
-            user=user, entry_type="adjusted", created_by=request.user, **data.validated_data
-        )
+        points = data.validated_data["points"]
+        with transaction.atomic():
+            User.objects.select_for_update().filter(pk=user.pk).first()  # two at once: the balance is read in turn
+            if points > 0:
+                closed(user)
+            elif (have := rewards.balance(user)) + points < 0:  # a negative balance would be owed on the next order
+                raise ApiError(
+                    "not_enough_points",
+                    _("They have %(n)s points, so you can take away up to %(n)s.") % {"n": have},
+                    fields={"points": ["too_many"]},
+                )
+            entry = PointsEntry.objects.create(
+                user=user, entry_type="adjusted", created_by=request.user, **data.validated_data
+            )
         audit(request, "customer.points", user, {"points": entry.points, "note": entry.note})
-        return Response(CustomerSerializer(_customer(user_id)).data)
+        return Response(CustomerSerializer(_customer(request, user_id)).data)
 
 
 class CustomerExportView(StaffView):
@@ -503,6 +534,10 @@ class StaffTwoStepView(StaffView):
     @extend_schema(responses={204: None}, tags=["admin"])
     def delete(self, request, user_id: int):
         user = get_object_or_404(User, pk=user_id, is_staff=True, roles__isnull=False)
+        if user.pk == request.user.pk:  # an open session alone must not strip it: your own needs a code
+            raise ApiError(
+                "use_two_step_off", _("Switch your own two-step off from your account menu, with a code."), 409
+            )
         user.totp_secret, user.totp_enabled_at, user.totp_last_step, user.totp_recovery = "", None, None, []
         user.save(update_fields=["totp_secret", "totp_enabled_at", "totp_last_step", "totp_recovery"])
         identity.revoke_sessions(user, None)  # whoever has the phone is signed out too
@@ -551,10 +586,19 @@ def _person(u) -> str:
 def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
     """(words, link kind, link key) per audit row: one query per kind of record on the page, not one per row."""
     from administration import store_settings
-    from catalog.models import AttributeOption, Brand, Product, ProductVariant, Sku
+    from catalog.models import AttributeOption, Brand, Category, Product, ProductVariant, Sku
     from content.models import Page
     from engagement.models import Banner, ContactMessage, ProductQuestion, ProductReview
-    from inventory.models import InventoryLot, PurchaseOrder, StockCount, SupplierPrice
+    from inventory.models import (
+        InventoryLot,
+        PurchaseOrder,
+        Shelf,
+        StockCount,
+        StockTransfer,
+        SupplierPrice,
+        Warehouse,
+    )
+    from optical.models import LabJob, Laboratory, LensExtra, LensPackage
     from orders.models import Order
     from payments.models import GiftCard, Refund
     from shipping.models import DeliverySlot, PickupPoint, Return, ShippingMethod
@@ -574,6 +618,13 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
     shade = lambda v: f"{localized(v.product, 'product_name')} · {localized(v, 'variant_name')}"  # noqa: E731
     found: dict[str, tuple] = {
         "orders": (load(Order), lambda o: (o.order_number, "order", o.order_number)),
+        "lab_jobs": (  # the order's number only: never the prescription itself
+            load(LabJob, "order_item__order"),
+            lambda j: (j.order_item.order.order_number, "lab_job", j.pk),
+        ),
+        "lens_packages": (load(LensPackage), lambda p: (localized(p, "package_name"), "lenses", p.pk)),
+        "lens_extras": (load(LensExtra), lambda e: (localized(e, "extra_name"), "lenses", e.pk)),
+        "laboratories": (load(Laboratory), lambda lab: (lab.lab_name, "lenses", lab.pk)),
         "returns": (load(Return), lambda r: (r.return_number, "return", r.return_number)),
         "refunds": (
             load(Refund, "order"),
@@ -585,6 +636,7 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
             load(Sku, "variant__product"),
             lambda k: (f"{shade(k.variant)} · {k.sku_code}", "product", k.variant.product_id),
         ),
+        "categories": (load(Category), lambda c: (localized(c, "category_name"), "category", c.pk)),
         "brands": (load(Brand), lambda b: (b.brand_name, "brand", b.pk)),
         "attribute_options": (
             load(AttributeOption, "attribute"),
@@ -621,6 +673,12 @@ def _targets(rows: list[AuditLog]) -> dict[int, tuple[str, str, str]]:
             lambda po: (f"{po.number} · {po.supplier.name}", "purchase_order", po.pk),
         ),
         "stock_counts": (load(StockCount), lambda c: (c.number, "stock_count", c.pk)),
+        "warehouses": (load(Warehouse), lambda w: (w.warehouse_name, "warehouse", w.pk)),
+        "shelves": (
+            load(Shelf, "warehouse"),
+            lambda s: (f"{s.code} · {s.warehouse.warehouse_name}", "warehouse", s.warehouse_id),
+        ),
+        "stock_transfers": (load(StockTransfer), lambda t: (t.number, "transfer", t.pk)),
         "supplier_prices": (
             load(SupplierPrice, "supplier", "product"),
             lambda p: (f"{p.supplier.name} · {localized(p.product, 'product_name')}", "supplier_price", p.pk),

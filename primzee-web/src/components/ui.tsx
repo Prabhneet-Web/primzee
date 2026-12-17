@@ -28,6 +28,7 @@ const ICONS = {
     </>
   ),
   menu: <path d="M3 8h18M3 16h12" />,
+  grid: <path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" />,
   wallet: (
     <>
       <path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 18V9.5A1.5 1.5 0 0 0 18.5 8h-13A1.5 1.5 0 0 1 4 6.5 1.5 1.5 0 0 1 5.5 5H17" />
@@ -54,6 +55,12 @@ const ICONS = {
     </>
   ),
   close: <path d="M18 6 6 18M6 6l12 12" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   compare: (
@@ -108,6 +115,14 @@ const ICONS = {
       <circle cx="12" cy="9.5" r="2.5" />
     </>
   ),
+  box: <path d="m12 3 9 5v8l-9 5-9-5V8l9-5ZM3 8l9 5 9-5M12 13v8" />,
+  refresh: <path d="M20 10.5A8 8 0 0 0 5.6 7L3 9.5M3 4.5v5h5M4 13.5A8 8 0 0 0 18.4 17l2.6-2.5M21 19.5v-5h-5" />,
+  bell: <path d="M6 9.5a6 6 0 0 1 12 0c0 5.5 2.5 7 2.5 7h-17S6 15 6 9.5ZM10 20a2.2 2.2 0 0 0 4 0" />,
+  star: <path d="m12 3.5 2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 17l-5.4 3 1.2-6-4.5-4.2 6.1-.7L12 3.5Z" />,
+  gift: (
+    <path d="M4 11.5h16V21H4zM3 7.5h18v4H3zM12 7.5V21M12 7.5S10.5 3 8 3a2.2 2.2 0 0 0 0 4.5h4ZM12 7.5S13.5 3 16 3a2.2 2.2 0 0 1 0 4.5h-4Z" />
+  ),
+  logout: <path d="M14 4H5v16h9M10 12h11m-3.5-3.5L21 12l-3.5 3.5" />,
 } satisfies Record<string, JSX.Element>;
 
 export type IconName = keyof typeof ICONS;
@@ -164,12 +179,17 @@ export function Reveal({
   className,
   id,
   style,
+  slot,
+  label,
 }: {
   as?: "h1" | "h2" | "p";
   text: string;
   className?: string;
   id?: string;
   style?: CSSProperties;
+  /** Draws the word holding "{word}" (the home hero's changing word); `label` is then what screen readers hear. */
+  slot?: (word: string) => ReactNode;
+  label?: string;
 }) {
   let index = 0;
   const words = (value: string) =>
@@ -179,14 +199,14 @@ export function Reveal({
       ) : (
         <span className="w" aria-hidden="true" key={i}>
           <span className="wi" style={{ "--wi": index++ } as CSSProperties}>
-            {word}
+            {slot && word.includes("{word}") ? slot(word) : word}
           </span>
         </span>
       ),
     );
   return (
     <Tag className={className} id={id} data-reveal="lines" style={style}>
-      <span className="sr-only">{plain(text)}</span>
+      <span className="sr-only">{plain(label ?? text)}</span>
       {segments(text).map((s, i) =>
         s.tag ? (
           <s.tag key={i} aria-hidden="true">
@@ -223,20 +243,28 @@ export function Crumbs({ items, label }: { items: { label: string; href?: string
 
 export function EmptyState({
   eyebrow,
+  icon,
   title,
   text,
   action,
-  as: Heading = "h2",
+  as: Heading = icon ? "h3" : "h2",
 }: {
-  eyebrow: string;
+  eyebrow?: string;
+  icon?: IconName; // in place of the eyebrow, under a section's own title
   title: string;
   text: string;
   action: ReactNode;
-  as?: "h1" | "h2"; // h1 when the empty state is the whole page (not found)
+  as?: "h1" | "h2" | "h3"; // h1 when the empty state is the whole page (not found)
 }) {
   return (
     <div className="empty">
-      <p className="eyebrow">{eyebrow}</p>
+      {icon ? (
+        <span className="empty__i">
+          <Icon name={icon} size={26} />
+        </span>
+      ) : (
+        <p className="eyebrow">{eyebrow}</p>
+      )}
       <Heading>
         <Rich text={title} />
       </Heading>

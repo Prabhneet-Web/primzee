@@ -6,7 +6,8 @@ import { client } from "@/lib/client";
 
 import { CONSENT_KEY } from "./CookieBanner";
 
-type ShopEvent = "visit" | "product_view" | "checkout" | "tryon_open";
+type ShopEvent =
+  "visit" | "product_view" | "checkout" | "tryon_open" | "search_empty" | "power_sold_out" | "category_off";
 type Arrival = { utm_source: string; utm_medium: string; utm_campaign: string };
 
 export const LANDING_KEY = "primzee-landing";
@@ -24,9 +25,9 @@ function kept(): Arrival | null {
 }
 
 /** One more of `event` today, for Admin › Analytics › Marketing. Anonymous: nothing about the shopper is sent. */
-export function count(event: ShopEvent, productSlug?: string) {
+export function count(event: ShopEvent, productSlug?: string, categorySlug?: string) {
   client
-    .POST("/api/v1/store/events", { body: { event, ...(productSlug ? { product_slug: productSlug } : {}) } })
+    .POST("/api/v1/store/events", { body: { event, product_slug: productSlug, category_slug: categorySlug } })
     .catch(() => {}); // a count that doesn't arrive is fine
 }
 
@@ -35,6 +36,23 @@ function analyticsAllowed(): boolean {
     return JSON.parse(localStorage.getItem(CONSENT_KEY) ?? "{}").analytics === true;
   } catch {
     return false;
+  }
+}
+
+/** Keeps this page's arrival once analytics are allowed (also when that happens after landing, from the cookie
+ *  banner), so a reload or a return visit within 30 days still credits the link or site that brought them. */
+/** Counts `event` once when it shows (a server page's "found nothing" state, say). */
+export function CountOnce({ event, product, category }: { event: ShopEvent; product?: string; category?: string }) {
+  useEffect(() => count(event, product, category), [event, product, category]);
+  return null;
+}
+
+export function keepArrival() {
+  if (!landing || !analyticsAllowed() || kept()) return;
+  try {
+    localStorage.setItem(LANDING_KEY, JSON.stringify({ ...landing, at: Date.now() }));
+  } catch {
+    /* storage blocked: memory still has it for this page */
   }
 }
 
@@ -62,7 +80,7 @@ export function Visit() {
       /* an unreadable referrer counts as typed in */
     }
     if (nav?.type === "reload" || nav?.type === "back_forward" || from === host(location.hostname)) return;
-    if (/\/order\//.test(location.pathname)) return; // back from the payment page
+    if (/\/order\/|\/gift-cards\/thanks/.test(location.pathname)) return; // back from the payment page
     count("visit");
     const q = new URLSearchParams(location.search);
     const clip = (v: string | null) => (v ?? "").trim().slice(0, 80);
@@ -71,12 +89,7 @@ export function Visit() {
       utm_medium: clip(q.get("utm_medium")) || (q.get("utm_source") ? "" : from ? "referral" : "(none)"),
       utm_campaign: clip(q.get("utm_campaign")),
     };
-    if (analyticsAllowed() && !kept())
-      try {
-        localStorage.setItem(LANDING_KEY, JSON.stringify({ ...landing, at: Date.now() }));
-      } catch {
-        /* storage blocked: memory still has it for this page */
-      }
+    keepArrival();
   }, []);
   return null;
 }

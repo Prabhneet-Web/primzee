@@ -5,7 +5,9 @@ Arabic strings are drafts for RTL testing; native review is an open item. The re
 
 from datetime import date
 from decimal import Decimal
+from importlib import import_module
 
+from django.apps import apps
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
@@ -13,13 +15,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from administration.models import StoreSetting
-from catalog.editing import power_code
+from catalog.editing import power_code, power_label
 from catalog.models import (
     Attribute,
     AttributeOption,
     Brand,
     Category,
-    CategoryAttribute,
     Product,
     ProductAttributeValue,
     ProductMedia,
@@ -30,29 +31,10 @@ from catalog.models import (
 )
 from engagement.models import Banner
 from identity.models import Role, User
-from inventory.models import InventoryItem, InventoryLot, InventoryMovement, Warehouse
+from inventory.models import InventoryItem, InventoryLot, InventoryMovement, Shelf, Warehouse
 from shipping.models import ShippingMethod
 from shopping.models import Coupon, Promotion
 from tryon.models import VtoAsset
-
-# code, name, name_ar, data_type, scope, unit, filterable
-ATTRIBUTES = [
-    ("lens_color", "Colour", "اللون", "option", "variant", "", True),
-    ("color_family", "Colour family", "عائلة اللون", "option", "variant", "", True),
-    ("replacement_schedule", "Replacement", "مدة الاستخدام", "option", "product", "", True),
-    ("effect_intensity", "Effect", "التأثير", "option", "product", "", True),
-    ("suits_dark_eyes", "Suits dark eyes", "مناسبة للعيون الداكنة", "boolean", "product", "", True),
-    ("merch_badge", "Badge", "الشارة", "option", "product", "", False),
-    ("lens_material", "Material", "المادة", "option", "product", "", False),
-    ("water_content", "Water content", "نسبة الماء", "number", "product", "%", False),
-    ("graphic_diameter", "Graphic diameter", "القطر الملوّن", "number", "product", "mm", False),
-    ("base_curve", "Base curve", "الانحناء القاعدي", "number", "sku", "mm", False),
-    ("lens_diameter", "Diameter", "القطر", "number", "sku", "mm", False),
-    ("lens_power", "Power (SPH)", "القوة (SPH)", "number", "sku", "D", True),
-    ("pack_quantity", "Lenses per box", "عدد العدسات في العلبة", "number", "sku", "", True),
-]
-REQUIRED = {"lens_color", "color_family", "replacement_schedule", "lens_power", "pack_quantity"}
-VARIANT_AXES = {"lens_color", "lens_power", "pack_quantity"}
 
 # family code -> (label, label_ar, [(shade code, label, label_ar, hex, VTO texture)])
 FAMILIES = {
@@ -103,26 +85,18 @@ FAMILIES = {
     ),
 }
 
-OPTIONS = {
-    "replacement_schedule": [("daily", "Daily", "يومية"), ("monthly", "Monthly", "شهرية")],
-    "effect_intensity": [("natural", "Natural", "طبيعي"), ("enhancing", "Enhancing", "مُبرز"), ("bold", "Bold", "جريء")],
-    "lens_material": [
-        ("hydrogel", "Hydrogel", "هيدروجيل"),
-        ("silicone_hydrogel", "Silicone hydrogel", "سيليكون هيدروجيل"),
-    ],
-    "merch_badge": [
-        ("bestseller", "Bestseller", "الأكثر مبيعاً"),
-        ("new_arrival", "New arrival", "وصل حديثاً"),
-        ("most_loved", "Most loved", "الأكثر حباً"),
-        ("editors_pick", "Editor's pick", "اختيار المحرر"),
-        ("new", "New", "جديد"),
-        ("limited", "Limited", "إصدار محدود"),
-        ("trending", "Trending", "رائج"),
-        ("popular", "Popular", "شائع"),
-        ("new_shade", "New shade", "لون جديد"),
-        ("curated", "Curated", "مختار بعناية"),
-    ],
-}
+BADGES = [
+    ("bestseller", "Bestseller", "الأكثر مبيعاً"),
+    ("new_arrival", "New arrival", "وصل حديثاً"),
+    ("most_loved", "Most loved", "الأكثر حباً"),
+    ("editors_pick", "Editor's pick", "اختيار المحرر"),
+    ("new", "New", "جديد"),
+    ("limited", "Limited", "إصدار محدود"),
+    ("trending", "Trending", "رائج"),
+    ("popular", "Popular", "شائع"),
+    ("new_shade", "New shade", "لون جديد"),
+    ("curated", "Curated", "مختار بعناية"),
+]
 
 # From the mockup PRODUCTS list:
 # code, name, name_ar, family, default shade, price, was, badge, wear, effect, desc, desc_ar
@@ -316,7 +290,7 @@ class Command(BaseCommand):
             raise CommandError(
                 "seed_demo only runs with DJANGO_DEBUG=1. Production data comes from the real catalogue."
             )
-        if Category.objects.filter(category_slug="contact-lenses").exists():
+        if Product.objects.exists():
             self.stdout.write("Catalogue already seeded.")
         else:
             with transaction.atomic():
@@ -349,48 +323,21 @@ class Command(BaseCommand):
 
     def _seed(self) -> None:
         now = timezone.now()
-        root = Category.objects.create(
-            category_name="Contact Lenses", category_name_ar="العدسات اللاصقة", category_slug="contact-lenses"
-        )
-        coloured = Category.objects.create(
-            parent_category=root,
-            category_name="Coloured Lenses",
-            category_name_ar="العدسات الملوّنة",
-            category_slug="coloured-lenses",
-            description="Colour contact lenses in daily and monthly wear, layered like a real iris.",
-            description_ar="عدسات لاصقة ملوّنة يومية وشهرية، بطبقات تشبه القزحية الطبيعية.",
-        )
+        if not Category.objects.exists():  # an emptied database (transactional tests): the migration's own data
+            import_module("catalog.migrations.0007_glasses_and_eyelashes").forwards(apps, None)
+        coloured = Category.objects.get(category_slug="coloured-lenses")  # with its fields: catalog migration 0007
         brand = Brand.objects.create(brand_name="PuraLenses", brand_slug="puralenses")
 
-        attrs = {
-            code: Attribute.objects.create(
-                attribute_code=code,
-                attribute_name=name,
-                attribute_name_ar=name_ar,
-                data_type=dtype,
-                attribute_scope=scope,
-                unit_code=unit,
-                is_filterable=filterable,
-                sort_order=order * 10,
+        attrs = {a.attribute_code: a for a in Attribute.objects.all()}
+        AttributeOption.objects.bulk_create(
+            AttributeOption(
+                attribute=attrs["merch_badge"], option_code=code, option_label=label, option_label_ar=ar, sort_order=i
             )
-            for order, (code, name, name_ar, dtype, scope, unit, filterable) in enumerate(ATTRIBUTES)
-        }
-        CategoryAttribute.objects.bulk_create(
-            CategoryAttribute(
-                category=coloured, attribute=a, is_required=c in REQUIRED, is_variant_axis=c in VARIANT_AXES
-            )
-            for c, a in attrs.items()
+            for i, (code, label, ar) in enumerate(BADGES)
         )
-        opt: dict[tuple[str, str], AttributeOption] = {}
-        for attr_code, rows in OPTIONS.items():
-            for i, (code, label, label_ar) in enumerate(rows):
-                opt[attr_code, code] = AttributeOption.objects.create(
-                    attribute=attrs[attr_code],
-                    option_code=code,
-                    option_label=label,
-                    option_label_ar=label_ar,
-                    sort_order=i,
-                )
+        opt = {
+            (o.attribute.attribute_code, o.option_code): o for o in AttributeOption.objects.select_related("attribute")
+        }
         for i, (family, (label, label_ar, shades)) in enumerate(FAMILIES.items()):
             opt["color_family", family] = AttributeOption.objects.create(
                 attribute=attrs["color_family"],
@@ -410,7 +357,26 @@ class Command(BaseCommand):
                     sort_order=i * 10 + j,
                 )
 
-        warehouse = Warehouse.objects.create(warehouse_code="DOH-01", warehouse_name="Doha main warehouse", city="Doha")
+        warehouse = Warehouse.objects.create(
+            warehouse_code="DOH-01",
+            warehouse_name="Doha main warehouse",
+            city="Doha",
+            address="Street 24, Industrial Area",
+        )
+        # Aisles A-C, racks 1-6, shelves 1-4; each product has a rack, each shade a shelf on it.
+        Shelf.objects.bulk_create(
+            Shelf(warehouse=warehouse, aisle=a, rack=r, level=lv)
+            for a in "ABC"
+            for r in range(1, 7)
+            for lv in range(1, 5)
+        )
+        shelves = {(s.aisle, s.rack, s.level): s for s in warehouse.shelves.all()}
+        wakrah = Warehouse.objects.create(
+            warehouse_code="WAK-01", warehouse_name="Al Wakrah warehouse", city="Al Wakrah"
+        )
+        Shelf.objects.bulk_create(
+            Shelf(warehouse=wakrah, aisle="A", rack=r, level=lv) for r in range(1, 5) for lv in range(1, 4)
+        )
         sku_values, items, barcode = [], [], 0
         for p_order, (
             code,
@@ -529,6 +495,7 @@ class Command(BaseCommand):
                     sku = Sku.objects.create(
                         variant=variant,
                         sku_code=f"{variant.variant_code}-{power_code(power)}-{pack}",
+                        item_label=power_label(power),
                         barcode=f"62900{barcode:08d}",
                         price_amount=Decimal(price),
                         compare_at_amount=Decimal(was) if was else None,
@@ -546,10 +513,17 @@ class Command(BaseCommand):
         inventory = InventoryItem.objects.bulk_create(
             InventoryItem(sku=sku, warehouse=warehouse, quantity_on_hand=qty, reorder_level=5) for sku, qty in items
         )
+        racks = {pid: i for i, pid in enumerate(dict.fromkeys(item.sku.variant.product_id for item in inventory))}
+
+        def place(item) -> Shelf:
+            i = racks[item.sku.variant.product_id]
+            return shelves["ABC"[i // 6], i % 6 + 1, item.sku.variant.sort_order % 4 + 1]
+
         lots = InventoryLot.objects.bulk_create(
             InventoryLot(
                 inventory_item=item,
                 lot_number=f"L2611{item.pk:05d}",
+                shelf=place(item),
                 expiry_date=date(2028, 6, 30),
                 quantity_on_hand=item.quantity_on_hand,
             )
@@ -617,7 +591,7 @@ class Command(BaseCommand):
             [
                 Banner(
                     banner_title="Code PRIMZEE10 · 10% off your first order",
-                    banner_title_ar="استخدم الرمز PRIMZEE10 · خصم 10% على طلبك الأول",
+                    banner_title_ar="استخدمي الرمز PRIMZEE10 · خصم 10% على طلبكِ الأول",
                     placement_code="home_strip",
                 ),
                 Banner(
@@ -625,6 +599,27 @@ class Command(BaseCommand):
                     banner_title_ar="توصيل عادي مجاني",
                     placement_code="home_strip",
                     sort_order=1,
+                ),
+                # The app's first-open slides (staff replace them with their own pictures and words).
+                *(
+                    Banner(
+                        banner_title=title,
+                        banner_title_ar=title_ar,
+                        placement_code="app_welcome",
+                        image_url=f"/demo/face-{family}.webp",
+                        sort_order=i,
+                    )
+                    for i, (family, title, title_ar) in enumerate(
+                        [
+                            ("hazel", "Colour that looks like you", "لونٌ يشبهكِ"),
+                            ("green", "Try a shade on with your camera", "جرّبي اللون بكاميرا هاتفكِ"),
+                            (
+                                "gray",
+                                "Genuine PuraLenses, delivered in Qatar",
+                                "عدسات PuraLenses أصلية، توصيل داخل قطر",
+                            ),
+                        ]
+                    )
                 ),
             ]
         )

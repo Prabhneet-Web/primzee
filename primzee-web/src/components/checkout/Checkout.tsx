@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce } from "@/components/commerce";
 import { Field } from "@/components/Field";
-import { LensSvg } from "@/components/illustrations";
+import { ItemPic } from "@/components/illustrations";
 import { orderTokens } from "@/components/orders/OrderView";
 import { PhoneCode, SignIn } from "@/components/SignIn";
 import { arrival, count } from "@/components/Track";
@@ -15,21 +15,22 @@ import { EmptyState, Icon, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { cartToken, client, messageOf, referral, type ApiError, type Me } from "@/lib/client";
-import { money, power, t } from "@/lib/format";
+import { itemLabel, latinDigits, money, onThisDevice, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
-type Strings = Pick<Dictionary, "checkout" | "bag" | "account" | "common">;
+type Strings = Pick<Dictionary, "checkout" | "bag" | "account" | "common" | "info">;
 type Quote = components["schemas"]["CheckoutQuote"];
 type Address = components["schemas"]["SavedAddress"];
 type Payment = components["schemas"]["PaymentMethodEnum"];
 type Values = Record<string, string>;
 
 const ADDRESS = ["recipient_name", "zone_number", "street_number", "building_number", "unit_number", "address_line"];
+const PINNED = ["city", "zone_number", "street_number", "building_number"]; // typing another address drops the pin
 const REQUIRED = ["phone_number", "recipient_name", "city"];
 
 /** +974 for 8-digit Qatar numbers, as the API does, so "5555 1234" matches a verified "+97455551234". */
 const e164 = (raw: string) => {
-  const n = raw.replace(/[\s()-]/g, "");
+  const n = latinDigits(raw).replace(/[\s()-]/g, "");
   return /^\d{8}$/.test(n) ? `+974${n}` : n.startsWith("00") ? `+${n.slice(2)}` : n;
 };
 const PHONE = /^\+[1-9]\d{7,14}$/; // the API's own rule (identity/services.normalize_phone)
@@ -63,23 +64,70 @@ function dayLabel(iso: string, lang: Locale, c: Strings["checkout"]): string {
   });
 }
 
-export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
+/** The typed contact and address for this tab: stepping back to the bag, or switching language, no longer empties the
+ * form, as in the app. Kept over the saved address once typed; removed once an order is placed. Storage can be off. */
+const draft = {
+  key: "primzee_checkout_draft",
+  get(): Values {
+    try {
+      return JSON.parse(sessionStorage.getItem(this.key) ?? "{}") as Values;
+    } catch {
+      return {};
+    }
+  },
+  set(values: Values | null) {
+    try {
+      if (values) sessionStorage.setItem(this.key, JSON.stringify(values));
+      else sessionStorage.removeItem(this.key);
+    } catch {
+      // private browsing: nothing kept
+    }
+  },
+};
+
+/** `verifyPhone`: every order's mobile is confirmed by a WhatsApp code first (Admin › Settings; cash on delivery always).
+ * `whatsapp`: a chat with the store for a question before ordering ("" when Settings has no number). */
+export function Checkout({
+  lang,
+  d,
+  verifyPhone,
+  whatsapp,
+  codFee,
+}: {
+  lang: Locale;
+  d: Strings;
+  verifyPhone: boolean;
+  whatsapp: string;
+  codFee: string;
+}) {
   const c = d.checkout;
   const router = useRouter();
-  const { me, bag, reloadBag, setCoupon, reloadWallet } = useCommerce();
+  const { me, bag, reloadBag, setCoupon, reloadWallet, channels } = useCommerce();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quotedFor, setQuotedFor] = useState(""); // the method the current quote answers
   const [method, setMethod] = useState("standard");
-  const [payment, setPayment] = useState<Payment>("card");
-  const [values, setValues] = useState<Values>({ city: "Doha" });
+  // ?pay=cash_on_delivery (from "Pay on delivery instead" after a refused card) starts with it chosen. Read in the
+  // browser only; the payment rows render there too, once the quote is in.
+  const [payment, setPayment] = useState<Payment>(() =>
+    typeof window !== "undefined" && new URLSearchParams(location.search).get("pay") === "cash_on_delivery"
+      ? "cash_on_delivery"
+      : "card",
+  );
+  const [hadDraft] = useState(() => typeof window !== "undefined" && Object.keys(draft.get()).length > 0);
+  const [values, setValues] = useState<Values>(() => {
+    const start = { city: "Doha", ...(typeof window === "undefined" ? {} : draft.get()) };
+    return me ? fromMe(me)(start) : start; // signed in already (from the bag): the number they verified
+  });
   const [errors, setErrors] = useState<Values>({});
   const [summary, setSummary] = useState("");
+  const [requote, setRequote] = useState(0); // bumped after a refused order: totals, stock and options fresh again
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
   const [usePoints, setUsePoints] = useState(0); // 0: off; else as many as allowed (the API caps it)
   const [giftInput, setGiftInput] = useState("");
   const [giftCode, setGiftCode] = useState(""); // applied: sent with every quote and the order
   const [walletAmount, setWalletAmount] = useState(""); // QAR from the wallet ("" = not used)
+  const walletSent = String(Math.max(0, Number(walletAmount) || 0)); // the API caps it at the balance
   const [walletAuto, setWalletAuto] = useState(true); // the wallet is used by itself until the shopper changes it
   const [giftError, setGiftError] = useState("");
   const [pin, setPin] = useState<{ latitude: string; longitude: string } | null>(null);
@@ -110,7 +158,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
           payment_method: payment,
           use_points: usePoints,
           gift_card_code: giftCode,
-          use_wallet: walletAmount || "0",
+          use_wallet: walletSent,
         },
       })
       .then(({ data }) => {
@@ -121,9 +169,10 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
     return () => {
       alive = false;
     };
-  }, [method, payment, bag, usePoints, giftCode, walletAmount, me]); // me: a WhatsApp check just done
+  }, [method, payment, bag, usePoints, giftCode, walletSent, me, requote]); // me: a WhatsApp check just done
 
   useEffect(() => count("checkout"), []); // once per checkout opened (anonymous)
+  useEffect(() => draft.set(values), [values]);
 
   // A friend's referral link (?ref=CODE, kept by the shop) applies its code once, if no other code is on the bag.
   const hasQuote = Boolean(quote);
@@ -139,17 +188,19 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
     void client.GET("/api/v1/store/me/addresses").then(({ data }) => {
       if (!alive || !data?.length) return;
       setAddresses(data);
-      setValues(fromAddress(data.find((a) => a.is_default_shipping) ?? data[0]));
+      if (!hadDraft) setValues(fromAddress(data.find((a) => a.is_default_shipping) ?? data[0]));
     });
     return () => {
       alive = false;
     };
-  }, [signedIn]);
+  }, [signedIn, hadDraft]);
 
   if (!quote) return <Skeleton shape="bag" lang={lang} />;
   // The chosen method was switched off in PRIMZEE Admin: move to the first one offered (adjusted during render).
-  if (quote.payment_methods.length && !quote.payment_methods.includes(payment)) setPayment(quote.payment_methods[0]);
-  if (!quote.lines.length && !busy)
+  const offered = onThisDevice(quote.payment_methods);
+  if (offered.length && !offered.includes(payment)) setPayment(offered[0]);
+  if (!quote.lines.length && !busy) {
+    const unpaid = orderTokens.unpaid(); // back from the card page: the order waits there
     return (
       <div className="wrap section-sm">
         <EmptyState
@@ -157,13 +208,20 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
           title={d.bag.empty}
           text={d.bag.emptyText}
           action={
-            <Link className="btn btn--ghost" href={`/${lang}/shop`}>
-              {d.bag.explore} <Icon name="arrow" size={16} />
-            </Link>
+            unpaid ? (
+              <Link className="btn" href={`/${lang}/order/${unpaid}`}>
+                {t(c.payUnpaid, { number: unpaid })}
+              </Link>
+            ) : (
+              <Link className="btn btn--ghost" href={`/${lang}/shop`}>
+                {d.bag.explore} <Icon name="arrow" size={16} />
+              </Link>
+            )
           }
         />
       </div>
     );
+  }
 
   const stored = Number(quote.gift_card_amount) + Number(quote.wallet_amount); // gift card and wallet
   const covered = stored > 0 && Number(quote.amount_due) === 0; // they pay it all
@@ -171,7 +229,9 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
   // Credit pays first, by itself: all of it, or up to what needs no WhatsApp code. Adjusted during render.
   const offer = quote.wallet && Number(quote.wallet.balance) > 0 ? quote.wallet : null;
   const cap = Number(offer?.step_up_amount ?? 0);
-  const autoWallet = offer ? String(cap > 0 ? Math.min(Number(offer.balance), cap) : Number(offer.balance)) : "";
+  const belowMin = offer ? Number(offer.balance) < Number(offer.min_use) : false; // can't pay yet: shown, off
+  const autoWallet =
+    offer && !belowMin ? String(cap > 0 ? Math.min(Number(offer.balance), cap) : Number(offer.balance)) : "";
   if (walletAuto && autoWallet && walletAmount !== autoWallet) setWalletAmount(autoWallet);
   const cod = payment === "cash_on_delivery" && !covered;
   const fresh = quotedFor === method; // false while the quote for a new choice is on its way
@@ -180,10 +240,13 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
   const shownDay = days.find((x) => x.date === day) ?? days.find((x) => x.slots.some((w) => w.available)) ?? days[0];
   // A window that filled up (or a day no longer offered) is let go, adjusted during render.
   if (slotId && !shownDay?.slots.some((w) => w.slot_id === slotId && w.available)) setSlotId(null);
-  const powerOf = (p?: string) => (!p || p === "0" ? d.bag.noPower : power(p));
   const powered = quote.lines.some((l) => (l.attributes.lens_power ?? "0") !== "0");
-  const verified = Boolean(me?.phone_verified && me.phone_number === e164(values.phone_number ?? ""));
-  const needsVerification = cod && !verified;
+  const typedPhone = e164(values.phone_number ?? "");
+  // The account's own verified mobile, or another one (a sister's) confirmed at checkout for orders only.
+  const verified = Boolean(
+    me && ((me.phone_verified && me.phone_number === typedPhone) || me.order_phones.includes(typedPhone)),
+  );
+  const needsVerification = (cod || verifyPhone) && !verified;
   const names: Values = { phone_number: c.phone, recipient_name: c.recipient, city: c.city };
 
   const check = (name: string, value = values[name] ?? ""): string => {
@@ -194,12 +257,18 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
     if (name === "phone_number" && value.trim() && !PHONE.test(e164(value))) return c.invalidPhone;
     return "";
   };
+  // A pin is where the shopper stood: another address (picked or typed) no longer matches it.
+  const clearPin = () => {
+    setPin(null);
+    setPinNote("");
+  };
   const field = (name: string) => ({
     value: values[name] ?? "",
     error: errors[name],
     onChange: (e: ChangeEvent<HTMLInputElement>) => {
       const value = e.target.value;
       setValues((v) => ({ ...v, [name]: value }));
+      if (pin && PINNED.includes(name)) clearPin();
       if (errors[name]) setErrors((x) => ({ ...x, [name]: check(name, value) }));
     },
     onBlur: () => setErrors((x) => ({ ...x, [name]: check(name) })),
@@ -235,6 +304,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
         phone_number: values.phone_number ?? "",
         email: values.email ?? "",
         recipient_name: values.recipient_name ?? "",
+        recipient_phone: pickup ? "" : (values.recipient_phone ?? ""),
         city: values.city ?? "",
         ...(pickup ? { pickup_point_id: pickupId } : pin),
         ...(days.length && slotId && shownDay ? { delivery_date: shownDay.date, delivery_slot_id: slotId } : {}),
@@ -244,18 +314,28 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
         marketing_opt_in: data.get("marketing") === "on",
         use_points: usePoints,
         gift_card_code: giftCode,
-        use_wallet: walletAmount || "0",
+        use_wallet: walletSent,
         accept_terms: true,
+        expected_amount_due: quote.amount_due, // the total on the button: a changed bag or price is refused (409)
+        expected_total: quote.total, // and the total above it, which "nothing to pay" would hide
         ...arrival(), // where they came from, only with analytics consent
       },
     });
     if (!order) {
-      idempotency.current = "";
+      const refusal = (error as ApiError | undefined)?.error;
       setBusy(false);
-      const fields = (error as ApiError | undefined)?.error?.field_messages ?? {};
-      return fail(fields, messageOf(error, d.bag.failed));
+      // Lost on the way back, the order may exist and the bag be empty: keep the form, and the retry sends the same
+      // key and gets that order, not a second.
+      if (refusal?.code === "network") return fail({}, messageOf(error, d.bag.failed));
+      idempotency.current = "";
+      setRequote((n) => n + 1); // sold out, cut-off passed, total changed: show what's true now
+      void reloadBag();
+      // Signed out in another tab: the bag here belongs to the account, so the API sees an empty guest bag.
+      if (refusal?.code === "empty_cart" && me) return fail({}, c.signedOutAgain);
+      return fail(refusal?.field_messages ?? {}, messageOf(error, d.bag.failed));
     }
     orderTokens.set(order.order_number, order.order_token);
+    draft.set(null);
     cartToken.set(null);
     void reloadBag();
     const confirmation = `/${lang}/order/${order.order_number}`;
@@ -267,8 +347,10 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
       body: { payment_method: payment as "card", return_url: `${location.origin}${confirmation}` },
     });
     // No session (gateway down): the confirmation page shows the unpaid order and its "Pay now" retry.
-    if (session) location.assign(session.redirect_url);
-    else router.push(confirmation);
+    if (session) {
+      orderTokens.unpaid(order.order_number);
+      location.assign(session.redirect_url);
+    } else router.push(confirmation);
   };
 
   /** Signed in: the gift card goes into the wallet and is used at once. Guests: the code pays this order. */
@@ -298,14 +380,14 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
     cash_on_delivery: c.cod,
   };
   // Which methods appear, and in what order, is set in PRIMZEE Admin.
-  const payments = quote.payment_methods.map((m): [Payment, string] => [m, methodNames[m]]);
+  const payments = offered.map((m): [Payment, string] => [m, methodNames[m]]);
 
   const lines = (
     <>
       {quote.lines.map((l) => (
-        <div className="mini" key={l.sku_code}>
+        <div className="mini" key={l.line_key}>
           <span className="mini__img">
-            <LensSvg hex={l.color_hex} />
+            <ItemPic kind={l.product_kind} hex={l.color_hex} image={l.image_url} />
             <span className="mini__q">
               <span className="sr-only">× </span>
               {l.quantity}
@@ -317,14 +399,20 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
               {l.product_name}
             </b>
             <small className="muted">
-              {l.variant_name} · {powerOf(l.attributes.lens_power)}
+              {l.variant_name} · {itemLabel(l, l.attributes.lens_power, d.bag.noPower)}
             </small>
+            {l.lenses && (
+              <small className="muted">
+                {t(d.bag.withLenses, { lenses: [l.lenses.package_name, l.lenses.lens_index].join(" · ") })}
+              </small>
+            )}
           </div>
-          <span className="price">{money(l.line_total, lang)}</span>
+          <span className="price">{money(Number(l.unit_price) * l.quantity, lang)}</span>
         </div>
       ))}
     </>
   );
+  const shippingOnly = Number(quote.shipping) - Number(quote.cod_fee); // the COD fee has its own line
   const totals = (
     <div className="totals">
       <div className="sumrow">
@@ -345,8 +433,14 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
       )}
       <div className="sumrow">
         <span>{c.shipping}</span>
-        <span className="price">{Number(quote.shipping) ? money(quote.shipping, lang) : c.free}</span>
+        <span className="price">{shippingOnly ? money(shippingOnly, lang) : c.free}</span>
       </div>
+      {Number(quote.cod_fee) > 0 && (
+        <div className="sumrow">
+          <span>{c.codFee}</span>
+          <span className="price">{money(quote.cod_fee, lang)}</span>
+        </div>
+      )}
       <div className={`sumrow${stored > 0 ? "" : " sumrow--total"}`}>
         <span>{c.total}</span>
         <span className="price">{money(quote.total, lang)}</span>
@@ -393,9 +487,6 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
           {lines}
           {totals}
         </details>
-        <p className="notice notice--error" role="alert">
-          {summary}
-        </p>
         <fieldset className="fs">
           <legend>
             <span>1</span>
@@ -427,7 +518,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
               required
               inputMode="tel"
               autoComplete="tel"
-              help={c.phoneHelp}
+              help={channels.length ? c.phoneHelp : c.phoneHelpPlain}
               {...field("phone_number")}
             />
             <Field
@@ -447,6 +538,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
             <span>2</span>
             {c.delivery}
           </legend>
+          {quote.making_days > 0 && <p className="note">{t(c.makingDays, { n: quote.making_days })}</p>}
           <div className="ship ship--list">
             {quote.shipping_options.map((o) => (
               <label key={o.method_code}>
@@ -460,13 +552,18 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
                 />
                 <span>
                   <b>{o.method_name}</b>
-                  <small>
-                    {o.estimated_days_max === 0
-                      ? c.today
-                      : o.estimated_days_max === 1
-                        ? c.nextDay
-                        : t(c.days, { min: o.estimated_days_min, max: o.estimated_days_max })}
-                  </small>
+                  {/* An option that can't be chosen says why instead (as the app) */}
+                  {(o.available || !o.note) && (
+                    <small>
+                      {o.estimated_days_max === 0
+                        ? c.today
+                        : o.estimated_days_max === 1
+                          ? c.nextDay
+                          : o.estimated_days_min === o.estimated_days_max
+                            ? t(c.daysExact, { n: o.estimated_days_max })
+                            : t(c.days, { min: o.estimated_days_min, max: o.estimated_days_max })}
+                    </small>
+                  )}
                   {o.note && <small>{o.note}</small>}
                 </span>
                 <span className="ship__price">{Number(o.amount) ? money(o.amount, lang) : c.free}</span>
@@ -597,13 +694,24 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
                 autoComplete="name"
                 {...field("recipient_name")}
               />
+              <Field
+                id="recipient_phone"
+                label={c.recipientPhone}
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                help={c.recipientPhoneHelp}
+                {...field("recipient_phone")}
+              />
               {addresses.length > 1 && (
                 <Field id="saved" label={c.savedAddress}>
                   <select
                     id="saved"
                     onChange={(e) => {
                       const a = addresses.find((x) => String(x.id) === e.target.value);
-                      if (a) setValues(fromAddress(a));
+                      if (!a) return;
+                      setValues(fromAddress(a));
+                      clearPin();
                     }}
                   >
                     {addresses.map((a) => (
@@ -629,9 +737,26 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
                 className="textbtn"
                 onClick={() =>
                   navigator.geolocation?.getCurrentPosition(
-                    ({ coords }) => {
+                    async ({ coords }) => {
                       setPin({ latitude: coords.latitude.toFixed(6), longitude: coords.longitude.toFixed(6) });
-                      setPinNote(c.locationSaved);
+                      setPinNote(c.locationLooking);
+                      const { data, error } = await client
+                        .GET("/api/v1/store/address-from-location", {
+                          params: { query: { latitude: coords.latitude, longitude: coords.longitude } },
+                        })
+                        .catch(() => ({ data: undefined, error: undefined })); // offline: the pin still goes
+                      if (!data) {
+                        if ((error as ApiError | undefined)?.error?.code !== "outside_qatar")
+                          return setPinNote(c.locationLookupFailed);
+                        setPin(null);
+                        return setPinNote(messageOf(error, c.locationFailed));
+                      }
+                      setValues((v) => ({
+                        ...v,
+                        ...(data.city && { city: data.city }),
+                        ...(data.address_line && { address_line: data.address_line }),
+                      }));
+                      setPinNote(c.locationFilled);
                     },
                     () => setPinNote(c.locationFailed),
                     { timeout: 10000 },
@@ -643,6 +768,14 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
               <p className="note" aria-live="polite">
                 {pinNote}
               </p>
+              {pin && (
+                <p className="note">
+                  {c.locationSaved} ·{" "}
+                  <button type="button" className="textbtn" onClick={clearPin}>
+                    {c.removePin}
+                  </button>
+                </p>
+              )}
             </>
           )}
         </fieldset>
@@ -658,6 +791,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
                 <input
                   type="checkbox"
                   checked={Boolean(walletAmount)}
+                  disabled={belowMin}
                   onChange={(e) => {
                     setWalletAuto(false);
                     setWalletAmount(e.target.checked ? autoWallet : "");
@@ -668,12 +802,14 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
                     <Icon name="wallet" size={18} /> {t(c.useWallet, { amount: money(offer.balance, lang) })}
                   </b>
                   <small className="note" aria-live="polite">
-                    {walletAmount
-                      ? t(c.walletUses, {
-                          used: money(quote.wallet_amount, lang),
-                          balance: money(offer.balance, lang),
-                        })
-                      : t(c.walletKept, { amount: money(offer.balance, lang) })}
+                    {belowMin
+                      ? t(c.walletBelowMin, { least: money(offer.min_use, lang) })
+                      : walletAmount
+                        ? t(c.walletUses, {
+                            used: money(quote.wallet_amount, lang),
+                            balance: money(offer.balance, lang),
+                          })
+                        : t(c.walletKept, { amount: money(offer.balance, lang) })}
                   </small>
                 </span>
               </label>
@@ -694,7 +830,11 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
                       setWalletAmount(e.target.value);
                     }}
                     help={t(c.walletUsing, { amount: money(quote.wallet_amount, lang) })}
-                    error={quote.wallet_error}
+                    error={
+                      Number(walletAmount) < 0 || Number(walletAmount) > Number(offer.balance)
+                        ? t(c.walletRange, { amount: money(offer.balance, lang) })
+                        : quote.wallet_error
+                    }
                   />
                 </details>
               )}
@@ -712,7 +852,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
               )}
             </div>
           )}
-          <div className="ship">
+          <div className="ship" hidden={covered}>
             {payments.map(([value, name]) => {
               const off = value === "cash_on_delivery" && !quote.cod_available;
               return (
@@ -727,7 +867,8 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
                   />
                   <span>
                     <b>{name}</b>
-                    {off && <small>{c.codUnavailable}</small>}
+                    {value === "cash_on_delivery" && Number(codFee) > 0 && <small>+{money(codFee, lang)}</small>}
+                    {off && <small>{quote.cod_unavailable_reason || c.codUnavailable}</small>}
                   </span>
                 </label>
               );
@@ -739,13 +880,18 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
           </div>
           {needsVerification && (
             <div className="panel" style={{ marginTop: 16 }}>
-              <p className="note">{c.codVerify}</p>
+              <p className="note">{cod ? c.codVerify : c.orderVerify}</p>
               <PhoneCode
                 d={d.account}
                 mode={me ? "verify" : "signin"}
+                forOrder
                 failed={d.bag.failed}
                 defaultPhone={values.phone_number}
-                onDone={() => setErrors((x) => ({ ...x, phone_number: "" }))}
+                onDone={() => {
+                  setErrors((x) => ({ ...x, phone_number: "" }));
+                  // This panel goes once verified: keyboards carry on from the next stop, not the top of the page.
+                  form.current?.querySelector<HTMLElement>("details.more > summary")?.focus();
+                }}
               />
             </div>
           )}
@@ -886,7 +1032,7 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
             aria-describedby="consent-err"
           />
           <span>
-            <Rich text={c.terms} />
+            <Rich text={quote.lines.every((l) => l.product_kind === "lenses") ? c.terms : c.termsAny} />
           </span>
         </label>
         {powered && (
@@ -905,6 +1051,10 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
         </label>
         <p className="field__err" id="consent-err" role="alert">
           {errors.terms || errors.power}
+        </p>
+        {/* Beside the button that was pressed, so a refusal is seen (it used to sit far above the screen). */}
+        <p className="notice notice--error" role="alert">
+          {summary}
         </p>
         <button
           id="place-order"
@@ -926,6 +1076,14 @@ export function Checkout({ lang, d }: { lang: Locale; d: Strings }) {
           <li>
             <Icon name="shield" /> {c.secure}
           </li>
+          {whatsapp && (
+            <li>
+              <Icon name="chat" />{" "}
+              <a className="link" href={whatsapp} target="_blank" rel="noopener noreferrer">
+                {d.info.whatsapp}
+              </a>
+            </li>
+          )}
         </ul>
       </aside>
     </form>

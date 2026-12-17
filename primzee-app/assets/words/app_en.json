@@ -1,0 +1,36 @@
+{
+  "bag": "Bag",
+  "soon": "This part of the app is on its way.",
+  "updateTitle": "A new version of PRIMZEE is ready",
+  "updateText": "Update the app from the App Store or Google Play to keep shopping.",
+  "cameraRefused": "The camera is off for PRIMZEE. Turn it on in Settings to try shades on.",
+  "tryOnPrivate": "Runs on your phone. Nothing is recorded or sent.",
+  "addressesEmpty": "No saved addresses yet",
+  "addressesEmptyText": "Save an address once, then choose it at checkout.",
+  "orderUnsure": "We couldn't confirm your order. Check Your orders before you try again.",
+  "tracking": {
+    "label_created": "Label created",
+    "picked_up": "Picked up by the courier",
+    "in_transit": "On its way",
+    "out_for_delivery": "Out for delivery",
+    "delivered": "Delivered",
+    "delivery_failed": "Delivery attempt failed",
+    "returned_to_sender": "Coming back to us"
+  },
+  "shareCode": "Share code",
+  "giftCardsBought": "Gift cards you bought",
+  "appearance": "Appearance",
+  "appearances": {
+    "system": "Same as phone",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "welcome": {
+    "skip": "Skip",
+    "next": "Next",
+    "start": "Start shopping",
+    "position": "{n} of {total}"
+  },
+  "locationBlocked": "Location is off for PRIMZEE. Turn it on in Settings, or type the address.",
+  "amountUnreadable": "Type an amount like 75.5."
+}

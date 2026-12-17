@@ -6,6 +6,7 @@ from decimal import Decimal
 import pytest
 from django.utils import timezone
 
+from administration.models import StoreSetting
 from administration.tests.test_admin_orders import cod_order, staff
 from identity.models import User
 from payments.models import Refund
@@ -56,12 +57,15 @@ def test_a_large_refund_needs_someone_other_than_who_asked_for_it():
     order = cod_order()
     payment = order.payments.first()
     assert payment
+    StoreSetting.objects.create(
+        setting_key="second_approval_from", setting_value=1
+    )  # a refund can't exceed the payment
     asker = staff("finance_manager", "refund-asker@example.com")
     other = staff("finance_manager", "refund-sender@example.com")
     refund = Refund.objects.create(
         payment=payment,
         order=order,
-        refund_amount=D("600"),
+        refund_amount=payment.amount,
         refund_reason="Wrong shade",
         requested_by_user=User.objects.get(email="refund-asker@example.com"),
     )

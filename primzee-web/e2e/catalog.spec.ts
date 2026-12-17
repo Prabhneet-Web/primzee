@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
 import { live } from "./live";
+import { API } from "./shopper";
 
 test.use({ reducedMotion: "reduce" });
 
@@ -14,7 +15,7 @@ test("home: hero, bestsellers, try-on band, offer; accessible", async ({ page })
   await expect(page.locator("#best .card:visible")).toHaveCount(4);
   await expect(page.locator("#try").getByRole("link", { name: "Open the camera" })).toBeVisible();
   // The offer is the coupon chosen in Admin › Settings › Website (none chosen: the benefits alone).
-  const offer = (await (await page.request.get("http://localhost:8000/api/v1/store/app-config")).json()).home_offer;
+  const offer = (await (await page.request.get(`${API}/api/v1/store/app-config`)).json()).home_offer;
   if (offer) await expect(page.locator("#offers .bt--offer")).toContainText(offer.code);
   else await expect(page.locator("#offers .bt--offer")).toHaveCount(0);
   await expect(page.locator("#studio")).toHaveCount(0); // the illustrated studio is gone; the try-on replaces it
@@ -104,11 +105,43 @@ test("root redirects by Accept-Language; Arabic is RTL", async ({ browser }) => 
   await context.close();
 });
 
-test("shop: one row (colour, count, Filters, Sort); the rest in a panel; all in the URL", async ({ page }) => {
+// Owner, 12 Dec 2026: pointing at a card's shade shows that shade's portrait, no click needed; it stays picked.
+test("shop card: pointing at a shade picks it", async ({ page }) => {
+  await page.goto("/en/shop");
+  const necessary = page.getByRole("button", { name: "Necessary only" });
+  await live(necessary);
+  await necessary.click(); // the cookie banner can cover a card's shades
+  const card = page
+    .locator("#shopgrid .card:visible")
+    .filter({ has: page.locator(".swatch:nth-child(2)") })
+    .first();
+  const second = card.locator(".swatch").nth(1);
+  await live(second);
+  await second.hover();
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect(card.locator(".card__meta")).toContainText((await second.getAttribute("aria-label"))!);
+  await page.mouse.move(0, 0); // away from the card: the shade stays picked
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+});
+
+// Owner, 12 Dec 2026: the portraits loaded a little slowly. Entering a card fetches its shades' portraits ahead.
+test("shop card: entering it with the mouse fetches its shades' portraits ahead", async ({ page }) => {
+  await page.goto("/en/shop");
+  const card = page.locator("#shopgrid .card:visible").first();
+  await live(card.locator(".swatch").first());
+  const preloads = page.locator('link[rel="preload"][as="image"]');
+  const before = await preloads.count();
+  await card.locator(".card__body").hover();
+  await expect.poll(() => preloads.count()).toBeGreaterThan(before);
+});
+
+test("shop: colours in the header, one row (count, Filters, Sort), the rest in a panel; all in the URL", async ({
+  page,
+}) => {
   await page.goto("/en/shop");
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(10);
   await expect(page.locator(".shopbar__count:visible")).toHaveText("10 styles");
-  await page.getByRole("group", { name: "Filter by colour family" }).getByRole("button", { name: "Green" }).click();
+  await page.getByRole("navigation", { name: "Filter by colour family" }).getByRole("link", { name: "Green" }).click();
   await expect(page).toHaveURL(/\/en\/shop\/green$/);
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(2);
   // Power and the rest live in the Filters panel; nothing applies until "Show results".
@@ -129,7 +162,7 @@ test("shop: one row (colour, count, Filters, Sort); the rest in a panel; all in 
 });
 
 test("menu: Bestsellers lists the most sold first, Offers only what's on sale", async ({ page }) => {
-  const api = "http://localhost:8000/api/v1/store/products?category=coloured-lenses";
+  const api = `${API}/api/v1/store/products?category=coloured-lenses`;
   const best = (await (await page.request.get(`${api}&sort=bestselling`)).json()).results;
   const sale = (await (await page.request.get(`${api}&on_sale=true`)).json()).results;
   const nav = page.getByRole("navigation", { name: "Primary" });
@@ -147,7 +180,7 @@ test("menu: Bestsellers lists the most sold first, Offers only what's on sale", 
   await expect(nav.getByRole("link", { name: "Offers" })).toHaveAttribute("aria-current", "page");
   await expect(names).toHaveCount(sale.length);
   // A colour picked inside Offers stays inside Offers.
-  await page.getByRole("group", { name: "Filter by colour family" }).getByRole("button", { name: "Brown" }).click();
+  await page.getByRole("navigation", { name: "Filter by colour family" }).getByRole("link", { name: "Brown" }).click();
   await expect(page).toHaveURL(/\/en\/shop\/offers\?family=brown$/);
   const brown = (await (await page.request.get(`${api}&on_sale=true&attributes[color_family]=brown`)).json()).count;
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(brown);
@@ -216,7 +249,7 @@ test("try-on: a Try on button per shade; the try-on's Add to cart opens that sha
 });
 
 test("about: short, with the catalogue's real numbers and one way on; accessible", async ({ page }) => {
-  const api = "http://localhost:8000/api/v1/store";
+  const api = `${API}/api/v1/store`;
   const filters = await (await page.request.get(`${api}/filters?category=coloured-lenses`)).json();
   const families = filters.attributes.find(
     (a: { attribute_code: string }) => a.attribute_code === "color_family",

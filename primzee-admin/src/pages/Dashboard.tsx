@@ -39,7 +39,7 @@ import {
 import { client, unwrap, type Schemas } from "../api";
 import { Bars, lineCursor, Spark, Tip } from "../charts";
 import { useCan, useMe } from "../auth";
-import { BigMoney, money, PAYMENT_METHOD, power, StatusTag } from "../format";
+import { BigMoney, itemLabel, money, PAYMENT_METHOD, StatusTag } from "../format";
 import { lang, locale, t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
@@ -153,6 +153,24 @@ const JOBS: {
     group: t("Customers"),
   },
   {
+    key: "due_today",
+    title: t("Due today or late"),
+    help: t("Orders promised to arrive today or earlier that aren't packed yet. Send these first."),
+    href: "/orders?status=processing&due=1",
+    permission: "orders.view",
+    icon: <ClockCircleOutlined aria-hidden />,
+    group: t("Orders"),
+  },
+  {
+    key: "to_collect",
+    title: t("Returns to collect"),
+    help: t("Approved returns whose boxes haven't arrived yet. Set the collection day so the customer knows."),
+    href: "/returns?status=approved",
+    permission: "returns.view",
+    icon: <RollbackOutlined aria-hidden />,
+    group: t("Customers"),
+  },
+  {
     key: "refunds",
     title: t("Refunds to send"),
     help: t("Money we owe customers that hasn't been sent yet."),
@@ -191,7 +209,7 @@ const JOBS: {
   {
     key: "low_stock",
     title: t("Running low on stock"),
-    help: t("Lens powers at or below the level where you should reorder."),
+    help: t("Items at or below the level where you should reorder."),
     href: "/inventory?low=1",
     permission: "inventory.view",
     icon: <AlertOutlined aria-hidden />,
@@ -208,7 +226,7 @@ const JOBS: {
   },
   {
     key: "late_deliveries",
-    title: t("Deliveries late"),
+    title: t("Supplier deliveries late"),
     help: t("Purchase orders sent to suppliers and past their expected date. Chase the supplier, or close them."),
     href: "/purchase-orders?status=late",
     permission: "inventory.view",
@@ -605,6 +623,33 @@ function ActOnThese() {
   );
 }
 
+/** Launch settings still blank, owners only: each one switches a safeguard off on opening day. Gone once filled. */
+function ReadyToOpen({ rows }: { rows: Schemas["NotReady"][] }) {
+  return (
+    <Card
+      title={
+        <CardTitle
+          title={t("Ready to open?")}
+          help={t("Fill these before the shop opens: while blank, the safeguards that need them are off.")}
+        />
+      }
+    >
+      <Flex vertical>
+        {rows.map((r) => (
+          <Flex key={r.key} className="alert-row" gap={12} align="center" wrap>
+            <WarningFilled style={{ color: WARN, fontSize: 20 }} aria-label={t("Soon")} />
+            <strong style={{ flex: "1 1 260px", minWidth: 0 }}>{r.label}</strong>
+            <Link to={r.link} className="alert-action">
+              {t("Fill in")}
+              <ArrowRightOutlined aria-hidden className="flip" />
+            </Link>
+          </Flex>
+        ))}
+      </Flex>
+    </Card>
+  );
+}
+
 function Overview({
   board,
   days,
@@ -667,7 +712,7 @@ function Overview({
     {
       key: "boxes",
       label: t("Boxes sold"),
-      help: t("Lens boxes in those orders."),
+      help: t("Boxes in those orders."),
       value: whole.format(c.boxes),
       before: whole.format(p.boxes),
       change: <Change now={c.boxes} before={p.boxes} />,
@@ -692,6 +737,7 @@ function Overview({
 
   return (
     <Flex vertical gap={16}>
+      {board.not_ready && board.not_ready.length > 0 && <ReadyToOpen rows={board.not_ready} />}
       <ActOnThese />
       <Row gutter={[16, 16]}>
         {tiles.map(({ key, ...tile }) => (
@@ -715,7 +761,10 @@ function Overview({
           <Card
             style={{ height: "100%" }}
             title={
-              <CardTitle title={t("Best-selling shades")} help={t("Boxes sold in this period, all powers together.")} />
+              <CardTitle
+                title={t("Best sellers")}
+                help={t("Boxes sold in this period, all powers and sizes together.")}
+              />
             }
           >
             {board.top_shades.length === 0 ? (
@@ -843,7 +892,7 @@ function Overview({
                       <span>
                         {s.product_name} · {s.variant_name}
                         <Typography.Text type="secondary" style={{ display: "block", fontSize: 13 }}>
-                          {t("Power {power}", { power: power(s.lens_power) })}
+                          {itemLabel(s.item_label)}
                         </Typography.Text>
                       </span>
                       <span style={{ textAlign: "end", whiteSpace: "nowrap" }}>

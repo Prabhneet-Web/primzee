@@ -76,7 +76,7 @@ export function ContentPages() {
               ),
             },
             { title: t("Footer"), render: (_, p) => GROUPS.find((g) => g.value === p.footer_group)?.label },
-            { title: t("Order"), dataIndex: "sort_order", align: "right", className: "num" },
+            { title: t("Position"), dataIndex: "sort_order", align: "right", className: "num" },
             {
               title: t("Status"),
               render: (_, p) => (
@@ -157,7 +157,7 @@ export function ContentPageEditor() {
     return (
       <>
         {crumbs}
-        <ErrorState error={page.error} />
+        <ErrorState page error={page.error} />
       </>
     );
   if (!isNew && !page.data)
@@ -285,6 +285,10 @@ export function ContentPageEditor() {
                             name={[field.name, "body"]}
                             label={t("Text (English)")}
                             rules={[{ required: true, message: t("Add the text or answer.") }]}
+                            extra={t("Write {codes} to show today's setting, so the page never drifts from checkout.", {
+                              codes:
+                                "{return_days} {same_day_price} {same_day_cutoff} {cod_fee} {cod_limit} {promo_days} {wallet_min} {gift_card_months} {point_value} {points_expiry_months}",
+                            })}
                           >
                             <Input.TextArea autoSize={{ minRows: 3 }} maxLength={10000} />
                           </Form.Item>

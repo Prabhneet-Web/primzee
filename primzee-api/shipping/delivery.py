@@ -5,6 +5,7 @@ can't promise a time. Pickup methods (carrier_code "pickup") need at least one a
 """
 
 from collections import Counter
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import TypedDict
 from zoneinfo import ZoneInfo
@@ -42,12 +43,52 @@ def _slots() -> list[DeliverySlot]:
     return list(DeliverySlot.objects.filter(is_active=True).order_by("sort_order", "start_time", "pk"))
 
 
-def _dates(method: ShippingMethod, today: date) -> list[date]:
-    closed = set(store_settings.get("delivery_closed_days"))
-    first = today + timedelta(days=method.estimated_days_min)
+def days_off() -> Callable[[date], bool]:
+    """Whether a day has no deliveries: a holiday (Settings), or a weekday the drivers don't work. The settings are
+    read once, so checking many days costs one query."""
+    holidays, closed = store_settings.many("delivery_holidays", "delivery_closed_days")
+    return lambda day: day.isoformat() in set(holidays) or WEEKDAYS[day.weekday()] in set(closed)
+
+
+def _working_days(day: date, n: int) -> date:
+    """`n` working days after `day` (holidays and days off skipped)."""
+    off = days_off()
+    while n > 0:
+        day += timedelta(days=1)
+        n -= not off(day)
+    return day
+
+
+def arrives_by(
+    method: ShippingMethod | None, placed: datetime, chosen_day: date | None = None, making_days: int = 0
+) -> date | None:
+    """The day an order should arrive, promised when it's placed: the window's day if one was chosen; else the
+    method's longest time in working days, after `making_days` to make any prescription glasses. None for pickup."""
+    if chosen_day:
+        return chosen_day
+    if method is None or is_pickup(method):
+        return None
+    return _working_days(placed.astimezone(DOHA).date(), making_days + method.estimated_days_max)
+
+
+def same_day_reaches(city: str) -> bool:
+    """Same-day reaches this city: no areas set means anywhere; else the city names one (English or Arabic, however
+    it's spelled: "Doha, West Bay", "الدوحة")."""
+    from catalog.services import plain
+
+    areas = store_settings.get("same_day_areas")
+    if not areas:
+        return True
+    typed = " ".join(plain(w) for w in city.split())
+    return any(plain(a[lang]) in typed for a in areas for lang in ("en", "ar") if a.get(lang))
+
+
+def _dates(method: ShippingMethod, today: date, making_days: int = 0) -> list[date]:
+    first = _working_days(today, making_days) + timedelta(days=method.estimated_days_min)
     wanted = int(store_settings.get("delivery_days_ahead"))
-    days = (first + timedelta(days=i) for i in range(wanted + 7))  # a week's slack covers closed days
-    return [d for d in days if WEEKDAYS[d.weekday()] not in closed][:wanted]
+    days = (first + timedelta(days=i) for i in range(wanted + 30))  # slack for days off and holidays
+    off = days_off()
+    return [d for d in days if not off(d)][:wanted]
 
 
 def _open(slot: DeliverySlot, day: date, now: datetime, taken: int) -> bool:
@@ -56,15 +97,16 @@ def _open(slot: DeliverySlot, day: date, now: datetime, taken: int) -> bool:
     return starts - lead > now and (slot.capacity_per_day is None or taken < slot.capacity_per_day)
 
 
-def delivery_days(method: ShippingMethod | None, now: datetime | None = None) -> list[Day]:
-    """The days and windows checkout offers for `method`; [] when it takes no window."""
+def delivery_days(method: ShippingMethod | None, now: datetime | None = None, making_days: int = 0) -> list[Day]:
+    """The days and windows checkout offers for `method`; [] when it takes no window. `making_days`: working days
+    before prescription glasses in the bag are ready to go."""
     if method is None or method.carrier_code != "primzee":
         return []
     slots = _slots()
     if not slots:
         return []
     now = (now or timezone.now()).astimezone(DOHA)
-    dates = _dates(method, now.date())
+    dates = _dates(method, now.date(), making_days)
     from orders.models import Order
 
     taken = Counter(
@@ -82,12 +124,12 @@ def delivery_days(method: ShippingMethod | None, now: datetime | None = None) ->
     ]
 
 
-def window_open(method: ShippingMethod, day: date, slot: DeliverySlot) -> bool:
+def window_open(method: ShippingMethod, day: date, slot: DeliverySlot, making_days: int = 0) -> bool:
     """At placement, after locking the slot row: still offered, and not filled meanwhile."""
     from orders.models import Order
 
     now = timezone.now().astimezone(DOHA)
-    if day not in _dates(method, now.date()):
+    if day not in _dates(method, now.date(), making_days):
         return False
     taken = Order.objects.filter(delivery_date=day, delivery_slot=slot).exclude(order_status__in=CLOSED_ORDERS).count()
     return _open(slot, day, now, taken)

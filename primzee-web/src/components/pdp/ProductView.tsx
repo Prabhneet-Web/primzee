@@ -1,39 +1,29 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
-import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { eyes, type Prescription } from "@/components/account/Prescriptions";
-import { useCommerce, type Reorder } from "@/components/commerce";
+import { useCommerce } from "@/components/commerce";
 import { EyeSvg, LensSvg } from "@/components/illustrations";
 import { Price, Swatches } from "@/components/ProductCard";
 import { useShop } from "@/components/providers";
 import { TryOnButton } from "@/components/TryOn";
 
+import { BuyPanel, stockNote, type PdpProps } from "./BuyPanel";
 import { Spin360 } from "./Spin360";
-import { Icon } from "@/components/ui";
-import type { Locale, ProductDetail } from "@/lib/api";
 import { attr } from "@/lib/attributes";
 import { client } from "@/lib/client";
-import { money, power, t } from "@/lib/format";
+import { power, t } from "@/lib/format";
+import { shopUrl } from "@/components/shop/state";
 import { count } from "@/components/Track";
 
-type View = "lens" | "pack" | "worn" | "spin" | "preview";
-type Strings = Pick<Dictionary, "pdp" | "common" | "card" | "bag" | "tryOn">;
-type Sku = ProductDetail["variants"][number]["skus"][number];
-
-type Props = {
-  lang: Locale;
-  d: Strings;
-  product: ProductDetail;
-  sameDayCutoff: string;
-  details: ReactNode; // server-rendered accordions
-};
+type View = "lens" | "pack" | "worn" | "face" | "spin" | "preview";
 
 /** Reads ?shade=, ?view= and ?pick=power (deep links from cards, the hero, the Shade Studio and the try-on). */
-export function ProductViewFromUrl(props: Props) {
+export function ProductViewFromUrl(props: PdpProps) {
   const params = useSearchParams();
   return (
     <ProductView
@@ -46,31 +36,22 @@ export function ProductViewFromUrl(props: Props) {
   );
 }
 
-const stockNote = (sku: Sku | undefined, d: Strings["pdp"]) =>
-  !sku
-    ? ""
-    : sku.quantity_available <= 0
-      ? d.outOfStock
-      : sku.quantity_available <= 3
-        ? t(d.onlyLeft, { n: sku.quantity_available })
-        : d.inStock;
-
 export function ProductView({
   lang,
   d,
   product,
-  sameDayCutoff,
+  assure,
   details,
   initialShade = null,
   initialView = null,
   pickPower = false,
-}: Props & {
+}: PdpProps & {
   initialShade?: string | null;
   initialView?: View | null;
   pickPower?: boolean;
 }) {
-  const { wished, toggleWish, compare, toggleCompare, toast, viewed } = useShop();
-  const { add, me, reorderDays } = useCommerce();
+  const { toast, viewed } = useShop();
+  const { me } = useCommerce();
   const start = Math.max(
     0,
     product.variants.findIndex((v) => v.variant_code === initialShade),
@@ -83,22 +64,9 @@ export function ProductView({
   const [eachEye, setEachEye] = useState(false);
   const [right, setRight] = useState("");
   const [left, setLeft] = useState("");
-  const [qty, setQty] = useState(1);
-  const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<Prescription[]>([]);
   const [rxId, setRxId] = useState("");
-  const [reorder, setReorder] = useState<Reorder | null>(null);
   const powerRef = useRef<HTMLSelectElement>(null); // a ref: Next keeps the last product page mounted, hidden
-  const buyRef = useRef<HTMLDivElement>(null);
-  const [buyGone, setBuyGone] = useState(false); // the main buy button has scrolled up out of view (phones)
-  useEffect(() => {
-    // A scroll check, not an IntersectionObserver: a jump (End key, restored scroll) passes the button between
-    // frames, and the observer never reports it.
-    const update = () => setBuyGone((buyRef.current?.getBoundingClientRect().bottom ?? 1) < 0);
-    update();
-    addEventListener("scroll", update, { passive: true });
-    return () => removeEventListener("scroll", update);
-  }, []);
   useEffect(() => {
     if (pickPower) powerRef.current?.focus(); // from the try-on: the power is all that's left to choose
   }, [pickPower]);
@@ -120,13 +88,16 @@ export function ProductView({
   const media = (role: string) =>
     product.media.find((m) => m.media_role === role && (!m.variant_code || m.variant_code === variant.variant_code));
   const pack = media("packshot"),
-    worn = media("eye_closeup");
+    worn = media("eye_closeup"),
+    face = media("model"); // the shade worn by a model: each shade's own portrait
+  const photo = (v: View) => (v === "pack" ? pack : v === "face" ? face : worn)!;
   // A turn needs enough frames to read as one; this shade's own, else ones shared by every shade.
   const spinOf = (code: string | null) =>
     product.media.filter((m) => m.media_role === "spin" && (m.variant_code ?? null) === code);
   const frames = spinOf(variant.variant_code).length ? spinOf(variant.variant_code) : spinOf(null);
   const views: View[] = [
     ...(worn ? (["worn"] as View[]) : []),
+    ...(face ? (["face"] as View[]) : []),
     "lens",
     ...(pack ? (["pack"] as View[]) : []),
     ...(frames.length >= 8 ? (["spin"] as View[]) : []),
@@ -136,25 +107,10 @@ export function ProductView({
   const skuFor = (value: string) => variant.skus.find((s) => s.attributes.lens_power === value);
   const powers = [...variant.skus].sort((a, b) => Number(b.attributes.lens_power) - Number(a.attributes.lens_power));
   const chosen = eachEye ? [skuFor(right), skuFor(left)] : [skuFor(right)];
-  const ready = chosen.every((s) => s && s.quantity_available >= qty);
-  const unit = Number(chosen[0]?.price_amount ?? product.price_from ?? 0);
-  const total = unit * qty * chosen.length;
   const family = attr(variant.attributes, "color_family")?.value_label;
   const wear = attr(product.attributes, "replacement_schedule")?.value_label;
   const badge = attr(product.attributes, "merch_badge")?.value_label;
   const perBox = chosen[0]?.attributes.pack_quantity ?? variant.skus[0]?.attributes.pack_quantity;
-  const isWished = wished(variant.variant_code);
-  const comparing = compare.some((c) => c.slug === product.product_slug);
-
-  const addToBag = async () => {
-    setBusy(true);
-    const lines = chosen.flatMap((s) => (s ? [{ sku_code: s.sku_code, quantity: qty }] : []));
-    const visual = document.querySelector(`.pdp__stage[data-view="${shown}"] .pdp__layer, .pdp__stage .pdp__lens`);
-    const fromTryOn = pickPower && variant.variant_code === initialShade; // the shade the try-on sent them with
-    if (await add(lines, visual, reorder ?? undefined, fromTryOn))
-      toast(t(d.bag.added, { name: product.product_name, shade: variant.variant_name }));
-    setBusy(false);
-  };
 
   /** Fills the power picker from a saved prescription; an eye left blank there stays to be chosen. */
   const applySaved = (id: string) => {
@@ -181,12 +137,15 @@ export function ProductView({
       <span className="select">
         <select
           id={id}
-          ref={id === "power" ? powerRef : undefined}
+          ref={id === "power" || id === "power-r" ? powerRef : undefined} // each eye: the right one first
           value={value}
           required
           onChange={(e) => {
             set(e.target.value);
             setRxId("");
+            // A power sold out in this shade can still be chosen, so the shopper learns it and finds it elsewhere;
+            // the pick is counted as demand the shop missed (Analytics).
+            if ((skuFor(e.target.value)?.quantity_available ?? 1) <= 0) count("power_sold_out", product.product_slug);
           }}
         >
           <option value="" disabled>
@@ -195,7 +154,7 @@ export function ProductView({
           {powers.map((s) => {
             const v = s.attributes.lens_power ?? "";
             return (
-              <option key={s.sku_code} value={v} disabled={s.quantity_available <= 0}>
+              <option key={s.sku_code} value={v}>
                 {v === "0" ? d.pdp.noPower : power(v)}
                 {s.quantity_available <= 0 ? ` · ${d.pdp.outOfStock}` : ""}
               </option>
@@ -205,6 +164,14 @@ export function ProductView({
       </span>
       <p className="note" aria-live="polite">
         {stockNote(skuFor(value), d.pdp)}
+        {(skuFor(value)?.quantity_available ?? 1) <= 0 && (
+          <>
+            {" · "}
+            <Link className="link" href={shopUrl(lang, { pick: { lens_power: value } })}>
+              {t(d.pdp.soldOutInPower, { power: value === "0" ? d.pdp.noPower : power(value) })}
+            </Link>
+          </>
+        )}
       </p>
     </div>
   );
@@ -218,17 +185,20 @@ export function ProductView({
           <div className="pdp__layer pdp__lens">
             <LensSvg hex={variant.color_hex} label={`${product.product_name}, ${variant.variant_name}`} />
           </div>
-          {(shown === "pack" || shown === "worn") && (
-            <span className={`pdp__layer shot${shown === "worn" ? " shot--wide" : ""}`}>
+          {(shown === "pack" || shown === "worn" || shown === "face") && (
+            <span
+              className={`pdp__layer shot${shown === "worn" ? " shot--wide" : shown === "face" ? " shot--face" : ""}`}
+            >
               <Image
-                key={shown}
-                src={(shown === "pack" ? pack : worn)!.media_url}
-                alt={(shown === "pack" ? pack : worn)!.alt_text}
+                key={`${shown}${photo(shown).media_url}`}
+                src={photo(shown).media_url}
+                alt={photo(shown).alt_text}
                 width={780}
                 height={591}
                 sizes="(max-width: 960px) 90vw, 50vw"
                 priority
               />
+              {shown === "worn" && worn?.dark_eyes && <span className="shot__caption">{d.pdp.wornCaption}</span>}
             </span>
           )}
           {shown === "spin" && (
@@ -259,8 +229,8 @@ export function ProductView({
                   360°
                 </span>
               ) : (
-                <span className={`shot${v === "worn" ? " shot--wide" : ""}`}>
-                  <Image src={(v === "pack" ? pack : worn)!.media_url} alt="" width={160} height={120} sizes="120px" />
+                <span className={`shot${v === "worn" ? " shot--wide" : v === "face" ? " shot--face" : ""}`}>
+                  <Image src={photo(v).media_url} alt="" width={160} height={120} sizes="120px" />
                 </span>
               )}
               {d.pdp.views[v].split(" ·")[0]}
@@ -293,6 +263,12 @@ export function ProductView({
           </span>
         </div>
         <p className="lede">{product.short_description}</p>
+        {/* "Will it show on my brown eyes?": the top question here, answered for this shade's effect. */}
+        {(() => {
+          const effect = attr(product.attributes, "effect_intensity")?.value as
+            keyof typeof d.pdp.onDarkEyes | undefined;
+          return effect && d.pdp.onDarkEyes[effect] ? <p className="note">{d.pdp.onDarkEyes[effect]}</p> : null;
+        })()}
 
         <div className="opt">
           <div className="opt__head">
@@ -329,6 +305,7 @@ export function ProductView({
               {d.pdp.eachEye}
             </button>
           </div>
+          {eachEye && <p className="note">{d.pdp.eachEyeNote}</p>}
           {saved.length > 0 && (
             <div className="field">
               <label htmlFor="saved-rx" className="opt__label">
@@ -348,7 +325,7 @@ export function ProductView({
               </span>
             </div>
           )}
-          {pickPower && !ready && (
+          {pickPower && !chosen.every((s) => s?.quantity_available) && (
             // From the try-on's "Add to cart": on the page (not a pop-up), so it survives a reload and stays until done.
             <p className="notice" role="status">
               {t(d.tryOn.choosePower, { shade: variant.variant_name })}
@@ -367,119 +344,27 @@ export function ProductView({
           <p className="notice">{d.pdp.powerAdvice}</p>
         </div>
 
-        <div className="opt opt--row">
-          <span className="opt__label">
-            {eachEye ? d.pdp.boxesPerEye : d.pdp.boxes}
-            {perBox ? ` · ${t(d.pdp.lensesPerBox, { n: perBox })}` : ""}
-          </span>
-          <div className="stepper">
-            <button
-              type="button"
-              aria-label={d.pdp.decrease}
-              disabled={qty <= 1}
-              onClick={() => setQty((q) => Math.max(1, q - 1))}
-            >
-              <Icon name="minus" size={14} />
-            </button>
-            <output aria-live="polite">{qty}</output>
-            <button
-              type="button"
-              aria-label={d.pdp.increase}
-              disabled={qty >= 10}
-              onClick={() => setQty((q) => Math.min(10, q + 1))}
-            >
-              <Icon name="plus" size={14} />
-            </button>
-          </div>
-        </div>
-
-        <div className="opt">
-          <div className="opt__head">
-            <span className="opt__label">{d.pdp.purchase}</span>
-          </div>
-          <div className="seg" role="group" aria-label={d.pdp.purchase}>
-            <button type="button" aria-pressed={!reorder} onClick={() => setReorder(null)}>
-              {d.bag.oneTime}
-            </button>
-            <button type="button" aria-pressed={Boolean(reorder)} onClick={() => setReorder(reorder ?? reorderDays[0])}>
-              {d.pdp.subscribe}
-            </button>
-          </div>
-          {reorder && (
-            <div className="field">
-              <label htmlFor="reorder-every" className="sr-only">
-                {d.bag.reorderLabel}
-              </label>
-              <span className="select">
-                <select
-                  id="reorder-every"
-                  value={reorder}
-                  onChange={(e) => setReorder(Number(e.target.value) as Reorder)}
-                >
-                  {reorderDays.map((n) => (
-                    <option key={n} value={n}>
-                      {t(d.bag.reorderEvery, { n })}
-                    </option>
-                  ))}
-                </select>
-              </span>
-              <p className="note">{me ? d.pdp.subscribeNote : d.pdp.subscribeSignIn}</p>
-            </div>
-          )}
-        </div>
-
-        <div className="pdp__buy" ref={buyRef}>
-          <button type="button" className="btn" disabled={!ready || busy} aria-busy={busy} onClick={addToBag}>
-            {ready ? t(d.pdp.addToBag, { price: money(total, lang) }) : d.pdp.choosePower}
-          </button>
-          <button
-            type="button"
-            className="iconbtn iconbtn--box is-wish"
-            aria-pressed={isWished}
-            aria-label={isWished ? d.pdp.removeWish : d.pdp.saveWish}
-            onClick={() => toggleWish(variant.variant_code)}
-          >
-            <Icon name="heart" size={20} />
-          </button>
-          <button
-            type="button"
-            className="iconbtn iconbtn--box"
-            aria-pressed={comparing}
-            aria-label={comparing ? d.pdp.removeCompare : d.pdp.addCompare}
-            onClick={() => toggleCompare({ slug: product.product_slug, hex: variant.color_hex })}
-          >
-            <Icon name="compare" size={20} />
-          </button>
-        </div>
-        <ul className="assure">
-          <li>
-            <Icon name="truck" /> {t(d.pdp.sameDay, { time: sameDayCutoff })}
-          </li>
-          <li>
-            <Icon name="truck" /> {d.pdp.freeDelivery}
-          </li>
-          <li>
-            <Icon name="shield" /> {d.pdp.secure}
-          </li>
-        </ul>
-        {details}
-      </div>
-      {/* Phones: once the main button has scrolled away, price and the same action stay in reach. */}
-      <div className="buybar" hidden={!buyGone}>
-        <b className="price">{money(total || unit, lang)}</b>
-        <button
-          type="button"
-          className="btn"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => {
-            if (ready) return void addToBag();
+        <BuyPanel
+          {...{ lang, d, product, variant, assure, details, chosen }}
+          quantityLabel={`${eachEye ? d.pdp.boxesPerEye : d.pdp.boxes}${
+            perBox
+              ? ` · ${
+                  // A daily box lasts half as many days as it has lenses (two eyes): say so, not just "10 lenses".
+                  attr(product.attributes, "replacement_schedule")?.value === "daily"
+                    ? t(d.pdp.lensesDaily, { n: perBox, days: Math.floor(Number(perBox) / 2) })
+                    : t(d.pdp.lensesPerBox, { n: perBox })
+                }`
+              : ""
+          }`}
+          choose={d.pdp.choosePower}
+          onChoose={() => {
             powerRef.current?.scrollIntoView({ block: "center" });
             powerRef.current?.focus();
           }}
-        >
-          {ready ? d.pdp.addShort : d.pdp.choosePower}
-        </button>
+          added={t(d.bag.added, { name: product.product_name, shade: variant.variant_name })}
+          flyFrom={`.pdp__stage[data-view="${shown}"] .pdp__layer, .pdp__stage .pdp__lens`}
+          fromTryOn={pickPower && variant.variant_code === initialShade} // the shade the try-on sent them with
+        />
       </div>
     </section>
   );

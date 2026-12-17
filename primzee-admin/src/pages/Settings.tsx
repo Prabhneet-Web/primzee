@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Checkbox,
+  DatePicker,
   Drawer,
   Flex,
   Form,
@@ -20,6 +21,7 @@ import {
   Tag,
   Typography,
 } from "antd";
+import dayjs from "dayjs";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -28,6 +30,7 @@ import { CARRIER, DeleteButton, money, PAYMENT_METHOD, useUnsaved } from "../for
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
+import { HiddenTag } from "./Categories";
 
 type Setting = Schemas["Setting"];
 type Method = Schemas["ShippingMethod"];
@@ -175,6 +178,9 @@ function SettingsSection({
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["settings"] }),
   });
+  // The wallet bonus as a yearly figure, beside its fields (not compounded): what it costs is plain.
+  const bonus = Number(Form.useWatch("wallet_bonus_percent", form) ?? 0);
+  const bonusDays = Number(Form.useWatch("wallet_bonus_days", form) ?? 0);
   const reset = useMutation({
     mutationFn: (s: Setting) =>
       unwrap(client.DELETE("/api/v1/admin/settings/{key}", { params: { path: { key: s.key } } })).then(() => s),
@@ -233,7 +239,11 @@ function SettingsSection({
                   )}
                 </Flex>
               }
-              extra={s.hint}
+              extra={
+                s.key === "wallet_bonus_percent" && bonus > 0 && bonusDays > 0
+                  ? `${s.hint} ${t("About {n}% a year on money kept in the wallet.", { n: String(Math.round((bonus * 365) / bonusDays)) })}`
+                  : s.hint
+              }
             >
               <SettingInput setting={s} />
             </Form.Item>
@@ -272,13 +282,14 @@ function SettingInput({
   switch (setting.kind) {
     case "integer":
     case "money":
+    case "percent":
       return (
         <InputNumber
           {...field}
           min={setting.minimum}
           max={setting.maximum}
           precision={setting.kind === "integer" ? 0 : 2}
-          suffix={setting.kind === "money" ? "QAR" : undefined}
+          suffix={{ money: "QAR", percent: "%" }[setting.kind as string]}
           style={{ width: 200 }}
         />
       );
@@ -315,6 +326,20 @@ function SettingInput({
       return (
         <Checkbox.Group {...field} options={Object.entries(WEEKDAYS).map(([value, label]) => ({ value, label }))} />
       );
+    case "dates":
+      // Holidays: pick as many days as needed; saved as ISO dates.
+      return (
+        <DatePicker
+          id={field.id}
+          multiple
+          value={((value as string[] | undefined) ?? []).map((d) => dayjs(d))}
+          onChange={(days) => onChange(((days ?? []) as dayjs.Dayjs[]).map((d) => d.format("YYYY-MM-DD")))}
+          style={{ maxWidth: 520, width: "100%" }}
+          aria-label={setting.title}
+          placeholder={t("Pick the days")}
+        />
+      );
+    case "areas":
     case "options":
       return (
         <RowsEditor
@@ -423,6 +448,7 @@ function RowsEditor({
               />
             </label>
           ))}
+          <HiddenTag url={row.href} />
           <Flex gap={4}>
             <Button
               icon={<ArrowUpOutlined aria-hidden />}
@@ -460,7 +486,9 @@ function RowsEditor({
 const HOME_SECTIONS: Record<string, string> = {
   hero: t("Big picture at the top"),
   ticker: t("Moving strip of shades"),
+  categories: t("Shop by category (shows once two are on)"),
   families: t("Shop by colour family"),
+  spotlights: t("A band for each other category, with its bestsellers (shows once two are on)"),
   bestsellers: t("Bestsellers"),
   tryon: t("Try-on with the camera"),
   offer: t("Welcome offer and why PRIMZEE"),

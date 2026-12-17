@@ -275,8 +275,9 @@ function TextDrawer({ row, onClose }: { row: Row; onClose: () => void }) {
         )}
         {!image && (
           <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>
-            Wrap words in &lt;em&gt;…&lt;/em&gt; for PRIMZEE's accent style, or &lt;b&gt;…&lt;/b&gt; for bold. Keep
-            anything in {"{curly brackets}"}: the website fills it in.
+            {t(
+              "Wrap words in <em>…</em> for PRIMZEE's accent style, or <b>…</b> for bold. Keep anything in {curly brackets}: the website fills it in.",
+            )}
           </Typography.Paragraph>
         )}
       </Form>

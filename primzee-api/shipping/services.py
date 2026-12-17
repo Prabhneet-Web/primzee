@@ -13,17 +13,23 @@ from core.errors import ApiError
 from engagement.services import notify
 from inventory import services as stock
 from inventory.models import InventoryLot
+from optical.services import waiting
 from orders.models import Order
 from orders.services import transition
 from payments.models import Payment
 from shipping.models import Shipment, ShipmentEvent, ShipmentItem
-from shopping import rewards
 
 
 def pack(order: Order, picks: list[tuple[int, int, int]], by=None) -> Shipment:
     """`picks` is (order_item_id, lot_id, quantity). Every box of the order must come from a named lot."""
     with transaction.atomic():
         order = Order.objects.select_for_update().get(pk=order.pk)
+        if waiting(order):
+            raise ApiError(
+                "lenses_not_ready",
+                _("The prescription glasses in this order aren't ready. Pack it after their quality check."),
+                409,
+            )
         items = {item.pk: item for item in order.items.all()}
         lots = InventoryLot.objects.select_related("inventory_item").in_bulk([lot_id for _, lot_id, _ in picks])
         covered: dict[int, int] = defaultdict(int)
@@ -58,6 +64,23 @@ def ship(order: Order, tracking_number: str = "", by=None) -> None:
         order = Order.objects.select_for_update().get(pk=order.pk)
         transition(order, "shipped", by=by)
         shipment = order.shipments.get(shipment_status="label_created")
+        tracking_number = tracking_number.strip()
+        taken = (
+            Shipment.objects.filter(carrier_code=shipment.carrier_code, tracking_number=tracking_number)
+            .exclude(pk=shipment.pk)
+            .select_related("order")
+            .first()
+            if tracking_number
+            else None
+        )
+        if taken:  # a reused or mistyped label: say so (the database would refuse it anyway, as a crash)
+            raise ApiError(
+                "tracking_taken",
+                _("Waybill %(number)s is already on order %(order)s. Check the number on the label.")
+                % {"number": tracking_number, "order": taken.order.order_number},
+                409,
+                fields={"tracking_number": ["taken"]},
+            )
         shipment.tracking_number = tracking_number or None
         shipment.shipment_status, shipment.shipped_at = "in_transit", timezone.now()
         shipment.save(update_fields=["tracking_number", "shipment_status", "shipped_at", "updated_at"])
@@ -82,8 +105,7 @@ def deliver(order: Order, by=None) -> None:
         if collected:
             order.payment_status, order.paid_at = "paid", now
             order.save(update_fields=["payment_status", "paid_at", "updated_at"])
-        rewards.earn(order)
-        rewards.referral(order)
+        # Points come once the order can no longer be returned (rewards.finalize_due, nightly), not now.
         transaction.on_commit(lambda: notify(order, "order.delivered"))
 
 

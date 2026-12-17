@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 
-import { LANDING_KEY } from "./Track";
+import { keepArrival, LANDING_KEY } from "./Track";
 
 type Consent = { analytics: boolean; marketing: boolean; at: string };
 export const CONSENT_KEY = "primzee-consent";
@@ -50,7 +50,9 @@ export function CookieBanner({ d, privacyHref }: { d: Dictionary["cookies"]; pri
   const save = (c: Omit<Consent, "at">) => {
     try {
       localStorage.setItem(CONSENT_KEY, JSON.stringify({ ...c, at: new Date().toISOString() }));
-      if (!c.analytics) localStorage.removeItem(LANDING_KEY); // analytics withdrawn: forget where they came from
+      if (!c.analytics)
+        localStorage.removeItem(LANDING_KEY); // analytics withdrawn: forget where they came from
+      else keepArrival(); // allowed after landing: keep the link that brought them, as if allowed from the start
     } catch {
       /* blocked */
     }

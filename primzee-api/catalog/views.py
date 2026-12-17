@@ -64,6 +64,7 @@ def attribute_params(params) -> dict[str, list[str]]:
     tags=["store"],
     parameters=[
         OpenApiParameter("category", str, description="Category slug; includes subcategories."),
+        OpenApiParameter("brand", str, description="Brand slugs, comma-separated."),
         OpenApiParameter("q", str, description="Search names, descriptions and colours (prefix match, EN/AR)."),
         OpenApiParameter("sort", str, enum=services.SORTS, default="featured"),
         OpenApiParameter("price_min", float),
@@ -94,6 +95,7 @@ class ProductListView(generics.ListAPIView):
             raise ApiError("invalid_sort", _("That sort order isn't available."), fields={"sort": ["invalid_choice"]})
         return services.product_list(
             category=params.get("category") or None,
+            brands=[b for b in params.get("brand", "").split(",") if b],
             q=params.get("q", "").strip()[:100],
             attributes=attribute_params(params),
             price_min=_decimal(params, "price_min"),

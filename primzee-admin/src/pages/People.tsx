@@ -267,7 +267,7 @@ export function CustomerDetail() {
     return (
       <>
         {crumbs}
-        <ErrorState error={customer.error} />
+        <ErrorState page error={customer.error} />
       </>
     );
   if (!customer.data)
@@ -303,7 +303,9 @@ export function CustomerDetail() {
         </li>
         <li>
           <span>{t("Points")}</span>
-          <b className="num">{c.points_balance.toLocaleString()}</b>
+          <b className="num">
+            {c.points_balance.toLocaleString()} <small>({money(c.points_value)})</small>
+          </b>
         </li>
       </ul>
       <Row gutter={16}>
@@ -358,12 +360,17 @@ export function CustomerDetail() {
               </Typography.Title>
             }
           >
-            {c.prescriptions.length ? (
+            {c.prescriptions.length && !can("prescriptions.check") ? (
+              <Typography.Text type="secondary">
+                {t("{count} saved. Only opticians open prescriptions.", { count: c.prescriptions.length })}
+              </Typography.Text>
+            ) : c.prescriptions.length ? (
               <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                 {c.prescriptions.map((p, i) => (
                   <li key={i}>
-                    {String(p.profile_name)} · right {p.right_sphere == null ? "—" : power(String(p.right_sphere))} ·
-                    left {p.left_sphere == null ? "—" : power(String(p.left_sphere))}
+                    {String(p.profile_name)} ·{" "}
+                    {t("right {power}", { power: p.right_sphere == null ? "—" : power(String(p.right_sphere)) })} ·{" "}
+                    {t("left {power}", { power: p.left_sphere == null ? "—" : power(String(p.left_sphere)) })}
                     {p.expires_on ? t(" · valid until {value}", { value: String(p.expires_on) }) : ""}
                   </li>
                 ))}
@@ -876,12 +883,13 @@ function NewPasswordModal({ member, onClose }: { member: Staff; onClose: () => v
 }
 
 const POINTS_TYPE: Record<string, string> = {
-  earned: t("Earned (order delivered)"),
+  earned: t("Earned (order can no longer be returned)"),
   redeemed: t("Used at checkout"),
   restored: t("Given back (order cancelled)"),
   reversed: t("Taken back (boxes returned)"),
   referral: t("Friend referral"),
   adjusted: t("Adjusted by staff"),
+  expired: t("Expired (no order for a while)"),
 };
 
 function PointsCard({ customer: c, canEdit, id }: { customer: Schemas["Customer"]; canEdit: boolean; id: number }) {
@@ -912,8 +920,20 @@ function PointsCard({ customer: c, canEdit, id }: { customer: Schemas["Customer"
         <span className="num" style={{ fontSize: 20, fontWeight: 600 }}>
           {c.points_balance.toLocaleString()}
         </span>{" "}
-        {t("points")}
+        {t("points, worth {value}", { value: money(c.points_value) })}
       </Typography.Paragraph>
+      {c.points_on_the_way > 0 && (
+        <Typography.Paragraph type="secondary">
+          {t("{n} more on the way: they're added once the order can no longer be returned.", {
+            n: c.points_on_the_way.toLocaleString(),
+          })}
+        </Typography.Paragraph>
+      )}
+      {c.points_expire_on && (
+        <Typography.Paragraph type="secondary">
+          {t("Expire on {date} unless they order before then.", { date: day(c.points_expire_on) })}
+        </Typography.Paragraph>
+      )}
       {c.points_history.length > 0 && (
         <ul style={{ margin: "0 0 12px", paddingInlineStart: 18 }}>
           {c.points_history.map((h, i) => (
@@ -968,11 +988,17 @@ function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: bool
       void queryClient.invalidateQueries({ queryKey: key });
     void message.success(text);
   };
+  const [bank] = Form.useForm<{ refund_account_name: string; refund_iban: string }>();
   const payBack = useMutation({
-    mutationFn: (lotId: number) =>
-      unwrap(client.POST("/api/v1/admin/wallet-lots/{lot_id}/withdraw", { params: { path: { lot_id: lotId } } })),
+    mutationFn: ({ lotId, body }: { lotId: number; body?: { refund_account_name: string; refund_iban: string } }) =>
+      unwrap(client.POST("/api/v1/admin/wallet-lots/{lot_id}/withdraw", { params: { path: { lot_id: lotId } }, body })),
     onSuccess: (data) => done(data, t("Refund created. Send it from Refunds.")),
-    onError: (e) => void message.error(e.message),
+    onError: (e) => {
+      // A refused bank account says why on its own field; anything else as a message.
+      const bad = (["refund_account_name", "refund_iban"] as const).filter((name) => e.fields[name]);
+      if (bad.length) bank.setFields(bad.map((name) => ({ name, errors: [e.fields[name]] })));
+      else void message.error(e.message);
+    },
   });
   const w = wallet.data;
   const soon = dayjs().add(7, "day");
@@ -1053,17 +1079,51 @@ function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: bool
                         <Button
                           size="small"
                           danger
-                          onClick={() =>
+                          onClick={() => {
+                            bank.resetFields();
                             modal.confirm({
                               title: t("Pay back {amount} to the customer?", { amount: money(l.balance_amount) }),
-                              content: t(
-                                "It leaves the wallet now. Finance sends it from Refunds: back to their card, or by bank transfer if they paid cash.",
+                              content: l.pays_back_by_bank ? (
+                                // A cash order: finance sends it by bank transfer, so it needs somewhere to go.
+                                <Form form={bank} layout="vertical" requiredMark={false} style={{ marginTop: 8 }}>
+                                  <Typography.Paragraph type="secondary">
+                                    {t("They paid cash, so finance sends it by bank transfer from Refunds.")}
+                                  </Typography.Paragraph>
+                                  <Form.Item
+                                    name="refund_account_name"
+                                    label={t("Name on the bank account")}
+                                    rules={[
+                                      {
+                                        required: true,
+                                        whitespace: true,
+                                        message: t("Enter the name on the account."),
+                                      },
+                                    ]}
+                                  >
+                                    <Input maxLength={120} autoComplete="off" />
+                                  </Form.Item>
+                                  <Form.Item
+                                    name="refund_iban"
+                                    label={t("IBAN")}
+                                    rules={[{ required: true, whitespace: true, message: t("Enter their IBAN.") }]}
+                                  >
+                                    <Input maxLength={40} autoComplete="off" dir="ltr" placeholder="QA58 DOHB …" />
+                                  </Form.Item>
+                                </Form>
+                              ) : (
+                                t(
+                                  "It leaves the wallet now. Finance sends it from Refunds: back to their card, or by bank transfer if they paid cash.",
+                                )
                               ),
                               okText: t("Pay back"),
                               okButtonProps: { danger: true },
-                              onOk: () => payBack.mutateAsync(l.id),
-                            })
-                          }
+                              onOk: async () =>
+                                payBack.mutateAsync({
+                                  lotId: l.id,
+                                  body: l.pays_back_by_bank ? await bank.validateFields() : undefined,
+                                }),
+                            });
+                          }}
                         >
                           {t("Pay back")}
                         </Button>

@@ -1,0 +1,43 @@
+#!/bin/bash
+# First boot of the PRIMZEE server (docs/deploy/aws-deployment.md § 4). The app files and containers arrive with the
+# first release (deploy/README.md), which runs deploy/server/setup.sh and release.sh.
+set -euxo pipefail
+
+# Security updates every day: follow the newest Amazon Linux release, so dnf-automatic finds them.
+echo latest >/etc/dnf/vars/releasever
+dnf install -y docker amazon-ecr-credential-helper amazon-cloudwatch-agent dnf-automatic
+sed -i 's/^upgrade_type.*/upgrade_type = security/; s/^apply_updates.*/apply_updates = yes/' /etc/dnf/automatic.conf
+
+# Docker Compose isn't packaged for Amazon Linux: the official build, checked against its published checksum.
+mkdir -p /usr/local/lib/docker/cli-plugins
+cd /usr/local/lib/docker/cli-plugins
+curl -fsSLO https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64
+curl -fsSLO https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64.sha256
+sha256sum -c docker-compose-linux-aarch64.sha256
+mv docker-compose-linux-aarch64 docker-compose && chmod 755 docker-compose && rm docker-compose-linux-aarch64.sha256
+
+mkdir -p /root/.docker
+echo '{"credHelpers": {"${registry}": "ecr-login"}}' >/root/.docker/config.json # our images, with the server's role
+
+echo 'vm.overcommit_memory = 1' >/etc/sysctl.d/90-redis.conf # Redis saves in the background without failing
+sysctl --system
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap defaults 0 0' >>/etc/fstab
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nSystemMaxUse=500M\n' >/etc/systemd/journald.conf.d/size.conf
+systemctl restart systemd-journald
+systemctl enable --now docker dnf-automatic.timer
+
+mkdir -p /opt/primzee
+cat >/opt/primzee/.env <<'ENV'
+ENV=${env}
+AWS_REGION=${region}
+REGISTRY=${registry}
+SITE_HOST=${site_host}
+API_HOST=${api_host}
+DEPLOY_BUCKET=${deploy_bucket}
+BACKUP_BUCKET=${backup_bucket}
+BACKUP_REGION=${backup_region}
+API_TAG=
+WEB_TAG=
+ENV

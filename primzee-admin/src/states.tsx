@@ -4,7 +4,7 @@
  * - <State>: the layout, for any message (no access, nothing to print...).
  * - <ErrorState>: a failed load, worded from what failed: no internet, the server not answering, no access, not
  *   found, the server's own fault, or the API's sentence for anything else.
- * - page: the whole screen (the admin couldn't even load who you are), with the wordmark above it.
+ * - page: the whole screen (the admin couldn't even load who you are), with the logo above it.
  */
 import { CompassOutlined, DisconnectOutlined, LockOutlined, WarningOutlined, WifiOutlined } from "@ant-design/icons";
 import { Button, Flex } from "antd";
@@ -13,6 +13,7 @@ import { Link } from "react-router";
 
 import { ApiFailure } from "./api";
 import { t } from "./i18n";
+import { Logo } from "./Logo";
 
 type Tone = "plain" | "danger" | "warning";
 
@@ -24,6 +25,7 @@ export function State({
   tone = "plain",
   alert = false,
   page = false,
+  heading = false,
 }: {
   icon: ReactNode;
   title: string;
@@ -32,13 +34,14 @@ export function State({
   tone?: Tone;
   alert?: boolean; // announced at once (a failure), not just shown
   page?: boolean;
+  heading?: boolean; // the title is the screen's heading (it stands in for the page)
 }) {
   const body = (
     <section className={`state state--${tone}${page ? " state--page" : ""}`} role={alert ? "alert" : undefined}>
       <span className="state__icon" aria-hidden>
         {icon}
       </span>
-      {page ? <h1 className="state__title">{title}</h1> : <p className="state__title">{title}</p>}
+      {page || heading ? <h1 className="state__title">{title}</h1> : <p className="state__title">{title}</p>}
       {children && <div className="state__text">{children}</div>}
       {actions && (
         <Flex gap={8} wrap justify="center" className="state__actions">
@@ -50,7 +53,7 @@ export function State({
   if (!page) return body;
   return (
     <div className="state-screen">
-      <span className="wordmark">PRIMZEE</span>
+      <Logo />
       <main>{body}</main>
     </div>
   );
@@ -70,7 +73,7 @@ const useOnline = () => useSyncExternalStore(subscribe, () => navigator.onLine);
 /** A role without this section. */
 export function NoAccess({ title = t("Your role doesn't include this section.") }: { title?: string }) {
   return (
-    <State icon={<LockOutlined />} title={title}>
+    <State icon={<LockOutlined />} title={title} heading>
       {t("An owner can add it to your role in Staff.")}
     </State>
   );

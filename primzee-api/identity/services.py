@@ -32,13 +32,23 @@ from core.errors import ApiError
 from identity.models import IdentityProvider, OtpChallenge, User, UserIdentity, UserSession
 
 log = logging.getLogger(__name__)
-_E164 = re.compile(r"^\+[1-9]\d{7,14}$")
+_E164 = re.compile(r"^\+[1-9][0-9]{7,14}$")  # [0-9], not \d: Python's \d also matches Arabic-Indic digits
+_LATIN = str.maketrans(
+    "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"  # Arabic-Indic
+    "\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9",  # Persian
+    "01234567890123456789",
+)
+
+
+def latin_digits(text: str) -> str:
+    """Arabic-Indic and Persian digits as 0-9: a phone set to Arabic types them on its number pad."""
+    return text.translate(_LATIN)
 
 
 def normalize_phone(phone_number: str) -> str:
-    """To E.164; an 8-digit local number is taken as Qatar (+974)."""
-    phone = re.sub(r"[\s()-]", "", phone_number.strip())
-    if re.fullmatch(r"\d{8}", phone):
+    """To E.164 in Latin digits; an 8-digit local number is taken as Qatar (+974)."""
+    phone = re.sub(r"[\s()-]", "", latin_digits(phone_number.strip()))
+    if re.fullmatch(r"[0-9]{8}", phone):
         phone = "+974" + phone
     elif phone.startswith("00"):
         phone = "+" + phone[2:]
@@ -62,6 +72,8 @@ def request_otp(phone: str, purpose: str = OtpChallenge.Purpose.LOGIN) -> None:
     if sent_last_hour >= settings.OTP_MAX_PER_HOUR:
         raise ApiError("otp_rate_limited", _("Too many codes requested. Please try again in an hour."), 429)
     code = f"{secrets.randbelow(10**6):06d}"
+    if settings.DEBUG and not settings.WHATSAPP_TOKEN and settings.DEV_OTP_CODE:
+        code = settings.DEV_OTP_CODE
     OtpChallenge.objects.create(
         destination=phone,
         channel=OtpChallenge.Channel.WHATSAPP,
@@ -69,6 +81,9 @@ def request_otp(phone: str, purpose: str = OtpChallenge.Purpose.LOGIN) -> None:
         code_hash=_code_hash(phone, code),
         expires_at=timezone.now() + settings.OTP_TTL,
     )
+    from engagement.services import count
+
+    count("otp_sent")  # with otp_verified: how many shoppers the WhatsApp step loses (Analytics)
     if settings.WHATSAPP_TOKEN:
         send_whatsapp_code(phone, code)
     elif settings.DEBUG:
@@ -79,29 +94,30 @@ def request_otp(phone: str, purpose: str = OtpChallenge.Purpose.LOGIN) -> None:
         )
 
 
-def send_whatsapp_code(phone: str, code: str) -> None:
-    """WhatsApp Cloud API authentication template with a copy-code button (the code goes in body and button)."""
+def _whatsapp(phone: str, template: dict) -> None:
+    """One template message by the WhatsApp Cloud API (Meta). Raises OSError when Meta can't be reached."""
     url = f"https://graph.facebook.com/{settings.WHATSAPP_API_VERSION}/{settings.WHATSAPP_PHONE_NUMBER_ID}/messages"
-    payload = {
-        "messaging_product": "whatsapp",
-        "to": phone.lstrip("+"),
-        "type": "template",
-        "template": {
-            "name": settings.WHATSAPP_OTP_TEMPLATE,
-            "language": {"code": "ar" if get_language() == "ar" else "en"},
-            "components": [
-                {"type": "body", "parameters": [{"type": "text", "text": code}]},
-                {"type": "button", "sub_type": "url", "index": "0", "parameters": [{"type": "text", "text": code}]},
-            ],
-        },
-    }
+    payload = {"messaging_product": "whatsapp", "to": phone.lstrip("+"), "type": "template", "template": template}
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {settings.WHATSAPP_TOKEN}", "Content-Type": "application/json"},
     )
+    urllib.request.urlopen(request, timeout=10).close()  # noqa: S310 (fixed https URL)
+
+
+def send_whatsapp_code(phone: str, code: str) -> None:
+    """WhatsApp Cloud API authentication template with a copy-code button (the code goes in body and button)."""
+    template = {
+        "name": settings.WHATSAPP_OTP_TEMPLATE,
+        "language": {"code": "ar" if get_language() == "ar" else "en"},
+        "components": [
+            {"type": "body", "parameters": [{"type": "text", "text": code}]},
+            {"type": "button", "sub_type": "url", "index": "0", "parameters": [{"type": "text", "text": code}]},
+        ],
+    }
     try:
-        urllib.request.urlopen(request, timeout=10).close()  # noqa: S310 (fixed https URL)
+        _whatsapp(phone, template)
     except (urllib.error.URLError, TimeoutError):
         log.exception("whatsapp otp send failed")
         raise ApiError(
@@ -109,6 +125,30 @@ def send_whatsapp_code(phone: str, code: str) -> None:
             _("We couldn't send the WhatsApp code. Check the number has WhatsApp and try again."),
             502,
         ) from None
+
+
+def send_whatsapp_template(phone: str, name: str, language: str, params: dict[str, str]) -> None:
+    """A message (order step, reminder...) as its Meta-approved utility template, by named variables. Meta refusing
+    it (not approved yet, no WhatsApp on the number) raises ValueError: retrying can't help. Unreachable: OSError."""
+    text = {k: " ".join(str(v).split()) or "-" for k, v in params.items()}  # no new lines or empty values in a variable
+    template = {
+        "name": name,
+        "language": {"code": "ar" if language == "ar" else "en"},
+        "components": [
+            {
+                "type": "body",
+                "parameters": [{"type": "text", "parameter_name": k, "text": v} for k, v in text.items()],
+            }
+        ]
+        if text
+        else [],
+    }
+    try:
+        _whatsapp(phone, template)
+    except urllib.error.HTTPError as e:
+        if e.code < 500:
+            raise ValueError(f"whatsapp refused {name}: {e.code}") from None
+        raise
 
 
 _VERIFY_ERRORS = {  # lazy: translated per request, not frozen at import
@@ -132,9 +172,12 @@ def _consume_code(phone: str, code: str, purpose: str) -> None:
             error = "code_expired"
         elif challenge.attempt_count >= settings.OTP_MAX_ATTEMPTS:
             error = "too_many_attempts"
-        elif hmac.compare_digest(challenge.code_hash, _code_hash(phone, code)):
+        elif hmac.compare_digest(challenge.code_hash, _code_hash(phone, latin_digits(code))):
             challenge.consumed_at = now
             challenge.save(update_fields=["consumed_at"])
+            from engagement.services import count
+
+            count("otp_verified")
             return
         else:
             challenge.attempt_count += 1  # committed: the raise below is outside the transaction
@@ -144,29 +187,80 @@ def _consume_code(phone: str, code: str, purpose: str) -> None:
     raise ApiError(error, message, http_status, fields={"code": [error]})
 
 
+def _site_language() -> str:
+    """A new account's message language: the site's language it signed up on (WhatsApp and email follow it)."""
+    return "ar" if get_language() == "ar" else "en"
+
+
 def verify_otp(phone: str, code: str) -> User:
     """Phone sign-in: the account is found or created by the verified number."""
     _consume_code(phone, code, OtpChallenge.Purpose.LOGIN)
     now = timezone.now()
-    user = User.objects.filter(phone_number=phone).first() or User.objects.create_user(phone_number=phone)
+    user = User.objects.filter(phone_number=phone).first() or User.objects.create_user(
+        phone_number=phone, preferred_language=_site_language()
+    )
     _check_active(user)
+    if user.is_staff:  # staff sign in to PRIMZEE Admin with email, password and two-step, never by a shopper code
+        raise ApiError("staff_account", _("This number belongs to a PRIMZEE staff account. Use a personal number."))
     user.phone_verified_at = user.phone_verified_at or now
-    user.last_login = now
-    user.save(update_fields=["phone_verified_at", "last_login", "updated_at"])
+    user.stepped_up_at = user.last_login = now
+    user.save(update_fields=["phone_verified_at", "stepped_up_at", "last_login", "updated_at"])
     return user
 
 
-def verify_phone_for(user: User, phone: str, code: str) -> User:
-    """A signed-in shopper (e.g. Google / Apple) proves a mobile number, needed for cash on delivery."""
+def confirmed_recently(user: User) -> bool:
+    """A WhatsApp code from the account's own number in the last 10 minutes."""
+    return bool(user.stepped_up_at and user.stepped_up_at >= timezone.now() - timedelta(minutes=10))
+
+
+ORDER_PHONES_TTL = 3600  # ponytail: kept in the cache for an hour, a table if orders need it longer
+
+
+def order_phones(user: User) -> list[str]:
+    """Mobiles this shopper confirmed at checkout for someone else (a sister's, a friend's): an order may use them."""
+    return cache.get(f"order-phones:{user.pk}") or []
+
+
+def verify_phone_for(user: User, phone: str, code: str, *, for_order: bool = False) -> User:
+    """A signed-in shopper proves a mobile number. From checkout (`for_order`) a number that isn't the account's own
+    is confirmed for orders only: the account never takes another person's number, or that person's sign-in would
+    open this account. From Profile it becomes the account's number."""
+    if user.is_staff:  # a staff account never takes a shopper's phone sign-in
+        raise ApiError("staff_account", _("This is a PRIMZEE staff account. Use a personal account in the shop."))
     _consume_code(phone, code, OtpChallenge.Purpose.VERIFY_CONTACT)
+    now = timezone.now()
+    if phone == user.phone_number:  # the account's own number proved again: it's her (the wallet asks for this)
+        user.phone_verified_at = user.stepped_up_at = now
+        user.save(update_fields=["phone_verified_at", "stepped_up_at", "updated_at"])
+        return user
+    if for_order:
+        cache.set(f"order-phones:{user.pk}", [*order_phones(user), phone][-5:], ORDER_PHONES_TTL)
+        return user
+    if user.phone_number and not confirmed_recently(user):
+        # Changing the number moves the sign-in: whoever holds an open session mustn't take the account with theirs.
+        raise ApiError(
+            "confirm_current_number",
+            _(
+                "To change your mobile, first confirm your current number %(phone)s: get a code for it here, "
+                "then change it."
+            )
+            % {"phone": user.phone_number},
+            403,
+            fields={"phone_number": ["confirm_current_number"]},
+        )
     if User.objects.filter(phone_number=phone).exclude(pk=user.pk).exists():
         raise ApiError(
             "phone_in_use",
-            _("This number belongs to another PRIMZEE account. Sign in with your phone number instead."),
+            _(
+                "This number already has a PRIMZEE account. Sign in with it, then connect Google or Apple in "
+                "your account, under Profile, so you keep one account."
+            ),
             409,
         )
-    user.phone_number, user.phone_verified_at = phone, timezone.now()
-    user.save(update_fields=["phone_number", "phone_verified_at", "updated_at"])
+    if not user.phone_number:  # a first number: the only one she has, so it counts as her
+        user.stepped_up_at = now
+    user.phone_number, user.phone_verified_at = phone, now
+    user.save(update_fields=["phone_number", "phone_verified_at", "stepped_up_at", "updated_at"])
     return user
 
 
@@ -176,15 +270,24 @@ def staff_login(email: str, password: str, code: str = "") -> User:
     a wrong code counts towards the lockout like a wrong password."""
     email = email.strip().lower()
     failures_key = f"staff-login-failures:{email}"
-    if cache.get(failures_key, 0) >= settings.STAFF_LOGIN_MAX_FAILURES:
-        raise ApiError("too_many_attempts", _("Too many failed sign-ins. Try again in 15 minutes."), 429)
+    locked = cache.get(failures_key, 0) >= settings.STAFF_LOGIN_MAX_FAILURES
     user = authenticate(username=email, password=password)
-    if user is None or not user.is_staff:
+    if locked:
+        # Anyone's wrong guesses lock the email, but not its owner: with two-step sign-in on, the right password and a
+        # fresh code still open it. Wrong codes here have a small limit of their own, so codes can't be guessed.
+        codes_key = f"staff-login-locked-codes:{email}"
+        tries = cache.get(codes_key, 0)
+        if not (user and user.is_staff and user.totp_enabled_at and code.strip() and tries < 5):
+            raise ApiError("too_many_attempts", _("Too many failed sign-ins. Try again in 15 minutes."), 429)
+        if not use_two_step_code(user, code):
+            cache.set(codes_key, tries + 1, timeout=int(settings.STAFF_LOGIN_LOCKOUT.total_seconds()))
+            raise ApiError("too_many_attempts", _("Too many failed sign-ins. Try again in 15 minutes."), 429)
+    elif user is None or not user.is_staff:
         cache.set(
             failures_key, cache.get(failures_key, 0) + 1, timeout=int(settings.STAFF_LOGIN_LOCKOUT.total_seconds())
         )
         raise ApiError("invalid_credentials", _("Email or password is incorrect."), 401)
-    if user.totp_enabled_at:
+    elif user.totp_enabled_at:
         if not code.strip():
             raise ApiError("two_step_needed", _("Enter the 6-digit code from your authenticator app."), 401)
         if not use_two_step_code(user, code):
@@ -209,7 +312,7 @@ def use_two_step_code(user: User, code: str) -> bool:
     """An authenticator code not used before, or one of the recovery codes (then it's spent)."""
     from identity import twostep
 
-    code = code.strip().replace(" ", "")
+    code = latin_digits(code.strip().replace(" ", ""))
     if code.isdigit():
         step = twostep.matching_step(user.totp_secret, code, user.totp_last_step)
         if step is None:
@@ -300,8 +403,20 @@ def social_user(provider: str, claims: dict, first_name: str = "", last_name: st
                     "email_required",
                     _("Allow PRIMZEE to see your email when you sign in, or sign in with your phone number."),
                 )
-            user = User.objects.filter(email=email).first() or User.objects.create_user(
-                email=email, first_name=first_name[:80], last_name=last_name[:80]
+            if User.objects.filter(email=email, is_staff=True).exists():
+                raise ApiError(
+                    "staff_account", _("This email belongs to a PRIMZEE staff account. Use a personal account.")
+                )
+            # Only a proved email joins the sign-in to an account: anyone can type someone else's email in Profile,
+            # and that person's Google sign-in would then open the typist's account. An unproved one is freed.
+            proved = User.objects.filter(email=email, email_verified_at__isnull=False).first()
+            if proved is None:
+                User.objects.filter(email=email, email_verified_at__isnull=True).update(email=None)
+            user = proved or User.objects.create_user(
+                email=email,
+                first_name=first_name[:80],
+                last_name=last_name[:80],
+                preferred_language=_site_language(),
             )
             if user.is_staff:  # staff sign in to PRIMZEE Admin with email and password, never via a shopper login
                 raise ApiError(
@@ -317,6 +432,83 @@ def social_user(provider: str, claims: dict, first_name: str = "", last_name: st
         user.last_login = now
         user.save(update_fields=["email_verified_at", "first_name", "last_name", "last_login", "updated_at"])
     return user
+
+
+def _has_history(user: User) -> bool:
+    """Orders, wallet credit or points: an account its owner would miss."""
+    from orders.models import Order
+    from shopping.models import PointsEntry
+    from wallet.models import WalletLot
+
+    return (
+        Order.objects.filter(user=user).exists()
+        or WalletLot.objects.filter(user=user).exists()
+        or PointsEntry.objects.filter(user=user).exists()
+    )
+
+
+def link_identity(user: User, provider: str, claims: dict) -> None:
+    """Connects a Google / Apple account to the signed-in shopper, so one person keeps one account. A second, empty
+    account that the Google / Apple account made by mistake hands it over (and is closed if nothing else signs in to
+    it); one with orders, credit or points is never taken over."""
+    name = IdentityProvider(provider).label
+    if user.is_staff:
+        raise ApiError("staff_account", _("This email belongs to a PRIMZEE staff account. Use a personal account."))
+    email_verified = str(claims.get("email_verified", "")).lower() == "true"
+    email = (claims.get("email") or "").lower() if email_verified else ""
+    with transaction.atomic():
+        identity = (
+            UserIdentity.objects.select_for_update()
+            .select_related("user")
+            .filter(provider=provider, provider_subject=claims["sub"])
+            .first()
+        )
+        if identity and identity.user_id == user.pk:
+            return
+        if UserIdentity.objects.filter(user=user, provider=provider).exists():
+            raise ApiError(
+                "provider_connected",
+                _("You've already connected a %(provider)s account. Disconnect it first.") % {"provider": name},
+                409,
+            )
+        if identity is None:
+            UserIdentity.objects.create(user=user, provider=provider, provider_subject=claims["sub"], email=email)
+        else:
+            other = identity.user
+            if other.is_staff or _has_history(other):
+                raise ApiError(
+                    "identity_in_use",
+                    _(
+                        "This %(provider)s account already has its own PRIMZEE account with orders. Contact us to "
+                        "combine the two accounts."
+                    )
+                    % {"provider": name},
+                    409,
+                )
+            identity.user = user
+            identity.save(update_fields=["user"])
+            if other.phone_verified_at is None and not other.identities.exists():  # nothing signs in to it now
+                from identity.account import erase  # closed like a deleted account; its email is free again
+
+                erase(other)
+        if email and not user.email and not User.objects.filter(email=email).exclude(pk=user.pk).exists():
+            user.email, user.email_verified_at = email, timezone.now()
+            user.save(update_fields=["email", "email_verified_at", "updated_at"])
+
+
+def unlink_identity(user: User, provider: str) -> None:
+    """Disconnects Google / Apple, never the last way in (a verified phone or another connected account must stay)."""
+    with transaction.atomic():
+        mine = UserIdentity.objects.select_for_update().filter(user=user, provider=provider)
+        if not mine.exists():
+            return
+        if user.phone_verified_at is None and not UserIdentity.objects.filter(user=user).exclude(provider=provider):
+            raise ApiError(
+                "last_sign_in",
+                _("This is your only way to sign in. Verify a mobile number or connect another account first."),
+                409,
+            )
+        mine.delete()
 
 
 def start_session(user: User, platform: str, device_name: str = "", ip_address: str | None = None) -> tuple[str, str]:

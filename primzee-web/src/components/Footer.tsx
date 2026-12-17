@@ -4,25 +4,34 @@ import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import { t } from "@/lib/format";
 
-import type { Family } from "./Header";
+import type { Family, Shelf } from "./Header";
+import { Logo } from "./Logo";
 import { NewsletterForm } from "./NewsletterForm";
 
 export function Footer({
   lang,
   d,
+  categories,
   families,
   wears,
   links,
   pages,
   licence,
+  newsletter,
+  company,
+  year,
 }: {
   lang: Locale;
   d: Dictionary;
+  categories: Shelf[]; // empty while the shop sells only Lenses
   families: Family[];
   wears: { value: string; label: string }[];
   links: { label: string; href: string }[]; // staff-edited "PRIMZEE" column
   pages: { slug: string; title: string; footer_group: string }[];
   licence: string;
+  newsletter: boolean; // only once emails can be sent
+  company: Record<string, string>; // the seller (name, cr, address, phone), as Qatar's e-commerce rules ask
+  year: number;
 }) {
   const base = `/${lang}`,
     f = d.footer;
@@ -46,15 +55,15 @@ export function Footer({
       <div className="wrap">
         <div className="footer__grid">
           <div>
-            <p className="logo">
-              <span className="logo__w">Primzee</span>
-              <span className="logo__s">{d.common.brandTagline}</span>
-            </p>
+            <Logo />
+            <p className="footer__tag">{d.common.brandTagline}</p>
             <p className="footer__blurb">{f.blurb}</p>
-            <NewsletterForm lang={lang} d={f} />
+            {newsletter && <NewsletterForm lang={lang} d={f} />}
           </div>
           {column(f.shop, [
-            [d.nav.allShades, `${base}/shop`],
+            ...(categories.length
+              ? categories.map((c): [string, string] => [c.label, c.href])
+              : [[d.nav.allShades, `${base}/shop`] as [string, string]]),
             ...wears.map((w): [string, string] => [w.label, `${base}/shop/${w.value}`]),
             ...families.map((fam): [string, string] => [fam.label, `${base}/shop/${fam.value}`]),
           ])}
@@ -72,8 +81,16 @@ export function Footer({
         </div>
         <div className="footer__bottom">
           <span>
-            {f.rights}
+            {t(f.rights, { year })}
             {licence ? ` · ${t(f.licence, { n: licence })}` : ""}
+            {[company.name, company.cr && t(f.cr, { n: company.cr }), company.address, company.phone]
+              .filter(Boolean)
+              .map((part) => (
+                <span key={part}>
+                  {" · "}
+                  <bdi>{part}</bdi>
+                </span>
+              ))}
           </span>
           <span>{f.medical}</span>
         </div>

@@ -191,3 +191,36 @@ def test_pictures_live_in_the_image_library_not_the_website():
     assert MediaAsset.objects.filter(file__startswith="content/demo/").count() == 17
     slots = dict(SiteText.objects.filter(text_key__startswith="media.").values_list("text_key", "value_ar"))
     assert set(slots) == {"media.heroFallback", "media.aboutStory", "media.tryImage"} and all(slots.values())
+
+
+def test_the_shop_reads_delivery_options_and_is_told_when_they_change(api, django_capture_on_commit_callbacks):
+    """The shop's delivery promises (product page, bag) come from the options staff set, not fixed words."""
+    from unittest import mock
+
+    admin = staff("super_admin", "delivery-promises@example.com")
+    express = next(m for m in admin.get("/api/v1/admin/shipping-methods").json() if m["method_code"] == "express")
+    with mock.patch("content.tasks.refresh_website.delay") as refresh, django_capture_on_commit_callbacks(execute=True):
+        admin.put(
+            "/api/v1/admin/shipping-methods/express",
+            {**express, "base_rate_amount": "18.000", "free_shipping_threshold": "300.000", "method_name_ar": "سريع"},
+            format="json",
+        )
+    refresh.assert_called_with(["settings"])
+    options = {o["method_code"]: o for o in api.get("/api/v1/store/app-config").json()["delivery_options"]}
+    assert (options["express"]["amount"], options["express"]["free_from"]) == ("18.000", "300.000")
+    arabic = api.get("/api/v1/store/app-config", HTTP_ACCEPT_LANGUAGE="ar").json()["delivery_options"]
+    assert next(o for o in arabic if o["method_code"] == "express")["method_name"] == "سريع"
+    admin.put("/api/v1/admin/shipping-methods/express", {**express, "is_active": False}, format="json")
+    assert "express" not in {o["method_code"] for o in api.get("/api/v1/store/app-config").json()["delivery_options"]}
+
+
+def test_a_changed_offer_refreshes_the_home_page_offer(django_capture_on_commit_callbacks):
+    """The home page's offer is in app-config (the shop's "settings" copy): editing its promotion refreshes it."""
+    from unittest import mock
+
+    admin = staff("super_admin", "offer-refresh@example.com")
+    offer = {"promotion_name": "Eid", "promotion_type": "percentage", "discount_value": "15", "is_active": True}
+    with mock.patch("content.tasks.refresh_website.delay") as refresh, django_capture_on_commit_callbacks(execute=True):
+        made = admin.post("/api/v1/admin/promotions", offer, format="json").json()
+        admin.put(f"/api/v1/admin/promotions/{made['id']}", {**offer, "discount_value": "20"}, format="json")
+    assert [c.args for c in refresh.call_args_list] == [(["settings"],), (["settings"],)]

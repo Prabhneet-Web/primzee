@@ -48,6 +48,9 @@ def start_payment(order: Order, method: str, return_url: str, api_base: str) -> 
     session = start(payment, safe_return_url(return_url), api_base)
     payment.provider_payment_reference = session.reference
     payment.save(update_fields=["provider_payment_reference", "updated_at"])
+    from engagement.services import count
+
+    count("payment_opened")  # with payment_failed and orders: where card checkouts are lost (Analytics)
     return session.redirect_url
 
 
@@ -110,6 +113,9 @@ def handle_event(provider: str, event: Event) -> None:
         elif event.event_type == "failed" and payment.payment_status == "initiated":
             payment.payment_status, payment.failure_code = "failed", str(event.payload.get("reason", ""))[:50]
             payment.save(update_fields=["payment_status", "failure_code", "updated_at"])
+            from engagement.services import count
+
+            count("payment_failed", channel=order.channel)  # the gateway calls, not the shopper: the order's channel
             if order.order_status == "pending_payment":
                 orders.mark_payment_failed(order)
         record.processed_at = timezone.now()
@@ -171,12 +177,36 @@ def _settle(refund: Refund) -> None:
             reverse(refund.order, refund.refund_amount)  # returned boxes give back the points they earned
 
 
+def _lock(refund: Refund, open_states: tuple[str, ...], done: str) -> None:
+    """Two clicks at once: the second waits here, then finds the refund done. Never more back than was paid."""
+    from django.db.models import Sum
+
+    refund.refresh_from_db(from_queryset=Refund.objects.select_for_update())
+    if refund.refund_status not in open_states:
+        raise ApiError("refund_not_open", done, 409)
+    payment = Payment.objects.select_for_update().get(pk=refund.payment_id)  # one refund of a payment at a time
+    if (lot := refund.paid_back_from) and lot.source == "refund":
+        return  # refund credit moving from the wallet to the card: counted when it was first refunded
+    back = (
+        Refund.objects.filter(payment=payment, refund_status__in=("processing", "succeeded"))
+        .exclude(pk=refund.pk)
+        .exclude(paid_back_from__source="refund")  # refund credit moved to the card: refunded once already
+        .aggregate(n=Sum("refund_amount"))["n"]
+        or 0
+    )
+    if back + refund.refund_amount > payment.amount:
+        raise ApiError(
+            "refund_too_much",
+            _("This would pay back more than was paid (%(left)s left to refund).") % {"left": payment.amount - back},
+            409,
+        )
+
+
 def issue_refund(refund: Refund) -> Refund:
     """Card, Apple Pay and Google Pay refunds go back through the gateway at once; cash-on-delivery refunds are
     bank transfers, so they wait (processing) until finance confirms the transfer."""
-    if refund.refund_status != "requested":
-        raise ApiError("refund_not_open", _("This refund has already been issued."), 409)
     with transaction.atomic():
+        _lock(refund, ("requested",), _("This refund has already been issued."))
         if refund.refund_to == "wallet":  # the shopper chose instant store credit (cash on delivery included)
             from wallet.services import refund_to_wallet
 
@@ -196,9 +226,8 @@ def issue_refund(refund: Refund) -> Refund:
 
 def confirm_refund(refund: Refund, reference: str) -> Refund:
     """Finance confirms a refund made outside the gateway (a bank transfer), with its reference."""
-    if refund.refund_status not in ("requested", "processing"):
-        raise ApiError("refund_not_open", _("This refund has already been completed."), 409)
     with transaction.atomic():
+        _lock(refund, ("requested", "processing"), _("This refund has already been completed."))
         refund.provider_refund_reference = reference[:100]
         _settle(refund)
     return refund

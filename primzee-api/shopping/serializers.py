@@ -2,9 +2,9 @@ from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from catalog.models import ProductMedia, SkuAttributeValue, VariantAttributeValue
+from catalog.models import ProductKind, ProductMedia, SkuAttributeValue, VariantAttributeValue
 from catalog.serializers import attribute_value
-from catalog.services import AVAILABILITY_CAP, _available_stock
+from catalog.services import AVAILABILITY_CAP, _available_stock, line_photo
 from core.i18n import localized
 from shopping.models import Cart
 from shopping.pricing import Quote
@@ -13,9 +13,14 @@ from shopping.pricing import Quote
 def cart_items(cart: Cart):
     """Everything a bag line shows, in a fixed number of queries."""
     return (
-        cart.items.select_related("sku__variant__product__brand")
+        cart.items.select_related(
+            "sku__variant__product__brand", "sku__variant__product__category", "lens_package", "prescription"
+        )
         .prefetch_related(
-            Prefetch("sku__attribute_values", queryset=SkuAttributeValue.objects.select_related("attribute")),
+            "lens_package__included",
+            "lens_package__extras",
+            "lens_extras",
+            Prefetch("sku__attribute_values", queryset=SkuAttributeValue.objects.select_related("attribute", "option")),
             Prefetch(
                 "sku__variant__attribute_values",
                 queryset=VariantAttributeValue.objects.select_related("attribute", "option"),
@@ -27,7 +32,41 @@ def cart_items(cart: Cart):
     )
 
 
+class LineLensesSerializer(serializers.Serializer):
+    """A frame's prescription lenses on a bag line; their price is inside the line's unit_price."""
+
+    use = serializers.CharField(source="lens_use")
+    package_id = serializers.IntegerField(source="lens_package.pk")
+    package_name = serializers.SerializerMethodField()
+    vision_type = serializers.CharField(source="lens_package.vision_type")
+    lens_index = serializers.DecimalField(source="lens_package.lens_index", max_digits=3, decimal_places=2)
+    extra_ids = serializers.SerializerMethodField()
+    extras = serializers.SerializerMethodField(help_text="Included ones and the ones added, by name")
+    prescription_id = serializers.IntegerField(source="prescription.pk", allow_null=True, default=None)
+    prescription_name = serializers.CharField(source="prescription.profile_name", default="")
+    price = serializers.DecimalField(source="lens_price", max_digits=12, decimal_places=3, help_text="Per pair")
+    days_to_make = serializers.IntegerField(source="lens_package.days_to_make")
+    problem = serializers.SerializerMethodField(help_text="Why they can't be ordered as they are; empty when fine")
+
+    def get_package_name(self, item) -> str:
+        return localized(item.lens_package, "package_name")
+
+    def get_extra_ids(self, item) -> list[int]:
+        return [e.pk for e in item.lens_extras.all()]
+
+    def get_extras(self, item) -> list[str]:
+        chosen = [*item.lens_package.included.all(), *item.lens_extras.all()]
+        return list(dict.fromkeys(localized(e, "extra_name") for e in chosen))
+
+    def get_problem(self, item) -> str:
+        from optical.services import line_problem
+
+        # ponytail: a few queries per glasses line (the frame's details, the settings); prefetch if bags hold many
+        return line_problem(item)
+
+
 class CartLineSerializer(serializers.Serializer):
+    line_key = serializers.CharField(source="item.line_key", help_text="Names the line in /cart/items/{sku_code}")
     sku_code = serializers.CharField(source="item.sku.sku_code")
     quantity = serializers.IntegerField()
     reorder_every_days = serializers.IntegerField(source="item.reorder_every_days", allow_null=True)
@@ -45,10 +84,21 @@ class CartLineSerializer(serializers.Serializer):
     variant_name = serializers.SerializerMethodField()
     color_hex = serializers.SerializerMethodField()
     attributes = serializers.SerializerMethodField()
+    item_label = serializers.CharField(source="item.sku.item_label")
+    product_kind = serializers.ChoiceField(ProductKind.choices, source="item.sku.variant.product.category.product_kind")
+    can_reorder = serializers.BooleanField(source="item.sku.variant.product.category.can_reorder")
     image_url = serializers.SerializerMethodField()
+    lenses = serializers.SerializerMethodField()
+
+    @extend_schema_field(LineLensesSerializer(allow_null=True))
+    def get_lenses(self, line) -> dict | None:
+        return LineLensesSerializer(line.item).data if line.item.lens_package_id else None
 
     def get_quantity_available(self, line) -> int:
-        return max(0, min(line.item.available, AVAILABILITY_CAP))
+        from shopping.services import sellable
+
+        # Switched off or archived by staff since it went in the bag: shown as sold out, and checkout refuses it.
+        return max(0, min(line.item.available, AVAILABILITY_CAP)) if sellable(line.item.sku) else 0
 
     def get_product_name(self, line) -> str:
         return localized(line.item.sku.variant.product, "product_name")
@@ -71,9 +121,7 @@ class CartLineSerializer(serializers.Serializer):
         return {r.attribute.attribute_code: attribute_value(r)[0] for r in line.item.sku.attribute_values.all()}
 
     def get_image_url(self, line) -> str:
-        media = line.item.sku.variant.product.media.all()
-        pick = next((m for m in media if m.media_role == "packshot"), None) or next(iter(media), None)
-        return pick.media_url if pick else ""
+        return line_photo(line.item.sku.variant)
 
 
 class ShippingOptionSerializer(serializers.Serializer):
@@ -81,13 +129,21 @@ class ShippingOptionSerializer(serializers.Serializer):
     method_name = serializers.SerializerMethodField()
     carrier_code = serializers.CharField(source="method.carrier_code")
     amount = serializers.DecimalField(max_digits=12, decimal_places=3)
-    estimated_days_min = serializers.IntegerField(source="method.estimated_days_min")
-    estimated_days_max = serializers.IntegerField(source="method.estimated_days_max")
+    estimated_days_min = serializers.SerializerMethodField(
+        help_text="Working days to arrive, including the days to make prescription glasses in the bag"
+    )
+    estimated_days_max = serializers.SerializerMethodField()
     available = serializers.BooleanField()
     note = serializers.CharField()
 
     def get_method_name(self, option) -> str:
         return localized(option.method, "method_name")
+
+    def get_estimated_days_min(self, option) -> int:
+        return option.method.estimated_days_min + option.making_days
+
+    def get_estimated_days_max(self, option) -> int:
+        return option.method.estimated_days_max + option.making_days
 
 
 class QuoteSerializer(serializers.Serializer):
@@ -108,15 +164,20 @@ class QuoteSerializer(serializers.Serializer):
     gift_card_error = serializers.CharField()
     wallet_amount = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="Paid from the wallet")
     wallet_error = serializers.CharField()
+    cod_fee = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="Cash on delivery fee, already inside `shipping`"
+    )
     amount_due = serializers.SerializerMethodField(help_text="Left to pay after the gift card and the wallet")
     shipping_options = ShippingOptionSerializer(source="options", many=True)
     shipping_method_code = serializers.SerializerMethodField()
     cod_available = serializers.BooleanField()
+    cod_unavailable_reason = serializers.CharField(help_text="Why cash on delivery isn't offered, in plain words")
     payment_methods = serializers.ListField(
         child=serializers.ChoiceField(["card", "apple_pay", "google_pay", "cash_on_delivery"]),
         help_text="Offered at checkout, in order (set in PRIMZEE Admin)",
     )
     free_shipping_from = serializers.DecimalField(allow_null=True, max_digits=12, decimal_places=3)
+    making_days = serializers.IntegerField(help_text="Working days to make prescription glasses before they can leave")
 
     def get_item_count(self, quote: Quote) -> int:
         return sum(line.quantity for line in quote.lines)
@@ -182,6 +243,9 @@ class CheckoutWalletSerializer(serializers.Serializer):
     step_up_amount = serializers.DecimalField(
         max_digits=12, decimal_places=3, help_text="Up to this much needs no code: what checkout applies by itself"
     )
+    min_use = serializers.DecimalField(
+        max_digits=12, decimal_places=3, help_text="A balance below this can't pay yet (0: any balance)"
+    )
 
 
 class CheckoutQuoteSerializer(QuoteSerializer):
@@ -198,7 +262,7 @@ class CheckoutQuoteSerializer(QuoteSerializer):
     def get_delivery_days(self, quote: Quote) -> list:
         from shipping.delivery import delivery_days
 
-        return list(DeliveryDaySerializer(delivery_days(quote.method), many=True).data)
+        return list(DeliveryDaySerializer(delivery_days(quote.method, making_days=quote.making_days), many=True).data)
 
     @extend_schema_field(CheckoutWalletSerializer(allow_null=True))
     def get_wallet(self, quote: Quote) -> dict | None:
@@ -211,6 +275,7 @@ class CheckoutQuoteSerializer(QuoteSerializer):
             "balance": f"{wallet.balance(user):.3f}",
             "step_up_needed": wallet.needs_step_up(user, quote.wallet_amount),
             "step_up_amount": f"{wallet.step_up_amount():.3f}",
+            "min_use": f"{wallet.min_use():.3f}",
         }
 
     @extend_schema_field(CheckoutRewardsSerializer(allow_null=True))

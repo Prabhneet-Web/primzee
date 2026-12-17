@@ -4,6 +4,7 @@ FIELDS describes each setting for PRIMZEE Admin (label, help, kind) and is what 
 """
 
 import re
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, NamedTuple
 
@@ -17,7 +18,7 @@ from administration.models import StoreSetting
 
 PAYMENT_METHODS = ["card", "apple_pay", "google_pay", "cash_on_delivery"]
 # The home page's building blocks, in their default order. Their words and images are in Website text.
-HOME_SECTIONS = ["hero", "ticker", "families", "bestsellers", "tryon", "offer", "recent"]
+HOME_SECTIONS = ["hero", "ticker", "categories", "families", "spotlights", "bestsellers", "tryon", "offer", "recent"]
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]  # date.weekday() order
 
 DEFAULTS: dict[str, Any] = {
@@ -28,24 +29,36 @@ DEFAULTS: dict[str, Any] = {
     "delivery_days_ahead": 7,  # how many days of delivery windows checkout offers
     "slot_lead_minutes": 120,  # today's windows close this long before they start
     "delivery_closed_days": [],  # weekdays without own deliveries, e.g. ["fri"]
+    "delivery_holidays": [],  # dates nobody delivers (National Day, the Eids): "2026-12-18"
+    "same_day_areas": [],  # cities same-day reaches ([] = anywhere): {"value", "en", "ar"}
     "payment_methods": PAYMENT_METHODS,  # offered at checkout (web and app)
     "cod_max_order_amount": 1000,
+    "verify_phone_for_orders": True,  # every order needs its mobile confirmed by a WhatsApp code (COD always does)
     "refill_message_en": "Hi {name}, it's PRIMZEE. Your {items} should be running low about now. Reply here and we'll "
     "send you a new box.",
-    "refill_message_ar": "مرحبًا {name}، معك PRIMZEE. يُفترض أن عدساتك {items} قاربت على النفاد الآن. ردّ هنا "
-    "ونرسل لك علبة جديدة.",
+    "refill_message_ar": "مرحبًا {name}، معكِ PRIMZEE. يُفترض أن عدساتكِ {items} قاربت على النفاد الآن. ردّي هنا "
+    "ونرسل لكِ علبة جديدة.",
     "cod_max_refusals": 2,  # cash deliveries a phone refused before COD stops being offered to it (0: never)
     "cod_fee_amount": 0,
+    "cod_prescription_glasses": False,  # made for one person, so a refused parcel can't be sold again
+    "prescription_valid_months": 24,  # since the eye test, when no expiry date is given (0: any age)
+    "prescription_keep_months": 36,  # prescription photos are deleted after this long (0: kept)
     "support_whatsapp": "",
     "support_email": "care@primzee.com",
     "licence_number": "",  # MoCI e-commerce licence, shown in the footer
+    # The seller, as Qatar's e-commerce rules ask every shop to show: footer and the app's Help.
+    "company_name": "",
+    "company_cr": "",
+    "company_address": "",
+    "company_phone": "",
     "vto_client_code": "primzee",
     "rewards_enabled": True,
     "points_per_qar": 1,  # points per QAR spent (net of discounts), before the tier multiplier
     "point_value": 0.02,  # QAR a point is worth at checkout (2% back at 1 point per QAR)
     "points_min_redeem": 250,
     "points_max_percent": 30,  # of the order (after other discounts) payable with points
-    "referral_points": 500,  # for the shopper whose code a new customer used, once that order is delivered
+    "points_expiry_months": 12,  # all points expire after this long without a delivered order (0: never)
+    "referral_points": 500,  # for the shopper whose code a new customer used, once that order is final
     "gift_card_amounts": [100, 200, 300, 500],  # QAR values offered on the gift card page
     "gift_card_expiry_months": 12,
     "staff_two_step_required": False,  # every staff member signs in with a code from an authenticator app
@@ -60,6 +73,9 @@ DEFAULTS: dict[str, Any] = {
     "wallet_top_up_monthly_limit": 3000,
     "wallet_promo_expiry_days": 30,
     "wallet_step_up_amount": 500,  # wallet spends above this need a fresh WhatsApp code
+    "wallet_min_use": 0,  # a wallet holding less can't pay at checkout yet; 0: any balance
+    "wallet_bonus_percent": 0,  # top-ups kept wallet_bonus_days earn this much as credit; 0: no bonus
+    "wallet_bonus_days": 30,
     "min_app_versions": {"ios": "1.0.0", "android": "1.0.0"},
     # Website: which home page sections show, in what order, and the menu links. Paths are without /en or /ar.
     "home_sections": [{"key": k, "on": True} for k in HOME_SECTIONS],
@@ -104,7 +120,7 @@ class Field(NamedTuple):
     group: str
     label: str | Promise  # translated for the admin's language
     help: str | Promise
-    # integer | money | time | text | email | phone | methods | versions | weekdays | boolean | amounts
+    # integer | money | percent | time | text | email | phone | methods | versions | weekdays | boolean | amounts
     # | options (a list staff name: value + English + Arabic) | links (menu: English + Arabic + path) | sections
     kind: str
     minimum: int = 0
@@ -127,6 +143,15 @@ FIELDS: dict[str, Field] = {
     "licence_number": Field(
         "contact", gettext_lazy("E-commerce licence number"), gettext_lazy("Shown in the footer (MoCI)."), "text"
     ),
+    "company_name": Field(
+        "contact",
+        gettext_lazy("Company name"),
+        gettext_lazy("The legal name, as on the commercial registration. Shown in the footer and the app's Help."),
+        "text",
+    ),
+    "company_cr": Field("contact", gettext_lazy("Commercial registration (CR) number"), "", "text"),
+    "company_address": Field("contact", gettext_lazy("Company address"), "", "text"),
+    "company_phone": Field("contact", gettext_lazy("Company phone"), "", "phone"),
     "weekly_summary": Field(
         "reports",
         gettext_lazy("Weekly summary email"),
@@ -142,10 +167,19 @@ FIELDS: dict[str, Field] = {
         gettext_lazy("Turn a method off to hide it everywhere."),
         "methods",
     ),
+    "verify_phone_for_orders": Field(
+        "payments",
+        gettext_lazy("Confirm the mobile number by WhatsApp before every order"),
+        gettext_lazy(
+            "The shopper types the code we send to their WhatsApp, so a mistyped number can't place an order. Signs a "
+            "guest in with their number. Turn off only while WhatsApp sending is down; cash on delivery always asks."
+        ),
+        "boolean",
+    ),
     "cod_max_order_amount": Field(
         "payments",
         gettext_lazy("Cash on delivery: order limit (QAR)"),
-        gettext_lazy("Larger orders must pay online."),
+        gettext_lazy("Larger orders must pay online. The cash on delivery fee counts towards it."),
         "money",
         0,
         100_000,
@@ -181,6 +215,12 @@ FIELDS: dict[str, Field] = {
         0,
         1000,
     ),
+    "cod_prescription_glasses": Field(
+        "payments",
+        gettext_lazy("Cash on delivery for prescription glasses"),
+        gettext_lazy("Off: glasses made for one person are paid for online, as they can't be sold again if refused."),
+        "boolean",
+    ),
     "same_day_cutoff": Field(
         "delivery",
         gettext_lazy("Same-day delivery cutoff"),
@@ -206,8 +246,29 @@ FIELDS: dict[str, Field] = {
     "delivery_closed_days": Field(
         "delivery",
         gettext_lazy("Delivery windows: closed days"),
-        gettext_lazy("Days PRIMZEE's drivers don't deliver."),
+        gettext_lazy(
+            "Days PRIMZEE's drivers don't deliver: no windows or same-day then, and the day an order should arrive "
+            "skips them."
+        ),
         "weekdays",
+    ),
+    "delivery_holidays": Field(
+        "delivery",
+        gettext_lazy("Holidays: no deliveries"),
+        gettext_lazy(
+            "Same-day isn't offered on these days, and the date an order should arrive skips them, e.g. National Day "
+            "(18 December) and the Eid days."
+        ),
+        "dates",
+    ),
+    "same_day_areas": Field(
+        "delivery",
+        gettext_lazy("Same-day: areas it reaches"),
+        gettext_lazy(
+            "The cities same-day delivery reaches, as shoppers type them (e.g. Doha, Lusail, Al Wakrah). Empty: "
+            "anywhere in Qatar."
+        ),
+        "areas",
     ),
     "return_window_days": Field(
         "orders",
@@ -216,6 +277,22 @@ FIELDS: dict[str, Field] = {
         "integer",
         0,
         365,
+    ),
+    "prescription_valid_months": Field(
+        "orders",
+        gettext_lazy("Prescriptions are valid for (months)"),
+        gettext_lazy("Counted from the eye test, for prescriptions with no expiry date. 0: any age."),
+        "integer",
+        0,
+        120,
+    ),
+    "prescription_keep_months": Field(
+        "orders",
+        gettext_lazy("Keep prescription photos for (months)"),
+        gettext_lazy("Uploaded photos and PDFs are deleted after this long. 0: keep them."),
+        "integer",
+        0,
+        120,
     ),
     "reservation_minutes": Field(
         "orders",
@@ -242,7 +319,9 @@ FIELDS: dict[str, Field] = {
     "points_per_qar": Field(
         "rewards",
         gettext_lazy("Points per QAR spent"),
-        gettext_lazy("Before the tier multiplier; delivery doesn't earn."),
+        gettext_lazy(
+            "Before the tier multiplier; delivery doesn't earn. Added once an order can no longer be returned."
+        ),
         "integer",
         0,
         100,
@@ -271,10 +350,23 @@ FIELDS: dict[str, Field] = {
         1,
         100,
     ),
+    "points_expiry_months": Field(
+        "rewards",
+        gettext_lazy("Points expire after (months without an order)"),
+        gettext_lazy(
+            "All of a customer's points expire this long after their last delivered order; any new order restarts "
+            "the clock. They get a reminder 30 days before. 0: points never expire."
+        ),
+        "integer",
+        0,
+        60,
+    ),
     "referral_points": Field(
         "rewards",
         gettext_lazy("Referral reward (points)"),
-        gettext_lazy("For the customer whose code a new customer used, once that first order is delivered."),
+        gettext_lazy(
+            "For the customer whose code a new customer used, once that first order can no longer be returned."
+        ),
         "integer",
         0,
         100_000,
@@ -364,6 +456,36 @@ FIELDS: dict[str, Field] = {
         0,
         100_000,
     ),
+    "wallet_min_use": Field(
+        "wallet",
+        gettext_lazy("Smallest balance that can pay (QAR)"),
+        gettext_lazy(
+            "The minimum balance: a wallet holding less can't pay at checkout until it reaches this. 0: any balance."
+        ),
+        "money",
+        0,
+        10_000,
+    ),
+    "wallet_bonus_percent": Field(
+        "wallet",
+        gettext_lazy("Wallet bonus (%)"),
+        gettext_lazy(
+            "Money customers add by card and keep in their wallet for the days below earns this share of what's "
+            "still there, added as credit, and again for every further period. 0: no bonus. Check with your "
+            "lawyer before switching it on."
+        ),
+        "percent",
+        0,
+        20,
+    ),
+    "wallet_bonus_days": Field(
+        "wallet",
+        gettext_lazy("Wallet bonus after (days)"),
+        gettext_lazy("How long added money must stay in the wallet to earn the bonus. At least 30 days."),
+        "integer",
+        30,
+        365,
+    ),
     "min_app_versions": Field(
         "apps",
         gettext_lazy("Minimum app versions"),
@@ -434,12 +556,21 @@ FIELDS: dict[str, Field] = {
 }
 
 
+def many(*keys: str) -> list[Any]:
+    """Several settings in one query, in the order asked."""
+    saved = dict(StoreSetting.objects.filter(setting_key__in=keys).values_list("setting_key", "setting_value"))
+    return [saved.get(k, DEFAULTS[k]) for k in keys]
+
+
 def get(key: str) -> Any:
     row = StoreSetting.objects.filter(setting_key=key).values_list("setting_value", flat=True).first()
     value = DEFAULTS[key] if row is None else row
     if key == "home_sections":  # saved before sections were added or retired: keep its order and switches
-        kept = [s for s in value if s.get("key") in HOME_SECTIONS]
-        value = kept + [{"key": k, "on": True} for k in HOME_SECTIONS if k not in {s["key"] for s in kept}]
+        value = [s for s in value if s.get("key") in HOME_SECTIONS]
+        known = {s["key"] for s in value}
+        for place, k in enumerate(HOME_SECTIONS):  # a new one joins where it stands by default, not at the very end
+            if k not in known:
+                value.insert(place, {"key": k, "on": True})
     return value
 
 
@@ -458,9 +589,9 @@ def _label(item: dict, *, required: bool) -> tuple[str, str]:
     return en, ar
 
 
-def _options(value: Any) -> list[dict]:
-    if not isinstance(value, list) or not 1 <= len(value) <= 20 or not all(isinstance(v, dict) for v in value):
-        raise ValueError(_("Keep 1 to 20 choices."))
+def _options(value: Any, least: int = 1) -> list[dict]:
+    if not isinstance(value, list) or not least <= len(value) <= 20 or not all(isinstance(v, dict) for v in value):
+        raise ValueError(_("Keep 1 to 20 choices.") if least else _("Keep up to 20."))
     clean, seen = [], set()
     for item in value:
         code = str(item.get("value") or "").strip()
@@ -488,13 +619,21 @@ def _links(value: Any) -> list[dict]:
 def validate(key: str, value: Any) -> Any:
     """The cleaned value, or ValueError with a message staff can act on."""
     f = FIELDS[key]
-    if f.kind in ("integer", "money"):
+    if f.kind in ("integer", "money", "percent"):
         try:
             number = Decimal(str(value))
         except InvalidOperation:
             raise ValueError(_("Enter a number.")) from None
-        if not f.minimum <= number <= f.maximum or (f.kind == "integer" and number != int(number)):
+        if not number.is_finite():  # "NaN" and "Infinity" are numbers to Decimal
+            raise ValueError(_("Enter a number."))
+        if f.kind == "integer" and (not f.minimum <= number <= f.maximum or number != int(number)):
             raise ValueError(_("Enter a whole number from %(a)s to %(b)s.") % {"a": f.minimum, "b": f.maximum})
+        if not f.minimum <= number <= f.maximum:
+            raise ValueError(_("Enter a number from %(a)s to %(b)s.") % {"a": f.minimum, "b": f.maximum})
+        if (key == "wallet_top_up_min" and number > Decimal(str(get("wallet_top_up_max")))) or (
+            key == "wallet_top_up_max" and number < Decimal(str(get("wallet_top_up_min")))
+        ):
+            raise ValueError(_("The smallest top-up can't be more than the largest."))
         return int(number) if f.kind == "integer" else float(number)
     if f.kind == "time":
         if not isinstance(value, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
@@ -516,6 +655,16 @@ def validate(key: str, value: Any) -> Any:
         return sorted(set(value))
     if f.kind == "options":
         return _options(value)
+    if f.kind == "areas":
+        return _options(value, least=0)
+    if f.kind == "dates":
+        try:
+            days = sorted({date.fromisoformat(str(v)) for v in value}) if isinstance(value, list) else None
+        except ValueError:
+            days = None
+        if days is None or len(days) > 60:
+            raise ValueError(_("Pick up to 60 dates."))
+        return [d.isoformat() for d in days]
     if f.kind == "links":
         return _links(value)
     if f.kind == "sections":

@@ -20,18 +20,29 @@ const Orders = lazy(() => import("./pages/Orders").then((m) => ({ default: m.Ord
 const PackingSlips = lazy(() => import("./pages/OrdersBulk").then((m) => ({ default: m.PackingSlips })));
 const OrderDetail = lazy(() => import("./pages/OrderDetail").then((m) => ({ default: m.OrderDetail })));
 const SiteText = lazy(() => import("./pages/SiteText").then((m) => ({ default: m.SiteText })));
+const MessageWording = lazy(() => import("./pages/MessageWording").then((m) => ({ default: m.MessageWording })));
 const ContentPages = lazy(() => import("./pages/ContentPages").then((m) => ({ default: m.ContentPages })));
 const ContentPageEditor = lazy(() => import("./pages/ContentPages").then((m) => ({ default: m.ContentPageEditor })));
 const Media = lazy(() => import("./pages/Media").then((m) => ({ default: m.Media })));
 const Products = lazy(() => import("./pages/Products").then((m) => ({ default: m.Products })));
 const ProductEditor = lazy(() => import("./pages/ProductEditor").then((m) => ({ default: m.ProductEditor })));
+const Categories = lazy(() => import("./pages/Categories").then((m) => ({ default: m.Categories })));
 const Options = lazy(() => import("./pages/Options").then((m) => ({ default: m.Options })));
 const Stock = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.Stock })));
 const Receive = lazy(() => import("./pages/Inventory").then((m) => ({ default: m.Receive })));
 const BatchPage = lazy(() => import("./pages/Batches").then((m) => ({ default: m.BatchPage })));
 const StockCountPage = lazy(() => import("./pages/Counts").then((m) => ({ default: m.StockCountPage })));
+const Warehouses = lazy(() => import("./pages/Warehouses").then((m) => ({ default: m.Warehouses })));
+const WarehousePage = lazy(() => import("./pages/Warehouses").then((m) => ({ default: m.WarehousePage })));
+const ShelfLabels = lazy(() => import("./pages/Warehouses").then((m) => ({ default: m.ShelfLabels })));
+const Transfers = lazy(() => import("./pages/Transfers").then((m) => ({ default: m.Transfers })));
+const NewTransfer = lazy(() => import("./pages/Transfers").then((m) => ({ default: m.NewTransfer })));
+const TransferPage = lazy(() => import("./pages/Transfers").then((m) => ({ default: m.TransferPage })));
 const Messages = lazy(() => import("./pages/Messages").then((m) => ({ default: m.Messages })));
 const FollowUps = lazy(() => import("./pages/FollowUps").then((m) => ({ default: m.FollowUps })));
+const GlassesQueue = lazy(() => import("./pages/Glasses").then((m) => ({ default: m.GlassesQueue })));
+const GlassesJob = lazy(() => import("./pages/Glasses").then((m) => ({ default: m.GlassesJob })));
+const LensSetup = lazy(() => import("./pages/Glasses").then((m) => ({ default: m.LensSetup })));
 const Refills = lazy(() => import("./pages/Refills").then((m) => ({ default: m.Refills })));
 const Deliveries = lazy(() => import("./pages/Deliveries").then((m) => ({ default: m.Deliveries })));
 const PurchaseOrders = lazy(() => import("./pages/Purchasing").then((m) => ({ default: m.PurchaseOrders })));
@@ -105,6 +116,26 @@ const tidySoon = () => {
 new MutationObserver(tidySoon).observe(document.body, { childList: true, subtree: true });
 addEventListener("resize", tidySoon);
 
+// Number boxes (every InputNumber) take what an Arabic keyboard types: ٠-٩ and ۰-۹ become 0-9 and ٫ a decimal point,
+// before AntD reads the box (it drops what it can't parse, so "١٢٫٥" would empty the box or turn into 125).
+// ٠ is U+0660 and ۰ U+06F0, so % 16 is the digit. The prototype setter skips React's copy of the old value, so React
+// still sees a change.
+const setBoxValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+addEventListener(
+  "input",
+  (e) => {
+    const box = e.target as HTMLInputElement;
+    if (box.getAttribute("role") !== "spinbutton" || !/[٠-٩۰-۹٫]/.test(box.value)) return;
+    const caret = box.selectionStart;
+    setBoxValue.call(
+      box,
+      box.value.replace(/[٠-٩۰-۹٫]/g, (c) => (c === "٫" ? "." : String(c.charCodeAt(0) % 16))),
+    );
+    box.setSelectionRange(caret, caret); // same length, so the caret stays put
+  },
+  true, // capture: before React's own listener
+);
+
 const queryClient: QueryClient = new QueryClient({
   mutationCache: new MutationCache({
     onSuccess: () => queryClient.invalidateQueries({ predicate: (q) => REPORT.test(String(q.queryKey[0])) }),
@@ -114,6 +145,9 @@ const queryClient: QueryClient = new QueryClient({
     queries: {
       retry: (n, error) => !(error instanceof ApiFailure && error.status >= 400 && error.status < 500) && n < 2,
     },
+    // Offline, a save fails at once with "Can't reach PRIMZEE…" instead of waiting silently for the network
+    // (TanStack's default), which lost the change for staff who gave up and closed the tab.
+    mutations: { networkMode: "always" },
   },
 });
 
@@ -166,6 +200,14 @@ const router = createBrowserRouter([
         element: (
           <Allowed permission="content.update">
             <SiteText />
+          </Allowed>
+        ),
+      },
+      {
+        path: "content/messages",
+        element: (
+          <Allowed permission="content.update">
+            <MessageWording />
           </Allowed>
         ),
       },
@@ -266,6 +308,38 @@ const router = createBrowserRouter([
         ),
       },
       {
+        path: "catalog/categories",
+        element: (
+          <Allowed permission="catalog.view">
+            <Categories />
+          </Allowed>
+        ),
+      },
+      {
+        path: "catalog/lenses",
+        element: (
+          <Allowed permission="catalog.view|prescriptions.check">
+            <LensSetup />
+          </Allowed>
+        ),
+      },
+      {
+        path: "glasses",
+        element: (
+          <Allowed permission="prescriptions.check">
+            <GlassesQueue />
+          </Allowed>
+        ),
+      },
+      {
+        path: "glasses/:id",
+        element: (
+          <Allowed permission="prescriptions.check">
+            <GlassesJob />
+          </Allowed>
+        ),
+      },
+      {
         path: "catalog/options",
         element: (
           <Allowed permission="catalog.view">
@@ -318,6 +392,54 @@ const router = createBrowserRouter([
         element: (
           <Allowed permission="inventory.view">
             <StockCountPage />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/warehouses",
+        element: (
+          <Allowed permission="inventory.view">
+            <Warehouses />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/warehouses/:id",
+        element: (
+          <Allowed permission="inventory.view">
+            <WarehousePage />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/warehouses/:id/labels",
+        element: (
+          <Allowed permission="inventory.view">
+            <ShelfLabels />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/transfers",
+        element: (
+          <Allowed permission="inventory.view">
+            <Transfers />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/transfers/new",
+        element: (
+          <Allowed permission="inventory.update">
+            <NewTransfer />
+          </Allowed>
+        ),
+      },
+      {
+        path: "inventory/transfers/:id",
+        element: (
+          <Allowed permission="inventory.view">
+            <TransferPage />
           </Allowed>
         ),
       },

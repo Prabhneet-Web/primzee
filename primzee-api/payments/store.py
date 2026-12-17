@@ -1,4 +1,5 @@
-"""Gift cards in the shop: buy one (pay on the gateway's page), see it go through, check a card's balance."""
+"""Gift cards in the shop: buy one (signed in, pay on the gateway's page), see it go through with its code, the
+cards you bought, check a card's balance."""
 
 from datetime import timedelta
 
@@ -6,7 +7,7 @@ from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -14,17 +15,19 @@ from rest_framework.views import APIView
 from administration import store_settings
 from core.errors import ApiError
 from payments import giftcards
-from payments.models import GiftCardStatus
+from payments.models import GiftCard, GiftCardStatus
 
 
 class BuyInput(serializers.Serializer):
     amount = serializers.IntegerField()
     recipient_name = serializers.CharField(max_length=120)
-    recipient_email = serializers.EmailField(max_length=254)
+    recipient_email = serializers.EmailField(
+        max_length=254, required=False, allow_blank=True, default="", help_text="Optional: we email the code too"
+    )
     gift_message = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
-    send_on = serializers.DateField(help_text="Today, or a later day (up to a year ahead)")
+    send_on = serializers.DateField(help_text="The day it's emailed: today, or a later day (up to a year ahead)")
     purchaser_name = serializers.CharField(max_length=120)
-    purchaser_email = serializers.EmailField(max_length=254)
+    purchaser_email = serializers.EmailField(max_length=254, required=False, allow_blank=True, default="")
     payment_method = serializers.ChoiceField(["card", "apple_pay", "google_pay"])
     return_url = serializers.URLField()
 
@@ -53,6 +56,10 @@ PurchaseStatus = inline_serializer(
         "recipient_name": serializers.CharField(),
         "send_on": serializers.DateField(),
         "sent": serializers.BooleanField(),
+        "recipient_email": serializers.CharField(),
+        "code": serializers.CharField(allow_null=True, help_text="Only to the buyer, once paid"),
+        "expires_on": serializers.DateField(allow_null=True),
+        "failed": serializers.BooleanField(help_text="The card payment was declined: stop waiting"),
     },
 )
 Balance = inline_serializer(
@@ -66,9 +73,10 @@ Balance = inline_serializer(
 
 
 class BuyGiftCardView(APIView):
-    """Signed in or not; paid by card, Apple Pay or Google Pay (not cash on delivery)."""
+    """Signed in only, so the code stays in the buyer's account to pass on, whatever happens to an email. Paid by
+    card, Apple Pay or Google Pay (not cash on delivery)."""
 
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "contact"
 
@@ -85,13 +93,13 @@ class BuyGiftCardView(APIView):
             )
         card, url = giftcards.buy(
             amount=v["amount"],
-            buyer=request.user if request.user.is_authenticated else None,
+            buyer=request.user,
             purchaser_name=v["purchaser_name"],
-            purchaser_email=v["purchaser_email"].lower(),
+            purchaser_email=(v["purchaser_email"] or request.user.email or "").lower(),
             recipient_name=v["recipient_name"],
             recipient_email=v["recipient_email"].lower(),
             gift_message=v["gift_message"],
-            send_on=v["send_on"],
+            send_on=v["send_on"] if v["recipient_email"] else giftcards.today(),  # no email: the buyer passes it on
             language="ar" if (get_language() or "").startswith("ar") else "en",
             method=v["payment_method"],
             return_url=v["return_url"],
@@ -110,6 +118,7 @@ class PurchaseStatusView(APIView):
         card = giftcards.card_from_token(token)
         if card is None:
             raise ApiError("not_found", _("We couldn't find that gift card purchase."), 404)
+        buyer = request.user.is_authenticated and card.purchaser_user_id == request.user.pk
         return Response(
             {
                 "card_status": card.card_status,
@@ -117,8 +126,56 @@ class PurchaseStatusView(APIView):
                 "recipient_name": card.recipient_name,
                 "send_on": card.send_on,
                 "sent": card.sent_at is not None,
+                "recipient_email": card.recipient_email,
+                "code": card.code if buyer and card.card_status == GiftCardStatus.ACTIVE else None,
+                "expires_on": card.expires_on,
+                "failed": card.purchase_payments.filter(payment_status="failed").exists(),
             }
         )
+
+
+class BoughtCardSerializer(serializers.ModelSerializer):
+    sent = serializers.SerializerMethodField()
+    state = serializers.SerializerMethodField(help_text="active, used_up, expired or void")
+
+    class Meta:
+        model = GiftCard
+        fields = [
+            "code",
+            "initial_amount",
+            "balance_amount",
+            "currency_code",
+            "state",
+            "recipient_name",
+            "recipient_email",
+            "gift_message",
+            "send_on",
+            "sent",
+            "expires_on",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_sent(self, card: GiftCard) -> bool:
+        return card.sent_at is not None
+
+    def get_state(self, card: GiftCard) -> str:
+        if card.card_status == GiftCardStatus.VOID:
+            return "void"
+        if not card.balance_amount:
+            return "used_up"
+        return "expired" if card.expires_on and card.expires_on < giftcards.today() else "active"
+
+
+class BoughtCardsView(APIView):
+    """The cards this shopper bought, paid ones only, each with its whole code: theirs to pass on."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=BoughtCardSerializer(many=True), tags=["gift cards"])
+    def get(self, request):
+        cards = GiftCard.objects.filter(purchaser_user=request.user).exclude(card_status=GiftCardStatus.PENDING_PAYMENT)
+        return Response(BoughtCardSerializer(cards.order_by("-created_at", "-pk"), many=True).data)
 
 
 class BalanceView(APIView):

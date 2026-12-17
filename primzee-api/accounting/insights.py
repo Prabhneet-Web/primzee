@@ -28,7 +28,7 @@ from administration import store_settings
 from administration.dashboard import REFUNDED, SOLD
 from administration.reports import _csv
 from administration.staff import StaffView
-from catalog.models import Product, SkuAttributeValue
+from catalog.models import Product
 from core.errors import ApiError
 from core.i18n import localized
 from engagement.models import DailyCount
@@ -124,6 +124,11 @@ class ProductInterest(serializers.Serializer):
 class Marketing(serializers.Serializer):
     counting_since = serializers.DateField(allow_null=True, help_text="First day the shop counted visits")
     funnel = Step(many=True)
+    funnel_by_channel = serializers.DictField(child=Step(many=True), help_text="web / app: the same steps apart")
+    checkout_steps = Step(many=True)
+    missed = serializers.DictField(
+        child=serializers.IntegerField(), help_text="search_empty, power_sold_out: demand the shop couldn't meet"
+    )
     tryon = TryOnUse()
     channels = Source(many=True)
     sources = Source(many=True)
@@ -162,6 +167,21 @@ def marketing(start: date, end: date) -> dict:
     events = dict(counts.values_list("event").annotate(n=Sum("count")))
     funnel = [{"key": k, "count": events.get(k, 0)} for k in ("visit", "product_view", "bag_add", "checkout")] + [
         {"key": "order", "count": taken.count()}
+    ]
+    # The same steps for the website and the app apart: an app "visit" is each time it opens, so compare each with
+    # itself rather than with the other.
+    per_channel: dict[tuple[str, str], int] = {
+        (e, c): n for e, c, n in counts.values_list("event", "channel").annotate(n=Sum("count"))
+    }
+    orders_by = dict(taken.values_list("channel").annotate(n=Count("pk")))
+    funnel_by_channel = {
+        ch: [{"key": k, "count": per_channel.get((k, ch), 0)} for k in ("visit", "product_view", "bag_add", "checkout")]
+        + [{"key": "order", "count": orders_by.get(ch, 0)}]
+        for ch in ("web", "app")
+    }
+    checkout_steps = [
+        {"key": k, "count": events.get(k, 0)}
+        for k in ("checkout", "otp_sent", "otp_verified", "payment_opened", "payment_failed")
     ]
 
     lines = OrderItem.objects.filter(order__in=taken.values("pk"))
@@ -231,6 +251,9 @@ def marketing(start: date, end: date) -> dict:
     return {
         "counting_since": DailyCount.objects.aggregate(d=Min("day"))["d"],
         "funnel": funnel,
+        "funnel_by_channel": funnel_by_channel,
+        "checkout_steps": checkout_steps,
+        "missed": {"search_empty": events.get("search_empty", 0), "power_sold_out": events.get("power_sold_out", 0)},
         "tryon": tryon,
         "channels": _ranked(by_channel, firsts["channel"]),
         "sources": _ranked(dict(by_source), firsts["source"]),
@@ -334,12 +357,15 @@ class Operations(serializers.Serializer):
     bags = Bags()
 
 
-def promised_by(placed: datetime, days_max: int, delivery_date: date | None, slot_end: time | None) -> datetime:
+def promised_by(
+    placed: datetime, days_max: int, delivery_date: date | None, slot_end: time | None, day: date | None = None
+) -> datetime:
     """When the shop told the shopper it would arrive: the end of the delivery window they picked, else the end of
-    the last day the method promises (same day = the day it was taken), in Doha time."""
+    the day promised at checkout (stored on the order, so days off count as they did then), else the end of the last
+    day the method promises (older orders), in Doha time."""
     if delivery_date and slot_end:
         return timezone.make_aware(datetime.combine(delivery_date, slot_end))
-    day = timezone.localtime(placed).date() + timedelta(days=days_max)
+    day = day or timezone.localtime(placed).date() + timedelta(days=days_max)
     return timezone.make_aware(datetime.combine(day + timedelta(days=1), time.min))
 
 
@@ -370,6 +396,7 @@ PROMISE = (
     "placed_at",
     "delivery_date",
     "delivery_slot__end_time",
+    "promised_by",
 )
 
 
@@ -388,13 +415,13 @@ def operations(start: date, end: date) -> dict:
         .values_list(*PROMISE, "shipped", "at")
     )
     by_method: dict[str, dict] = {}
-    for code, name, name_ar, carrier, days, placed, on, slot_end, shipped, at in timing:
+    for code, name, name_ar, carrier, days, placed, on, slot_end, promised, shipped, at in timing:
         m = by_method.setdefault(
             code, {"name": (ar and name_ar) or name, "total": [], "pack": [], "road": [], "late": 0}
         )
         arrived = shipped if carrier == "pickup" and shipped else at
         m["total"].append((arrived - placed).total_seconds())
-        m["late"] += arrived > promised_by(placed, days, on, slot_end)
+        m["late"] += arrived > promised_by(placed, days, on, slot_end, promised)
         if shipped and carrier != "pickup":
             m["pack"].append((shipped - placed).total_seconds())
             m["road"].append((at - shipped).total_seconds())
@@ -425,8 +452,8 @@ def operations(start: date, end: date) -> dict:
         .exclude(order_status="shipped", shipping_method__carrier_code="pickup")  # ready and waiting: not late
         .values_list("order_number", "order_status", *PROMISE)
     ):
-        _code, name, name_ar, _carrier, days, placed, on, slot_end = promise
-        by = promised_by(placed, days, on, slot_end)
+        _code, name, name_ar, _carrier, days, placed, on, slot_end, promised = promise
+        by = promised_by(placed, days, on, slot_end, promised)
         if by < now:
             late_now.append(
                 {"order_number": number, "order_status": status, "method": (ar and name_ar) or name, "promised_by": by}
@@ -530,7 +557,7 @@ class Suggestion(serializers.Serializer):
     sku_code = serializers.CharField()
     product_name = serializers.CharField()
     variant_name = serializers.CharField()
-    lens_power = serializers.CharField()
+    item_label = serializers.CharField()
     sold = serializers.IntegerField(help_text="Boxes ordered in the last 90 days")
     available = serializers.IntegerField(
         help_text="Boxes that will sell before their sell-by date at this pace, less those held for orders"
@@ -552,15 +579,10 @@ class Reorder(serializers.Serializer):
 
 
 def reorder(cover: int) -> dict:
-    """What to order, per item (shade x power): see inventory.purchasing.reorder."""
+    """What to order, per item: see inventory.purchasing.reorder."""
     from inventory.purchasing import reorder as plan
 
     rows = plan(cover)
-    powers = dict(
-        SkuAttributeValue.objects.filter(
-            sku__in=[r["sku"] for r in rows], attribute__attribute_code="lens_power"
-        ).values_list("sku_id", "value_number")
-    )
     return {
         "cover_days": cover,
         "rows": [
@@ -570,7 +592,7 @@ def reorder(cover: int) -> dict:
                 "sku_code": r["sku"].sku_code,
                 "product_name": localized(r["sku"].variant.product, "product_name"),
                 "variant_name": localized(r["sku"].variant, "variant_name"),
-                "lens_power": str(powers.get(r["sku"].pk, "")),
+                "item_label": r["sku"].item_label,
                 "supplier_id": r["price"].supplier_id if r["price"] else None,
                 "supplier": r["price"].supplier.name if r["price"] else None,
                 "unit_cost": r["price"].unit_cost if r["price"] else None,
@@ -750,7 +772,7 @@ class OperationsView(StaffView):
 
 
 class ReorderView(StaffView):
-    """What to order, per box size and power. ?export=csv downloads the list."""
+    """What to order, per item. ?export=csv downloads the list."""
 
     permissions = {"GET": (READ, "inventory.view")}
 
@@ -777,7 +799,7 @@ class ReorderView(StaffView):
                         "SKU",
                         "Product",
                         "Shade",
-                        "Power",
+                        "Item",
                         "Sold in 90 days",
                         "Free to sell",
                         "Lasts (days)",
@@ -788,7 +810,7 @@ class ReorderView(StaffView):
                             x["sku_code"],
                             x["product_name"],
                             x["variant_name"],
-                            x["lens_power"],
+                            x["item_label"],
                             x["sold"],
                             x["available"],
                             x["days_left"],

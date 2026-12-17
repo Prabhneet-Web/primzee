@@ -1,0 +1,134 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:get/get.dart';
+
+import 'package:primzee/presentation/bag/model/cart.dart';
+import 'package:primzee/presentation/bag/model/cart_line.dart';
+import 'package:primzee/services/api_error.dart';
+import 'package:primzee/services/api_service.dart';
+import 'package:primzee/services/auth_service.dart';
+import 'package:primzee/services/words_service.dart';
+import 'package:primzee/widgets/feedback.dart';
+
+/// The bag, kept by the API (a guest's by its token, a shopper's by their account; signing in merges them). Every
+/// change returns the whole priced bag, so the screen just shows what comes back.
+class CartService extends GetxService {
+  static CartService get to => Get.find();
+
+  final cart = Rxn<Cart>();
+  final busy = false.obs;
+
+  /// The bag couldn't load (no connection): the bag page offers Try again instead of loading forever.
+  final failed = false.obs;
+
+  int get count => cart.value?.itemCount ?? 0;
+
+  Future<CartService> init() async {
+    // Names and prices in the shopper's language; signing in or out brings the account's bag.
+    ever(WordsService.to.locale, (_) => load());
+    ever(AuthService.to.me, (_) => load());
+    unawaited(load());
+    AppLifecycleListener(onResume: () => cart.value == null ? unawaited(load()) : null);
+    return this;
+  }
+
+  /// Quietly: a bag that can't load now just loads next time.
+  Future<void> load() async =>
+      failed.value = !await _run(() => ApiService.to.get('/api/v1/store/cart'), quiet: true) && cart.value == null;
+
+  /// Adds boxes; false (with the API's reason shown) when it couldn't, e.g. the last box just sold.
+  Future<bool> add(List<Map<String, Object>> items, {int? reorderDays, bool fromTryOn = false}) => _run(
+    () => ApiService.to.post('/api/v1/store/cart/items', {
+      'items': items,
+      'reorder_every_days': ?reorderDays,
+      'from_tryon': fromTryOn,
+    }),
+  );
+
+  /// Numbers of boxes tapped but not yet in the bag the API holds. The stepper shows them at once, so quick taps
+  /// (+ + +) add up instead of each sending the same "one more"; each line sends its changes one at a time, always
+  /// the newest (taps while one is on its way become one more request).
+  final wanted = <String, int>{}.obs;
+  final _sending = <String>{};
+
+  int quantityOf(CartLine line) => wanted[line.sku] ?? line.quantity;
+
+  void setQuantity(CartLine line, int quantity) {
+    wanted[line.sku] = quantity;
+    if (_sending.add(line.sku)) unawaited(_send(line.sku));
+  }
+
+  Future<void> _send(String sku) async {
+    try {
+      for (int? n = wanted[sku]; n != null; n = wanted[sku]) {
+        final done = await _run(() => ApiService.to.patch('/api/v1/store/cart/items/$sku', {'quantity': n}));
+        // Refused (the last boxes just sold…): the bag as the API holds it, with its reason shown.
+        if (!done || wanted[sku] == n) wanted.remove(sku);
+      }
+    } finally {
+      _sending.remove(sku);
+    }
+  }
+
+  /// Once every tapped number has reached the API: checkout then prices the bag the shopper sees.
+  Future<void> settled() async {
+    while (_sending.isNotEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// Another power of the same shade, keeping the boxes.
+  Future<bool> replace(CartLine line, String sku) => _run(
+    () => ApiService.to.patch('/api/v1/store/cart/items/${line.sku}', {'quantity': line.quantity, 'replace_with': sku}),
+  );
+
+  Future<bool> remove(CartLine line) async {
+    wanted.remove(line.sku); // taps on its stepper no longer matter
+    final done = await _run(() => ApiService.to.delete('/api/v1/store/cart/items/${line.sku}'));
+    if (done) await load();
+    return done;
+  }
+
+  /// The promo code's problem in words, or "" when it applied.
+  Future<String> applyCoupon(String code) async {
+    try {
+      final data = await ApiService.to.post('/api/v1/store/cart/coupon', {'coupon_code': code.trim()});
+      cart.value = Cart.fromJson(Map<String, dynamic>.from(data as Map));
+      return cart.value!.couponError;
+    } on ApiError catch (e) {
+      return e.message.isEmpty ? t('bag.failed') : e.message;
+    } catch (_) {
+      return t('bag.failed');
+    }
+  }
+
+  Future<void> removeCoupon() async {
+    await _run(() => ApiService.to.delete('/api/v1/store/cart/coupon'));
+    await load();
+  }
+
+  /// The order took the bag: start a fresh one.
+  void placed() {
+    ApiService.to.cartToken = null;
+    cart.value = null;
+    unawaited(load());
+  }
+
+  Future<bool> _run(Future<dynamic> Function() call, {bool quiet = false}) async {
+    busy.value = true;
+    try {
+      final data = await call();
+      if (data is Map && data.containsKey('lines')) cart.value = Cart.fromJson(Map<String, dynamic>.from(data));
+      return true;
+    } on ApiError catch (e) {
+      if (!quiet) showToast(e.message.isEmpty ? t('bag.failed') : e.message);
+      return false;
+    } catch (_) {
+      if (!quiet) showToast(t('bag.failed'));
+      return false;
+    } finally {
+      busy.value = false;
+    }
+  }
+}

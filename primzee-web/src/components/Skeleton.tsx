@@ -51,17 +51,23 @@ const Head = () => (
 );
 
 const SHAPES = {
-  /** The shop listing: page head, filter chips, product cards. */
+  /** The shop listing: its black header with the filter's pictures, the toolbar, product cards. */
   shop: () => (
-    <div className="wrap section-sm">
-      <Head />
-      <div className="chips sk-chips">
-        {[64, 72, 58, 70, 66, 80].map((w, i) => (
-          <span key={i} className="sk sk-chip" style={{ inlineSize: w }} />
-        ))}
+    <>
+      <div className="shophead on-dark">
+        <div className="wrap shophead__in">
+          <Head />
+          <div className="looks">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <span key={i} className="sk looks__pic" />
+            ))}
+          </div>
+        </div>
       </div>
-      <Grid />
-    </div>
+      <div className="wrap section-sm" style={{ paddingTop: 64 }}>
+        <Grid />
+      </div>
+    </>
   ),
   /** Just the cards (the shop page refiltering). */
   grid: () => <Grid />,
@@ -114,22 +120,43 @@ const SHAPES = {
   ),
   /** An order: what happened, then its lines and the summary. */
   order: () => (
-    <div className="wrap section-sm">
-      <Head />
-      <div className="split">
-        <div className="lines">
-          <Row />
-          <Row />
+    <>
+      <div className="accthead on-dark">
+        <div className="wrap accthead__in">
+          <Head />
         </div>
-        <div className="sk-stack sk-box">
-          {[50, 70, 60, 80, 45].map((w, i) => (
-            <Line key={i} w={`${w}%`} />
-          ))}
+      </div>
+      <div className="wrap section-sm">
+        <div className="split">
+          <div className="lines">
+            <Row />
+            <Row />
+          </div>
+          <div className="sk-stack sk-box">
+            {[50, 70, 60, 80, 45].map((w, i) => (
+              <Line key={i} w={`${w}%`} />
+            ))}
+          </div>
         </div>
+      </div>
+    </>
+  ),
+  /** The account under its header: its sections at the side, a list beside them. */
+  account: () => (
+    <div className="wrap account__in section-sm">
+      <div className="acctnav sk-stack" style={{ gap: 26 }}>
+        {[70, 55, 62, 74, 58, 66, 50].map((w, i) => (
+          <Line key={i} w={`${w}%`} h={14} />
+        ))}
+      </div>
+      <div className="acctmain">
+        <Row />
+        <Row />
+        <Row />
       </div>
     </div>
   ),
-  /** A list inside an account tab: orders, points, wallet, reorders. */
+  /** A list inside an account section: orders, points, wallet, reorders. */
   rows: () => (
     <div className="lines">
       <Row thumb={false} />

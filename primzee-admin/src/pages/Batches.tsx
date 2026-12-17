@@ -27,10 +27,11 @@ import { Link, useParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
 import { useCan } from "../auth";
-import { day, money, power, when } from "../format";
+import { day, itemLabel, money, whatsapp, when } from "../format";
 import { t } from "../i18n";
 import { Loading } from "../loading";
 import { ErrorState } from "../states";
+import { shelfName } from "../warehouse";
 
 type RadarRow = Schemas["RadarRow"];
 type Trace = Schemas["TraceRow"];
@@ -49,9 +50,6 @@ function stage(key: string, recalled: boolean): [string, string] {
 
 const boxes = (n: number) => (n === 1 ? t("1 box") : t("{n} boxes", { n }));
 const markDownLabel = (n: number) => (n === 1 ? t("Mark down 1 item") : t("Mark down {n} items", { n }));
-
-/** wa.me wants the number in digits only. */
-const whatsapp = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
 
 // ------------------------------------------------------------------ Stock > Sell before expiry
 
@@ -129,7 +127,7 @@ export function ExpiryRadar() {
             render: (_, row) => (
               <Flex vertical>
                 <span>
-                  {row.product_name} · {row.variant_name} · {power(row.power ?? undefined)}
+                  {row.product_name} · {row.variant_name} · {itemLabel(row.item_label)}
                 </span>
                 <span style={{ fontSize: 12 }}>{row.sku_code}</span>
               </Flex>
@@ -288,7 +286,7 @@ function MarkdownDialog({ rows, onClose }: { rows: RadarRow[]; onClose: (done: b
           <li key={r.sku_id}>
             <Flex justify="space-between" gap={8}>
               <span>
-                {r.variant_name} · {power(r.power ?? undefined)}
+                {r.variant_name} · {itemLabel(r.item_label)}
               </span>
               <span className="num">
                 <s>{money(r.price)}</s> → <b>{money(sale(r.price))}</b>
@@ -393,7 +391,7 @@ export function BatchPage() {
     return (
       <>
         {crumbs}
-        <ErrorState error={batch.error} />
+        <ErrorState page error={batch.error} />
       </>
     );
   if (!batch.data)
@@ -408,7 +406,7 @@ export function BatchPage() {
   const reached = b.orders.filter((o) => o.stage === "delivered" || o.stage === "on_the_way");
   const notify = !!b.recalled_at && people && reached.length > 0; // the copyable notice sits beside the details
   const notice = t(
-    "Important from PRIMZEE: batch {lot} of {product} {shade} is being recalled. Please stop wearing these lenses and reply to this message: we'll replace them free of charge.",
+    "Important from PRIMZEE: batch {lot} of {product} {shade} is being recalled. Please stop using it and reply to this message: we'll replace it free of charge.",
     { lot: b.lot_number, product: b.product_name, shade: b.variant_name },
   );
   return (
@@ -480,6 +478,21 @@ export function BatchPage() {
                   : []),
               ]}
             />
+            {b.places.length > 0 && (
+              <Table
+                size="small"
+                rowKey="id"
+                pagination={false}
+                style={{ marginTop: 12 }}
+                dataSource={b.places}
+                title={() => t("Where its boxes are now")}
+                columns={[
+                  { title: t("Warehouse"), dataIndex: "warehouse_name" },
+                  { title: t("Shelf"), render: (_, l) => <strong className="num">{shelfName(l.shelf_code)}</strong> },
+                  { title: t("Boxes"), dataIndex: "quantity_on_hand", align: "right", className: "num" },
+                ]}
+              />
+            )}
           </Card>
         </Col>
         {notify && (

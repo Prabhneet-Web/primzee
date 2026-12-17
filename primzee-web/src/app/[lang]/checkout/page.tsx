@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
 import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
+import { getAppConfig } from "@/lib/catalog";
+import { t, whatsappLink } from "@/lib/format";
 import { Checkout } from "@/components/checkout/Checkout";
 import { Crumbs, Icon } from "@/components/ui";
 
@@ -10,6 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CheckoutPage() {
   const [lang, d] = await Promise.all([getLocale(), getDictionary()]);
+  const config = await getAppConfig(lang);
   const c = d.checkout;
   return (
     <>
@@ -40,7 +43,13 @@ export default async function CheckoutPage() {
           </li>
         </ol>
       </section>
-      <Checkout lang={lang} d={d} />
+      <Checkout
+        lang={lang}
+        d={d}
+        verifyPhone={config.verify_phone_for_orders}
+        whatsapp={whatsappLink(config.support_whatsapp, t(d.common.whatsappHello))}
+        codFee={config.cod_fee_amount}
+      />
     </>
   );
 }

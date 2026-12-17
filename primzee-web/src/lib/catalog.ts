@@ -5,7 +5,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { api, clientHeaders, type Locale } from "./api";
 
 export type ProductQuery = {
-  category?: string;
+  category?: string | null; // Lenses unless said; null: everything the shop sells ("use cache" drops an undefined)
   q?: string;
   sort?: "featured" | "price_asc" | "price_desc" | "newest" | "bestselling" | "name_asc";
   price_min?: number;
@@ -17,19 +17,20 @@ export type ProductQuery = {
   page_size?: number;
 };
 
-export const CATEGORY = "coloured-lenses"; // ponytail: one vertical at launch; the nav reads categories when a second lands
+/** Lenses: always on, and at /shop itself. Every other category is at /shop/{slug} (getCategories). */
+export const CATEGORY = "coloured-lenses";
 
 function fail(what: string, error: unknown): never {
   throw new Error(`PRIMZEE API: ${what} failed: ${JSON.stringify(error)}`);
 }
 
 /** Catalogue reads are shared by every visitor: cached per language and query, refreshed every minute. */
-export async function getProducts(lang: Locale, query: ProductQuery = {}) {
+export async function getProducts(lang: Locale, { category = CATEGORY, ...query }: ProductQuery = {}) {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalog");
   const { data, error } = await api.GET("/api/v1/store/products", {
-    params: { query: { category: CATEGORY, page_size: 100, ...query } },
+    params: { query: { category: category ?? undefined, page_size: 100, ...query } },
     headers: clientHeaders(lang),
   });
   return data ?? fail("products", error);
@@ -69,30 +70,56 @@ export async function getQuestions(lang: Locale, slug: string) {
   return data ?? fail("questions", error);
 }
 
-export async function getFilters(lang: Locale) {
+export async function getFilters(lang: Locale, category = CATEGORY) {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalog");
   const { data, error } = await api.GET("/api/v1/store/filters", {
-    params: { query: { category: CATEGORY } },
+    params: { query: { category } },
     headers: clientHeaders(lang),
   });
   return data ?? fail("filters", error);
 }
 
-/** The shop's category as staff set it up in Admin › Categories (its name and description lead "All shades"). */
-export async function getCategory(lang: Locale) {
+/** What the shop sells now, in Admin's order: categories switched on in Admin › Categories with a live product. */
+export async function getCategories(lang: Locale) {
   "use cache";
   cacheLife("minutes");
   cacheTag("catalog");
   const { data, error } = await api.GET("/api/v1/store/categories", { headers: clientHeaders(lang) });
-  type Node = NonNullable<typeof data>[number];
-  const find = (nodes: Node[]): Node | undefined =>
-    nodes.reduce<Node | undefined>(
-      (hit, n) => hit ?? (n.category_slug === CATEGORY ? n : find(n.children ?? [])),
-      undefined,
-    );
-  return find(data ?? fail("categories", error)) ?? null;
+  return data ?? fail("categories", error);
+}
+
+/** The same as links for menus and tiles. None while the shop sells only Lenses, so nothing about it changes then. */
+export async function getShelves(lang: Locale) {
+  const categories = await getCategories(lang);
+  return categories.length < 2
+    ? []
+    : categories.map((c) => ({
+        slug: c.category_slug,
+        label: c.category_name,
+        href: `/${lang}/shop${c.category_slug === CATEGORY ? "" : `/${c.category_slug}`}`,
+        image: c.image_url,
+      }));
+}
+
+/** Why an address has nothing: the API's words when its category is switched off, or "" when there's no such page. */
+export async function getOffMessage(lang: Locale, where: { category: string } | { product: string }) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("catalog");
+  const { error } =
+    "product" in where
+      ? await api.GET("/api/v1/store/products/{product_slug}", {
+          params: { path: { product_slug: where.product } },
+          headers: clientHeaders(lang),
+        })
+      : await api.GET("/api/v1/store/filters", {
+          params: { query: { category: where.category } },
+          headers: clientHeaders(lang),
+        });
+  const reason = (error as { error?: { code: string; message: string } } | undefined)?.error;
+  return reason?.code === "category_off" ? reason.message : "";
 }
 
 export async function getBanners(lang: Locale, placement: "home_hero" | "home_strip" | "category_top") {
@@ -142,4 +169,11 @@ export async function getAppConfig(lang: Locale) {
   cacheTag("settings");
   const { data, error } = await api.GET("/api/v1/store/app-config", { headers: clientHeaders(lang) });
   return data ?? fail("app-config", error);
+}
+
+/** This year, for the footer's copyright line (kept a day, so pages stay prerendered). */
+export async function getYear() {
+  "use cache";
+  cacheLife("days");
+  return new Date().getFullYear();
 }

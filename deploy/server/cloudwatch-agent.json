@@ -1,0 +1,11 @@
+{
+  "metrics": {
+    "namespace": "PRIMZEE",
+    "append_dimensions": { "InstanceId": "${aws:InstanceId}" },
+    "aggregation_dimensions": [["InstanceId"]],
+    "metrics_collected": {
+      "disk": { "measurement": ["used_percent"], "resources": ["/"], "metrics_collection_interval": 300 },
+      "mem": { "measurement": ["used_percent"], "metrics_collection_interval": 300 }
+    }
+  }
+}

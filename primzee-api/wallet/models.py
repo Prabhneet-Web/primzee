@@ -18,11 +18,13 @@ class LotSource(models.TextChoices):
     GIFT_CARD = "gift_card"  # a gift card redeemed into the wallet
     REFUND = "refund"  # a refund the shopper chose to take as credit
     TOP_UP = "top_up"  # the customer's own card payment
+    BONUS = "bonus"  # earned by a top-up kept in the wallet (Settings > Wallet bonus)
 
 
-SPEND_ORDER = ["promo", "goodwill", "gift_card", "refund", "top_up"]  # top-ups last: they may have to be paid back
+# Top-ups last: they may have to be paid back.
+SPEND_ORDER = ["promo", "goodwill", "bonus", "gift_card", "refund", "top_up"]
 PAID_IN = ("refund", "top_up")  # customers' own money: never expires
-GIVEN = ("promo", "goodwill")  # credit PRIMZEE gave away: the only credit staff can take back
+GIVEN = ("promo", "goodwill", "bonus")  # credit PRIMZEE gave away: the only credit staff can take back
 
 
 class LotStatus(models.TextChoices):
@@ -46,6 +48,9 @@ class WalletLot(Timestamped):
     refund = models.OneToOneField(
         "payments.Refund", null=True, blank=True, on_delete=models.PROTECT, related_name="wallet_lot"
     )  # one refund credits the wallet once
+    earned_on = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="bonuses"
+    )  # a bonus: the top-up that earned it
     note = models.CharField(max_length=255, blank=True, default="", db_default="")
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

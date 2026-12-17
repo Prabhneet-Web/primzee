@@ -6,11 +6,12 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { client, unwrap, type Schemas } from "../api";
-import { day, money, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, StatusTag, when } from "../format";
+import { CHANNEL, day, money, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS, StatusTag, when } from "../format";
 import { lang, t } from "../i18n";
 import { SavedViews } from "../views";
 import { BulkBar } from "./OrdersBulk";
 import { ErrorState } from "../states";
+import { useWarehouses } from "../warehouse";
 
 type Row = Schemas["StaffOrderRow"];
 
@@ -42,6 +43,8 @@ export function Orders() {
   const [selected, setSelected] = useState<string[]>([]);
   const tab = TABS.find((tab) => tab.key === params.get("status")) ?? TABS[0];
   const page = Number(params.get("page") ?? 1);
+  const warehouses = useWarehouses();
+  const many = (warehouses.data?.filter((w) => w.is_active).length ?? 0) > 1;
   const query = {
     status: tab.statuses.join(",") || undefined,
     q: params.get("q") || undefined,
@@ -51,6 +54,8 @@ export function Orders() {
     delivery_date: params.get("delivery") || undefined,
     shipping_method: Number(params.get("method")) || undefined,
     city: params.get("city") || undefined,
+    pack_in: (tab.key === "processing" && Number(params.get("pack_in"))) || undefined,
+    due: params.get("due") === "1" || undefined,
     group: (params.get("group") || undefined) as Group | undefined,
     ordering: (params.get("ordering") || (params.get("delivery") ? "delivery_date" : undefined)) as
       "placed_at" | "-placed_at" | "total" | "-total" | "delivery_date" | undefined,
@@ -97,6 +102,7 @@ export function Orders() {
       dataIndex: "placed_at",
       sorter: true,
       sortOrder: sortOrder("placed_at") ?? (params.get("ordering") ? null : "descend"),
+      sortDirections: ["descend", "ascend"], // newest first is the default, so "no sort" would look the same
       render: when,
     },
     {
@@ -110,6 +116,7 @@ export function Orders() {
         </Flex>
       ),
     },
+    { title: t("From"), dataIndex: "channel", render: (c: string) => CHANNEL[c] ?? "—" },
     { title: t("Boxes"), dataIndex: "item_count", align: "right", className: "num" },
     {
       title: t("Total"),
@@ -143,7 +150,14 @@ export function Orders() {
             </Typography.Text>
           </Flex>
         ) : (
-          (lang === "ar" && r.shipping_method_name_ar) || r.shipping_method_name
+          <Flex vertical>
+            <span>{(lang === "ar" && r.shipping_method_name_ar) || r.shipping_method_name}</span>
+            {r.promised_by && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {t("Arrives by")} {dayjs(r.promised_by).format("ddd D MMM")}
+              </Typography.Text>
+            )}
+          </Flex>
         ),
     },
   ];
@@ -160,7 +174,7 @@ export function Orders() {
       </Typography.Title>
       <Typography.Paragraph type="secondary" className="intro">
         {t(
-          "Every order from the website. Work through the tabs from left to right: pack, ship, then mark delivered. Click an order to see everything about it.",
+          "Every order from the website and the app. Work through the tabs from left to right: pack, ship, then mark delivered. Click an order to see everything about it.",
         )}
       </Typography.Paragraph>
       {/* Status filter: wraps on small screens and reads as "To pack, 58" (tabs overflowed into an unlabelled menu). */}
@@ -232,6 +246,19 @@ export function Orders() {
             }))}
             style={{ width: 190 }}
           />
+          {tab.key === "processing" && many && (
+            <Select
+              aria-label={t("Orders whose boxes are all in")}
+              placeholder={t("Boxes in any warehouse")}
+              allowClear
+              value={Number(params.get("pack_in")) || undefined}
+              onChange={(id?: number) => update({ pack_in: id ? String(id) : undefined })}
+              options={(warehouses.data ?? [])
+                .filter((w) => w.is_active)
+                .map((w) => ({ value: w.id, label: t("All boxes in {name}", { name: w.warehouse_name }) }))}
+              style={{ width: 240 }}
+            />
+          )}
           <SavedViews />
         </Flex>
       </search>
@@ -295,13 +322,11 @@ export function Orders() {
                 showSizeChanger: false,
                 showTotal: (total) => t("{n} orders", { n: total }),
               }}
-              onChange={(pagination, _filters, sorter) => {
+              onChange={(pagination, _filters, sorter, { action }) => {
+                if (action === "paginate") return update({ page: String(pagination.current ?? 1) });
                 const s = Array.isArray(sorter) ? sorter[0] : sorter;
                 const field = s.field === "total" ? "total" : "placed_at";
-                const ordering = s.order ? `${s.order === "descend" ? "-" : ""}${field}` : undefined;
-                const changes: Record<string, string | undefined> = { ordering };
-                if (ordering === (params.get("ordering") ?? undefined)) changes.page = String(pagination.current ?? 1);
-                update(changes);
+                update({ ordering: s.order ? `${s.order === "descend" ? "-" : ""}${field}` : undefined });
               }}
               rowSelection={{
                 selectedRowKeys: selected,
