@@ -1,8 +1,8 @@
 name: app
 
 on:
-  push: { branches: [main], paths: ["primzee-app/**", "primzee-web/src/app/[[]lang]/dictionaries/**", ".github/workflows/app.yml"] }
-  pull_request: { paths: ["primzee-app/**", "primzee-web/src/app/[[]lang]/dictionaries/**", ".github/workflows/app.yml"] }
+  push: { branches: [main], paths: ["primzee-app/**", "primzee-web/src/app/*/dictionaries/**", ".github/workflows/app.yml"] }
+  pull_request: { paths: ["primzee-app/**", "primzee-web/src/app/*/dictionaries/**", ".github/workflows/app.yml"] }
 
 jobs:
   check:

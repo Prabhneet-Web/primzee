@@ -72,6 +72,7 @@ const ACTIONS: Record<string, string> = {
   "refund.confirm": t("confirmed the bank transfer for order {target}"),
   "catalog.product_create": t("added product {target}"),
   "catalog.product_update": t("changed product {target}"),
+  "catalog.product_delete": t("deleted product {target}"),
   "catalog.variant_create": t("added {target}"),
   "catalog.variant_update": t("changed {target}"),
   "catalog.skus_generate": t("added powers and box sizes to {target}"),

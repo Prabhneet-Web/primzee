@@ -28,6 +28,7 @@ jobs:
       # Admin edits refresh the site at once (content.spec.ts checks it end to end).
       WEB_REVALIDATE_URL: http://localhost:3100/api/revalidate
       REVALIDATE_SECRET: ci-only-revalidate-secret
+      CELERY_TASK_ALWAYS_EAGER: "1" # no worker in CI: without it that refresh is only queued, and pages wait out their cache
       API_URL: http://127.0.0.1:8000
       NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
       NEXT_TELEMETRY_DISABLED: "1"

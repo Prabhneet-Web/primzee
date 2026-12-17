@@ -126,3 +126,22 @@ def test_categories_name_and_shop_intro_are_edited_in_admin(api):
     arabic = api.get("/api/v1/store/categories", HTTP_ACCEPT_LANGUAGE="ar").json()
     shop_ar = next(c for top in arabic for c in [top, *top["children"]] if c["category_slug"] == "coloured-lenses")
     assert shop_ar["description"] == "كل درجة بطبقات كقزحية حقيقية."
+
+
+def test_a_product_never_sold_or_stocked_is_deleted_and_one_with_stock_is_archived_instead():
+    """Owner 2026-12-17: a product, once added, couldn't be deleted."""
+    editor, viewer = staff("operations_manager"), staff("inventory_manager")
+    product = new_product(editor)
+    url = f"{ADMIN}/products/{product['id']}"
+    shade = {"variant_code": "prz-hgl-honey", "variant_name": "Honey", "attributes": {"color_family": "hazel"}}
+    editor.post(f"{url}/variants", shade, format="json")
+    assert viewer.delete(url).status_code == 403
+    assert editor.delete(url).status_code == 204
+    assert editor.get(url).status_code == 404
+    assert editor.get(f"{ADMIN}/products", {"q": "Honey Glow"}).json()["count"] == 0
+
+    stocked = InventoryItem.objects.select_related("sku__variant__product").first()
+    assert stocked is not None
+    kept = editor.delete(f"{ADMIN}/products/{stocked.sku.variant.product_id}")
+    assert kept.status_code == 409 and kept.json()["error"]["code"] == "product_in_use"
+    assert editor.get(f"{ADMIN}/products/{stocked.sku.variant.product_id}").status_code == 200

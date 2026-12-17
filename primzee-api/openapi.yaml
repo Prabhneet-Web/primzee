@@ -3973,6 +3973,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdminProduct'
           description: ''
+    delete:
+      operationId: admin_products_destroy
+      description: |-
+        Removes a product made by mistake or never sold, with its versions, items and photos. One that was ordered,
+        stocked or bought from a supplier stays for those records (the database protects them): archive it instead.
+      parameters:
+      - in: path
+        name: product_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/admin/products/{product_id}/items:
     post:
       operationId: admin_products_items_create

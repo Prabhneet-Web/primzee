@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count, Max, Min, Prefetch, Q, Sum
+from django.db.models import Count, Max, Min, Prefetch, ProtectedError, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils.text import slugify
 from django.utils.translation import gettext as _
@@ -535,7 +535,7 @@ def _change_category(product: Product, category_id: int) -> None:
 
 
 class ProductView(StaffView):
-    permissions = {"GET": READ, "PUT": WRITE}
+    permissions = {"GET": READ, "PUT": WRITE, "DELETE": WRITE}
 
     @extend_schema(responses=AdminProductSerializer, tags=["admin"])
     def get(self, request, product_id: int):
@@ -559,6 +559,27 @@ class ProductView(StaffView):
         audit(request, "catalog.product_update", product, {"name": product.product_name, "status": v["product_status"]})
         published("catalog")
         return Response(product_detail(product.pk))
+
+    @extend_schema(responses={204: None}, tags=["admin"])
+    def delete(self, request, product_id: int):
+        """Removes a product made by mistake or never sold, with its versions, items and photos. One that was ordered,
+        stocked or bought from a supplier stays for those records (the database protects them): archive it instead."""
+        product = get_object_or_404(Product, pk=product_id)
+        try:
+            with transaction.atomic():
+                audit(request, "catalog.product_delete", product, {"name": product.product_name})
+                product.delete()
+        except ProtectedError:
+            raise ApiError(
+                "product_in_use",
+                _(
+                    "This product has orders, stock or purchase orders, so it stays for those records. "
+                    "Archive it instead: shoppers stop seeing it."
+                ),
+                409,
+            ) from None
+        published("catalog")
+        return Response(status=204)
 
 
 class VariantsView(StaffView):
