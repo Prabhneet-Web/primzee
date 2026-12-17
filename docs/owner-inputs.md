@@ -68,6 +68,9 @@ into the server settings.
 | 35 | **Refunds for cash orders:** they now ask for the shopper's bank account (IBAN). Should the wallet (instant) be offered first instead? |
 | 36 | **Returns: collection or drop-off?** The Returns page says "We'll arrange collection", while the return-approved message asks the shopper to send the boxes back. Tell me which, and I'll use the same words in both. (Opened lenses and damaged or wrong boxes are already handled: the form says opened lenses can't come back, and sends damaged or wrong boxes to WhatsApp or Contact with a photo.) |
 | 37 | **A second person to approve the wallet bonus?** Today one owner or finance manager can set the bonus rate. If you want a second person to confirm it before it applies, say so; it needs a small approval step in Settings. |
+| 37a | **Home picture speed with Lenses only:** the preview card now changes every 2.5 s (it was 4.2 s), the same pace as with Glasses and Eyelashes on. Keep it, or go back to 4.2 s while only Lenses is on? |
+| 37b | **Two staff editing the same product at once:** today the later save quietly replaces the earlier one. Should Admin warn "someone else changed this, reload first" instead? It's a few days of work across every edit screen. |
+| 37c | **Cancelling glasses already at the lab:** Admin now warns that the lab isn't told. Should the cancel also record the lab's cost (for the books), or send the lab a message once email or WhatsApp works? |
 
 ## 6. Fill in Admin (new settings, ready now)
 
