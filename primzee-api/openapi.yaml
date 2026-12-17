@@ -9182,6 +9182,7 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
         minimum_order_amount:
           type: string
           format: decimal
@@ -9242,6 +9243,7 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
+          nullable: true
         minimum_order_amount:
           type: string
           format: decimal
@@ -11613,6 +11615,8 @@ components:
           items:
             type: object
             additionalProperties: {}
+          description: The values only for staff who may open prescriptions (each
+            look logged)
         reorder_plans:
           type: array
           items:
@@ -12733,11 +12737,15 @@ components:
           type: string
           format: date
           nullable: true
+        failed:
+          type: boolean
+          description: 'The card payment was declined: stop waiting'
       required:
       - amount
       - card_status
       - code
       - expires_on
+      - failed
       - recipient_email
       - recipient_name
       - send_on
@@ -15723,8 +15731,10 @@ components:
           type: string
         product_name:
           type: string
+          readOnly: true
         variant_name:
           type: string
+          readOnly: true
         quantity:
           type: integer
         unit_price:
@@ -15795,6 +15805,15 @@ components:
           type: integer
         use:
           type: string
+        package_id:
+          type: integer
+          description: 'With extra_ids and prescription_id: Buy again adds the same
+            pair'
+        extra_ids:
+          type: array
+          items:
+            type: integer
+          readOnly: true
         package_name:
           type: string
           readOnly: true
@@ -15827,10 +15846,12 @@ components:
           description: The saved prescription they were ordered with; null once it's
             deleted
       required:
+      - extra_ids
       - extras
       - job_id
       - lens_index
       - material
+      - package_id
       - package_name
       - prescription_id
       - price
@@ -21244,8 +21265,10 @@ components:
           type: string
         product_name:
           type: string
+          readOnly: true
         variant_name:
           type: string
+          readOnly: true
         quantity:
           type: integer
         unit_price:

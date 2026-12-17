@@ -163,6 +163,13 @@ class DataExportView(APIView):
 
 def export(user: User) -> dict:
     """PDPPL access: everything PRIMZEE holds about a person (their own request, or staff answering one)."""
+    from django.db.models import Q
+
+    from optical.models import LabJob
+    from payments.models import GiftCard
+    from shipping.models import Return
+    from shopping.models import WishlistItem
+
     return {
         "profile": MeSerializer(user).data,
         "addresses": SavedAddressSerializer(user.addresses.all(), many=True).data,
@@ -187,6 +194,31 @@ def export(user: User) -> dict:
             "marketing_opt_in_at": user.marketing_opt_in_at,
             "whatsapp_opt_in_at": user.whatsapp_opt_in_at,
         },
+        "points": list(user.points_entries.values("points", "entry_type", "note", "created_at")),
+        "referral_code": getattr(getattr(user, "referral_coupon", None), "coupon_code", None),
+        "reviews": list(user.reviews.values("product__product_name", "rating", "review_title", "review_body")),
+        "questions": list(user.questions.values("product__product_name", "question_text", "answer_text")),
+        "wishlist": list(
+            WishlistItem.objects.filter(wishlist__user=user).values("variant__variant_code", "created_at")
+        ),
+        "gift_cards": list(
+            GiftCard.objects.filter(Q(purchaser_user=user) | Q(redeemed_by=user)).values(
+                "initial_amount", "balance_amount", "recipient_name", "recipient_email", "gift_message", "expires_on"
+            )
+        ),
+        "returns": list(
+            Return.objects.filter(order__user=user).values(
+                "return_number", "return_status", "return_reason", "refund_to", "refund_account_name", "refund_iban"
+            )
+        ),
+        "glasses_prescriptions": list(
+            LabJob.objects.filter(order_item__order__user=user).values(
+                "order_item__order__order_number", "wearer_name", "prescriber_name", "measurements", *RX_FIELDS
+            )
+        ),
+        "prescription_uploads": list(user.prescription_files.values("content_type", "created_at")),
+        "sign_in_methods": list(user.identities.values("provider", "email", "created_at")),
+        "devices": list(user.devices.values("client_platform", "last_seen_at")),
     }
 
 
@@ -208,6 +240,11 @@ def erase(user: User) -> None:
         )
     with transaction.atomic():
         forget(user)  # the prescriptions copied onto glasses already made (refused while a pair is on its way)
+        if user.orders.filter(order_status__in=["paid", "processing", "packed", "shipped"]).exists():
+            # the courier still needs the delivery mobile and map pin, which go below
+            raise ApiError(
+                "order_on_its_way", _("An order of yours is on its way. Close the account after it arrives."), 409
+            )
         services.revoke_sessions(user)
         user.addresses.all().delete()
         user.identities.all().delete()

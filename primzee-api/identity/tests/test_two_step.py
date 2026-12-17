@@ -6,6 +6,7 @@ import time
 
 import pytest
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from administration import store_settings
@@ -91,3 +92,19 @@ def test_the_shop_can_require_it_and_an_owner_switches_it_off_for_a_lost_phone()
     user.refresh_from_db()
     assert user.totp_enabled_at is None and user.totp_recovery == []
     assert _login().status_code == 200  # password alone again, then set up anew (the shop requires it)
+
+
+def test_a_locked_email_still_opens_for_its_owner_with_the_password_and_a_fresh_code():
+    """QA 2026-12-17 BUG-API-08: ten wrong guesses from anyone locked a staff member out of Admin. Without two-step
+    sign-in the lockout stays; with it, the password and a fresh code get through, and wrong codes soon stop."""
+    user = _member("two@example.com")
+    user.totp_secret, user.totp_enabled_at = twostep.new_secret(), timezone.now()
+    user.save()
+    for _ in range(10):
+        APIClient(HTTP_X_CLIENT="primzee-admin/1.0.0").post(
+            LOGIN, {"email": "two@example.com", "password": "guess", "code": ""}, format="json"
+        )
+    assert _login().status_code == 429  # the password alone: still locked
+    assert _login("000000").status_code == 429
+    now_code = twostep._code(user.totp_secret, int(time.time() // twostep.STEP))
+    assert _login(now_code).status_code == 200

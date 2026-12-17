@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/utils/phone.dart';
+import 'package:primzee/presentation/account/controller/account_controller.dart';
 import 'package:primzee/presentation/account/controller/profile_controller.dart';
 import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/words_service.dart';
@@ -127,7 +128,7 @@ class ProfileScreen extends GetView<ProfileController> {
                     : () async {
                         final sure = await Get.dialog<bool>(
                           AlertDialog(
-                            content: Text(t('account.deleteConfirm')),
+                            content: Text([t('account.deleteConfirm'), ?_lost()].join('\n\n')),
                             actions: [
                               TextButton(
                                 onPressed: () => Get.back(result: false),
@@ -153,4 +154,14 @@ class ProfileScreen extends GetView<ProfileController> {
       },
     );
   }
+}
+
+/// Gift card and promo credit can't be paid back: the delete confirmation says how much goes with the account (as
+/// the website). Refunds and top-ups can, so the API refuses while any is left: nothing to say then.
+String? _lost() {
+  final w = Get.find<AccountController>().wallet.value;
+  num n(Object? v) => num.tryParse('${v ?? 0}') ?? 0;
+  final source = w?['by_source'] as Map? ?? const {};
+  final left = n(source['refund']) + n(source['top_up']) > 0 ? 0 : n(w?['balance']);
+  return left > 0 ? t('account.deleteWallet', {'amount': money(left)}) : null;
 }

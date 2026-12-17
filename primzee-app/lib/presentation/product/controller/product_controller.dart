@@ -26,6 +26,9 @@ class ProductController extends GetxController {
 
   final product = Rxn<Product>();
   final failed = false.obs;
+
+  /// Not sold any more (unknown, unpublished, switched off, or no shade on sale): Try again can't help.
+  final gone = false.obs;
   final selected = 0.obs;
 
   /// The photo or drawing on show; null: the on-eye photo when the shade has one (lenses are judged on the eye).
@@ -54,11 +57,17 @@ class ProductController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    ShopService.to.viewed(slug);
     scroll.addListener(() => solid.value = scroll.offset > 260);
     count('product_view', slug);
     ever(WordsService.to.locale, (_) => load());
     load();
+  }
+
+  // After the first frame: onInit runs while the page is built, and Recently viewed on the page below listens.
+  @override
+  void onReady() {
+    super.onReady();
+    ShopService.to.viewed(slug);
   }
 
   Future<void> load() async {
@@ -73,10 +82,9 @@ class ProductController extends GetxController {
         api.get('$path/reviews').catchError((_) => null),
         api.get('$path/questions').catchError((_) => null),
       ]);
-      // No shade on sale (all switched off in Admin): the page offers Try again rather than breaking.
       final p = Product.sellable(detail as Map<String, dynamic>);
       if (p == null) {
-        failed.value = true;
+        gone.value = failed.value = true;
         return;
       }
       if (product.value == null) selected.value = p.indexOfShade(firstShade);
@@ -90,8 +98,9 @@ class ProductController extends GetxController {
           for (final r in (rows is Map ? rows['results'] : rows) as List) Map<String, dynamic>.from(r as Map),
         ];
       }
-    } catch (_) {
+    } catch (e) {
       failed.value = product.value == null;
+      gone.value = e is ApiError && e.status == 404;
     }
   }
 

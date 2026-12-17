@@ -360,7 +360,11 @@ export function CustomerDetail() {
               </Typography.Title>
             }
           >
-            {c.prescriptions.length ? (
+            {c.prescriptions.length && !can("prescriptions.check") ? (
+              <Typography.Text type="secondary">
+                {t("{count} saved. Only opticians open prescriptions.", { count: c.prescriptions.length })}
+              </Typography.Text>
+            ) : c.prescriptions.length ? (
               <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                 {c.prescriptions.map((p, i) => (
                   <li key={i}>

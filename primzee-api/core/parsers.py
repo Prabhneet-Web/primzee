@@ -2,6 +2,7 @@
 field named, never a crash deeper in (int(), timedelta() or a date lookup raising a 500)."""
 
 from datetime import date
+from decimal import Decimal
 
 from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ParseError, ValidationError
@@ -57,3 +58,9 @@ def query_int(request, name: str, default: int, highest: int) -> int:
     if not raw.isdigit():
         raise ValidationError({name: _("Use a whole number, like 30.")})
     return min(int(raw), highest)
+
+
+def whole_dirhams(value: Decimal | None) -> None:
+    """A price staff type: QAR has 2 decimals, so 64.995 can't be charged (150.000, as the API sends it, is fine)."""
+    if value is not None and value != value.quantize(Decimal("0.01")):
+        raise ValidationError(_("Prices are in riyals and dirhams: use at most 2 decimals."))

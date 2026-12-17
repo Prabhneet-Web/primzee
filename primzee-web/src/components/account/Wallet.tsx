@@ -337,6 +337,7 @@ function TopUp({ lang, d, summary }: { lang: Locale; d: Strings; summary: Summar
         label={w.topUpOther}
         type="number"
         inputMode="decimal"
+        step="0.01"
         min={Number(summary.top_up_min)}
         max={Number(summary.top_up_max)}
         value={amount}
@@ -344,8 +345,8 @@ function TopUp({ lang, d, summary }: { lang: Locale; d: Strings; summary: Summar
         help={t(w.topUpRange, { min: money(summary.top_up_min, lang), max: money(summary.top_up_max, lang) })}
         error={error}
       />
-      <button className="btn btn--block" type="submit" disabled={busy || !amount} aria-busy={busy}>
-        <Icon name="lock" size={16} /> {t(w.topUpPay, { amount: money(amount, lang) })}
+      <button className="btn btn--block" type="submit" disabled={busy || !(amount > 0)} aria-busy={busy}>
+        <Icon name="lock" size={16} /> {t(w.topUpPay, { amount: money(Math.max(amount, 0), lang) })}
       </button>
     </form>
   );

@@ -192,8 +192,11 @@ class _ReturnAction(StaffView):
         elif self.action == "receive":
             returns.receive(ret, {i["id"]: i["item_condition"] for i in data["items"]}, by=request.user)
         else:
+            from administration.wallet import needs_second_person
+
             for made in returns.refund(ret, by=request.user):
-                payments.issue_refund(made)
+                if not needs_second_person(made.refund_amount):  # a large one waits in Refunds for a colleague
+                    payments.issue_refund(made)
         audit(request, f"return.{self.action}", ret, request.data or None)
         return _detail(return_number, request)
 

@@ -108,11 +108,14 @@ class OrderController extends GetxController {
   }
 
   /// The card was refused and cash on delivery is offered for this total: the same boxes back in the bag, then
-  /// checkout with it chosen (as the website's "Pay on delivery instead").
+  /// checkout with it chosen (as the website's "Pay on delivery instead"). Not for prescription glasses: made for
+  /// one person, they're paid online.
   bool get canPayCash {
     final config = ConfigService.to.config;
     final limit = num.tryParse('${config['cod_max_order_amount']}') ?? 0;
-    return (config['payment_methods'] as List? ?? const []).contains('cash_on_delivery') &&
+    final items = order.value?['items'] as List? ?? const [];
+    return !items.any((i) => i['lenses'] != null) &&
+        (config['payment_methods'] as List? ?? const []).contains('cash_on_delivery') &&
         (num.tryParse('${order.value?['total']}') ?? 0) + (num.tryParse('${config['cod_fee_amount']}') ?? 0) <= limit;
   }
 
@@ -127,7 +130,15 @@ class OrderController extends GetxController {
     if (CartService.to.busy.value) return; // a double tap would put everything in the bag twice
     final items = [
       for (final i in order.value?['items'] as List? ?? const [])
-        {'sku_code': '${i['sku_code']}', 'quantity': (i['quantity'] as num).toInt()},
+        {
+          'sku_code': '${i['sku_code']}',
+          'quantity': (i['quantity'] as num).toInt(),
+          // Glasses come back with the same lenses and prescription, not as a bare frame.
+          if (i['lenses'] case final Map l)
+            'lenses': {
+              for (final k in const ['use', 'package_id', 'extra_ids', 'prescription_id']) k: l[k],
+            },
+        },
     ];
     if (items.isEmpty || !await CartService.to.add(items)) return;
     Get.until((route) => route.isFirst);

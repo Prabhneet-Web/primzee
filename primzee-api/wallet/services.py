@@ -20,6 +20,7 @@ from django.utils.translation import gettext as _
 from administration import store_settings
 from core.errors import ApiError
 from engagement.services import message
+from identity.services import latin_digits
 from payments.models import Payment, Refund
 from wallet.models import GIVEN, PAID_IN, SPEND_ORDER, WalletLot, WalletTransaction
 
@@ -240,7 +241,7 @@ def redeem_promo(user, code: str) -> WalletLot:
         coupon = (
             Coupon.objects.select_for_update()
             .select_related("promotion")
-            .filter(coupon_code=code.strip().upper(), promotion__promotion_type="wallet_credit")
+            .filter(coupon_code=latin_digits(code).strip().upper(), promotion__promotion_type="wallet_credit")
             .first()
         )
         if coupon is None:
@@ -277,9 +278,16 @@ def _top_up_problem(user, amount: Decimal) -> str:
     low, high = _money("wallet_top_up_min"), _money("wallet_top_up_max")
     if not low <= amount <= high:
         return _("Add between QAR %(a)s and QAR %(b)s at a time.") % {"a": f"{low:,.0f}", "b": f"{high:,.0f}"}
-    if balance(user) + amount > _money("wallet_max_balance"):
+    # Top-ups still being paid count too, or several started at once would each pass.
+    # ponytail: "still being paid" = started within the card hold; a payment confirmed later isn't counted.
+    since = timezone.now() - timedelta(minutes=int(store_settings.get("reservation_minutes")))
+    paying = Payment.objects.filter(wallet_lot__user=user, payment_status="initiated", created_at__gte=since)
+    paid = WalletLot.objects.filter(user=user, source="top_up").filter(
+        ~Q(lot_status="pending") | Q(pk__in=paying.values("wallet_lot"))
+    )
+    on_the_way = paid.filter(lot_status="pending").aggregate(n=Sum("initial_amount"))["n"] or ZERO
+    if balance(user) + on_the_way + amount > _money("wallet_max_balance"):
         return _("A wallet can hold up to QAR %(n)s.") % {"n": f"{_money('wallet_max_balance'):,.0f}"}
-    paid = WalletLot.objects.filter(user=user, source="top_up").exclude(lot_status="pending")
     day = paid.filter(created_at__gte=timezone.now() - timedelta(days=1)).aggregate(n=Sum("initial_amount"))["n"]
     month = paid.filter(created_at__gte=timezone.now() - timedelta(days=30)).aggregate(n=Sum("initial_amount"))["n"]
     if (day or ZERO) + amount > _money("wallet_top_up_daily_limit"):
@@ -294,11 +302,12 @@ def top_up_start(user, amount: Decimal, method: str, return_url: str, api_base: 
     from payments.gateways import gateway
     from payments.services import safe_return_url
 
-    why = _top_up_problem(user, amount)
-    if why:
-        raise ApiError("top_up_unavailable", why, fields={"amount": ["unavailable"]})
     start, _verify = gateway(settings.PAYMENT_PROVIDER)
     with transaction.atomic():
+        type(user).objects.select_for_update().filter(pk=user.pk).first()  # one start at a time per shopper
+        why = _top_up_problem(user, amount)
+        if why:
+            raise ApiError("top_up_unavailable", why, fields={"amount": ["unavailable"]})
         lot = WalletLot.objects.create(
             user=user, source="top_up", lot_status="pending", initial_amount=amount, balance_amount=ZERO
         )

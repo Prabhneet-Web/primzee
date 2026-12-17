@@ -137,7 +137,7 @@ export function ProductView({
       <span className="select">
         <select
           id={id}
-          ref={id === "power" ? powerRef : undefined}
+          ref={id === "power" || id === "power-r" ? powerRef : undefined} // each eye: the right one first
           value={value}
           required
           onChange={(e) => {

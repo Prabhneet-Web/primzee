@@ -689,6 +689,7 @@ export const AR: Record<string, string> = {
   "Personal data erased. Their orders stay, anonymously.": "تم مسح البيانات الشخصية. تبقى طلباته دون اسم.",
   "Saved addresses": "العناوين المحفوظة",
   "None saved.": "لا يوجد شيء محفوظ.",
+  "{count} saved. Only opticians open prescriptions.": "{count} محفوظة. لا يفتح الوصفات الطبية إلا أخصائيو البصريات.",
   "Saved prescriptions": "الوصفات المحفوظة",
   " · valid until {value}": " · صالحة حتى {value}",
   "Reorder reminders": "تذكيرات إعادة الطلب",
@@ -2090,8 +2091,8 @@ export const AR: Record<string, string> = {
   "Your other devices are signed out; this one stays signed in.":
     "يُسجَّل خروجك من أجهزتك الأخرى، ويبقى هذا الجهاز مسجلاً.",
   "Password changed.": "تم تغيير كلمة المرور.",
-  "Forgot your password? Ask an owner to set a new one for you in People.":
-    "نسيت كلمة المرور؟ اطلب من أحد المالكين تعيين كلمة جديدة لك من قسم الأشخاص.",
+  "Forgot your password? Ask an owner to set a new one for you in Staff.":
+    "نسيت كلمة المرور؟ اطلب من أحد المالكين تعيين كلمة جديدة لك من صفحة الموظفين.",
   "Make one": "أنشئ واحدة",
   "Copy the password": "نسخ كلمة المرور",
   "Password copied.": "تم نسخ كلمة المرور.",
@@ -2738,6 +2739,7 @@ export const AR: Record<string, string> = {
   "All of an order's boxes are packed in one warehouse.": "تُجهّز كل علب الطلب في مستودع واحد.",
   "{warehouse} has {n} of the {quantity} boxes.": "في {warehouse} {n} من أصل {quantity} علب.",
   "Move the rest here with a transfer": "انقل الباقي إلى هنا بعملية نقل",
+  "{shelf} · {quantity_on_hand} there": "{shelf} · {quantity_on_hand} هناك",
   "{shelf} · batch {lot_number} · expires {date} · {quantity_on_hand} there":
     "{shelf} · الدفعة {lot_number} · تنتهي في {date} · {quantity_on_hand} هناك",
   "Orders whose boxes are all in": "الطلبات التي كل علبها في",

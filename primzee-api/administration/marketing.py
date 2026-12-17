@@ -1,5 +1,9 @@
 """PRIMZEE Admin: banners, promotions and their coupon codes (marketing.view / marketing.update)."""
 
+from decimal import Decimal
+from urllib.parse import urlparse
+
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Count, ProtectedError
 from django.shortcuts import get_object_or_404
@@ -24,6 +28,17 @@ def _when_ok(data):
     return data
 
 
+def _uploaded(url: str) -> None:
+    """The shop shows only pictures uploaded to PRIMZEE: the API's /media/, or the CDN in production."""
+    cdn = getattr(default_storage, "custom_domain", None)  # S3 in production; local disk has none
+    u = urlparse(url)
+    here = u.path.startswith("/media/") or bool(cdn and u.hostname == cdn)
+    if url and not (here and (u.scheme in ("http", "https") or url.startswith("/media/"))):
+        raise serializers.ValidationError(
+            _("Upload the picture here: pictures from other websites don't show in the shop.")
+        )
+
+
 class AdminBannerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Banner
@@ -42,6 +57,10 @@ class AdminBannerSerializer(serializers.ModelSerializer):
             "ends_at",
             "is_active",
         ]
+        extra_kwargs = {
+            f: {"validators": [_uploaded]}
+            for f in ("image_url", "image_url_ar", "mobile_image_url", "mobile_image_url_ar")
+        }
 
     def validate_link_url(self, url: str) -> str:
         # Our own pages ("/shop/green") or https links only: no javascript: links on the home page.
@@ -124,8 +143,9 @@ class AdminCouponSerializer(serializers.ModelSerializer):
 
     def validate_coupon_code(self, code: str) -> str:
         code = code.strip().upper()
-        if not code.replace("-", "").isalnum() or len(code) < 4:
-            raise serializers.ValidationError(_("Use 4 to 30 letters, numbers or dashes, e.g. EID25."))
+        # A-Z and 0-9 only: a shopper typing EID25 on an Arabic keyboard sends Arabic digits, made Latin on the way in
+        if not (code.isascii() and code.replace("-", "").isalnum()) or len(code) < 4:
+            raise serializers.ValidationError(_("Use 4 to 30 English letters, numbers or dashes, e.g. EID25."))
         taken = Coupon.objects.filter(coupon_code=code)
         if self.instance:
             taken = taken.exclude(pk=self.instance.pk)
@@ -164,6 +184,7 @@ class AdminPromotionSerializer(serializers.ModelSerializer):
             "personal_codes",
         ]
         read_only_fields = ["created_at"]
+        extra_kwargs = {"discount_value": {"allow_null": True}}  # free delivery is sent with no value: kept as 0
 
     personal_codes = serializers.SerializerMethodField(help_text="Customers' own referral codes on this offer")
 
@@ -190,8 +211,10 @@ class AdminPromotionSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         kind = data.get("promotion_type", getattr(self.instance, "promotion_type", ""))
+        if "discount_value" in data and data["discount_value"] is None:
+            data["discount_value"] = Decimal(0)
         value = data.get("discount_value", getattr(self.instance, "discount_value", 0))
-        if kind == "percentage" and not 0 < value <= 100:
+        if kind == "percentage" and not 1 <= value <= 100:
             raise serializers.ValidationError({"discount_value": _("A percentage from 1 to 100.")})
         if kind in ("fixed_amount", "wallet_credit") and value <= 0:
             raise serializers.ValidationError({"discount_value": _("Enter the amount off in QAR.")})

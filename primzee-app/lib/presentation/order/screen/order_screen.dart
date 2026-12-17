@@ -251,7 +251,7 @@ class OrderScreen extends GetView<OrderController> {
                 if (o['payment_method'] == 'cash_on_delivery' && o['payment_status'] != 'paid' && status != 'cancelled')
                   // What the courier collects: the total less what a gift card and the wallet already paid.
                   NoticeBox(
-                    t('order.codPay', {
+                    t(o['pickup_point'] != null ? 'order.collectPay' : 'order.codPay', {
                       'total': money(less('total', 'gift_card_amount') - (num.tryParse('${o['wallet_amount']}') ?? 0)),
                     }),
                     icon: AppIcons.wallet,

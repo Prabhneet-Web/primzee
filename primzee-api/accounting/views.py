@@ -178,7 +178,7 @@ def integrity_checks(today: dict, unsettled: list, drift: list) -> list[dict]:
         _("The books don't match the shop's records") if off else _("The books match the shop's records"),
         "; ".join(
             _("%(account)s: books %(books)s, records %(records)s")
-            % {"account": books.ACCOUNTS[r["account"]][0], "books": r["books"], "records": r["records"]}
+            % {"account": _(books.ACCOUNTS[r["account"]][0]), "books": r["books"], "records": r["records"]}
             for r in off
         )
         if off

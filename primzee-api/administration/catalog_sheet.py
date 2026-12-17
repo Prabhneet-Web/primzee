@@ -84,7 +84,7 @@ class SheetResult(serializers.Serializer):
 
 def _money(text: str) -> Decimal:
     value = Decimal(text.replace(",", "").replace("QAR", "").strip())
-    if value < 0 or value != value.quantize(Decimal("0.001")):
+    if value < 0 or value != value.quantize(Decimal("0.01")):
         raise InvalidOperation
     return value
 

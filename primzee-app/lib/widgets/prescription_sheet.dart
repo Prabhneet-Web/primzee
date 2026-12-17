@@ -57,12 +57,17 @@ class PrescriptionSheet extends StatelessWidget {
           ),
           OutlinedButton(
             onPressed: () async {
+              final now = DateTime.now();
+              final last = now.add(const Duration(days: 365 * 5));
+              final saved = DateTime.tryParse(controller.expires.value ?? '');
               final picked = await showDatePicker(
                 context: context,
-                firstDate: DateTime.now(),
-                lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
-                initialDate:
-                    DateTime.tryParse(controller.expires.value ?? '') ?? DateTime.now().add(const Duration(days: 365)),
+                firstDate: now,
+                lastDate: last,
+                // An expired date (or one past the picker's end) opens on the usual year ahead: the picker throws otherwise.
+                initialDate: saved == null || saved.isBefore(now) || saved.isAfter(last)
+                    ? now.add(const Duration(days: 365))
+                    : saved,
               );
               if (picked != null) controller.expires.value = picked.toIso8601String().substring(0, 10);
             },

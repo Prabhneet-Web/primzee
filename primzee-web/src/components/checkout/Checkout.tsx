@@ -114,10 +114,10 @@ export function Checkout({
       : "card",
   );
   const [hadDraft] = useState(() => typeof window !== "undefined" && Object.keys(draft.get()).length > 0);
-  const [values, setValues] = useState<Values>(() => ({
-    city: "Doha",
-    ...(typeof window === "undefined" ? {} : draft.get()),
-  }));
+  const [values, setValues] = useState<Values>(() => {
+    const start = { city: "Doha", ...(typeof window === "undefined" ? {} : draft.get()) };
+    return me ? fromMe(me)(start) : start; // signed in already (from the bag): the number they verified
+  });
   const [errors, setErrors] = useState<Values>({});
   const [summary, setSummary] = useState("");
   const [requote, setRequote] = useState(0); // bumped after a refused order: totals, stock and options fresh again
@@ -874,7 +874,11 @@ export function Checkout({
                 forOrder
                 failed={d.bag.failed}
                 defaultPhone={values.phone_number}
-                onDone={() => setErrors((x) => ({ ...x, phone_number: "" }))}
+                onDone={() => {
+                  setErrors((x) => ({ ...x, phone_number: "" }));
+                  // This panel goes once verified: keyboards carry on from the next stop, not the top of the page.
+                  form.current?.querySelector<HTMLElement>("details.more > summary")?.focus();
+                }}
               />
             </div>
           )}

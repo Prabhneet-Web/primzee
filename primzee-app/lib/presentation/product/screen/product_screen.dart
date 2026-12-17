@@ -13,6 +13,7 @@ import 'package:primzee/utils/app_radius.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/app_routes.dart';
+import 'package:primzee/utils/scaling_utility.dart';
 import 'package:primzee/utils/delivery.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/buy_bar.dart';
@@ -51,9 +52,23 @@ class ProductScreen extends GetView<ProductController> {
       if (p == null) {
         return Scaffold(
           appBar: AppBar(),
-          body: controller.failed.value
-              ? LoadFailed(onRetry: controller.load)
-              : const Center(child: CircularProgressIndicator(strokeWidth: 1.5)),
+          body: !controller.failed.value
+              ? const Center(child: CircularProgressIndicator(strokeWidth: 1.5))
+              : controller.gone.value
+              ? Center(
+                  child: Padding(
+                    padding: scale.getPadding(all: AppSpace.screen),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: AppSpace.md,
+                      children: [
+                        Text(t('pdp.notFound'), style: context.text.bodyLarge, textAlign: TextAlign.center),
+                        OutlinedButton(onPressed: () => AppRoutes.openShop(null), child: Text(caps(t('notFound.cta')))),
+                      ],
+                    ),
+                  ),
+                )
+              : LoadFailed(onRetry: controller.load),
         );
       }
       final v = controller.variant, config = ConfigService.to.config;

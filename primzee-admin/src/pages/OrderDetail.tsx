@@ -659,12 +659,18 @@ function PackDrawer({ order, act, onClose }: { order: Order; act: Act; onClose: 
                         }
                         options={lots.map((l) => ({
                           value: l.id,
-                          label: t("{shelf} · batch {lot_number} · expires {date} · {quantity_on_hand} there", {
-                            shelf: shelfName(l.shelf_code),
-                            lot_number: l.lot_number,
-                            date: day(l.expiry_date),
-                            quantity_on_hand: l.quantity_on_hand,
-                          }),
+                          label:
+                            l.lot_number === "NO-BATCH" // kept without a batch number (lashes, frames)
+                              ? t("{shelf} · {quantity_on_hand} there", {
+                                  shelf: shelfName(l.shelf_code),
+                                  quantity_on_hand: l.quantity_on_hand,
+                                })
+                              : t("{shelf} · batch {lot_number} · expires {date} · {quantity_on_hand} there", {
+                                  shelf: shelfName(l.shelf_code),
+                                  lot_number: l.lot_number,
+                                  date: day(l.expiry_date),
+                                  quantity_on_hand: l.quantity_on_hand,
+                                }),
                         }))}
                       />
                       <InputNumber

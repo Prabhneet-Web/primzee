@@ -108,7 +108,7 @@ export function Login() {
           </Button>
         </Form>
         <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0, fontSize: 12 }}>
-          {t("Forgot your password? Ask an owner to set a new one for you in People.")}{" "}
+          {t("Forgot your password? Ask an owner to set a new one for you in Staff.")}{" "}
           {t("Sign-in locks for 15 minutes after repeated failures.")}
         </Typography.Paragraph>
       </Card>

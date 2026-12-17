@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
@@ -15,9 +14,27 @@ import { useShop } from "@/components/providers";
 import { SignIn, useSignInWays } from "@/components/SignIn";
 import { Crumbs, EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
+import type { components } from "@/lib/api-schema";
 import { client, messageOf, type ApiError, type Order } from "@/lib/client";
 import { itemLabel, money, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
+
+type LensesInput = components["schemas"]["LensesInputRequest"];
+
+/** The order's lines as the bag takes them: glasses with the same lenses and prescription, not a bare frame. */
+const again = (order: Order) =>
+  order.items.map(({ sku_code, quantity, lenses: l }) => ({
+    sku_code,
+    quantity,
+    ...(l && {
+      lenses: {
+        use: l.use as LensesInput["use"],
+        package_id: l.package_id,
+        extra_ids: l.extra_ids,
+        prescription_id: l.prescription_id ?? 0, // deleted since: the bag asks to choose a prescription
+      },
+    }),
+  }));
 
 export type OrderStrings = Pick<
   Dictionary,
@@ -73,7 +90,6 @@ export function OrderView({
   codUpTo?: number | null;
   confirmation?: boolean;
 }) {
-  const router = useRouter();
   const { add, me, wallet } = useCommerce();
   const cancelDialog = useRef<HTMLDialogElement>(null);
   const ways = useSignInWays(d.account, lang);
@@ -83,6 +99,7 @@ export function OrderView({
   const [returning, setReturning] = useState(false);
   const [refundTo, setRefundTo] = useState<"original" | "wallet">("original");
   const [returnError, setReturnError] = useState("");
+  const [sendingReturn, setSendingReturn] = useState(false);
   const [reason, setReason] = useState(""); // damaged or wrong: a photo to staff instead of a return
   const [bankErrors, setBankErrors] = useState<Record<string, string>>({});
   // Still unpaid once the wait for the gateway is over: the payment page was most likely closed (offer to pay).
@@ -222,6 +239,7 @@ export function OrderView({
       return;
     }
     setReturnError("");
+    setSendingReturn(true); // a double click would ask twice
     const { data, error } = await client.POST("/api/v1/store/orders/{order_number}/returns", {
       params: { path: { order_number: number } },
       headers,
@@ -235,6 +253,7 @@ export function OrderView({
         refund_iban: String(f.get("refund_iban") ?? ""),
       },
     });
+    setSendingReturn(false);
     if (data) {
       setReturning(false);
       setBankErrors({});
@@ -487,7 +506,7 @@ export function OrderView({
           )}
           {order.payment_method === "cash_on_delivery" && order.payment_status !== "paid" && (
             <p className="notice">
-              {t(o.codPay, {
+              {t(order.pickup_point ? o.collectPay : o.codPay, {
                 // What the courier collects: the total less what a gift card and the wallet already paid.
                 total: money(Number(order.total) - Number(order.gift_card_amount) - Number(order.wallet_amount), lang),
               })}
@@ -536,24 +555,27 @@ export function OrderView({
           )}
           <div className="stack">
             {/* The card was refused: many here would rather pay the courier. The same boxes go back in the bag and
-                checkout opens with cash on delivery chosen (the order total must be within the limit). */}
-            {order.order_status === "payment_failed" && codUpTo != null && Number(order.total) <= codUpTo && (
-              <button
-                type="button"
-                className="btn btn--block"
-                onClick={async () => {
-                  if (await add(order.items.map((i) => ({ sku_code: i.sku_code, quantity: i.quantity }))))
-                    router.push(`/${lang}/checkout?pay=cash_on_delivery`);
-                }}
-              >
-                {o.payOnDelivery}
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn--block"
-              onClick={() => add(order.items.map((i) => ({ sku_code: i.sku_code, quantity: i.quantity })))}
-            >
+                checkout opens with cash on delivery chosen (the order total must be within the limit). Not for
+                prescription glasses: made for one person, they're paid online. */}
+            {order.order_status === "payment_failed" &&
+              codUpTo != null &&
+              Number(order.total) <= codUpTo &&
+              !order.items.some((i) => i.lenses) && (
+                <button
+                  type="button"
+                  className="btn btn--block"
+                  onClick={async () => {
+                    // A fresh page, not router.push: checkout reads ?pay= on its first render, and the bag drawer
+                    // add() opened doesn't come along.
+                    if (!(await add(again(order)))) return;
+                    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- on purpose, above
+                    location.assign(`/${lang}/checkout?pay=cash_on_delivery`);
+                  }}
+                >
+                  {o.payOnDelivery}
+                </button>
+              )}
+            <button type="button" className="btn btn--block" onClick={() => add(again(order))}>
               <Icon name="bag" size={16} /> {o.buyAgain}
             </button>
             <button type="button" className="btn btn--ghost btn--block" onClick={() => print()}>
@@ -715,7 +737,7 @@ export function OrderView({
                     <input type="checkbox" name="unopened" required />{" "}
                     <span>{onlyLenses ? o.returnUnopened : o.returnReady}</span>
                   </label>
-                  <button className="btn" type="submit">
+                  <button className="btn" type="submit" disabled={sendingReturn} aria-busy={sendingReturn}>
                     {o.returnSend}
                   </button>
                 </>

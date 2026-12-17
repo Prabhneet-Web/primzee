@@ -236,6 +236,24 @@ def test_an_expired_prescription_stops_checkout_with_the_reason(frame, lenses):
 # ------------------------------------------------------------------ the optician, the lab, the quality check
 
 
+def test_buy_again_puts_the_same_pair_back_lenses_and_all(frame, lenses):
+    """BUG-WEB-03: Buy again (and Pay on delivery instead) put the frame back alone: the order gave no lens ids."""
+    _user, client = shopper()
+    rx = saved(client)
+    token = with_lenses(client, rx["id"], lenses["clear"], [lenses["blue"]]).json()["cart_token"]
+    (item,) = place(client, token).json()["items"]
+    ordered = item["lenses"]
+    again = {k: ordered[k] for k in ("use", "package_id", "extra_ids", "prescription_id")}
+    bag = client.post(
+        f"{STORE}/cart/items",
+        {"items": [{"sku_code": item["sku_code"], "quantity": 1, "lenses": again}]},
+        format="json",
+    )
+    assert bag.status_code == 201, bag.json()
+    (line,) = bag.json()["lines"]
+    assert line["unit_price"] == item["unit_price"] and line["lenses"]["extras"] == ordered["extras"]
+
+
 def test_checked_made_inspected_then_packed_shipped_and_only_faulty_ones_come_back(
     owner, frame, lenses, lab, django_capture_on_commit_callbacks
 ):

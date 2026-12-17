@@ -267,7 +267,7 @@ const RX = [
 ] as const;
 const EDITABLE = ["check", "question", "approved"];
 
-/** The form's values as the API takes them: empty numbers are null, an empty BASE is "". */
+/** The form's values as the API takes them: empty numbers are null, empty text (a BASE, a name) is "". */
 function toBody(v: Body): Body {
   const out: Record<string, unknown> = {};
   for (const [k, value] of Object.entries(v)) {
@@ -275,7 +275,7 @@ function toBody(v: Body): Body {
       out[k] = Object.fromEntries(
         Object.entries((value ?? {}) as Record<string, unknown>).map(([m, n]) => [m, n === "" ? null : (n ?? null)]),
       );
-    } else if (k.endsWith("_base")) out[k] = value ?? "";
+    } else if (k.endsWith("_base") || k.endsWith("_name")) out[k] = value ?? "";
     else if (k === "issued_on" || k === "expires_on")
       out[k] = value ? dayjs(value as string).format("YYYY-MM-DD") : null;
     else out[k] = value === "" ? null : (value ?? null);
@@ -369,7 +369,13 @@ export function GlassesJob() {
   const cell = (name: (typeof RX)[number], kind: "power" | "axis" | "base", label: string) =>
     kind === "base" ? (
       <Form.Item name={name} noStyle>
-        <Select allowClear options={BASES} aria-label={label} disabled={!editable} style={{ minWidth: 90 }} />
+        <Select
+          allowClear
+          options={BASES}
+          aria-label={label}
+          disabled={!editable}
+          style={{ width: "100%", minWidth: 72 }}
+        />
       </Form.Item>
     ) : (
       <Form.Item name={name} noStyle>
@@ -381,7 +387,7 @@ export function GlassesJob() {
           precision={kind === "axis" ? 0 : 2}
           min={kind === "axis" ? "0" : "-20"}
           max={kind === "axis" ? "180" : "20"}
-          style={{ width: "100%", minWidth: 84 }}
+          style={{ width: "100%", minWidth: 72 }}
           className="ltr"
         />
       </Form.Item>
@@ -513,27 +519,30 @@ export function GlassesJob() {
                     )
                   }
                 >
-                  <fieldset className="rx-grid">
-                    <legend className="sr-only">{t("Prescription")}</legend>
-                    <span />
-                    <span>{t("SPH")}</span>
-                    <span>{t("CYL")}</span>
-                    <span>{t("AXIS")}</span>
-                    <span>{t("ADD")}</span>
-                    <span>{t("Prism")}</span>
-                    <span>{t("Base")}</span>
-                    {SIDES.map(([side, label]) => (
-                      <div key={side} className="rx-grid__row">
-                        <strong>{label}</strong>
-                        {cell(`${side}_sphere`, "power", `${label} ${t("SPH")}`)}
-                        {cell(`${side}_cylinder`, "power", `${label} ${t("CYL")}`)}
-                        {cell(`${side}_axis`, "axis", `${label} ${t("AXIS")}`)}
-                        {cell(`${side}_add`, "power", `${label} ${t("ADD")}`)}
-                        {cell(`${side}_prism`, "power", `${label} ${t("Prism")}`)}
-                        {cell(`${side}_base`, "base", `${label} ${t("Base")}`)}
-                      </div>
-                    ))}
-                  </fieldset>
+                  {/* tabIndex: on a phone the grid scrolls sideways, and keyboards must reach that too */}
+                  <section style={{ overflowX: "auto" }} tabIndex={0} aria-label={t("Prescription")}>
+                    <fieldset className="rx-grid">
+                      <legend className="sr-only">{t("Prescription")}</legend>
+                      <span />
+                      <span>{t("SPH")}</span>
+                      <span>{t("CYL")}</span>
+                      <span>{t("AXIS")}</span>
+                      <span>{t("ADD")}</span>
+                      <span>{t("Prism")}</span>
+                      <span>{t("Base")}</span>
+                      {SIDES.map(([side, label]) => (
+                        <div key={side} className="rx-grid__row">
+                          <strong>{label}</strong>
+                          {cell(`${side}_sphere`, "power", `${label} ${t("SPH")}`)}
+                          {cell(`${side}_cylinder`, "power", `${label} ${t("CYL")}`)}
+                          {cell(`${side}_axis`, "axis", `${label} ${t("AXIS")}`)}
+                          {cell(`${side}_add`, "power", `${label} ${t("ADD")}`)}
+                          {cell(`${side}_prism`, "power", `${label} ${t("Prism")}`)}
+                          {cell(`${side}_base`, "base", `${label} ${t("Base")}`)}
+                        </div>
+                      ))}
+                    </fieldset>
+                  </section>
                   <Flex wrap gap={16} align="end" style={{ marginTop: 16 }}>
                     <Form.Item label={t("Pupillary distance (PD)")} style={{ margin: 0 }}>
                       <Segmented
@@ -565,22 +574,22 @@ export function GlassesJob() {
                     )}
                   </Flex>
                   <Row gutter={16} style={{ marginTop: 16 }}>
-                    <Col xs={24} md={8}>
+                    <Col xs={24} md={6}>
                       <Form.Item name="wearer_name" label={t("Who it's for")}>
                         <Input maxLength={60} disabled={!editable} />
                       </Form.Item>
                     </Col>
-                    <Col xs={24} md={8}>
+                    <Col xs={24} md={6}>
                       <Form.Item name="prescriber_name" label={t("Prescribed by")}>
                         <Input maxLength={120} disabled={!editable} />
                       </Form.Item>
                     </Col>
-                    <Col xs={12} md={4}>
+                    <Col xs={12} md={6}>
                       <Form.Item name="issued_on" label={t("Eye test")}>
                         <DatePicker disabled={!editable} style={{ width: "100%" }} />
                       </Form.Item>
                     </Col>
-                    <Col xs={12} md={4}>
+                    <Col xs={12} md={6}>
                       <Form.Item name="expires_on" label={t("Valid until")}>
                         <DatePicker disabled={!editable} style={{ width: "100%" }} />
                       </Form.Item>
@@ -634,7 +643,11 @@ export function GlassesJob() {
                   />
                 </Card>
                 <Card title={t("Frame")}>
-                  <Descriptions size="small" column={1} items={frame.map(([label, v]) => ({ label, children: v }))} />
+                  <Descriptions
+                    size="small"
+                    column={1}
+                    items={frame.map(([label, v]) => ({ label, children: <bdi dir="ltr">{v}</bdi> }))}
+                  />
                 </Card>
                 <Card title={t("Customer")}>
                   <Flex vertical gap={4}>
@@ -751,7 +764,7 @@ function SendDialog({
     <Modal
       open
       title={t("Send to the lab")}
-      okText={t("Sent")}
+      okText={t("Send")}
       okButtonProps={{ disabled: !labId, loading: busy }}
       onOk={() => onSend({ laboratory_id: labId, lab_reference: reference.trim(), due_on: due?.format("YYYY-MM-DD") })}
       onCancel={onClose}
@@ -923,9 +936,12 @@ function WorkOrder({ job }: { job: Job }) {
         {job.quantity > 1 ? ` · ×${job.quantity}` : ""}
       </p>
       <p>
-        {sizesOf(job)
-          .map(([label, v]) => `${label}: ${v}`)
-          .join(" · ")}
+        {sizesOf(job).map(([label, v], i) => (
+          <span key={label}>
+            {i > 0 && " · "}
+            {label}: <bdi dir="ltr">{v}</bdi>
+          </span>
+        ))}
       </p>
       {job.remakes > 0 && (
         <p>

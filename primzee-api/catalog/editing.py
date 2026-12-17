@@ -80,6 +80,8 @@ def _value(attribute: Attribute, raw: Any) -> dict[str, Any]:
             number = Decimal("NaN")
         if not number.is_finite() or abs(number) >= 10**7:
             raise _invalid(code, _("%(name)s must be a number.") % name)
+        if code == "rx_max_power" and not (Decimal("0.25") <= number <= 20 and number % Decimal("0.25") == 0):
+            raise _invalid(code, _("%(name)s is a power from 0.25 to 20.00, in steps of 0.25.") % name)
         return {"value_number": number}
     if attribute.data_type == "boolean":
         return {"value_boolean": raw in (True, "true")}

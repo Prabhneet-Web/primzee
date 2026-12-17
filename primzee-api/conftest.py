@@ -23,6 +23,7 @@ def _isolated_cache(settings):
 def _plain_http(settings):
     """The test client speaks plain http; in production TLS ends at the proxy. Every other production setting stays."""
     settings.SECURE_SSL_REDIRECT = False
+    settings.WEB_REVALIDATE_URL = ""  # no real call to a website from .env (the content tests set their own)
 
 
 @pytest.fixture(autouse=True)

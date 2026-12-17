@@ -187,11 +187,18 @@ def _consume_code(phone: str, code: str, purpose: str) -> None:
     raise ApiError(error, message, http_status, fields={"code": [error]})
 
 
+def _site_language() -> str:
+    """A new account's message language: the site's language it signed up on (WhatsApp and email follow it)."""
+    return "ar" if get_language() == "ar" else "en"
+
+
 def verify_otp(phone: str, code: str) -> User:
     """Phone sign-in: the account is found or created by the verified number."""
     _consume_code(phone, code, OtpChallenge.Purpose.LOGIN)
     now = timezone.now()
-    user = User.objects.filter(phone_number=phone).first() or User.objects.create_user(phone_number=phone)
+    user = User.objects.filter(phone_number=phone).first() or User.objects.create_user(
+        phone_number=phone, preferred_language=_site_language()
+    )
     _check_active(user)
     user.phone_verified_at = user.phone_verified_at or now
     user.last_login = now
@@ -235,15 +242,24 @@ def staff_login(email: str, password: str, code: str = "") -> User:
     a wrong code counts towards the lockout like a wrong password."""
     email = email.strip().lower()
     failures_key = f"staff-login-failures:{email}"
-    if cache.get(failures_key, 0) >= settings.STAFF_LOGIN_MAX_FAILURES:
-        raise ApiError("too_many_attempts", _("Too many failed sign-ins. Try again in 15 minutes."), 429)
+    locked = cache.get(failures_key, 0) >= settings.STAFF_LOGIN_MAX_FAILURES
     user = authenticate(username=email, password=password)
-    if user is None or not user.is_staff:
+    if locked:
+        # Anyone's wrong guesses lock the email, but not its owner: with two-step sign-in on, the right password and a
+        # fresh code still open it. Wrong codes here have a small limit of their own, so codes can't be guessed.
+        codes_key = f"staff-login-locked-codes:{email}"
+        tries = cache.get(codes_key, 0)
+        if not (user and user.is_staff and user.totp_enabled_at and code.strip() and tries < 5):
+            raise ApiError("too_many_attempts", _("Too many failed sign-ins. Try again in 15 minutes."), 429)
+        if not use_two_step_code(user, code):
+            cache.set(codes_key, tries + 1, timeout=int(settings.STAFF_LOGIN_LOCKOUT.total_seconds()))
+            raise ApiError("too_many_attempts", _("Too many failed sign-ins. Try again in 15 minutes."), 429)
+    elif user is None or not user.is_staff:
         cache.set(
             failures_key, cache.get(failures_key, 0) + 1, timeout=int(settings.STAFF_LOGIN_LOCKOUT.total_seconds())
         )
         raise ApiError("invalid_credentials", _("Email or password is incorrect."), 401)
-    if user.totp_enabled_at:
+    elif user.totp_enabled_at:
         if not code.strip():
             raise ApiError("two_step_needed", _("Enter the 6-digit code from your authenticator app."), 401)
         if not use_two_step_code(user, code):
@@ -360,7 +376,7 @@ def social_user(provider: str, claims: dict, first_name: str = "", last_name: st
                     _("Allow PRIMZEE to see your email when you sign in, or sign in with your phone number."),
                 )
             user = User.objects.filter(email=email).first() or User.objects.create_user(
-                email=email, first_name=first_name[:80], last_name=last_name[:80]
+                email=email, first_name=first_name[:80], last_name=last_name[:80], preferred_language=_site_language()
             )
             if user.is_staff:  # staff sign in to PRIMZEE Admin with email and password, never via a shopper login
                 raise ApiError(

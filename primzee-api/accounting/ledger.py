@@ -25,21 +25,23 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 from django.utils.timezone import localdate
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_noop
 
 ZERO = Decimal("0")
 TOUCH = Decimal("0.001")
 
 # code: (name, type). Types: asset, liability, equity, income, contra (reduces income), cost, expense.
+# gettext_noop: the four the self-check names in a sentence (accounting/views.py); CSVs stay in English.
 ACCOUNTS: dict[str, tuple[str, str]] = {
     "1000": ("Bank", "asset"),
     "1010": ("Cash on hand", "asset"),
     "1100": ("Payment gateway (not yet paid out)", "asset"),
-    "1110": ("Cash with couriers", "asset"),
-    "1200": ("Stock at cost", "asset"),
+    "1110": (gettext_noop("Cash with couriers"), "asset"),
+    "1200": (gettext_noop("Stock at cost"), "asset"),
     "1250": ("Stock costs to spread", "asset"),
     "2000": ("Customer payments in advance", "liability"),
-    "2100": ("Gift cards outstanding", "liability"),
-    "2200": ("Wallet balances", "liability"),
+    "2100": (gettext_noop("Gift cards outstanding"), "liability"),
+    "2200": (gettext_noop("Wallet balances"), "liability"),
     "2300": ("Tax payable", "liability"),
     "2500": ("Owed to suppliers", "liability"),
     "3000": ("Owner's money", "equity"),

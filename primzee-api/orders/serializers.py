@@ -20,6 +20,8 @@ class OrderLensesSerializer(serializers.Serializer):
 
     job_id = serializers.IntegerField(source="pk")
     use = serializers.CharField(source="lens_use")
+    package_id = serializers.IntegerField(help_text="With extra_ids and prescription_id: Buy again adds the same pair")
+    extra_ids = serializers.SerializerMethodField()
     package_name = serializers.SerializerMethodField()
     lens_index = serializers.DecimalField(max_digits=3, decimal_places=2)
     material = serializers.CharField()
@@ -37,6 +39,9 @@ class OrderLensesSerializer(serializers.Serializer):
     def get_package_name(self, job) -> str:
         return localized(job, "package_name")
 
+    def get_extra_ids(self, job) -> list[int]:
+        return [e["id"] for e in job.extras]
+
     def get_extras(self, job) -> list[str]:
         ar = get_language() == "ar"
         return [(e.get("name_ar") if ar else "") or e["name"] for e in job.extras]
@@ -45,8 +50,8 @@ class OrderLensesSerializer(serializers.Serializer):
 class OrderItemSerializer(serializers.Serializer):
     line_key = serializers.CharField(help_text="Names the line in a return")
     sku_code = serializers.CharField()
-    product_name = serializers.CharField()
-    variant_name = serializers.CharField()
+    product_name = serializers.SerializerMethodField()
+    variant_name = serializers.SerializerMethodField()
     quantity = serializers.IntegerField()
     unit_price = serializers.DecimalField(source="unit_price_amount", max_digits=12, decimal_places=3)
     discount = serializers.DecimalField(source="discount_amount", max_digits=12, decimal_places=3)
@@ -66,6 +71,13 @@ class OrderItemSerializer(serializers.Serializer):
     @extend_schema_field(OrderLensesSerializer(allow_null=True))
     def get_lenses(self, item) -> dict | None:
         return OrderLensesSerializer(item.lab_job).data if hasattr(item, "lab_job") else None
+
+    # The names at purchase are English; in Arabic, the catalogue's Arabic name (as the bag showed it).
+    def get_product_name(self, item) -> str:
+        return (get_language() == "ar" and item.sku.variant.product.product_name_ar) or item.product_name
+
+    def get_variant_name(self, item) -> str:
+        return (get_language() == "ar" and item.sku.variant.variant_name_ar) or item.variant_name
 
     def get_reviewed(self, item) -> bool:
         return item.sku.variant.product_id in self.context.get("reviewed", ())

@@ -154,7 +154,11 @@ class CustomerWalletView(StaffView):
         v = data.validated_data
         if v["amount"] > 0:
             closed(user)
-        if v["amount"] > 0 and needs_second_person(v["amount"]):
+        # Credit split into small pieces still adds up: what this customer was given in the last day counts too.
+        today = WalletLot.objects.filter(
+            user=user, source="goodwill", created_at__gte=timezone.now() - timedelta(days=1)
+        ).aggregate(n=Sum("initial_amount"))["n"] or Decimal(0)
+        if v["amount"] > 0 and needs_second_person(v["amount"] + today):
             asked = CreditRequest.objects.create(
                 user=user, amount=v["amount"], note=v["note"], expires_on=v.get("expires_on"), requested_by=request.user
             )

@@ -546,6 +546,7 @@
       "partially_returned": "Partly returned"
     },
     "codPay": "Pay {total} on delivery",
+    "collectPay": "Pay {total} when you collect",
     "tracking": "Tracking",
     "trackWith": "{carrier} tracking {number}",
     "carriers": {
@@ -688,6 +689,7 @@
     "download": "Download my data",
     "delete": "Delete my account",
     "deleteConfirm": "Delete your account? Your past orders stay in our accounts with the name, delivery address and order mobile on them. Everything else goes: email, saved addresses, prescriptions, map pins and the recipient's mobile. This can't be undone.",
+    "deleteWallet": "The {amount} in your wallet goes too: it can't be paid back.",
     "deleted": "Your account has been deleted.",
     "addAddress": "Add address",
     "default": "Default",

@@ -22,6 +22,7 @@ from administration.warehouses import per_row
 from catalog.models import ProductAttributeValue, SkuAttributeValue
 from catalog.serializers import attribute_value
 from core.errors import ApiError
+from core.parsers import whole_dirhams
 from identity.account import RxChecks, prescription_file_response, rx_errors
 from identity.models import RX_FIELDS
 from optical import services
@@ -55,7 +56,7 @@ class LensExtraAdminSerializer(serializers.ModelSerializer):
             "sort_order",
             "is_active",
         ]
-        extra_kwargs = {"price_amount": {"min_value": Decimal(0)}}
+        extra_kwargs = {"price_amount": {"min_value": Decimal(0), "validators": [whole_dirhams]}}
 
 
 def _quarter(value, message: str):
@@ -106,8 +107,8 @@ class LensPackageAdminSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {
             "lens_index": {"min_value": Decimal("1.4"), "max_value": Decimal("1.9")},
-            "price_amount": {"min_value": Decimal(0)},
-            "cost_amount": {"min_value": Decimal(0)},
+            "price_amount": {"min_value": Decimal(0), "validators": [whole_dirhams]},
+            "cost_amount": {"min_value": Decimal(0), "validators": [whole_dirhams]},
             "sphere_min": {"min_value": Decimal(-20), "max_value": Decimal(20)},
             "sphere_max": {"min_value": Decimal(-20), "max_value": Decimal(20)},
             "cylinder_max": {"min_value": Decimal(0), "max_value": Decimal(10)},

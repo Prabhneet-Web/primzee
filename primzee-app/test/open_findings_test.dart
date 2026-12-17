@@ -67,7 +67,7 @@ void main() {
     });
     Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false));
     await tester.pumpAndSettle();
-    expect(find.text("We'll collect the boxes on 10 Dec 2026."), findsOneWidget);
+    expect(find.text("We'll collect your return on 10 Dec 2026."), findsOneWidget);
     expect(find.textContaining('Arrives by'), findsNothing, reason: 'delivered: no promise left to keep');
   });
 

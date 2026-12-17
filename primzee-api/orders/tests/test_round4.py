@@ -326,7 +326,7 @@ def test_r4_pm_12_the_dark_eyes_caption_follows_the_photo(api):
 
 def test_r4_pm_13_app_welcome_slides_need_the_arabic_headline():
     admin = staff("super_admin")
-    slide = {"placement_code": "app_welcome", "banner_title": "Hello", "image_url": "https://cdn.primzee.com/s.jpg"}
+    slide = {"placement_code": "app_welcome", "banner_title": "Hello", "image_url": "http://testserver/media/s.jpg"}
     refused = admin.post(f"{ADMIN}/banners", slide, format="json")
     assert refused.status_code == 400 and "banner_title_ar" in refused.json()["error"]["field_messages"]
     assert admin.post(f"{ADMIN}/banners", {**slide, "banner_title_ar": "أهلاً"}, format="json").status_code == 201

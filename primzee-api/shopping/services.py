@@ -9,6 +9,7 @@ from django.utils.translation import gettext as _
 
 from catalog.models import Sku
 from core.errors import ApiError
+from identity.services import latin_digits
 from inventory import services as stock
 from shopping.models import Cart, CartItem, Coupon
 
@@ -213,7 +214,9 @@ def set_coupon(cart: Cart, code: str | None, user=None) -> None:
     if code is None:
         cart.coupon = None
     else:
-        coupon = Coupon.objects.select_related("promotion").filter(Q(coupon_code=code.strip().upper())).first()
+        coupon = (
+            Coupon.objects.select_related("promotion").filter(Q(coupon_code=latin_digits(code).strip().upper())).first()
+        )
         if coupon is None:
             raise ApiError(
                 "invalid_coupon",

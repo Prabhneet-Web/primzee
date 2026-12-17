@@ -355,3 +355,11 @@ def test_a_fixed_dev_code_works_only_locally(settings):
     assert api.post("/api/v1/auth/otp/request", {"phone_number": "+974 5555 0000"}, format="json").status_code == 503
     challenge = OtpChallenge.objects.filter(destination="+97455550000").get()
     assert challenge.code_hash != services._code_hash("+97455550000", "123456")
+
+
+def test_an_account_made_on_the_arabic_site_gets_its_messages_in_arabic(api, whatsapp):
+    """BUG-WEB-20: everyone started with English, so WhatsApp reminders went to Arabic shoppers in English."""
+    assert api.post("/api/v1/auth/otp/request", PHONE, format="json", HTTP_ACCEPT_LANGUAGE="ar").status_code == 202
+    code = {**PHONE, "code": whatsapp[-1][1]}
+    assert api.post("/api/v1/auth/otp/verify", code, format="json", HTTP_ACCEPT_LANGUAGE="ar").status_code == 200
+    assert User.objects.get(phone_number="+97455551234").preferred_language == "ar"

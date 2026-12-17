@@ -36,7 +36,10 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<"/[lang]/p/[slug]">): Promise<Metadata> {
   const [{ slug }, lang] = await Promise.all([params, getLocale()]);
   const product = await getProduct(lang, slug);
-  if (!product) return { title: (await getOffMessage(lang, { product: slug })) || undefined, robots: { index: false } };
+  if (!product) {
+    const title = (await getOffMessage(lang, { product: slug })) || (await getDictionary()).notFound.eyebrow;
+    return { title, robots: { index: false } };
+  }
   const image = product.media.find((m) => m.media_role === "packshot") ?? product.media[0];
   return {
     title: `${product.brand_name} ${product.product_name}`,

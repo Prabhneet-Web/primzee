@@ -132,7 +132,8 @@ class GiftCardsController extends GetxController {
         status.value = Map<String, dynamic>.from(
           await ApiService.to.get('/api/v1/store/gift-cards/purchases/$token') as Map,
         );
-        if (status.value!['card_status'] != 'pending_payment') break;
+        // Declined: still pending_payment, but nothing more is coming (the screen then says it didn't go through).
+        if (status.value!['card_status'] != 'pending_payment' || status.value!['failed'] == true) break;
       } catch (_) {
         // keep waiting
       }

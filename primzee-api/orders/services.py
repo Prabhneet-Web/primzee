@@ -19,7 +19,7 @@ from optical.models import MAKING
 from optical.services import close_jobs, line_problem, open_job
 from orders.models import CouponRedemption, Order, OrderAddress, OrderItem, OrderStatusHistory
 from payments.models import Payment
-from shopping.models import Cart
+from shopping.models import Cart, Coupon
 from shopping.pricing import quote
 from shopping.serializers import cart_items
 
@@ -144,15 +144,19 @@ def place_order(
 
     with transaction.atomic():
         cart = Cart.objects.select_for_update().get(pk=cart.pk)
+        if cart.coupon_id:  # two bags using a code at once take turns, so its limits are counted one after the other
+            Coupon.objects.select_for_update().filter(pk=cart.coupon_id).first()
         items = list(cart_items(cart))
         if not items:
             raise ApiError("empty_cart", _("Your bag is empty. Add something to continue."))
         gone = next((i for i in items if not sellable(i.sku)), None)
         if gone:  # switched off or archived by staff since it went in the bag
+            name = (
+                f"{localized(gone.sku.variant.product, 'product_name')} {localized(gone.sku.variant, 'variant_name')}"
+            )
             raise ApiError(
                 "sku_unavailable",
-                _("%(name)s is no longer available. Remove it from your bag to continue.")
-                % {"name": localized(gone.sku.variant, "variant_name")},
+                _("%(name)s is no longer available. Remove it from your bag to continue.") % {"name": name},
                 409,
                 fields={"sku_code": ["unavailable"]},
             )
@@ -198,7 +202,7 @@ def place_order(
             )
         stored = priced.gift_card_amount + priced.wallet_amount  # paid from a gift card and/or the wallet
         due = priced.total - stored  # what's left for the card or cash
-        covered = stored > 0 and due == 0  # nothing else to pay
+        covered = due == 0  # nothing else to pay: a gift card, the wallet or a 100% code paid it all
         # Both what's left to pay and the total: with the wallet or a gift card paying it all, "0 to pay" hid a
         # changed price or a dropped code (round 4).
         same = lambda a, b: money(a, priced.currency) == money(b, priced.currency)  # noqa: E731
@@ -334,7 +338,7 @@ def place_order(
         if user and marketing_opt_in and not user.marketing_opt_in_at:
             user.marketing_opt_in_at = timezone.now()
             user.save(update_fields=["marketing_opt_in_at", "updated_at"])
-        if covered:  # the gift card paid it all: no payment page, the order goes straight to packing
+        if covered:  # no payment page: the order goes straight to packing
             mark_paid(order)
         cart.cart_status = "converted"
         cart.save(update_fields=["cart_status", "updated_at"])
@@ -399,9 +403,11 @@ def cancel(order: Order, *, by=None, reason: str = "", refund_to: str = "origina
     """Shoppers cancel before packing; staff any time before delivery. Stock goes back; a paid order gets a refund."""
     from payments.models import Refund
 
-    if by is not None and not by.is_staff and not shopper_can_cancel(order):
-        raise not_cancellable(order)
     with transaction.atomic():
+        # Two taps at once: the second waits here, then finds the order already cancelled (one refund, not two).
+        order.refresh_from_db(from_queryset=Order.objects.select_for_update())
+        if by is not None and not by.is_staff and not shopper_can_cancel(order):
+            raise not_cancellable(order)
         stock.release(order)
         if order.order_status in ("packed", "shipped"):  # staff only: refused or returned to sender
             from shipping.services import unpack  # fulfilment builds on orders; imported here to avoid the cycle
@@ -480,6 +486,7 @@ def request_return(
             fields={"reason_code": ["made_to_order"]},
         )
     with transaction.atomic():
+        Order.objects.select_for_update().filter(pk=order.pk).first()  # a double tap waits, then counts this one
         ret = Return.objects.create(
             return_number="RET-" + new_order_number()[4:],
             order=order,

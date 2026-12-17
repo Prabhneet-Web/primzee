@@ -624,8 +624,16 @@ def validate(key: str, value: Any) -> Any:
             number = Decimal(str(value))
         except InvalidOperation:
             raise ValueError(_("Enter a number.")) from None
-        if not f.minimum <= number <= f.maximum or (f.kind == "integer" and number != int(number)):
+        if not number.is_finite():  # "NaN" and "Infinity" are numbers to Decimal
+            raise ValueError(_("Enter a number."))
+        if f.kind == "integer" and (not f.minimum <= number <= f.maximum or number != int(number)):
             raise ValueError(_("Enter a whole number from %(a)s to %(b)s.") % {"a": f.minimum, "b": f.maximum})
+        if not f.minimum <= number <= f.maximum:
+            raise ValueError(_("Enter a number from %(a)s to %(b)s.") % {"a": f.minimum, "b": f.maximum})
+        if (key == "wallet_top_up_min" and number > Decimal(str(get("wallet_top_up_max")))) or (
+            key == "wallet_top_up_max" and number < Decimal(str(get("wallet_top_up_min")))
+        ):
+            raise ValueError(_("The smallest top-up can't be more than the largest."))
         return int(number) if f.kind == "integer" else float(number)
     if f.kind == "time":
         if not isinstance(value, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):

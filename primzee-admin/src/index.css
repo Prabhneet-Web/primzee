@@ -1267,10 +1267,9 @@ h1.ant-typography.num {
 /* Prescription glasses (pages/Glasses.tsx): the OD/OS grid, the way a written prescription reads. */
 .rx-grid {
   display: grid;
-  grid-template-columns: minmax(84px, auto) repeat(6, minmax(84px, 1fr));
+  grid-template-columns: minmax(84px, auto) repeat(6, minmax(72px, 1fr));
   gap: 8px;
   align-items: center;
-  overflow-x: auto;
   padding-block-end: 4px;
 }
 .rx-grid > span {

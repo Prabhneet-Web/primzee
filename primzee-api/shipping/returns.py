@@ -57,6 +57,9 @@ def receive(ret: Return, conditions: dict[int, str], by=None) -> None:
     if set(conditions) != {i.pk for i in items}:
         raise ApiError("conditions_missing", _("Record the condition of every returned line."))
     with transaction.atomic():
+        # Saved twice at once: the second waits here, then finds the return received (boxes restocked once).
+        ret.refresh_from_db(from_queryset=Return.objects.select_for_update(of=("self",)))
+        _status(ret, "approved")
         for item in items:
             item.item_condition = conditions[item.pk]
             item.save(update_fields=["item_condition"])
@@ -113,7 +116,7 @@ def refund(ret: Return, by=None) -> list[Refund]:
             for i in ret.items.select_related("order_item")
         ),
         Decimal(0),
-    ).quantize(Decimal("0.001"))
+    ).quantize(Decimal("0.01"))  # cards are refunded in whole dirhams
     made = []
     for payment in paid:
         back = (

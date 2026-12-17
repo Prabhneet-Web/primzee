@@ -15,6 +15,7 @@ from django.utils.translation import gettext as _
 
 from administration import store_settings
 from administration.store_settings import WEEKDAYS
+from identity.services import latin_digits
 from optical.services import days_to_make
 from shipping.models import PickupPoint, ShippingMethod
 from shopping.models import Cart, CartItem, Coupon
@@ -130,7 +131,10 @@ def coupon_problem(coupon: Coupon, subtotal: Decimal, user, phone: str) -> str:
     promotion = coupon.promotion
     if promotion.minimum_order_amount and subtotal < promotion.minimum_order_amount:
         return _("Spend %(amount)s or more to use this code.") % {"amount": f"QAR {promotion.minimum_order_amount:.0f}"}
-    redemptions = CouponRedemption.objects.filter(coupon=coupon)
+    # An order never paid (cancelled, card declined, hold expired) gives its use of the code back.
+    redemptions = CouponRedemption.objects.filter(coupon=coupon).exclude(
+        order__order_status__in=["cancelled", "payment_failed"]
+    )
     if coupon.usage_limit_total is not None and redemptions.count() >= coupon.usage_limit_total:
         return _("This code has been fully used.")
     who = Q(user=user) if user else Q(order__customer_phone=phone) if phone else None
@@ -193,7 +197,7 @@ def quote(
     subtotal = sum((line.gross for line in lines), ZERO)
 
     coupon, coupon_error = None, ""
-    code = (coupon_code or (cart.coupon.coupon_code if cart.coupon else "")).strip().upper()
+    code = latin_digits(coupon_code or (cart.coupon.coupon_code if cart.coupon else "")).strip().upper()
     if code:
         found = Coupon.objects.select_related("promotion").filter(coupon_code=code).first()
         coupon_error = _("That code isn't valid. Check the spelling and try again.") if not found else ""

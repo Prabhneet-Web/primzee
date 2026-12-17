@@ -376,7 +376,7 @@ export function GiftCardThanks({ lang, d }: { lang: Locale; d: Strings }) {
         ? await client.GET("/api/v1/store/gift-cards/purchases/{token}", { params: { path: { token } } })
         : { data: undefined };
       if (!data) return setState({ status: "unknown", text: g.thanksUnknown });
-      if (data.card_status === "pending_payment" && tries++ < 15) {
+      if (data.card_status === "pending_payment" && !data.failed && tries++ < 15) {
         setState({ status: "pending", text: g.thanksWaiting });
         timer = setTimeout(tick, 2000);
         return;

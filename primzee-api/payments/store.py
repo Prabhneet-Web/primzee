@@ -59,6 +59,7 @@ PurchaseStatus = inline_serializer(
         "recipient_email": serializers.CharField(),
         "code": serializers.CharField(allow_null=True, help_text="Only to the buyer, once paid"),
         "expires_on": serializers.DateField(allow_null=True),
+        "failed": serializers.BooleanField(help_text="The card payment was declined: stop waiting"),
     },
 )
 Balance = inline_serializer(
@@ -128,6 +129,7 @@ class PurchaseStatusView(APIView):
                 "recipient_email": card.recipient_email,
                 "code": card.code if buyer and card.card_status == GiftCardStatus.ACTIVE else None,
                 "expires_on": card.expires_on,
+                "failed": card.purchase_payments.filter(payment_status="failed").exists(),
             }
         )
 

@@ -28,11 +28,13 @@ const mediaOf = (product: Product, role: string, shade: string) =>
 const CARD_SIZES = "(max-width: 760px) 50vw, 25vw";
 const FACE = { width: 428, height: 724 }; // the portrait's box on a card (and in preloadPortraits)
 
-/** A card's photos. Frames are compared by the frame, so it comes first and the face wearing it second. */
+/** A card's photos. Frames are compared by the frame, so it comes first and the face wearing it second (a shared
+ *  worn photo before another angle of this colour). */
 const cardPhotos = (product: Product, code: string) => {
   const photos = photosOf(product, code);
-  const alone = (m: (typeof photos)[number]) => Number(m.media_role === "packshot");
-  return product.product_kind === "glasses" ? photos.toSorted((a, b) => alone(b) - alone(a)) : photos;
+  const rank = (m: (typeof photos)[number]) =>
+    m.media_role === "packshot" ? 0 : m.media_role === "model" || m.media_role === "eye_closeup" ? 1 : 2;
+  return product.product_kind === "glasses" ? photos.toSorted((a, b) => rank(a) - rank(b)) : photos;
 };
 
 /** Fetches every shade's portrait of a card, at the size the card shows it (same srcset, so the same file), at low
@@ -206,7 +208,7 @@ export function ProductCard({
       <div className="card__media aura" style={{ "--c": variant.color_hex } as CSSProperties}>
         <Link
           className="card__open"
-          data-cursor
+          data-cursor="" // empty: the cursor says its usual "View" (a bare attribute is "true")
           href={href}
           aria-label={t(d.card.view, { brand: product.brand_name, name: product.product_name, price })}
         >

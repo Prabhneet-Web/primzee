@@ -31,7 +31,7 @@ from catalog.serializers import LocalizedCharField, attribute_value
 from content.services import published
 from core.errors import ApiError
 from core.pagination import PagePagination
-from core.parsers import query_int
+from core.parsers import query_int, whole_dirhams
 
 READ, WRITE = "catalog.view", "catalog.update"
 
@@ -664,8 +664,12 @@ class GenerateInput(serializers.Serializer):
     pack_quantities = serializers.ListField(
         child=serializers.IntegerField(min_value=1, max_value=360), min_length=1, max_length=6
     )
-    price_amount = serializers.DecimalField(max_digits=12, decimal_places=3, min_value=Decimal(0))
-    compare_at_amount = serializers.DecimalField(max_digits=12, decimal_places=3, required=False, allow_null=True)
+    price_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=3, validators=[whole_dirhams], min_value=Decimal(0)
+    )
+    compare_at_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=3, validators=[whole_dirhams], required=False, allow_null=True
+    )
     base_curve = serializers.DecimalField(max_digits=4, decimal_places=2, required=False, allow_null=True)
     lens_diameter = serializers.DecimalField(max_digits=4, decimal_places=2, required=False, allow_null=True)
 
@@ -719,8 +723,12 @@ class ItemsInput(serializers.Serializer):
         max_length=500,
         help_text='One per size or length, e.g. {"lash_curl": "c", "lash_length": 12, "lash_pack": 1}',
     )
-    price_amount = serializers.DecimalField(max_digits=12, decimal_places=3, min_value=Decimal(0))
-    compare_at_amount = serializers.DecimalField(max_digits=12, decimal_places=3, required=False, allow_null=True)
+    price_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=3, validators=[whole_dirhams], min_value=Decimal(0)
+    )
+    compare_at_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=3, validators=[whole_dirhams], required=False, allow_null=True
+    )
 
 
 class ItemsView(StaffView):
@@ -746,8 +754,12 @@ class ItemsView(StaffView):
 
 class BulkSkuInput(serializers.Serializer):
     sku_codes = serializers.ListField(child=serializers.CharField(), min_length=1, max_length=2000)
-    price_amount = serializers.DecimalField(max_digits=12, decimal_places=3, min_value=Decimal(0), required=False)
-    compare_at_amount = serializers.DecimalField(max_digits=12, decimal_places=3, required=False, allow_null=True)
+    price_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=3, validators=[whole_dirhams], min_value=Decimal(0), required=False
+    )
+    compare_at_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=3, validators=[whole_dirhams], required=False, allow_null=True
+    )
     sku_status = serializers.ChoiceField(VariantStatus.choices, required=False)
 
 

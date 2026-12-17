@@ -98,7 +98,8 @@ export async function shopMetadata(facet?: string, sub?: string): Promise<Metada
   const name = state.view ? title : picked?.value_label;
   return {
     title: state.category && !state.view ? title : name ? `${name} · ${d.meta.shop}` : several ? title : d.meta.shop,
-    description: (state.category && (picked ?? category)?.description) || undefined,
+    // Always one (an explicit undefined would drop the site's): the value's, its category's, else the site's.
+    description: (state.category && (picked?.description || category?.description)) || d.meta.description,
     alternates: alternates(lang, shopUrl(lang, state, leadOf(filters)?.attribute_code).slice(3)),
     robots: state.view === "search" ? { index: false } : undefined,
   };

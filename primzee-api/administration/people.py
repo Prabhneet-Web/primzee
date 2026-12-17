@@ -16,7 +16,7 @@ from administration import store_settings
 from administration.dashboard import SOLD
 from administration.models import AuditLog
 from administration.reports import _csv
-from administration.staff import StaffView, audit
+from administration.staff import StaffView, audit, permission_codes
 from core.errors import ApiError
 from core.i18n import localized
 from core.pagination import PagePagination
@@ -95,7 +95,10 @@ class CustomerSerializer(CustomerRowSerializer):
     phone_verified_at = serializers.DateTimeField(allow_null=True)
     sign_in_methods = serializers.ListField(child=serializers.CharField())
     addresses = serializers.ListField(child=serializers.DictField())
-    prescriptions = serializers.ListField(child=serializers.DictField())
+    prescriptions = serializers.ListField(
+        child=serializers.DictField(),
+        help_text="The values only for staff who may open prescriptions (each look logged)",
+    )
     reorder_plans = serializers.ListField(child=serializers.DictField())
     points_balance = serializers.IntegerField()
     points_value = serializers.DecimalField(max_digits=12, decimal_places=3, help_text="What they're worth (QAR)")
@@ -118,9 +121,19 @@ def _customers():
     )
 
 
-def _customer(user_id: int) -> dict:
+def _customer(request, user_id: int) -> dict:
     user = get_object_or_404(_customers(), pk=user_id)
     methods = list(user.identities.values_list("provider", flat=True))
+    # Prescriptions are health data: only staff who may open them see the values, and each look is logged.
+    rx = user.prescriptions.order_by("-pk")
+    if "prescriptions.check" in permission_codes(request.user):
+        prescriptions = list(
+            rx.values("profile_name", "right_sphere", "left_sphere", "prescriber_name", "expires_on", "created_at")
+        )
+        if prescriptions:
+            audit(request, "prescription.opened", user)
+    else:
+        prescriptions = list(rx.values("created_at"))
     return {
         **{f: getattr(user, f) for f in CUSTOMER_FIELDS},
         "preferred_language": user.preferred_language,
@@ -132,11 +145,7 @@ def _customer(user_id: int) -> dict:
                 "recipient_name", "phone_number", "city", "zone_number", "street_number", "building_number"
             )
         ),
-        "prescriptions": list(
-            user.prescriptions.order_by("-pk").values(
-                "profile_name", "right_sphere", "left_sphere", "prescriber_name", "expires_on", "created_at"
-            )
-        ),
+        "prescriptions": prescriptions,
         "reorder_plans": list(
             user.reorder_plans.exclude(plan_status="cancelled").values("interval_days", "next_due_on", "plan_status")
         ),
@@ -239,7 +248,7 @@ class CustomerView(StaffView):
 
     @extend_schema(responses=CustomerSerializer, tags=["admin"])
     def get(self, request, user_id: int):
-        return Response(CustomerSerializer(_customer(user_id)).data)
+        return Response(CustomerSerializer(_customer(request, user_id)).data)
 
     @extend_schema(request=CustomerEdit, responses=CustomerSerializer, tags=["admin"])
     def put(self, request, user_id: int):
@@ -252,7 +261,7 @@ class CustomerView(StaffView):
         if not user.is_active:
             identity.revoke_sessions(user)
         audit(request, "customer.update", user, data.validated_data)
-        return Response(CustomerSerializer(_customer(user_id)).data)
+        return Response(CustomerSerializer(_customer(request, user_id)).data)
 
 
 class PointsInput(serializers.Serializer):
@@ -261,7 +270,7 @@ class PointsInput(serializers.Serializer):
 
     def validate_points(self, value: int) -> int:
         if value == 0:
-            raise serializers.ValidationError("Enter points to add (e.g. 200) or take away (e.g. -200).")
+            raise serializers.ValidationError(_("Enter points to add (e.g. 200) or take away (e.g. -200)."))
         return value
 
 
@@ -280,19 +289,21 @@ class CustomerPointsView(StaffView):
         data = PointsInput(data=request.data)
         data.is_valid(raise_exception=True)
         points = data.validated_data["points"]
-        if points > 0:
-            closed(user)
-        elif (have := rewards.balance(user)) + points < 0:  # a negative balance would be owed back on the next order
-            raise ApiError(
-                "not_enough_points",
-                _("They have %(n)s points, so you can take away up to %(n)s.") % {"n": have},
-                fields={"points": ["too_many"]},
+        with transaction.atomic():
+            User.objects.select_for_update().filter(pk=user.pk).first()  # two at once: the balance is read in turn
+            if points > 0:
+                closed(user)
+            elif (have := rewards.balance(user)) + points < 0:  # a negative balance would be owed on the next order
+                raise ApiError(
+                    "not_enough_points",
+                    _("They have %(n)s points, so you can take away up to %(n)s.") % {"n": have},
+                    fields={"points": ["too_many"]},
+                )
+            entry = PointsEntry.objects.create(
+                user=user, entry_type="adjusted", created_by=request.user, **data.validated_data
             )
-        entry = PointsEntry.objects.create(
-            user=user, entry_type="adjusted", created_by=request.user, **data.validated_data
-        )
         audit(request, "customer.points", user, {"points": entry.points, "note": entry.note})
-        return Response(CustomerSerializer(_customer(user_id)).data)
+        return Response(CustomerSerializer(_customer(request, user_id)).data)
 
 
 class CustomerExportView(StaffView):

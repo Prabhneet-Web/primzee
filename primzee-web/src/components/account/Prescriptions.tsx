@@ -63,9 +63,11 @@ export function RxForm({
     const form = new FormData();
     form.append("file", file);
     setUploading(true);
-    const { data, error } = await client.POST("/api/v1/store/me/prescription-files", {
-      body: form as unknown as components["schemas"]["PrescriptionFileUploadRequest"],
-    });
+    const { data, error } = await client
+      .POST("/api/v1/store/me/prescription-files", {
+        body: form as unknown as components["schemas"]["PrescriptionFileUploadRequest"],
+      })
+      .catch(() => ({ data: undefined, error: undefined })); // the network dropped: say so, and let them try again
     setUploading(false);
     if (data) setFileId(data.id);
     setErrors((e) => ({ ...e, file_id: data ? "" : messageOf(error, d.bag.failed) }));
@@ -392,7 +394,16 @@ export function Prescriptions({ lang, d }: { lang: Locale; d: RxStrings }) {
                     ))}
                 </dl>
                 {p.file_id != null && <p className="muted">{a.rxFileAttached}</p>}
-                {p.expires_on && <p className="muted">{t(a.rxExpires, { date: p.expires_on })}</p>}
+                {p.expires_on && (
+                  <p className="muted">
+                    {t(a.rxExpires, {
+                      date: new Date(`${p.expires_on}T12:00:00`).toLocaleDateString(
+                        lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB",
+                        { day: "numeric", month: "short", year: "numeric" },
+                      ),
+                    })}
+                  </p>
+                )}
                 <div className="acard__do">
                   <button
                     type="button"

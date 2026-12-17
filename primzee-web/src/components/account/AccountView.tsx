@@ -273,7 +273,7 @@ export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
           {tab === "reorders" && <Reorders lang={lang} d={d} />}
           {tab === "reminders" && <Reminders lang={lang} d={d} />}
           {tab === "profile" && <Profile lang={lang} d={d} />}
-          {tab === "privacy" && <Privacy d={d} />}
+          {tab === "privacy" && <Privacy lang={lang} d={d} />}
         </section>
       </div>
     </div>
@@ -442,8 +442,8 @@ function Connected({ lang, d }: { lang: Locale; d: Strings }) {
   );
 }
 
-function Privacy({ d }: { d: Strings }) {
-  const { signOut } = useCommerce();
+function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
+  const { signOut, wallet } = useCommerce();
   const { toast } = useShop();
   const a = d.account;
   return (
@@ -470,7 +470,12 @@ function Privacy({ d }: { d: Strings }) {
           type="button"
           className="textbtn textbtn--danger"
           onClick={async () => {
-            if (!confirm(a.deleteConfirm)) return;
+            // Gift card and promo credit can't be paid back: say what goes with the account. (Refunds and top-ups
+            // can, so the API refuses while any is left.)
+            const ownMoney = Number(wallet?.by_source.refund ?? 0) + Number(wallet?.by_source.top_up ?? 0);
+            const left = ownMoney > 0 ? 0 : Number(wallet?.balance ?? 0);
+            const lost = left > 0 ? `\n\n${t(a.deleteWallet, { amount: money(left, lang) })}` : "";
+            if (!confirm(a.deleteConfirm + lost)) return;
             // Refused (money of hers still in the wallet): she stays signed in and reads why (round 4).
             const { error } = await client.DELETE("/api/v1/store/me");
             if (error) return toast(messageOf(error, d.bag.failed));

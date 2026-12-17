@@ -330,6 +330,7 @@ export function PackingSlips() {
     return (
       <State
         icon={<PrinterOutlined />}
+        heading
         title={t("Choose orders to print from the Orders list.")}
         actions={
           <Link to="/orders">

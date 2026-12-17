@@ -212,7 +212,8 @@ export function EyeSvg({ hex, evening = false, label }: { hex: string; evening?:
       <path className="eye__crease" d="M92 138C190 44 420 44 512 134" />
       <g clipPath={`url(#${id}-lid)`}>
         <rect width="600" height="360" fill={`url(#${id}-sc)`} />
-        <g className="eye__iris">
+        {/* Motion moves it by its transform, sometimes before this part has hydrated: not a mismatch. */}
+        <g className="eye__iris" suppressHydrationWarning>
           <circle cx="300" cy="180" r="96" fill={`url(#${id}-ir)`} />
           <Fibres />
           <circle cx="300" cy="180" r="52" className="eye__collar" />

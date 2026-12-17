@@ -5379,7 +5379,7 @@ export interface components {
             promotion_name: string;
             promotion_type: components["schemas"]["PromotionTypeEnum"];
             /** Format: decimal */
-            discount_value?: string;
+            discount_value?: string | null;
             /** Format: decimal */
             minimum_order_amount?: string | null;
             /** Format: decimal */
@@ -5401,7 +5401,7 @@ export interface components {
             promotion_name: string;
             promotion_type: components["schemas"]["PromotionTypeEnum"];
             /** Format: decimal */
-            discount_value?: string;
+            discount_value?: string | null;
             /** Format: decimal */
             minimum_order_amount?: string | null;
             /** Format: decimal */
@@ -6363,6 +6363,7 @@ export interface components {
             addresses: {
                 [key: string]: unknown;
             }[];
+            /** @description The values only for staff who may open prescriptions (each look logged) */
             prescriptions: {
                 [key: string]: unknown;
             }[];
@@ -6831,6 +6832,8 @@ export interface components {
             code: string | null;
             /** Format: date */
             expires_on: string | null;
+            /** @description The card payment was declined: stop waiting */
+            failed: boolean;
         };
         GiftCardRow: {
             readonly id: number;
@@ -8046,8 +8049,8 @@ export interface components {
             /** @description Names the line in a return */
             line_key: string;
             sku_code: string;
-            product_name: string;
-            variant_name: string;
+            readonly product_name: string;
+            readonly variant_name: string;
             quantity: number;
             /** Format: decimal */
             unit_price: string;
@@ -8073,6 +8076,9 @@ export interface components {
         OrderLenses: {
             job_id: number;
             use: string;
+            /** @description With extra_ids and prescription_id: Buy again adds the same pair */
+            package_id: number;
+            readonly extra_ids: number[];
             readonly package_name: string;
             /** Format: decimal */
             lens_index: string;
@@ -10349,8 +10355,8 @@ export interface components {
             /** @description Names the line in a return */
             line_key: string;
             sku_code: string;
-            product_name: string;
-            variant_name: string;
+            readonly product_name: string;
+            readonly variant_name: string;
             quantity: number;
             /** Format: decimal */
             unit_price: string;
