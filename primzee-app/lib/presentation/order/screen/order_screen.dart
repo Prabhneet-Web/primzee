@@ -248,13 +248,22 @@ class OrderScreen extends GetView<OrderController> {
                     SummaryRow(t('order.paymentMethod'), _method('${o['payment_method']}')),
                   ],
                 ),
-                if (o['payment_method'] == 'cash_on_delivery' && o['payment_status'] != 'paid' && status != 'cancelled')
+                if (o['payment_method'] == 'cash_on_delivery' &&
+                    o['payment_status'] != 'paid' &&
+                    !const ['cancelled', 'payment_failed'].contains(status))
                   // What the courier collects: the total less what a gift card and the wallet already paid.
                   NoticeBox(
                     t(o['pickup_point'] != null ? 'order.collectPay' : 'order.codPay', {
                       'total': money(less('total', 'gift_card_amount') - (num.tryParse('${o['wallet_amount']}') ?? 0)),
                     }),
                     icon: AppIcons.wallet,
+                  ),
+                for (final r in o['returns'] as List? ?? const [])
+                  NoticeBox(
+                    t('order.returnLine', {
+                      'n': '${r['return_number']}',
+                      'status': t('order.returnStatuses.${r['return_status']}'),
+                    }),
                   ),
                 for (final r in o['refunds'] as List? ?? const [])
                   NoticeBox(

@@ -18,6 +18,7 @@ from identity.models import Prescription, User
 from optical.models import JobStatus, LabJob, Laboratory, LensExtra, LensPackage
 from orders.models import Order
 from orders.tests.test_orders import place
+from shipping.models import ShippingMethod
 
 pytestmark = pytest.mark.django_db
 STORE, ADMIN = "/api/v1/store", "/api/v1/admin"
@@ -201,6 +202,9 @@ def test_glasses_with_lenses_are_a_line_of_their_own_priced_frame_plus_lenses(fr
     assert glasses["unit_price"] == "450.000"  # 250 frame + 150 lenses + 50 blue light
     assert glasses["lenses"]["extras"] == ["Anti-reflective", "Blue light"] and glasses["lenses"]["problem"] == ""
     assert glasses["line_key"].startswith(f"{FRAME}~") and added.json()["making_days"] == 4
+    for option in added.json()["shipping_options"]:  # the days shown count the making days (QA r2 WEB2-04)
+        method = ShippingMethod.objects.get(method_code=option["method_code"])
+        assert option["estimated_days_max"] == method.estimated_days_max + 4
     assert added.json()["subtotal"] == "700.000"
 
     two_tints = with_lenses(client, rx["id"], lenses["clear"], [lenses["photo"], lenses["polar"]])

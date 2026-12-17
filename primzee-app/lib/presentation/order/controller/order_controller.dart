@@ -121,6 +121,8 @@ class OrderController extends GetxController {
 
   Future<void> payCashInstead() async {
     await buyAgain();
+    final code = order.value?['coupon_code'];
+    if (code is String && code.isNotEmpty) await CartService.to.applyCoupon(code); // the order's code goes back on
     if (CartService.to.cart.value?.lines.isNotEmpty ?? false) {
       Get.toNamed(AppRoutes.checkout, arguments: 'cash_on_delivery');
     }
@@ -169,6 +171,14 @@ class OrderController extends GetxController {
     );
     showToast(t('order.cancelled'));
   });
+
+  /// Boxes of a line already on a return (a rejected one gives them back), as the API counts them.
+  int onReturn(String lineKey) => [
+    for (final r in order.value?['returns'] as List? ?? const [])
+      if (r['return_status'] != 'rejected')
+        for (final i in r['items'] as List)
+          if (i['line_key'] == lineKey) (i['quantity'] as num).toInt(),
+  ].fold(0, (a, b) => a + b);
 
   Future<void> sendReturn() async {
     final items = [

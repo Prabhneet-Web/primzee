@@ -90,7 +90,7 @@ export function OrderView({
   codUpTo?: number | null;
   confirmation?: boolean;
 }) {
-  const { add, me, wallet } = useCommerce();
+  const { add, me, wallet, setCoupon } = useCommerce();
   const cancelDialog = useRef<HTMLDialogElement>(null);
   const ways = useSignInWays(d.account, lang);
   const { toast } = useShop();
@@ -105,6 +105,7 @@ export function OrderView({
   // Still unpaid once the wait for the gateway is over: the payment page was most likely closed (offer to pay).
   const [unpaid, setUnpaid] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [adding, setAdding] = useState(false); // a double click would put the order in the bag twice
   const o = d.order;
   const chat = whatsapp.replace(/\D/g, ""); // the store's WhatsApp number, if Settings has one
   const locale = lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB"; // day first, Latin digits: as Qatar reads dates
@@ -194,6 +195,13 @@ export function OrderView({
   // Lenses have their own return words; anything else shows each category's condition from Admin › Categories.
   const lenses = order.items.filter((i) => i.product_kind === "lenses").length;
   const onlyLenses = lenses === order.items.length;
+  // Boxes of a line already on a return (a rejected one gives them back), as the API counts them.
+  const onReturn = (key: string) =>
+    order.returns
+      .filter((r) => r.return_status !== "rejected")
+      .flatMap((r) => r.items)
+      .filter((i) => i.line_key === key)
+      .reduce((n, i) => n + i.quantity, 0);
   const tracking = order.shipments.find((s) => s.tracking_number);
   const headers = { "X-Order-Token": orderTokens.get(number) };
 
@@ -258,6 +266,7 @@ export function OrderView({
       setReturning(false);
       setBankErrors({});
       toast(t(o.returnSent, { n: data.return_number }));
+      void load(); // shows the return and what's left to return
     } else {
       setBankErrors((error as ApiError | undefined)?.error?.field_messages ?? {});
       toast(messageOf(error, d.bag.failed));
@@ -411,6 +420,14 @@ export function OrderView({
               })}
             </p>
           )}
+          {order.returns.map((r) => (
+            <p key={r.return_number} className="notice" role="status">
+              {t(o.returnLine, {
+                n: r.return_number,
+                status: o.returnStatuses[r.return_status as keyof typeof o.returnStatuses] ?? r.return_status,
+              })}
+            </p>
+          ))}
           {order.collect_on && (
             <p className="notice" role="status">
               {t(o.collectOn, {
@@ -504,14 +521,19 @@ export function OrderView({
                 : t(o.pointsComingReturn, { points: order.points_on_the_way.points.toLocaleString(locale) })}
             </p>
           )}
-          {order.payment_method === "cash_on_delivery" && order.payment_status !== "paid" && (
-            <p className="notice">
-              {t(order.pickup_point ? o.collectPay : o.codPay, {
-                // What the courier collects: the total less what a gift card and the wallet already paid.
-                total: money(Number(order.total) - Number(order.gift_card_amount) - Number(order.wallet_amount), lang),
-              })}
-            </p>
-          )}
+          {order.payment_method === "cash_on_delivery" &&
+            order.payment_status !== "paid" &&
+            !["cancelled", "payment_failed"].includes(order.order_status) && (
+              <p className="notice">
+                {t(order.pickup_point ? o.collectPay : o.codPay, {
+                  // What the courier collects: the total less what a gift card and the wallet already paid.
+                  total: money(
+                    Number(order.total) - Number(order.gift_card_amount) - Number(order.wallet_amount),
+                    lang,
+                  ),
+                })}
+              </p>
+            )}
           {order.delivery_date && (
             <p className="note">
               {o.deliveryWindow}:{" "}
@@ -564,10 +586,14 @@ export function OrderView({
                 <button
                   type="button"
                   className="btn btn--block"
+                  disabled={adding}
                   onClick={async () => {
                     // A fresh page, not router.push: checkout reads ?pay= on its first render, and the bag drawer
-                    // add() opened doesn't come along.
-                    if (!(await add(again(order)))) return;
+                    // add() opened doesn't come along. The order's code goes back on too.
+                    setAdding(true);
+                    const added = await add(again(order));
+                    if (added && order.coupon_code) await setCoupon(order.coupon_code);
+                    if (!added) return setAdding(false);
                     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- on purpose, above
                     location.assign(`/${lang}/checkout?pay=cash_on_delivery`);
                   }}
@@ -575,7 +601,16 @@ export function OrderView({
                   {o.payOnDelivery}
                 </button>
               )}
-            <button type="button" className="btn btn--block" onClick={() => add(again(order))}>
+            <button
+              type="button"
+              className="btn btn--block"
+              disabled={adding}
+              onClick={async () => {
+                setAdding(true);
+                await add(again(order));
+                setAdding(false);
+              }}
+            >
               <Icon name="bag" size={16} /> {o.buyAgain}
             </button>
             <button type="button" className="btn btn--ghost btn--block" onClick={() => print()}>
@@ -638,22 +673,18 @@ export function OrderView({
             >
               <h3 className="panel__sub">{onlyLenses ? o.returnTitle : o.returnTitleAny}</h3>
               {order.items.some((i) => i.lenses) && <p className="notice">{o.returnMadeForYou}</p>}
-              {order.items.map((item) => (
-                <label key={item.line_key} className="field">
-                  <span>
-                    {item.product_name} · {item.variant_name} ·{" "}
-                    {itemLabel(item, item.attributes.lens_power, d.bag.noPower)}
-                  </span>
-                  <input
-                    name={item.line_key}
-                    type="number"
-                    min={0}
-                    max={item.quantity}
-                    defaultValue={0}
-                    inputMode="numeric"
-                  />
-                </label>
-              ))}
+              {order.items
+                .map((item) => ({ item, left: item.quantity - onReturn(item.line_key) }))
+                .filter(({ left }) => left > 0)
+                .map(({ item, left }) => (
+                  <label key={item.line_key} className="field">
+                    <span>
+                      {item.product_name} · {item.variant_name} ·{" "}
+                      {itemLabel(item, item.attributes.lens_power, d.bag.noPower)}
+                    </span>
+                    <input name={item.line_key} type="number" min={0} max={left} defaultValue={0} inputMode="numeric" />
+                  </label>
+                ))}
               <p className="field__err" role="alert">
                 {returnError}
               </p>

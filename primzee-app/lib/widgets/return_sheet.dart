@@ -56,21 +56,22 @@ class ReturnSheet extends StatelessWidget {
               Text(t('order.returnTitle'), style: context.text.headlineMedium),
               const SizedBox(height: 12),
               for (final i in items)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text('${i['product_name']} · ${i['variant_name']}', style: context.text.bodyMedium),
-                      ),
-                      QtyStepper(
-                        value: controller.returning['${i['sku_code']}'] ?? 0,
-                        max: (i['quantity'] as num).toInt(),
-                        onChanged: (n) => controller.returning['${i['sku_code']}'] = n,
-                      ),
-                    ],
+                if ((i['quantity'] as num).toInt() - controller.onReturn('${i['line_key']}') > 0)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text('${i['product_name']} · ${i['variant_name']}', style: context.text.bodyMedium),
+                        ),
+                        QtyStepper(
+                          value: controller.returning['${i['line_key']}'] ?? 0,
+                          max: (i['quantity'] as num).toInt() - controller.onReturn('${i['line_key']}'),
+                          onChanged: (n) => controller.returning['${i['line_key']}'] = n,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
               const SizedBox(height: 12),
               Text(caps(t('order.returnReason')), style: context.text.labelMedium),
               const SizedBox(height: 8),

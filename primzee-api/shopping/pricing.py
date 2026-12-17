@@ -51,6 +51,7 @@ class ShippingOption:
     amount: Decimal
     available: bool
     note: str = ""
+    making_days: int = 0  # prescription glasses are made first: the delivery times shown include it
 
 
 @dataclass
@@ -244,6 +245,7 @@ def quote(
                 method=method,
                 amount=ZERO if free_shipping or over else method.base_rate_amount,
                 available=not same_day or (open_today and not making),
+                making_days=making,
                 note=(reaches if same_day else "")
                 if not same_day or (open_today and not making)
                 else _("Not for prescription glasses: they're made for you first.")

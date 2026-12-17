@@ -237,6 +237,8 @@ class CheckoutScreen extends GetView<CheckoutController> {
             ? t('checkout.today')
             : d.max == 1
             ? t('checkout.nextDay')
+            : d.min == d.max
+            ? t('checkout.daysExact', {'n': d.max})
             : t('checkout.days', {'min': d.min, 'max': d.max});
         return [
           Transform.translate(offset: const Offset(0, -10), child: steps()),

@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from administration.models import StoreSetting
 from administration.tests.test_admin_orders import client_for, staff
-from administration.tests.test_admin_returns import ADMIN, ask_return, delivered
+from administration.tests.test_admin_returns import ADMIN, ask_return, card_order, delivered
 from administration.tests.test_qa_2026_12_17 import _at_once, _catalogue
 from core.errors import ApiError
 from identity import services as identity
@@ -201,3 +201,19 @@ def test_changing_the_mobile_needs_the_current_one_and_a_new_number_is_not_the_w
     identity.request_otp("+97455519939")
     signed_in = identity.verify_otp("+97455519939", whatsapp[-1])
     assert not wallet.needs_step_up(signed_in, Decimal("10000"))  # the code just typed is the proof
+
+
+def test_an_order_shows_its_returns_and_a_second_ask_says_how_many_are_left(api: APIClient):
+    """WEB2-09: the order said nothing about a return, and asking again said "more boxes than you ordered"."""
+    order, token = card_order(api)  # 2 boxes
+    delivered(order)
+    number = ask_return(api, order, token, quantity=1)
+    url = f"/api/v1/store/orders/{order.order_number}"
+    seen = api.get(url, HTTP_X_ORDER_TOKEN=token).json()
+    line = seen["items"][0]["line_key"]
+    assert seen["returns"] == [
+        {"return_number": number, "return_status": "requested", "items": [{"line_key": line, "quantity": 1}]}
+    ]
+    again = {"items": [{"sku_code": line, "quantity": 2}], "reason": "Wrong shade", "unopened": True}
+    refused = api.post(f"{url}/returns", again, format="json", HTTP_X_ORDER_TOKEN=token)
+    assert refused.json()["error"]["message"] == "Some of these are already on a return. You can return up to 1 more."

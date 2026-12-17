@@ -129,13 +129,21 @@ class ShippingOptionSerializer(serializers.Serializer):
     method_name = serializers.SerializerMethodField()
     carrier_code = serializers.CharField(source="method.carrier_code")
     amount = serializers.DecimalField(max_digits=12, decimal_places=3)
-    estimated_days_min = serializers.IntegerField(source="method.estimated_days_min")
-    estimated_days_max = serializers.IntegerField(source="method.estimated_days_max")
+    estimated_days_min = serializers.SerializerMethodField(
+        help_text="Working days to arrive, including the days to make prescription glasses in the bag"
+    )
+    estimated_days_max = serializers.SerializerMethodField()
     available = serializers.BooleanField()
     note = serializers.CharField()
 
     def get_method_name(self, option) -> str:
         return localized(option.method, "method_name")
+
+    def get_estimated_days_min(self, option) -> int:
+        return option.method.estimated_days_min + option.making_days
+
+    def get_estimated_days_max(self, option) -> int:
+        return option.method.estimated_days_max + option.making_days
 
 
 class QuoteSerializer(serializers.Serializer):

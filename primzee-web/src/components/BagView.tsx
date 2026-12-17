@@ -109,7 +109,14 @@ export function BagView({
                 </li>
               )}
               <li>
-                <Icon name="shield" /> {t(d.pdp.secure, { methods: paymentList(d, lang, bag.payment_methods) })}
+                <Icon name="shield" />{" "}
+                {t(d.pdp.secure, {
+                  methods: paymentList(
+                    d,
+                    lang,
+                    bag.payment_methods.filter((m) => m !== "cash_on_delivery" || bag.cod_available),
+                  ),
+                })}
               </li>
             </ul>
             {!bag.coupon_code && offerCode && (

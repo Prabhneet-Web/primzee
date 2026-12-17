@@ -105,7 +105,7 @@ def category_with_descendants(slug: str) -> list[int]:
     return list(ids)
 
 
-_SHOP_LINK = re.compile(r"^(?:/(?:en|ar))?/(shop|p)/([\w-]+)")
+_SHOP_LINK = re.compile(r"^(?:https?://[^/?#]+)?(?:/(?:en|ar))?/(shop|p)/([\w-]+)")  # relative or full address
 
 
 def hidden_links(urls: list[str]) -> set[str]:

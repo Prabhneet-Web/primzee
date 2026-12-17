@@ -516,7 +516,10 @@ def request_return(
             if item is None or quantity > item.quantity - already:
                 raise ApiError(
                     "invalid_return_item",
-                    _("You can't return more boxes than you ordered."),
+                    _("Some of these are already on a return. You can return up to %(left)s more.")
+                    % {"left": item.quantity - already}
+                    if item and already
+                    else _("You can't return more than you ordered."),
                     fields={code: ["too_many"]},
                 )
             ReturnItem.objects.create(return_request=ret, order_item=item, quantity=quantity, item_condition="unopened")

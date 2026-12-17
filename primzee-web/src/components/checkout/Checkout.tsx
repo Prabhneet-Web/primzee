@@ -127,6 +127,7 @@ export function Checkout({
   const [giftInput, setGiftInput] = useState("");
   const [giftCode, setGiftCode] = useState(""); // applied: sent with every quote and the order
   const [walletAmount, setWalletAmount] = useState(""); // QAR from the wallet ("" = not used)
+  const walletSent = String(Math.max(0, Number(walletAmount) || 0)); // the API caps it at the balance
   const [walletAuto, setWalletAuto] = useState(true); // the wallet is used by itself until the shopper changes it
   const [giftError, setGiftError] = useState("");
   const [pin, setPin] = useState<{ latitude: string; longitude: string } | null>(null);
@@ -157,7 +158,7 @@ export function Checkout({
           payment_method: payment,
           use_points: usePoints,
           gift_card_code: giftCode,
-          use_wallet: walletAmount || "0",
+          use_wallet: walletSent,
         },
       })
       .then(({ data }) => {
@@ -168,7 +169,7 @@ export function Checkout({
     return () => {
       alive = false;
     };
-  }, [method, payment, bag, usePoints, giftCode, walletAmount, me, requote]); // me: a WhatsApp check just done
+  }, [method, payment, bag, usePoints, giftCode, walletSent, me, requote]); // me: a WhatsApp check just done
 
   useEffect(() => count("checkout"), []); // once per checkout opened (anonymous)
   useEffect(() => draft.set(values), [values]);
@@ -313,7 +314,7 @@ export function Checkout({
         marketing_opt_in: data.get("marketing") === "on",
         use_points: usePoints,
         gift_card_code: giftCode,
-        use_wallet: walletAmount || "0",
+        use_wallet: walletSent,
         accept_terms: true,
         expected_amount_due: quote.amount_due, // the total on the button: a changed bag or price is refused (409)
         expected_total: quote.total, // and the total above it, which "nothing to pay" would hide
@@ -321,9 +322,10 @@ export function Checkout({
       },
     });
     if (!order) {
-      idempotency.current = "";
-      setBusy(false);
       const refusal = (error as ApiError | undefined)?.error;
+      // Lost on the way back, the order may exist: the retry sends the same key and gets that order, not a second.
+      if (refusal?.code !== "network") idempotency.current = "";
+      setBusy(false);
       setRequote((n) => n + 1); // sold out, cut-off passed, total changed: show what's true now
       void reloadBag();
       // Signed out in another tab: the bag here belongs to the account, so the API sees an empty guest bag.
@@ -553,7 +555,9 @@ export function Checkout({
                       ? c.today
                       : o.estimated_days_max === 1
                         ? c.nextDay
-                        : t(c.days, { min: o.estimated_days_min, max: o.estimated_days_max })}
+                        : o.estimated_days_min === o.estimated_days_max
+                          ? t(c.daysExact, { n: o.estimated_days_max })
+                          : t(c.days, { min: o.estimated_days_min, max: o.estimated_days_max })}
                   </small>
                   {o.note && <small>{o.note}</small>}
                 </span>
@@ -821,7 +825,11 @@ export function Checkout({
                       setWalletAmount(e.target.value);
                     }}
                     help={t(c.walletUsing, { amount: money(quote.wallet_amount, lang) })}
-                    error={quote.wallet_error}
+                    error={
+                      Number(walletAmount) < 0 || Number(walletAmount) > Number(offer.balance)
+                        ? t(c.walletRange, { amount: money(offer.balance, lang) })
+                        : quote.wallet_error
+                    }
                   />
                 </details>
               )}

@@ -45,8 +45,7 @@ const photoOf = (p: ProductCard) => {
 export function Hero({ lang, d, acts, facts }: Props) {
   const [pos, setPos] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const picker = useRef<HTMLDivElement>(null);
-  const tabs = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
   const several = acts.length > 1;
   // One act: its products in order, then loops. Several: each act takes a 5s turn (2 products × 2.5s) before the
   // next act; on its next turn an act picks up where it left off, so every product still gets its moment.
@@ -59,12 +58,17 @@ export function Hero({ lang, d, acts, facts }: Props) {
   const act = acts[now];
   const product = act?.products[item];
 
-  // Moves on 2.5s after each change, but never while hovered or keyboard-focused, hidden, paused, after a hand-picked
-  // product or under reduced motion. A tab only jumps: the turns carry on from there.
+  // Moves on 2.5s after each change, but never while a mouse rests on what changes (tabs, card, buttons) or the
+  // keyboard is anywhere in it, hidden, paused, after a hand-picked product or under reduced motion. A tab only
+  // jumps: the turns carry on from there. A touch screen's :hover sticks to the last tap, so it doesn't count.
   useEffect(() => {
     if (!playing || matchMedia("(prefers-reduced-motion: reduce)").matches || queue.length < 2) return;
     const timer = setInterval(() => {
-      const held = [picker.current, tabs.current].some((el) => el?.matches(":hover, :has(:focus-visible)"));
+      const hero = section.current;
+      const pointed =
+        matchMedia("(hover: hover)").matches &&
+        hero?.querySelector(".picker:hover, .hero__acts:hover, .hero__btns:hover");
+      const held = hero?.matches(":has(:focus-visible)") || Boolean(pointed);
       if (held || document.hidden) return;
       setPos((i) => (i + 1) % queue.length);
     }, 2500);
@@ -99,7 +103,7 @@ export function Hero({ lang, d, acts, facts }: Props) {
     );
 
   return (
-    <section className={`hero on-dark${several ? " hero--acts" : ""}`} aria-labelledby="hero-t">
+    <section className={`hero on-dark${several ? " hero--acts" : ""}`} ref={section} aria-labelledby="hero-t">
       <div className="wrap hero__in">
         <div className="hero__copy">
           <p className="hero__tag" data-reveal>
@@ -173,7 +177,7 @@ export function Hero({ lang, d, acts, facts }: Props) {
         </div>
         <div className="hero__media">
           {several && (
-            <div className="hero__acts on-light" ref={tabs} role="group" aria-label={d.heroActs}>
+            <div className="hero__acts on-light" role="group" aria-label={d.heroActs}>
               {acts.map((a, i) => (
                 <button
                   type="button"
@@ -217,7 +221,6 @@ export function Hero({ lang, d, acts, facts }: Props) {
           </figure>
           <div
             className="picker on-light"
-            ref={picker}
             role="group"
             aria-label={act.lens ? d.pickerLabel : t(d.pickerLabelAny, { category: act.name })}
             style={{ "--c": variant?.color_hex } as CSSProperties}

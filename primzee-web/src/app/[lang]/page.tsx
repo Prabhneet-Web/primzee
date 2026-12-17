@@ -101,7 +101,9 @@ export default async function Home() {
     ? (await getProducts(lang, { category: null, sort: "bestselling" })).results
     : products;
   const bySlug = new Map(everything.map((p) => [p.product_slug, p]));
-  const linked = heroBanners.map((banner) => ({ banner, product: bySlug.get(banner.link_url.split("/p/")[1] ?? "") }));
+  // The product a banner links to, from a link as staff paste it: with ?shade=…, #…, or the full https address.
+  const slugOf = (link: string) => new URL(link || "/", "https://primzee.com").pathname.split("/p/")[1]?.split("/")[0];
+  const linked = heroBanners.map((banner) => ({ banner, product: bySlug.get(slugOf(banner.link_url) ?? "") }));
   const lensBanners = linked.filter(({ product }) => !product || product.product_kind === "lenses");
   const lensProducts = lensBanners.flatMap(({ product }) => product ?? []);
   const shadeCount = products.reduce((n, p) => n + p.variants.length, 0);

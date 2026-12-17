@@ -7997,6 +7997,10 @@ export interface components {
             readonly wallet_amount: string;
             /** @description Money back so far, and where it went. */
             readonly refunds: components["schemas"]["OrderRefund"][];
+            /** @description The code used, if any */
+            coupon_code?: string | null;
+            /** @description Its return requests, newest first */
+            readonly returns: components["schemas"]["OrderReturn"][];
             customer_email: string;
             customer_phone: string;
             readonly shipping_method_name: string;
@@ -8115,6 +8119,16 @@ export interface components {
             refund_status: string;
             /** Format: date-time */
             created_at: string;
+        };
+        OrderReturn: {
+            return_number: string;
+            /** @description requested | approved | rejected | received | refunded | closed */
+            return_status: string;
+            items: components["schemas"]["OrderReturnLine"][];
+        };
+        OrderReturnLine: {
+            line_key: string;
+            quantity: number;
         };
         OtpRequestRequest: {
             /** @description The code is sent by WhatsApp. */
@@ -8642,6 +8656,10 @@ export interface components {
             readonly wallet_amount: string;
             /** @description Money back so far, and where it went. */
             readonly refunds: components["schemas"]["OrderRefund"][];
+            /** @description The code used, if any */
+            coupon_code?: string | null;
+            /** @description Its return requests, newest first */
+            readonly returns: components["schemas"]["OrderReturn"][];
             customer_email: string;
             customer_phone: string;
             readonly shipping_method_name: string;
@@ -10035,8 +10053,9 @@ export interface components {
             carrier_code: string;
             /** Format: decimal */
             amount: string;
-            estimated_days_min: number;
-            estimated_days_max: number;
+            /** @description Working days to arrive, including the days to make prescription glasses in the bag */
+            readonly estimated_days_min: number;
+            readonly estimated_days_max: number;
             available: boolean;
             note: string;
         };
@@ -10299,6 +10318,10 @@ export interface components {
              */
             readonly wallet_amount: string;
             refunds: components["schemas"]["StaffRefund"][];
+            /** @description The code used, if any */
+            coupon_code?: string | null;
+            /** @description Its return requests, newest first */
+            readonly returns: components["schemas"]["OrderReturn"][];
             customer_email: string;
             customer_phone: string;
             readonly shipping_method_name: string;

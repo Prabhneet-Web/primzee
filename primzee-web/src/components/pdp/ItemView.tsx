@@ -229,9 +229,8 @@ export function ItemView({ initialVersion = null, ...props }: PdpProps & { initi
                 {axis.options.length > 1 && (
                   <div className="chips picks" role="group" aria-label={axis.name} data-axis={axis.code}>
                     {axis.options.map((o) => {
-                      const sold = !skus.some(
-                        (s) => s.quantity_available > 0 && valueOf(s, axis.code) === o.value && matches(s, axis),
-                      );
+                      const made = skus.filter((s) => valueOf(s, axis.code) === o.value && matches(s, axis));
+                      const sold = !made.some((s) => s.quantity_available > 0);
                       return (
                         <button
                           type="button"
@@ -242,7 +241,7 @@ export function ItemView({ initialVersion = null, ...props }: PdpProps & { initi
                         >
                           <ShapeIcon of={axis.code} code={o.value} />
                           <bdi>{o.label}</bdi>
-                          {sold && <span className="sr-only"> · {d.pdp.outOfStock}</span>}
+                          {sold && <span className="sr-only"> · {made.length ? d.pdp.outOfStock : d.pdp.notMade}</span>}
                         </button>
                       );
                     })}

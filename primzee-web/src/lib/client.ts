@@ -110,6 +110,15 @@ const session: Middleware = {
       return fetch(copy);
     return response;
   },
+  // No connection (a phone losing signal for a moment): an error reply like any other, so every caller shows a
+  // message and frees its button instead of the fetch throwing past it.
+  onError() {
+    const ar = document.documentElement.lang === "ar";
+    const message = ar
+      ? "لا يوجد اتصال بالإنترنت. تحقّقي منه وحاولي مرة أخرى."
+      : "No connection. Check your internet and try again.";
+    return Response.json({ error: { code: "network", message } }, { status: 503 });
+  },
 };
 
 export const client = createClient<paths>({ baseUrl: API, credentials: "include" });

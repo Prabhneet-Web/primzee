@@ -15575,6 +15575,16 @@ components:
             $ref: '#/components/schemas/OrderRefund'
           readOnly: true
           description: Money back so far, and where it went.
+        coupon_code:
+          type: string
+          nullable: true
+          description: The code used, if any
+        returns:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderReturn'
+          readOnly: true
+          description: Its return requests, newest first
         customer_email:
           type: string
         customer_phone:
@@ -15662,6 +15672,7 @@ components:
       - points_redeemed
       - promised_by
       - refunds
+      - returns
       - shipments
       - shipping
       - shipping_address
@@ -15911,6 +15922,32 @@ components:
       - refund_amount
       - refund_status
       - refund_to
+    OrderReturn:
+      type: object
+      properties:
+        return_number:
+          type: string
+        return_status:
+          type: string
+          description: requested | approved | rejected | received | refunded | closed
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderReturnLine'
+      required:
+      - items
+      - return_number
+      - return_status
+    OrderReturnLine:
+      type: object
+      properties:
+        line_key:
+          type: string
+        quantity:
+          type: integer
+      required:
+      - line_key
+      - quantity
     OtpRequestRequest:
       type: object
       properties:
@@ -17111,6 +17148,16 @@ components:
             $ref: '#/components/schemas/OrderRefund'
           readOnly: true
           description: Money back so far, and where it went.
+        coupon_code:
+          type: string
+          nullable: true
+          description: The code used, if any
+        returns:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderReturn'
+          readOnly: true
+          description: Its return requests, newest first
         customer_email:
           type: string
         customer_phone:
@@ -17202,6 +17249,7 @@ components:
       - points_redeemed
       - promised_by
       - refunds
+      - returns
       - shipments
       - shipping
       - shipping_address
@@ -20519,8 +20567,12 @@ components:
           pattern: ^-?\d{0,9}(?:\.\d{0,3})?$
         estimated_days_min:
           type: integer
+          readOnly: true
+          description: Working days to arrive, including the days to make prescription
+            glasses in the bag
         estimated_days_max:
           type: integer
+          readOnly: true
         available:
           type: boolean
         note:
@@ -21101,6 +21153,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StaffRefund'
+        coupon_code:
+          type: string
+          nullable: true
+          description: The code used, if any
+        returns:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderReturn'
+          readOnly: true
+          description: Its return requests, newest first
         customer_email:
           type: string
         customer_phone:
@@ -21236,6 +21298,7 @@ components:
       - points_redeemed
       - promised_by
       - refunds
+      - returns
       - shipments
       - shipping
       - shipping_address

@@ -259,6 +259,7 @@ def test_links_and_banners_to_a_hidden_category_hide_and_come_back(api, owner):
     links = [
         {"label": "Glasses", "label_ar": "نظارات", "href": "/shop/glasses"},
         {"label": "Doha", "label_ar": "الدوحة", "href": f"/en/p/{SLUG['glasses']}"},
+        {"label": "Doha", "label_ar": "الدوحة", "href": f"https://primzee.com/p/{SLUG['glasses']}?shade=black"},
         {"label": "Olive", "label_ar": "زيتون", "href": "/p/puralenses-olive-story"},
         {"label": "About", "label_ar": "من نحن", "href": "/about"},
     ]

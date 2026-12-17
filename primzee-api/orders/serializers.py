@@ -149,6 +149,17 @@ class PointsComingSerializer(serializers.Serializer):
     on = serializers.DateField(allow_null=True, help_text="The day they arrive; empty while a return is open")
 
 
+class OrderReturnLineSerializer(serializers.Serializer):
+    line_key = serializers.CharField()
+    quantity = serializers.IntegerField()
+
+
+class OrderReturnSerializer(serializers.Serializer):
+    return_number = serializers.CharField()
+    return_status = serializers.CharField(help_text="requested | approved | rejected | received | refunded | closed")
+    items = OrderReturnLineSerializer(many=True)
+
+
 class OrderSerializer(serializers.Serializer):
     order_number = serializers.CharField()
     order_status = serializers.CharField()
@@ -170,6 +181,10 @@ class OrderSerializer(serializers.Serializer):
     gift_card_amount = serializers.SerializerMethodField(help_text="Paid from a gift card (part of `total`).")
     wallet_amount = serializers.SerializerMethodField(help_text="Paid from the wallet (part of `total`).")
     refunds = serializers.SerializerMethodField(help_text="Money back so far, and where it went.")
+    coupon_code = serializers.CharField(
+        source="coupon.coupon_code", default=None, allow_null=True, help_text="The code used, if any"
+    )
+    returns = serializers.SerializerMethodField(help_text="Its return requests, newest first")
     customer_email = serializers.CharField()
     customer_phone = serializers.CharField()
     shipping_method_name = serializers.SerializerMethodField()
@@ -247,6 +262,18 @@ class OrderSerializer(serializers.Serializer):
 
     def get_can_cancel(self, order) -> bool:
         return shopper_can_cancel(order)
+
+    @extend_schema_field(OrderReturnSerializer(many=True))
+    def get_returns(self, order) -> list[dict]:
+        keys = {i.pk: i.line_key for i in order.items.all()}
+        return [
+            {
+                "return_number": r.return_number,
+                "return_status": r.return_status,
+                "items": [{"line_key": keys[i.order_item_id], "quantity": i.quantity} for i in r.items.all()],
+            }
+            for r in sorted(order.returns.all(), key=lambda r: r.pk, reverse=True)
+        ]
 
     def get_collect_on(self, order) -> date | None:
         days = [r.collect_on for r in order.returns.all() if r.return_status == "approved" and r.collect_on]
