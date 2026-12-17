@@ -1,5 +1,5 @@
 import { Bestsellers, type BestTab } from "@/components/home/Bestsellers";
-import { Hero } from "@/components/home/Hero";
+import { Hero, type Act } from "@/components/home/Hero";
 import { Categories, Families, Offer, Spotlights, Ticker, TryBand, type Spot } from "@/components/home/Sections";
 import { Reveals } from "@/components/Motion";
 import { RecentlyViewed } from "@/components/RecentlyViewed";
@@ -20,18 +20,14 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Home() {
   const [lang, d] = await Promise.all([getLocale(), getDictionary()]);
-  const [{ results: products }, heroBanners, filters, config, shelves] = await Promise.all([
+  const [{ results: products }, heroBanners, filters, config, shelves, categories] = await Promise.all([
     getProducts(lang, { sort: "bestselling" }),
     getBanners(lang, "home_hero"),
     getFilters(lang),
     getAppConfig(lang),
     getShelves(lang),
+    getCategories(lang),
   ]);
-  const bySlug = new Map(products.map((p) => [p.product_slug, p]));
-  // The hero picker cycles the products its banners link to (admin-curated); first five if none are set.
-  const heroProducts = heroBanners
-    .map((b) => bySlug.get(b.link_url.split("/p/")[1] ?? ""))
-    .filter((p) => p !== undefined);
   const shades = shadesOf(products);
   const familyOptions = filters.attributes.find((a) => a.attribute_code === "color_family")?.options ?? [];
   const tryOn = tryOnTarget(lang, products);
@@ -79,19 +75,88 @@ export default async function Home() {
         })),
       ];
 
-  // Every category besides Lenses gets a band of its own: its facts, its main filter as pictures and its top three.
-  const spots: Spot[] =
-    shelves.length && config.home_sections.includes("spotlights")
-      ? await Promise.all(
-          (await getCategories(lang))
-            .filter((c) => c.category_slug !== CATEGORY)
-            .map(async (category) => {
-              const filters = await getFilters(lang, category.category_slug);
-              const products = tabs.find((tab) => tab.value === category.category_slug)?.products ?? [];
-              return { category, lead: leadOf(filters.attributes), from: filters.price_min, products };
-            }),
-        )
-      : [];
+  // Every category besides Lenses, once there are several: an act in the hero, a band of its own, its looks in the ticker.
+  const others = shelves.length
+    ? await Promise.all(
+        categories
+          .filter((c) => c.category_slug !== CATEGORY)
+          .map(async (category) => ({ category, filters: await getFilters(lang, category.category_slug) })),
+      )
+    : [];
+  const topOf = (slug: string) => tabs.find((tab) => tab.value === slug)?.products ?? [];
+
+  // Its band: its facts, its main filter as pictures and its top three.
+  const spots: Spot[] = config.home_sections.includes("spotlights")
+    ? others.map(({ category, filters }) => ({
+        category,
+        lead: leadOf(filters.attributes),
+        from: filters.price_min,
+        products: topOf(category.category_slug),
+      }))
+    : [];
+
+  // The hero: Lenses, then each other category in Admin's order, as long as it has a picture. A banner linking to a
+  // product puts it (and the banner's picture) in its category's act; any other banner belongs to Lenses, as it always did.
+  const everything = shelves.length
+    ? (await getProducts(lang, { category: null, sort: "bestselling" })).results
+    : products;
+  const bySlug = new Map(everything.map((p) => [p.product_slug, p]));
+  const linked = heroBanners.map((banner) => ({ banner, product: bySlug.get(banner.link_url.split("/p/")[1] ?? "") }));
+  const lensBanners = linked.filter(({ product }) => !product || product.product_kind === "lenses");
+  const lensProducts = lensBanners.flatMap(({ product }) => product ?? []);
+  const shadeCount = products.reduce((n, p) => n + p.variants.length, 0);
+  const lower = (s: string) => (lang === "ar" ? s : s.toLowerCase());
+  const acts: Act[] = [
+    {
+      slug: CATEGORY,
+      name: categories.find((c) => c.category_slug === CATEGORY)?.category_name ?? "",
+      word: d.home.heroWord.lenses,
+      tag: t(d.home.heroTag, { n: shadeCount }),
+      lede: d.home.heroLede,
+      count: shadeCount,
+      things: d.home.factShades,
+      shop: { label: d.home.shopAll, href: `/${lang}/shop` },
+      second: { label: d.home.tryShade, href: `/${lang}#try` },
+      image: {
+        src: lensBanners[0]?.banner.image_url || d.media.heroFallback,
+        alt: lensBanners[0]?.banner.banner_title || d.home.heroAlt,
+      },
+      products: lensProducts.length ? lensProducts : products.slice(0, 5),
+      lens: true,
+    },
+    // ponytail: banners join an act by product kind; two categories of one kind would share them.
+    ...others.flatMap(({ category: c, filters }): Act[] => {
+      const mine = linked.filter(({ product }) => product?.product_kind === c.product_kind);
+      const pictured = mine.find(({ banner }) => banner.image_url)?.banner;
+      const chosen = mine.flatMap(({ product }) => product ?? []);
+      const list = chosen.length ? chosen : topOf(c.category_slug).slice(0, 3);
+      const src = pictured?.image_url || c.image_url;
+      if (!src || !list.length) return [];
+      const lead = leadOf(filters.attributes);
+      const things = d.home.heroCount[c.product_kind];
+      const page = `/${lang}/shop/${c.category_slug}`;
+      return [
+        {
+          slug: c.category_slug,
+          name: c.category_name,
+          word: d.home.heroWord[c.product_kind],
+          tag: t(d.home.heroTagAny, { n: c.product_count, things }),
+          lede: c.description,
+          count: c.product_count,
+          things,
+          shop: { label: t(d.home.bestCtaCategory, { category: lower(c.category_name) }), href: page },
+          // To its band's shapes or styles on this page; its own page when the bands are hidden.
+          second: lead && {
+            label: t(d.home.heroChoose, { filter: lower(lead.attribute_name) }),
+            href: spots.length ? `/${lang}#spot-${c.category_slug}` : page,
+          },
+          image: { src, alt: pictured?.banner_title ?? "" },
+          products: list,
+          lens: false,
+        },
+      ];
+    }),
+  ];
 
   // Staff choose which sections show and their order (Admin › Settings › Website › Home page sections).
   const sections: Record<string, ReactNode> = {
@@ -99,19 +164,15 @@ export default async function Home() {
       <Hero
         lang={lang}
         d={d.home}
-        products={heroProducts.length ? heroProducts : products.slice(0, 5)}
-        image={{
-          src: heroBanners[0]?.image_url || d.media.heroFallback,
-          alt: heroBanners[0]?.banner_title || d.home.heroAlt,
-        }}
+        acts={acts}
         facts={{
-          shades: products.reduce((n, p) => n + p.variants.length, 0),
+          shades: shadeCount,
           families: familyOptions.length,
           from: prices.length ? String(Math.min(...prices)) : null,
         }}
       />
     ),
-    ticker: <Ticker shades={shades} />,
+    ticker: <Ticker shades={shades} more={others.flatMap(({ filters }) => leadOf(filters.attributes) ?? [])} />,
     bestsellers: (
       <Bestsellers
         cards={d}

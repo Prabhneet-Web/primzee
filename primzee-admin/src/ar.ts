@@ -512,6 +512,8 @@ export const AR: Record<string, string> = {
   Link: "الرابط",
   "A shop path like /shop/green or /p/puralenses-olive-story, or https://…":
     "مسار في المتجر مثل ‎/shop/green أو ‎/p/puralenses-olive-story، أو ‎https://…",
+  "A product page like /p/puralenses-olive-story shows it in the slide's preview. With more than one category on, each takes a turn: the product joins its category's turn, and the first of its slides with an image is that turn's picture.":
+    "صفحة منتج مثل ‎/p/puralenses-olive-story تعرضه في معاينة الشريحة. عند تشغيل أكثر من فئة، تأخذ كل فئة دورها: ينضم المنتج إلى دور فئته، وأول شريحة لها صورة تصبح صورة ذلك الدور.",
   "Lower first.": "الأصغر أولاً.",
   "Show between (optional)": "العرض بين (اختياري)",
   "Doha time. Empty: always.": "بتوقيت الدوحة. إذا تُرك فارغاً: دائماً.",

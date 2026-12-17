@@ -60,7 +60,7 @@ Components read tokens only. Never put raw hex in a component.
 | Section titles (`.h2`, `.title`) | `clamp(30px,3.2vw,46px)`; page titles (`.h-lg`, `.title--xl`) up to 56px |
 | Breakpoints checked | 375 / 768 / 1024 / 1440 |
 
-**Spacing rule (owner, 2026-11-22):** the mockup's 90–170px section padding read as empty. Two sections now sit about 100–160px apart, not 230–316px. Don't add section padding over 80px or headings over 56px. The hero keeps its own rules and is never changed.
+**Spacing rule (owner, 2026-11-22):** the mockup's 90–170px section padding read as empty. Two sections now sit about 100–160px apart, not 230–316px. Don't add section padding over 80px or headings over 56px. The hero keeps its own rules (Home hero, below).
 
 Use logical properties (`margin-inline`, `padding-inline-start`, `inset-inline-end`) everywhere so `/ar` RTL mirrors without overrides.
 
@@ -151,7 +151,15 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 
 **Home (lean):** hero (unchanged) → ticker → shop by colour → bestsellers → try-on band (`#try`) → offer band (`#offers`) → recently viewed. Staff switch and reorder these in Admin › Settings › Website.
 
-**Home with Glasses or Eyelashes on (2026-12-17):** the page stays lens-first (the hero never changes), and each other category that's on gets a spotlight band after the colour families (`spotlights`, `Spotlights` in `components/home/Sections.tsx`): a dark panel with the plum glow (its name, "Choose your *shape*" from its main filter, the Admin description, the main filter as round pictures, its count and lowest price, one button) beside its top three cards. The second band mirrors on wide screens; below 1100px the panel stacks above the cards, two cards on phones. The panel has no photo: the category tiles above already show it. With only Lenses on there are no bands.
+**Home with Glasses or Eyelashes on (2026-12-17):** the page stays lens-first (the hero takes turns, below), and each other category that's on gets a spotlight band after the colour families (`spotlights`, `Spotlights` in `components/home/Sections.tsx`): a dark panel with the plum glow (its name, "Choose your *shape*" from its main filter, the Admin description, the main filter as round pictures, its count and lowest price, one button) beside its top three cards. The second band mirrors on wide screens; below 1100px the panel stacks above the cards, two cards on phones. The panel has no photo: the category tiles above already show it. With only Lenses on there are no bands.
+
+**Home hero, "Three acts" (owner, 2026-12-17):** with only Lenses on, the hero is exactly as designed. With more, each category that's on and has a picture takes a turn, Lenses first, then Admin's order:
+- Only the plum word changes ("Your eyes, *in any shade / frame / curl.*"), as a crossfade. The h1's text for screen readers names them all ("in any shade, frame or curl").
+- The picture crossfades. The card previews the category's products: the drawn lens and colour dots for lenses, the product photo and photo dots for the rest.
+- The tag, intro and buttons follow the turn. The facts row has one link per category; the ticker mixes shades with frame shapes and lash styles.
+- A glass pill at the picture's top corner holds the tabs (the category names) and a pause button (hidden under reduced motion). Choosing a tab or a dot stops the turns.
+- Every changing block keeps all its versions in one grid cell (`.hero__swap`, `.hero__word`), so nothing below it moves.
+- Staff control: words in Admin › Website text (`home.heroWord.*`, `home.heroCount.*`); products and pictures from hero slides linked to a product, else the category's top three and its Admin picture.
 
 **Shop listing (owner, 2026-12-16: full redesign):** a black header band with the category's photo and its main filter as round pictures, then one slim row (count, Filters, Sort), then the products. Rules: [pages/shop.md](pages/shop.md).
 

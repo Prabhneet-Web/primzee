@@ -18,23 +18,34 @@ import { CopyCode } from "./CopyCode";
 const tint = (hex: string) => ({ "--c": hex }) as CSSProperties;
 const delay = (d: string) => ({ "--d": d }) as CSSProperties;
 
-export function Ticker({ shades }: { shades: Shade[] }) {
-  const row = shades.map((s) => (
-    <span key={s.code}>
-      <i className="iris" style={tint(s.hex)} />
-      {s.label}
-    </span>
-  ));
+/** The shades; once other categories sell, their first filter's choices too (frame shapes, lash styles). */
+export function Ticker({ shades, more = [] }: { shades: Shade[]; more?: Filter[] }) {
+  const lists = [
+    shades.map((s) => ({ key: s.code, label: s.label, pic: <i className="iris" style={tint(s.hex)} /> })),
+    ...more.map((f) =>
+      f.options.map((o) => ({
+        key: `${f.attribute_code}-${o.value}`,
+        label: o.value_label,
+        pic: <OptionPic of={f.attribute_code} option={o} />,
+      })),
+    ),
+  ];
+  // Each list spread evenly along the strip: with 30 shades and 6 shapes, a shape after every five shades.
+  const items = lists
+    .flatMap((list) => list.map((item, i) => ({ ...item, at: (i + 0.5) / list.length })))
+    .toSorted((a, b) => a.at - b.at);
+  const row = (copy: string) =>
+    items.map((s) => (
+      <span key={copy + s.key}>
+        {s.pic}
+        {s.label}
+      </span>
+    ));
   return (
     <div className="ticker on-dark" aria-hidden="true">
       <div className="ticker__track">
-        {row}
-        {shades.map((s) => (
-          <span key={`b${s.code}`}>
-            <i className="iris" style={tint(s.hex)} />
-            {s.label}
-          </span>
-        ))}
+        {row("")}
+        {row("b")}
       </div>
     </div>
   );

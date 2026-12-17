@@ -357,7 +357,13 @@ function BannerDrawer({ banner, onClose }: { banner: Banner | null; onClose: () 
                   <Form.Item
                     name="link_url"
                     label={t("Link")}
-                    extra={t("A shop path like /shop/green or /p/puralenses-olive-story, or https://…")}
+                    extra={
+                      where === "home_hero"
+                        ? t(
+                            "A product page like /p/puralenses-olive-story shows it in the slide's preview. With more than one category on, each takes a turn: the product joins its category's turn, and the first of its slides with an image is that turn's picture.",
+                          )
+                        : t("A shop path like /shop/green or /p/puralenses-olive-story, or https://…")
+                    }
                   >
                     <Input maxLength={500} />
                   </Form.Item>

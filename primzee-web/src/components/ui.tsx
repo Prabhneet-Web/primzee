@@ -179,12 +179,17 @@ export function Reveal({
   className,
   id,
   style,
+  slot,
+  label,
 }: {
   as?: "h1" | "h2" | "p";
   text: string;
   className?: string;
   id?: string;
   style?: CSSProperties;
+  /** Draws the word holding "{word}" (the home hero's changing word); `label` is then what screen readers hear. */
+  slot?: (word: string) => ReactNode;
+  label?: string;
 }) {
   let index = 0;
   const words = (value: string) =>
@@ -194,14 +199,14 @@ export function Reveal({
       ) : (
         <span className="w" aria-hidden="true" key={i}>
           <span className="wi" style={{ "--wi": index++ } as CSSProperties}>
-            {word}
+            {slot && word.includes("{word}") ? slot(word) : word}
           </span>
         </span>
       ),
     );
   return (
     <Tag className={className} id={id} data-reveal="lines" style={style}>
-      <span className="sr-only">{plain(text)}</span>
+      <span className="sr-only">{plain(label ?? text)}</span>
       {segments(text).map((s, i) =>
         s.tag ? (
           <s.tag key={i} aria-hidden="true">

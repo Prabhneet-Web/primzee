@@ -918,6 +918,36 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 .picker__info b{font:500 20px/1.2 var(--serif);letter-spacing:0}
 .ticker{background:var(--bg);border-color:var(--line)}
 .ticker span{font:italic 400 18px var(--serif);color:var(--fg-2)}
+.ticker img{width:24px;height:24px;border-radius:50%;object-fit:cover}
+
+/* hero acts: once Glasses or Eyelashes sell, each category takes a turn (one act each). Every changing block keeps all
+   its versions in one grid cell, so its height never changes; only the current one shows. */
+.hero__swap{display:grid}
+.hero__word{display:inline-grid}
+.hero__swap>*,.hero__word>*{grid-area:1/1;transition:opacity .3s var(--ease-out),visibility .3s}
+.hero__swap>[data-off],.hero__word>[data-off]{opacity:0;visibility:hidden;transition-duration:.2s;transition-timing-function:ease-in}
+.hero__img img{transition:opacity .4s var(--ease)}
+.hero__img img[data-off]{opacity:0}
+.hero__facts a{display:block;color:inherit;transition:color .25s}
+.hero__facts a:hover{color:var(--fg)}
+.hero__acts{position:absolute;top:16px;inset-inline-end:16px;z-index:3;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 20px 40px -24px rgba(0,0,0,.8),inset 0 0 0 1px rgba(255,255,255,.7);animation:rise 1s var(--ease-out) .55s both}
+.hero__acts button{position:relative;min-width:44px;min-height:44px;padding:0 18px;border-radius:999px;font:600 14px/1 var(--sans);color:#1a1520;white-space:nowrap;transition:background-color .25s,color .25s}
+.hero__acts button:hover{background:rgba(26,21,32,.07)}
+.hero__acts button[aria-pressed=true]{background:#0e0e0f;color:#fff}
+.hero__acts i{position:absolute;inset-inline:18px;bottom:9px;height:2px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden}
+.hero__acts i::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.8);transform:scaleX(var(--p));transform-origin:left;transition:transform .4s var(--ease-out)}
+[dir=rtl] .hero__acts i::after{transform-origin:right}
+.hero__acts .hero__pause{display:grid;place-items:center;padding:0}
+.picker__lens--photo{background:#f4f1ee;overflow:hidden}
+.picker__lens--photo img{width:100%;height:100%;object-fit:contain;padding:8px}
+.picker__dots:has(.swatch--photo){gap:10px;margin-inline-start:0}
+@media (prefers-reduced-motion:reduce){.hero__pause{display:none!important}} /* nothing plays by itself: nothing to pause */
+@media (max-width:760px){
+  .hero__acts{top:12px;inset-inline:12px;justify-content:center;overflow-x:auto;scrollbar-width:none}
+  .hero__acts button{padding:0 14px}
+  .hero__acts i{inset-inline:14px}
+  .hero--acts .picker__info #pk-meta{min-height:2lh} /* the card overlaps the photo here: a one-line act mustn't move the page */
+}
 
 /* product card: leaf frame, serif name, heart beside the name */
 .card__media{aspect-ratio:4/5.2;border-radius:var(--leaf)}
