@@ -23067,7 +23067,8 @@ components:
       properties:
         product_kind:
           type: string
-          description: lenses (a lens texture) or lashes (a lash strip)
+          description: lenses (a lens texture), lashes (a lash strip) or glasses (a
+            frame model)
         variant_code:
           type: string
         variant_name:
