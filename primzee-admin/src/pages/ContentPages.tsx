@@ -76,7 +76,7 @@ export function ContentPages() {
               ),
             },
             { title: t("Footer"), render: (_, p) => GROUPS.find((g) => g.value === p.footer_group)?.label },
-            { title: t("Order"), dataIndex: "sort_order", align: "right", className: "num" },
+            { title: t("Position"), dataIndex: "sort_order", align: "right", className: "num" },
             {
               title: t("Status"),
               render: (_, p) => (

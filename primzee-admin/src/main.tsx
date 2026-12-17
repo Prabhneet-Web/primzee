@@ -116,6 +116,26 @@ const tidySoon = () => {
 new MutationObserver(tidySoon).observe(document.body, { childList: true, subtree: true });
 addEventListener("resize", tidySoon);
 
+// Number boxes (every InputNumber) take what an Arabic keyboard types: ٠-٩ and ۰-۹ become 0-9 and ٫ a decimal point,
+// before AntD reads the box (it drops what it can't parse, so "١٢٫٥" would empty the box or turn into 125).
+// ٠ is U+0660 and ۰ U+06F0, so % 16 is the digit. The prototype setter skips React's copy of the old value, so React
+// still sees a change.
+const setBoxValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+addEventListener(
+  "input",
+  (e) => {
+    const box = e.target as HTMLInputElement;
+    if (box.getAttribute("role") !== "spinbutton" || !/[٠-٩۰-۹٫]/.test(box.value)) return;
+    const caret = box.selectionStart;
+    setBoxValue.call(
+      box,
+      box.value.replace(/[٠-٩۰-۹٫]/g, (c) => (c === "٫" ? "." : String(c.charCodeAt(0) % 16))),
+    );
+    box.setSelectionRange(caret, caret); // same length, so the caret stays put
+  },
+  true, // capture: before React's own listener
+);
+
 const queryClient: QueryClient = new QueryClient({
   mutationCache: new MutationCache({
     onSuccess: () => queryClient.invalidateQueries({ predicate: (q) => REPORT.test(String(q.queryKey[0])) }),
@@ -125,6 +145,9 @@ const queryClient: QueryClient = new QueryClient({
     queries: {
       retry: (n, error) => !(error instanceof ApiFailure && error.status >= 400 && error.status < 500) && n < 2,
     },
+    // Offline, a save fails at once with "Can't reach PRIMZEE…" instead of waiting silently for the network
+    // (TanStack's default), which lost the change for staff who gave up and closed the tab.
+    mutations: { networkMode: "always" },
   },
 });
 

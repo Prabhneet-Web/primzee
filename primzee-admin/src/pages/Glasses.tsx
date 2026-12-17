@@ -521,8 +521,7 @@ export function GlassesJob() {
                 >
                   {/* tabIndex: on a phone the grid scrolls sideways, and keyboards must reach that too */}
                   <section style={{ overflowX: "auto" }} tabIndex={0} aria-label={t("Prescription")}>
-                    <fieldset className="rx-grid">
-                      <legend className="sr-only">{t("Prescription")}</legend>
+                    <fieldset className="rx-grid" aria-label={t("Prescription")}>
                       <span />
                       <span>{t("SPH")}</span>
                       <span>{t("CYL")}</span>
@@ -773,8 +772,9 @@ function SendDialog({
         {t("Print the work order and send it with the frame. Write down the lab's own reference so you can follow up.")}
       </Typography.Paragraph>
       <Form layout="vertical">
-        <Form.Item label={t("Lab")} required>
+        <Form.Item label={t("Lab")} required htmlFor="send-lab">
           <Select
+            id="send-lab"
             value={labId}
             onChange={setLabId}
             loading={setup.isPending}
@@ -782,11 +782,17 @@ function SendDialog({
             notFoundContent={t("Add a lab under Products › Prescription lenses first.")}
           />
         </Form.Item>
-        <Form.Item label={t("Lab reference")}>
-          <Input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={60} />
+        <Form.Item label={t("Lab reference")} htmlFor="send-lab-reference">
+          <Input
+            id="send-lab-reference"
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+            maxLength={60}
+          />
         </Form.Item>
-        <Form.Item label={t("Back from the lab by")}>
+        <Form.Item label={t("Back from the lab by")} htmlFor="send-lab-due">
           <DatePicker
+            id="send-lab-due"
             value={due}
             onChange={setDue}
             disabledDate={(d) => d.isBefore(dayjs(), "day")}

@@ -157,7 +157,7 @@ export function Options() {
                   </Typography.Text>
                 ),
               },
-              { title: t("Order"), dataIndex: "sort_order", align: "right" as const, className: "num" },
+              { title: t("Position"), dataIndex: "sort_order", align: "right" as const, className: "num" },
             ]}
           />
           {editing && (
@@ -304,7 +304,7 @@ function OptionDrawer({
             </Form.Item>
           </>
         )}
-        <Form.Item name="sort_order" label={t("Order")} extra={t("Lower shows first.")}>
+        <Form.Item name="sort_order" label={t("Position")} extra={t("Lower shows first.")}>
           <InputNumber min={0} max={999} />
         </Form.Item>
       </Form>
