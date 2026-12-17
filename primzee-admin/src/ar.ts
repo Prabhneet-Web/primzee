@@ -3030,6 +3030,8 @@ export const AR: Record<string, string> = {
   "Hidden: {name} has no live product": "مخفي: لا يوجد منتج متاح في {name}",
   "Visits while hidden: {n}": "الزيارات أثناء الإخفاء: {n}",
   "Shop by category (shows once two are on)": "تسوّق حسب الفئة (يظهر عند تفعيل فئتين)",
+  "A band for each other category, with its bestsellers (shows once two are on)":
+    "شريط لكل فئة أخرى مع الأكثر مبيعاً فيها (يظهر عند تفعيل فئتين)",
   "Prescription glasses": "النظارات الطبية",
   "Prescription lenses": "العدسات الطبية للنظارات",
   "Waiting for the customer": "بانتظار العميل",

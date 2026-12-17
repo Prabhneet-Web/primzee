@@ -488,6 +488,7 @@ const HOME_SECTIONS: Record<string, string> = {
   ticker: t("Moving strip of shades"),
   categories: t("Shop by category (shows once two are on)"),
   families: t("Shop by colour family"),
+  spotlights: t("A band for each other category, with its bestsellers (shows once two are on)"),
   bestsellers: t("Bestsellers"),
   tryon: t("Try-on with the camera"),
   offer: t("Welcome offer and why PRIMZEE"),

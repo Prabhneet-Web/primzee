@@ -1,10 +1,11 @@
 import { Bestsellers, type BestTab } from "@/components/home/Bestsellers";
 import { Hero } from "@/components/home/Hero";
-import { Categories, Families, Offer, Ticker, TryBand } from "@/components/home/Sections";
+import { Categories, Families, Offer, Spotlights, Ticker, TryBand, type Spot } from "@/components/home/Sections";
 import { Reveals } from "@/components/Motion";
 import { RecentlyViewed } from "@/components/RecentlyViewed";
+import { leadOf } from "@/components/shop/state";
 import { attr, shadesOf, tryOnTarget } from "@/lib/attributes";
-import { getAppConfig, getBanners, getFilters, getProducts, getShelves } from "@/lib/catalog";
+import { CATEGORY, getAppConfig, getBanners, getCategories, getFilters, getProducts, getShelves } from "@/lib/catalog";
 import { t } from "@/lib/format";
 import { alternates } from "@/lib/seo";
 
@@ -78,6 +79,20 @@ export default async function Home() {
         })),
       ];
 
+  // Every category besides Lenses gets a band of its own: its facts, its main filter as pictures and its top three.
+  const spots: Spot[] =
+    shelves.length && config.home_sections.includes("spotlights")
+      ? await Promise.all(
+          (await getCategories(lang))
+            .filter((c) => c.category_slug !== CATEGORY)
+            .map(async (category) => {
+              const filters = await getFilters(lang, category.category_slug);
+              const products = tabs.find((tab) => tab.value === category.category_slug)?.products ?? [];
+              return { category, lead: leadOf(filters.attributes), from: filters.price_min, products };
+            }),
+        )
+      : [];
+
   // Staff choose which sections show and their order (Admin › Settings › Website › Home page sections).
   const sections: Record<string, ReactNode> = {
     hero: (
@@ -107,6 +122,7 @@ export default async function Home() {
       />
     ),
     categories: <Categories d={d.home} categories={shelves} />,
+    spotlights: <Spotlights lang={lang} d={d} spots={spots} />,
     families: (
       <Families
         lang={lang}

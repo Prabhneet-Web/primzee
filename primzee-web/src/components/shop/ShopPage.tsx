@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense, type CSSProperties } from "react";
+import { Suspense } from "react";
 
 import { getDictionary, getLocale, type Dictionary } from "@/app/[lang]/dictionaries";
 import { ProductGrid } from "@/components/ProductGrid";
-import { ShapeIcon } from "@/components/shapes";
+import { OptionPic } from "@/components/shapes";
 import { CopyCode } from "@/components/home/CopyCode";
 import { CountOnce } from "@/components/Track";
 import { Crumbs, EmptyState, Icon, Rich } from "@/components/ui";
@@ -171,15 +171,7 @@ export async function ShopPage({ facet, sub, searchParams }: { facet?: string; s
               aria-current={state.pick[lead.attribute_code] === o?.value ? "true" : undefined}
             >
               <span className="looks__pic">
-                {!o ? (
-                  <Icon name="grid" size={24} />
-                ) : o.image_url ? (
-                  <Image src={o.image_url} alt="" width={144} height={144} sizes="72px" />
-                ) : o.color_hex ? (
-                  <i className="iris" style={{ "--c": o.color_hex } as CSSProperties} />
-                ) : (
-                  <ShapeIcon of={lead.attribute_code} code={o.value} />
-                )}
+                {o ? <OptionPic of={lead.attribute_code} option={o} /> : <Icon name="grid" size={24} />}
               </span>
               {o ? o.value_label : d.shop.all}
             </Link>

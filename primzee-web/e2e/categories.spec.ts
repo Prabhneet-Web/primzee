@@ -96,6 +96,12 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     await turn(true);
     await reloadUntil(page, "/en", () => nav.isVisible());
     await expect(page.locator(".cats").getByRole("link", { name: "Glasses" })).toBeVisible();
+    // Its own band too: the shapes as pictures, each a page of its own.
+    const band = page.getByRole("region", { name: "Choose your shape" });
+    await expect(band.getByRole("link", { name: "Round", exact: true })).toHaveAttribute(
+      "href",
+      "/en/shop/glasses/round",
+    );
     await nav.click();
     await expect(page).toHaveURL(/\/en\/shop\/glasses$/);
     await expect(page.getByRole("heading", { level: 1, name: "Glasses" })).toBeVisible();
@@ -137,6 +143,7 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     // Off: gone from the shop; the bag says why it can't be bought, and everything else still can be.
     await turn(false);
     await reloadUntil(page, "/en", async () => !(await nav.isVisible()));
+    await expect(page.getByRole("region", { name: "Choose your shape" })).toHaveCount(0);
     await page.goto("/en/wishlist");
     await expect(page.getByRole("heading", { name: "Keep the shades you love." })).toBeVisible();
     await page.goto("/en/bag");

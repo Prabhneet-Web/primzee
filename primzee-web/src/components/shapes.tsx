@@ -1,4 +1,7 @@
-import type { SVGProps } from "react";
+import Image from "next/image";
+import type { CSSProperties, SVGProps } from "react";
+
+import type { Filter } from "@/components/shop/state";
 
 const LINE: SVGProps<SVGSVGElement> = {
   fill: "none",
@@ -50,6 +53,13 @@ const CURLS: Record<string, string> = {
   m: "M2 13h10q3-3 1-11",
   u: "M2 13q20 0 9-12q-2-1-4 1",
 };
+
+/** A filter choice's picture: its photo from PRIMZEE Admin, else its colour, else its line drawing. */
+export function OptionPic({ of, option: o }: { of: string; option: Filter["options"][number] }) {
+  if (o.image_url) return <Image src={o.image_url} alt="" width={144} height={144} sizes="72px" />;
+  if (o.color_hex) return <i className="iris" style={{ "--c": o.color_hex } as CSSProperties} />;
+  return <ShapeIcon of={of} code={o.value} />;
+}
 
 /** A line drawing of a frame shape, lash style or curl, beside its name. A choice staff add later has just its name. */
 export function ShapeIcon({ of, code }: { of: string; code: string }) {

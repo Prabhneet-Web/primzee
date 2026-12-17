@@ -128,7 +128,9 @@
     "bestTitleAny": "المنتجات <em>الأكثر حباً</em>",
     "bestTabsAny": "تصفية الأكثر مبيعاً حسب الفئة",
     "bestCtaAny": "عرض كل المنتجات الأكثر مبيعاً",
-    "bestCtaCategory": "تسوّقي الكل: {category}"
+    "bestCtaCategory": "تسوّقي الكل: {category}",
+    "spotTitle": "اختاري <em>{filter}</em>",
+    "spotStyles": "تصاميم"
   },
   "card": {
     "view": "عرض {brand} {name}، {price}",

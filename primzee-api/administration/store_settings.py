@@ -18,7 +18,7 @@ from administration.models import StoreSetting
 
 PAYMENT_METHODS = ["card", "apple_pay", "google_pay", "cash_on_delivery"]
 # The home page's building blocks, in their default order. Their words and images are in Website text.
-HOME_SECTIONS = ["hero", "ticker", "categories", "families", "bestsellers", "tryon", "offer", "recent"]
+HOME_SECTIONS = ["hero", "ticker", "categories", "families", "spotlights", "bestsellers", "tryon", "offer", "recent"]
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]  # date.weekday() order
 
 DEFAULTS: dict[str, Any] = {

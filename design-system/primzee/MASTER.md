@@ -151,6 +151,8 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 
 **Home (lean):** hero (unchanged) → ticker → shop by colour → bestsellers → try-on band (`#try`) → offer band (`#offers`) → recently viewed. Staff switch and reorder these in Admin › Settings › Website.
 
+**Home with Glasses or Eyelashes on (2026-12-17):** the page stays lens-first (the hero never changes), and each other category that's on gets a spotlight band after the colour families (`spotlights`, `Spotlights` in `components/home/Sections.tsx`): a dark panel with the plum glow (its name, "Choose your *shape*" from its main filter, the Admin description, the main filter as round pictures, its count and lowest price, one button) beside its top three cards. The second band mirrors on wide screens; below 1100px the panel stacks above the cards, two cards on phones. The panel has no photo: the category tiles above already show it. With only Lenses on there are no bands.
+
 **Shop listing (owner, 2026-12-16: full redesign):** a black header band with the category's photo and its main filter as round pictures, then one slim row (count, Filters, Sort), then the products. Rules: [pages/shop.md](pages/shop.md).
 
 **Account (owner, 2026-12-16: full redesign):** a black member band with the wallet and points, then the sections in a side list (a list screen on phones). Rules: [pages/account.md](pages/account.md).

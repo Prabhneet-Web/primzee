@@ -128,7 +128,9 @@
     "bestTitleAny": "Most-loved <em>picks</em>",
     "bestTabsAny": "Filter bestsellers by category",
     "bestCtaAny": "See all bestsellers",
-    "bestCtaCategory": "Shop all {category}"
+    "bestCtaCategory": "Shop all {category}",
+    "spotTitle": "Choose your <em>{filter}</em>",
+    "spotStyles": "styles"
   },
   "card": {
     "view": "View {brand} {name}, {price}",

@@ -4,9 +4,12 @@ import type { CSSProperties } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Shelf } from "@/components/Header";
+import { ProductCard } from "@/components/ProductCard";
+import { OptionPic } from "@/components/shapes";
+import { shopUrl, type Filter } from "@/components/shop/state";
 import { TryOnLink } from "@/components/TryOn";
 import { Icon, Reveal, Rich } from "@/components/ui";
-import type { Locale } from "@/lib/api";
+import type { Locale, ProductCard as Product, Schemas } from "@/lib/api";
 import type { Shade } from "@/lib/attributes";
 import { money, t } from "@/lib/format";
 
@@ -65,6 +68,74 @@ export function Categories({ d, categories }: { d: Dictionary["home"]; categorie
       </div>
     </section>
   );
+}
+
+/** A category besides Lenses, as the home page shows it: its own facts, main filter and bestsellers. */
+export type Spot = { category: Schemas["CategoryTree"]; lead?: Filter; from: string | null; products: Product[] };
+
+/** Once Glasses or Eyelashes are on, a band each, as deep as Lenses get on this page. None while only Lenses sell. */
+export function Spotlights({ lang, d, spots }: { lang: Locale; d: Dictionary; spots: Spot[] }) {
+  return spots.map(({ category: c, lead, from, products }, i) => {
+    const name = (s: string) => (lang === "ar" ? s : s.toLowerCase());
+    return (
+      <section
+        key={c.category_slug}
+        className={`blk spot${i % 2 ? " spot--flip" : ""}`}
+        aria-labelledby={`spot-${c.category_slug}`}
+      >
+        <div className="wrap spot__in">
+          <div className="spot__panel on-dark" data-reveal>
+            <p className="eyebrow">{c.category_name}</p>
+            <Reveal
+              className="h2"
+              id={`spot-${c.category_slug}`}
+              text={lead ? t(d.home.spotTitle, { filter: name(lead.attribute_name) }) : c.category_name}
+            />
+            {c.description && <p className="lede">{c.description}</p>}
+            {lead && (
+              <nav className="looks" aria-label={t(d.shop.filterBy, { name: lead.attribute_name })}>
+                {lead.options.map((o) => (
+                  <Link
+                    key={o.value}
+                    href={shopUrl(
+                      lang,
+                      { category: c.category_slug, pick: { [lead.attribute_code]: o.value } },
+                      lead.attribute_code,
+                    )}
+                  >
+                    <span className="looks__pic">
+                      <OptionPic of={lead.attribute_code} option={o} />
+                    </span>
+                    {o.value_label}
+                  </Link>
+                ))}
+              </nav>
+            )}
+            <ul className="spot__facts">
+              <li>
+                <b>{c.product_count}</b>
+                {d.home.spotStyles}
+              </li>
+              {from && (
+                <li>
+                  <b>{money(from, lang)}</b>
+                  {d.home.factPrice}
+                </li>
+              )}
+            </ul>
+            <Link className="btn" href={`/${lang}/shop/${c.category_slug}`}>
+              {t(d.home.bestCtaCategory, { category: name(c.category_name) })} <Icon name="arrow" size={16} />
+            </Link>
+          </div>
+          <div className="spot__cards">
+            {products.slice(0, 3).map((p, j) => (
+              <ProductCard key={p.product_slug} product={p} index={j} d={d} />
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  });
 }
 
 export function Families({
