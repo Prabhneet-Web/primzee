@@ -13,19 +13,24 @@ log = logging.getLogger(__name__)
 MAX_LIST = 60_000
 
 
+def _compact(items) -> str:
+    return json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+
+
 @shared_task(autoretry_for=(OSError,), retry_backoff=True, max_retries=3)
-def deploy_vto(client: str, version: int, contacts: list[dict]) -> None:
-    """Start the VTO's Publish catalogue workflow with the published list: it checks every lens and deploys."""
+def deploy_vto(client: str, version: int, contacts: list[dict], lashes: list[dict] = ()) -> None:
+    """Start the VTO's Publish catalogue workflow with the published lists; it checks each item and deploys."""
     if not settings.VTO_DEPLOY_TOKEN:
         return  # not set up (dev, tests): the snapshot is saved, nothing is sent; the admin says so
-    listed = json.dumps(contacts, ensure_ascii=False, separators=(",", ":"))
-    if len(listed) > MAX_LIST:
-        raise ValueError(f"The try-on list is {len(listed)} characters; GitHub takes {MAX_LIST}. Use contactsUrl.")
+    inputs = {"client": client, "version": str(version), "contacts": _compact(contacts)}
+    if lashes:  # only when there are some, so a VTO without the input still takes a lenses-only publish
+        inputs["lashes"] = _compact(list(lashes))
+    size = len(inputs["contacts"]) + len(inputs.get("lashes", ""))
+    if size > MAX_LIST:
+        raise ValueError(f"The try-on list is {size} characters; GitHub takes {MAX_LIST}. Use contactsUrl.")
     request = urllib.request.Request(
         f"https://api.github.com/repos/{settings.VTO_DEPLOY_REPO}/actions/workflows/publish.yml/dispatches",
-        data=json.dumps(
-            {"ref": "main", "inputs": {"client": client, "version": str(version), "contacts": listed}}
-        ).encode(),
+        data=json.dumps({"ref": "main", "inputs": inputs}).encode(),
         headers={
             "Authorization": f"Bearer {settings.VTO_DEPLOY_TOKEN}",
             "Accept": "application/vnd.github+json",

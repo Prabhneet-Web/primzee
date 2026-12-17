@@ -1,7 +1,9 @@
-"""PRIMZEE Admin, try-on (tryon.publish): a lens texture per shade, then Publish, which deploys the VTO app.
+"""PRIMZEE Admin, try-on (tryon.publish): a lens texture per shade and a lash strip per lash style, then Publish,
+which deploys the VTO app.
 
-The admin page reads the VTO directly for its texture list (/c/<client>/textures.json) and for the version it
-serves (/c/<client>/catalog.json `contactsVersion`), so it can say when a publish is live.
+The admin page reads the VTO directly for its texture list (/c/<client>/textures.json: lens textures under /contacts/,
+lash strips under /lashes/) and for the version it serves (/c/<client>/catalog.json `contactsVersion`), so it can say
+when a publish is live.
 """
 
 import re
@@ -22,6 +24,7 @@ from tryon.models import VtoAsset, VtoCatalogPublication
 
 
 class TryOnShadeSerializer(serializers.Serializer):
+    product_kind = serializers.CharField(help_text="lenses (a lens texture) or lashes (a lash strip)")
     variant_code = serializers.CharField()
     variant_name = serializers.CharField()
     product_name = serializers.CharField()
@@ -61,9 +64,9 @@ class TryOnView(StaffView):
             ),
         )
         variants = (
-            ProductVariant.objects.select_related("product", "vto_asset")
+            ProductVariant.objects.select_related("product__category", "vto_asset")
             .prefetch_related(colours)
-            .filter(product__category__product_kind="lenses")  # frames and lashes join when the try-on reads them
+            .filter(product__category__product_kind__in=["lenses", "lashes"])  # frames join in phase 4
             .exclude(product__product_status="archived")
             .order_by("product__product_name", "sort_order")
         )
@@ -73,6 +76,7 @@ class TryOnView(StaffView):
             colour = next((a.option.color_hex for a in v.attribute_values.all() if a.option), "")
             shades.append(
                 {
+                    "product_kind": v.product.category.product_kind,
                     "variant_code": v.variant_code,
                     "variant_name": v.variant_name,
                     "product_name": v.product.product_name,
@@ -94,7 +98,8 @@ class TryOnView(StaffView):
                     "publications": VtoCatalogPublication.objects.select_related("published_by_user").order_by("-pk")[
                         :10
                     ],
-                    "unpublished_changes": live["contacts"] != last.get("contacts"),
+                    # A snapshot from before lashes has none: the same as an empty list.
+                    "unpublished_changes": live != {"contacts": last.get("contacts"), "lashes": last.get("lashes", [])},
                 }
             ).data
         )
@@ -105,11 +110,13 @@ class TextureInput(serializers.Serializer):
     opacity = serializers.DecimalField(max_digits=3, decimal_places=2, min_value=Decimal("0.3"), max_value=Decimal(1))
     is_active = serializers.BooleanField()
 
-    def validate_texture_url(self, url: str) -> str:
-        # The try-on only loads its own versioned textures (it refuses other addresses for security).
-        if not re.fullmatch(r"/contacts/[a-z0-9-]+/[a-z0-9-]+/v\d+\.(png|webp)", url):
-            raise serializers.ValidationError("Pick one of the try-on's lens textures.")
-        return url
+
+# The try-on only loads its own versioned files (it refuses other addresses for security): a lens texture for a shade,
+# a straightened strip for a lash style.
+TEXTURES = {
+    "lenses": (r"/contacts/[a-z0-9-]+/[a-z0-9-]+/v\d+\.(png|webp)", "Pick one of the try-on's lens textures."),
+    "lashes": (r"/lashes/[a-z0-9-]+/[a-z0-9-]+/v\d+\.(png|webp)", "Pick one of the try-on's lash strips."),
+}
 
 
 class TextureView(StaffView):
@@ -117,10 +124,18 @@ class TextureView(StaffView):
 
     @extend_schema(request=TextureInput, responses=TryOnShadeSerializer, tags=["admin"])
     def put(self, request, variant_code: str):
-        variant = get_object_or_404(ProductVariant.objects.select_related("product"), variant_code=variant_code)
+        variant = get_object_or_404(
+            ProductVariant.objects.select_related("product__category"),
+            variant_code=variant_code,
+            product__category__product_kind__in=list(TEXTURES),
+        )
         data = TextureInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
+        kind = variant.product.category.product_kind
+        pattern, problem = TEXTURES[kind]
+        if not re.fullmatch(pattern, v["texture_url"]):
+            raise serializers.ValidationError({"texture_url": [problem]})
         asset, created = VtoAsset.objects.get_or_create(variant=variant, defaults=v)
         if not created:
             if asset.texture_url != v["texture_url"]:
@@ -131,6 +146,7 @@ class TextureView(StaffView):
         return Response(
             TryOnShadeSerializer(
                 {
+                    "product_kind": kind,
                     "variant_code": variant.variant_code,
                     "variant_name": variant.variant_name,
                     "product_name": variant.product.product_name,

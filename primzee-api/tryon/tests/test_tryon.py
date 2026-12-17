@@ -31,7 +31,7 @@ def test_textures_reach_the_vto_only_when_published(api, settings, tmp_path, dja
     response = api.get("/api/v1/store/vto/catalog")
     assert response["Cache-Control"] == "no-store"  # the deploy right after Publish reads this version, not a copy
     catalog = response.json()
-    assert set(catalog) == {"version", "contacts"} and catalog["version"] == published["catalog_version"]
+    assert set(catalog) == {"version", "contacts", "lashes"} and catalog["version"] == published["catalog_version"]
     olive = next(c for c in catalog["contacts"] if c["sku"] == shade)
     assert olive == {
         "sku": shade,
@@ -57,6 +57,42 @@ def test_textures_reach_the_vto_only_when_published(api, settings, tmp_path, dja
     assert inputs["version"] == str(again["catalog_version"])
     assert json.loads(inputs["contacts"]) == api.get("/api/v1/store/vto/catalog").json()["contacts"]
     assert sent.headers["Authorization"] == "Bearer github-token"
+
+
+def test_a_lash_style_joins_the_try_on_with_its_strip(settings, tmp_path, django_capture_on_commit_callbacks):
+    """A live lash style with a straightened strip goes to the try-on beside the lenses, while Eyelashes is on."""
+    from catalog.tests.test_categories import lashes, switch
+
+    settings.MEDIA_ROOT, settings.VTO_DEPLOY_TOKEN = tmp_path, "github-token"
+    owner, editor = staff("super_admin", "owner@example.com"), staff("operations_manager")
+    lashes(owner)
+    switch(owner, "eyelashes", True)
+    row = next(s for s in editor.get("/api/v1/admin/tryon").json()["shades"] if s["variant_code"] == "LS-WIS-ONE")
+    assert row["product_kind"] == "lashes" and row["texture_url"] is None
+
+    strip = {"texture_url": "/lashes/primzee/wispy/v1.webp", "opacity": "0.9", "is_active": True}
+    lens = {**strip, "texture_url": "/contacts/primzee/prz-cl-07/v1.webp"}
+    assert editor.put("/api/v1/admin/tryon/LS-WIS-ONE", lens, format="json").status_code == 400  # a lens on a lash
+    assert editor.put("/api/v1/admin/tryon/PRZ-OLS-OLIVEGRE", strip, format="json").status_code == 400  # and back
+    assert editor.put("/api/v1/admin/tryon/LS-WIS-ONE", strip, format="json").status_code == 200
+    assert editor.get("/api/v1/admin/tryon").json()["unpublished_changes"] is True
+
+    def publish():
+        with (
+            mock.patch("tryon.tasks.urllib.request.urlopen") as urlopen,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            published = editor.post("/api/v1/admin/tryon/publish").json()
+        return published, json.loads(urlopen.call_args.args[0].data)["inputs"]
+
+    published, inputs = publish()
+    wispy = {"sku": "LS-WIS-ONE", "name": "Wispy Volume", "texture": strip["texture_url"]}
+    assert published["item_count"] == 31 and json.loads(inputs["lashes"]) == [wispy]  # 30 shades and the lash
+    assert len(json.loads(inputs["contacts"])) == 30
+
+    switch(owner, "eyelashes", False)  # off: the next publish takes it out of the try-on
+    published, inputs = publish()
+    assert published["item_count"] == 30 and "lashes" not in inputs  # a lenses-only publish, as before lashes
 
 
 def test_the_shop_finds_a_product_by_shade_code(api):

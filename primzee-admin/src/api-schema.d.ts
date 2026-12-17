@@ -11084,6 +11084,8 @@ export interface components {
             unpublished_changes: boolean;
         };
         TryOnShade: {
+            /** @description lenses (a lens texture) or lashes (a lash strip) */
+            product_kind: string;
             variant_code: string;
             variant_name: string;
             product_name: string;

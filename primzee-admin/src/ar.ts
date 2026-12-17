@@ -1048,8 +1048,8 @@ export const AR: Record<string, string> = {
   " · edited by {updated_by}, {date}": " · عدّله {updated_by}، {date}",
   "Can't be empty. Use Reset to go back to the original.": "لا يمكن أن يكون فارغاً. استخدم الاستعادة للرجوع إلى الأصل.",
   "Upload a new image (both languages)": "رفع صورة جديدة (للغتين)",
-  "Published version {catalog_version} with {item_count} shades.":
-    "تم نشر الإصدار {catalog_version} بعدد {item_count} لون.",
+  "Published version {catalog_version} with {item_count} items.":
+    "تم نشر الإصدار {catalog_version} بعدد {item_count} صنف.",
   "Which lens image each shade shows in the virtual try-on. Shoppers see changes after you publish.":
     "صورة العدسة التي يعرضها كل لون في التجربة الافتراضية. يرى المتسوقون التغييرات بعد النشر.",
   "Publish to try-on": "النشر في التجربة الافتراضية",
@@ -1071,8 +1071,8 @@ export const AR: Record<string, string> = {
   "Not published yet. Choose lens images below, then publish.": "لم يُنشر بعد. اختر صور العدسات أدناه ثم انشر.",
   "Couldn't reach the try-on at {base} to check which version it shows. Shoppers may not see Try on buttons.":
     "تعذّر الوصول إلى التجربة الافتراضية على {base} لمعرفة الإصدار المعروض. قد لا يرى المتسوقون أزرار التجربة.",
-  "Live: the try-on shows version {catalog_version} ({item_count} shades).":
-    "منشور: التجربة الافتراضية تعرض الإصدار {catalog_version} ({item_count} لون).",
+  "Live: the try-on shows version {catalog_version} ({item_count} items).":
+    "منشور: التجربة الافتراضية تعرض الإصدار {catalog_version} ({item_count} صنف).",
   "Version {catalog_version} is saved but can't be sent: the try-on still shows {now}.":
     "الإصدار {catalog_version} محفوظ لكن لا يمكن إرساله: التجربة ما زالت تعرض {now}.",
   "Ask your developer: sending needs the try-on deploy token (VTO_DEPLOY_TOKEN) on the server.":
@@ -1095,6 +1095,18 @@ export const AR: Record<string, string> = {
   "Lower lets more of the natural eye show through: natural shades sit around 80–90%.":
     "القيمة الأقل تُظهر المزيد من لون العين الطبيعي: الألوان الطبيعية حوالي 80–90%.",
   "Show a Try on button for this shade": "إظهار زر التجربة لهذا اللون",
+  "Which lens image each shade, and which strip each lash style, shows in the virtual try-on. Shoppers see changes after you publish.":
+    "صورة العدسة لكل لون وشريط الرموش لكل نمط في التجربة الافتراضية. يرى المتسوقون التغييرات بعد النشر.",
+  Lashes: "الرموش",
+  "Lash style": "نمط الرموش",
+  "Lash strip": "شريط الرموش",
+  "Couldn't load the try-on's list of lash strips, so only the ones already in use are shown.":
+    "تعذّر تحميل قائمة أشرطة الرموش، لذا تظهر فقط المستخدمة حالياً.",
+  "The strip as it was photographed, straightened. The try-on bends it along the shopper's lash line.":
+    "الشريط كما صُوّر بعد تسويته. التجربة الافتراضية تثنيه على خط رموش المتسوق.",
+  "New lash strips are added by your developer and appear here once they're live.":
+    "يضيف المطوّر أشرطة الرموش الجديدة وتظهر هنا بعد نشرها.",
+  "Show a Try on button for this lash style": "إظهار زر التجربة لهذا النمط من الرموش",
   "{n} photos. Add at least {min} for the 360° view to show.": "{n} صورة. أضف {min} على الأقل ليظهر عرض 360°.",
   "{n} photos.": "{n} صورة.",
   "{created} items created. {existing} were already there and weren't changed.":

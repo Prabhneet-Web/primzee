@@ -28,13 +28,13 @@ const mediaOf = (product: Product, role: string, shade: string) =>
 const CARD_SIZES = "(max-width: 760px) 50vw, 25vw";
 const FACE = { width: 428, height: 724 }; // the portrait's box on a card (and in preloadPortraits)
 
-/** A card's photos. Frames are compared by the frame, so it comes first and the face wearing it second (a shared
- *  worn photo before another angle of this colour). */
+/** A card's photos. Frames and lash strips are compared by the product itself, so it comes first and the face or eye
+ *  wearing it second (a shared worn photo before another angle of this colour). Owner, Dec 2026: the strips. */
 const cardPhotos = (product: Product, code: string) => {
   const photos = photosOf(product, code);
   const rank = (m: (typeof photos)[number]) =>
     m.media_role === "packshot" ? 0 : m.media_role === "model" || m.media_role === "eye_closeup" ? 1 : 2;
-  return product.product_kind === "glasses" ? photos.toSorted((a, b) => rank(a) - rank(b)) : photos;
+  return ["glasses", "lashes"].includes(product.product_kind) ? photos.toSorted((a, b) => rank(a) - rank(b)) : photos;
 };
 
 /** Fetches every shade's portrait of a card, at the size the card shows it (same srcset, so the same file), at low
