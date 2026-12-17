@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import serializers
@@ -618,8 +619,8 @@ class BatchView(StaffView):
                         r["order_status"],
                         r["boxes"],
                         r["stage"],
-                        r["packed_at"].date(),
-                        r["delivered_at"].date() if r["delivered_at"] else "",
+                        timezone.localdate(r["packed_at"]),  # Doha's day, as the order shows
+                        timezone.localdate(r["delivered_at"]) if r["delivered_at"] else "",
                         r["customer"] or "",
                         r["phone_number"] or "",
                         r["email"] or "",

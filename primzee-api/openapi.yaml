@@ -6153,6 +6153,11 @@ paths:
         required: true
       tags:
       - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayBackInputRequest'
       security:
       - jwtAuth: []
       responses:
@@ -16713,6 +16718,18 @@ components:
           type: integer
           nullable: true
           description: Change or (null) stop subscribe & reorder.
+    PayBackInputRequest:
+      type: object
+      properties:
+        refund_account_name:
+          type: string
+          default: ''
+          maxLength: 120
+        refund_iban:
+          type: string
+          default: ''
+          description: Needed for credit from a cash order
+          maxLength: 40
     PayBackRequested:
       type: object
       properties:
@@ -23377,7 +23394,7 @@ components:
         amount:
           type: string
           format: decimal
-          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          pattern: ^-?\d{0,9}(?:\.\d{0,2})?$
           description: Positive adds; negative takes back promo and goodwill credit
         note:
           type: string
@@ -23488,11 +23505,16 @@ components:
           type: boolean
           readOnly: true
           description: Refund or top-up credit left, paid by card or cash
+        pays_back_by_bank:
+          type: boolean
+          readOnly: true
+          description: 'From a cash order: paying back needs a bank IBAN'
       required:
       - can_pay_back
       - created_at
       - id
       - initial_amount
+      - pays_back_by_bank
       - source
     WalletLotLotStatusEnum:
       enum:

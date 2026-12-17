@@ -988,9 +988,10 @@ function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: bool
       void queryClient.invalidateQueries({ queryKey: key });
     void message.success(text);
   };
+  const [bank] = Form.useForm<{ refund_account_name: string; refund_iban: string }>();
   const payBack = useMutation({
-    mutationFn: (lotId: number) =>
-      unwrap(client.POST("/api/v1/admin/wallet-lots/{lot_id}/withdraw", { params: { path: { lot_id: lotId } } })),
+    mutationFn: ({ lotId, body }: { lotId: number; body?: { refund_account_name: string; refund_iban: string } }) =>
+      unwrap(client.POST("/api/v1/admin/wallet-lots/{lot_id}/withdraw", { params: { path: { lot_id: lotId } }, body })),
     onSuccess: (data) => done(data, t("Refund created. Send it from Refunds.")),
     onError: (e) => void message.error(e.message),
   });
@@ -1073,17 +1074,51 @@ function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: bool
                         <Button
                           size="small"
                           danger
-                          onClick={() =>
+                          onClick={() => {
+                            bank.resetFields();
                             modal.confirm({
                               title: t("Pay back {amount} to the customer?", { amount: money(l.balance_amount) }),
-                              content: t(
-                                "It leaves the wallet now. Finance sends it from Refunds: back to their card, or by bank transfer if they paid cash.",
+                              content: l.pays_back_by_bank ? (
+                                // A cash order: finance sends it by bank transfer, so it needs somewhere to go.
+                                <Form form={bank} layout="vertical" requiredMark={false} style={{ marginTop: 8 }}>
+                                  <Typography.Paragraph type="secondary">
+                                    {t("They paid cash, so finance sends it by bank transfer from Refunds.")}
+                                  </Typography.Paragraph>
+                                  <Form.Item
+                                    name="refund_account_name"
+                                    label={t("Name on the bank account")}
+                                    rules={[
+                                      {
+                                        required: true,
+                                        whitespace: true,
+                                        message: t("Enter the name on the account."),
+                                      },
+                                    ]}
+                                  >
+                                    <Input maxLength={120} autoComplete="off" />
+                                  </Form.Item>
+                                  <Form.Item
+                                    name="refund_iban"
+                                    label={t("IBAN")}
+                                    rules={[{ required: true, whitespace: true, message: t("Enter their IBAN.") }]}
+                                  >
+                                    <Input maxLength={40} autoComplete="off" dir="ltr" placeholder="QA58 DOHB …" />
+                                  </Form.Item>
+                                </Form>
+                              ) : (
+                                t(
+                                  "It leaves the wallet now. Finance sends it from Refunds: back to their card, or by bank transfer if they paid cash.",
+                                )
                               ),
                               okText: t("Pay back"),
                               okButtonProps: { danger: true },
-                              onOk: () => payBack.mutateAsync(l.id),
-                            })
-                          }
+                              onOk: async () =>
+                                payBack.mutateAsync({
+                                  lotId: l.id,
+                                  body: l.pays_back_by_bank ? await bank.validateFields() : undefined,
+                                }),
+                            });
+                          }}
                         >
                           {t("Pay back")}
                         </Button>

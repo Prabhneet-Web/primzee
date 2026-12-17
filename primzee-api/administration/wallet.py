@@ -16,6 +16,7 @@ from rest_framework.response import Response
 
 from administration.people import _page
 from administration.reports import _csv, _period
+from administration.search import phone_part
 from administration.staff import StaffView, audit, permission_codes
 from core.errors import ApiError
 from identity.models import User
@@ -26,6 +27,7 @@ from wallet.models import GIVEN, SPEND_ORDER, CreditRequest, WalletLot, WalletTr
 
 class WalletLotSerializer(serializers.ModelSerializer):
     can_pay_back = serializers.SerializerMethodField(help_text="Refund or top-up credit left, paid by card or cash")
+    pays_back_by_bank = serializers.SerializerMethodField(help_text="From a cash order: paying back needs a bank IBAN")
 
     class Meta:
         model = WalletLot
@@ -39,10 +41,15 @@ class WalletLotSerializer(serializers.ModelSerializer):
             "note",
             "created_at",
             "can_pay_back",
+            "pays_back_by_bank",
         ]
 
     def get_can_pay_back(self, lot) -> bool:
         return lot.lot_status == "active" and lot.balance_amount > 0 and services.paid_with(lot) is not None
+
+    def get_pays_back_by_bank(self, lot) -> bool:
+        payment = services.paid_with(lot)
+        return payment is not None and payment.payment_method == "cash_on_delivery"
 
 
 class TransactionSerializer(serializers.Serializer):
@@ -117,7 +124,7 @@ def _wallet(user) -> dict:
 
 class WalletAdjustInput(serializers.Serializer):
     amount = serializers.DecimalField(  # whole dirhams: a card gateway can't refund or charge less
-        max_digits=12, decimal_places=2, help_text="Positive adds; negative takes back promo and goodwill credit"
+        max_digits=11, decimal_places=2, help_text="Positive adds; negative takes back promo and goodwill credit"
     )
     note = serializers.CharField(max_length=255, help_text="Why: the customer sees it.")
     expires_on = serializers.DateField(required=False, allow_null=True, help_text="Added credit only")
@@ -186,16 +193,33 @@ class CustomerWalletView(StaffView):
         return Response(CustomerWalletSerializer(_wallet(user)).data)
 
 
+class PayBackInput(serializers.Serializer):
+    refund_account_name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    refund_iban = serializers.CharField(
+        max_length=40, required=False, allow_blank=True, default="", help_text="Needed for credit from a cash order"
+    )
+
+
 class PayBackView(StaffView):
     """Pay what's left of a refund or a top-up back to how the customer paid: a refund finance sends like any
     other (card at once, cash orders by bank transfer)."""
 
     permissions = {"POST": "orders.refund"}
 
-    @extend_schema(request=None, responses=CustomerWalletSerializer, tags=["admin"])
+    @extend_schema(request=PayBackInput, responses=CustomerWalletSerializer, tags=["admin"])
     def post(self, request, lot_id: int):
+        from orders.views import valid_iban
+
         lot = get_object_or_404(WalletLot, pk=lot_id)
-        refund = services.pay_back(lot, request.user)
+        data = PayBackInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        name, typed = " ".join(data.validated_data["refund_account_name"].split()), data.validated_data["refund_iban"]
+        iban = valid_iban(typed)
+        if typed and not iban:
+            raise serializers.ValidationError(
+                {"refund_iban": [_("Enter a valid IBAN, like QA58 DOHB 0000 1234 5678 90AB CDEF G.")]}
+            )
+        refund = services.pay_back(lot, request.user, (name, iban))
         audit(request, "wallet.withdraw", lot, {"refund": refund.pk, "amount": str(refund.refund_amount)})
         return Response(CustomerWalletSerializer(_wallet(lot.user)).data)
 
@@ -369,7 +393,7 @@ class WalletsView(StaffView):
                 Q(user__first_name__icontains=q)
                 | Q(user__last_name__icontains=q)
                 | Q(user__email__icontains=q)
-                | Q(user__phone_number__contains=q)
+                | Q(user__phone_number__contains=phone_part(q))
             )
         if (source := p.get("source")) in SPEND_ORDER:
             rows = rows.filter(user__in=services.usable().filter(source=source).values("user"))

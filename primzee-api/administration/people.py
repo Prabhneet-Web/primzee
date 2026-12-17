@@ -16,6 +16,7 @@ from administration import store_settings
 from administration.dashboard import SOLD
 from administration.models import AuditLog
 from administration.reports import _csv
+from administration.search import phone_part
 from administration.staff import StaffView, audit, permission_codes
 from core.errors import ApiError
 from core.i18n import localized
@@ -205,7 +206,7 @@ class CustomersView(StaffView):
                 Q(first_name__icontains=q)
                 | Q(last_name__icontains=q)
                 | Q(email__icontains=q)
-                | Q(phone_number__contains=q)
+                | Q(phone_number__contains=phone_part(q))
             )
         if segment := SEGMENTS.get(p.get("segment", "")):
             rows = rows.filter(segment())
@@ -225,7 +226,7 @@ class CustomersView(StaffView):
                         u.phone_number or "",
                         u.order_count,
                         u.spent or 0,
-                        u.last_order_at.date() if u.last_order_at else "",
+                        timezone.localdate(u.last_order_at) if u.last_order_at else "",  # Doha's day
                         u.wallet_balance or 0,
                         "yes" if u.marketing_opt_in_at else "no",
                         u.preferred_language,
@@ -533,6 +534,10 @@ class StaffTwoStepView(StaffView):
     @extend_schema(responses={204: None}, tags=["admin"])
     def delete(self, request, user_id: int):
         user = get_object_or_404(User, pk=user_id, is_staff=True, roles__isnull=False)
+        if user.pk == request.user.pk:  # an open session alone must not strip it: your own needs a code
+            raise ApiError(
+                "use_two_step_off", _("Switch your own two-step off from your account menu, with a code."), 409
+            )
         user.totp_secret, user.totp_enabled_at, user.totp_last_step, user.totp_recovery = "", None, None, []
         user.save(update_fields=["totp_secret", "totp_enabled_at", "totp_last_step", "totp_recovery"])
         identity.revoke_sessions(user, None)  # whoever has the phone is signed out too

@@ -131,6 +131,11 @@ class AdminCategorySerializer(serializers.ModelSerializer):
             _check_url(url)
         return url
 
+    def validate_category_name_ar(self, name: str) -> str:
+        if self.instance and self.instance.is_active and not name.strip():  # shoppers reading Arabic see it now
+            raise serializers.ValidationError(_("Shoppers see this category, so it needs its Arabic name."))
+        return name
+
 
 class SetupSerializer(serializers.Serializer):
     categories = AdminCategorySerializer(many=True)

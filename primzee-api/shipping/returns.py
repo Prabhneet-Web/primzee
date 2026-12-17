@@ -29,22 +29,32 @@ def _status(ret: Return, *allowed: str) -> None:
         )
 
 
+def _locked(ret: Return, *allowed: str) -> None:
+    """Re-read under a lock (call inside a transaction): pressed twice at once, or approved and rejected together, one
+    wins and the other finds the new state (one message to the shopper)."""
+    ret.refresh_from_db(from_queryset=Return.objects.select_for_update(of=("self",)))
+    _status(ret, *allowed)
+
+
+@transaction.atomic
 def approve(ret: Return, collect_on: date | None = None) -> None:
-    _status(ret, "requested")
+    _locked(ret, "requested")
     ret.return_status, ret.collect_on = "approved", collect_on
     ret.save(update_fields=["return_status", "collect_on"])
     transaction.on_commit(lambda: notify(ret.order, "return.approved"))
 
 
+@transaction.atomic
 def collect_on(ret: Return, day: date | None) -> None:
     """The day staff collect the boxes (or not known yet): the shopper sees it on the order page."""
-    _status(ret, "approved")
+    _locked(ret, "approved")
     ret.collect_on = day
     ret.save(update_fields=["collect_on"])
 
 
+@transaction.atomic
 def reject(ret: Return) -> None:
-    _status(ret, "requested")
+    _locked(ret, "requested")
     ret.return_status, ret.resolved_at = "rejected", timezone.now()
     ret.save(update_fields=["return_status", "resolved_at"])
     transaction.on_commit(lambda: notify(ret.order, "return.rejected"))

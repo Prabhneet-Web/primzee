@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from django.db.models import Sum
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
@@ -143,7 +144,7 @@ class StatementView(APIView):
             [
                 [
                     f"W-{r.pk:06d}",
-                    r.created_at.date().isoformat(),
+                    timezone.localdate(r.created_at).isoformat(),
                     r.entry_type,
                     r.lot.source,
                     r.order.order_number if r.order else "",

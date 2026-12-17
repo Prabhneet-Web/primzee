@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-17 10:14+0300\n"
+"POT-Creation-Date: 2026-12-17 10:43+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -184,16 +184,16 @@ msgstr "لم يُسجَّل أي تحويل من البوابة بعد."
 msgid "%(n)s refunds were still waiting to be paid"
 msgstr "كانت %(n)s مبالغ مستردة ما زالت بانتظار الدفع"
 
-#: accounting/closing.py:396 accounting/closing.py:455
+#: accounting/closing.py:396 accounting/closing.py:457
 msgid "Pick a month end that has passed and isn't closed yet."
 msgstr "اختر نهاية شهر انقضت ولم تُقفل بعد."
 
-#: accounting/closing.py:464
+#: accounting/closing.py:466
 #, python-format
 msgid "Fix this first: %(what)s"
 msgstr "أصلح هذا أولاً: %(what)s"
 
-#: accounting/closing.py:486
+#: accounting/closing.py:488
 msgid "Pick a month end before the one closed now."
 msgstr "اختر نهاية شهر قبل الشهر المقفل حالياً."
 
@@ -907,11 +907,15 @@ msgstr "استخدم رابط صورة مرفوعة."
 msgid "Lowercase letters, numbers and _ only, e.g. honey_amber."
 msgstr "أحرف إنجليزية صغيرة وأرقام و _ فقط، مثل honey_amber."
 
-#: administration/catalog.py:158
+#: administration/catalog.py:136
+msgid "Shoppers see this category, so it needs its Arabic name."
+msgstr "يرى المتسوقون هذه الفئة، لذا تحتاج إلى اسمها بالعربية."
+
+#: administration/catalog.py:163
 msgid "There's already a brand with this name."
 msgstr "توجد علامة تجارية بهذا الاسم بالفعل."
 
-#: administration/catalog.py:210
+#: administration/catalog.py:215
 #, python-format
 msgid "%(n)s product uses this brand. Move it to another brand first."
 msgid_plural "%(n)s products use this brand. Move them to another brand first."
@@ -934,42 +938,42 @@ msgstr[5] ""
 "عدد المنتجات التي تستخدم هذه العلامة التجارية: %(n)s. انقلها إلى علامة أخرى "
 "أولاً."
 
-#: administration/catalog.py:262
+#: administration/catalog.py:267
 msgid "That code is taken."
 msgstr "هذا الرمز مستخدم."
 
-#: administration/catalog.py:374
+#: administration/catalog.py:379
 msgid "Another product has this address."
 msgstr "منتج آخر يستخدم هذا الرابط."
 
-#: administration/catalog.py:379 catalog/views.py:128
+#: administration/catalog.py:384 catalog/views.py:128
 msgid "Choose a category."
 msgstr "اختاري فئة."
 
-#: administration/catalog.py:384
+#: administration/catalog.py:389
 msgid "Choose a brand."
 msgstr "اختر العلامة التجارية."
 
-#: administration/catalog.py:523
+#: administration/catalog.py:528
 msgid ""
 "This product has items, so its category can't change. Make a new product in "
 "the right category."
 msgstr ""
 "لهذا المنتج أصناف، لذا لا يمكن تغيير قسمه. أنشئ منتجاً جديداً في القسم الصحيح."
 
-#: administration/catalog.py:572
+#: administration/catalog.py:577
 msgid "Give it a new code, e.g. PRZ-OLS-HONEY."
 msgstr "أعطِه رمزاً جديداً، مثل PRZ-OLS-HONEY."
 
-#: administration/catalog.py:686 administration/catalog.py:791
+#: administration/catalog.py:691 administration/catalog.py:796
 msgid "The 'was' price must be higher than the price, or empty."
 msgstr "يجب أن يكون سعر «قبل الخصم» أعلى من السعر، أو فارغاً."
 
-#: administration/catalog.py:782
+#: administration/catalog.py:787
 msgid "Choose a price, a 'was' price or on/off to change."
 msgstr "اختر سعراً أو سعر «قبل الخصم» أو التشغيل/الإيقاف لتغييره."
 
-#: administration/catalog.py:802
+#: administration/catalog.py:807
 msgid ""
 "Some of these items have a 'was' price at or below the new price. Clear the "
 "'was' price too, or set a lower price."
@@ -1029,11 +1033,11 @@ msgstr ""
 "لا يوجد بريد إلكتروني للمستلم على هذه البطاقة: الرمز في حساب المشتري، وهو من "
 "يرسله."
 
-#: administration/inventory.py:235
+#: administration/inventory.py:236
 msgid "This item has no stock record yet. Receive it first."
 msgstr "لا يوجد سجل مخزون لهذا الصنف بعد. استلمه أولاً."
 
-#: administration/inventory.py:314
+#: administration/inventory.py:315
 #, python-format
 msgid ""
 "No item has the code or barcode %(codes)s. Add that item to its product "
@@ -1041,20 +1045,20 @@ msgid ""
 msgstr ""
 "لا يوجد صنف بالرمز أو الباركود %(codes)s. أضف هذا الصنف إلى منتجه أولاً."
 
-#: administration/inventory.py:320 administration/purchasing.py:463
+#: administration/inventory.py:321 administration/purchasing.py:463
 #: administration/warehouses.py:499
 msgid "A shelf was switched off or removed. Reload and try again."
 msgstr "أُوقف أحد الرفوف أو حُذف. أعد تحميل الصفحة وحاول مرة أخرى."
 
-#: administration/inventory.py:352
+#: administration/inventory.py:353
 msgid "Pick a reason from the list."
 msgstr "اختر سبباً من القائمة."
 
-#: administration/inventory.py:357
+#: administration/inventory.py:358
 msgid "Enter how many boxes to add (+) or remove (-)."
 msgstr "أدخل عدد العلب المراد إضافتها (+) أو إزالتها (-)."
 
-#: administration/inventory.py:458 administration/warehouses.py:456
+#: administration/inventory.py:459 administration/warehouses.py:456
 msgid "Some of those batches don't exist any more. Reload and try again."
 msgstr "بعض هذه الدفعات لم تعد موجودة. أعد تحميل الصفحة وحاول مرة أخرى."
 
@@ -1062,14 +1066,18 @@ msgstr "بعض هذه الدفعات لم تعد موجودة. أعد تحميل
 msgid ""
 "Only staff who can add wallet credit can make or change a wallet credit "
 "promotion."
-msgstr "يمكن فقط للموظفين المخوّلين بإضافة رصيد للمحفظة إنشاء عرض رصيد محفظة أو تعديله."
+msgstr ""
+"يمكن فقط للموظفين المخوّلين بإضافة رصيد للمحفظة إنشاء عرض رصيد محفظة أو "
+"تعديله."
 
 #: administration/marketing.py:41
 #, python-format
 msgid ""
 "Less than QAR %(n)s: credit this big needs a second person, so add it from "
 "the customer's wallet."
-msgstr "أقل من %(n)s ريال: رصيد بهذا الحجم يحتاج موافقة شخص ثانٍ، لذا يُضاف من محفظة العميل."
+msgstr ""
+"أقل من %(n)s ريال: رصيد بهذا الحجم يحتاج موافقة شخص ثانٍ، لذا يُضاف من محفظة "
+"العميل."
 
 #: administration/marketing.py:49
 msgid "The end must be after the start."
@@ -1148,7 +1156,7 @@ msgid ""
 "instead."
 msgstr "تم استخدام هذا الرمز، لذا يبقى في سجلات الطلبات. أوقفه بدلاً من حذفه."
 
-#: administration/messages.py:160 administration/notes.py:143
+#: administration/messages.py:161 administration/notes.py:143
 msgid "Pick someone from the list."
 msgstr "اختر شخصًا من القائمة."
 
@@ -1160,7 +1168,7 @@ msgstr "حدّد نوع السجل: order أو customer أو purchase_order."
 msgid "Your role can't see these records, so it can't see their notes."
 msgstr "دورك لا يتيح رؤية هذه السجلات، ولا ملاحظاتها."
 
-#: administration/notes.py:105 administration/returns.py:165
+#: administration/notes.py:105 administration/returns.py:168
 msgid "Pick today or a later day."
 msgstr "اختر اليوم أو يومًا لاحقًا."
 
@@ -1226,41 +1234,45 @@ msgstr "خطوة غير معروفة."
 msgid "No photo or PDF was sent with this prescription."
 msgstr "لم تُرسل صورة أو PDF مع هذه الوصفة."
 
-#: administration/people.py:273
+#: administration/people.py:274
 msgid "Enter points to add (e.g. 200) or take away (e.g. -200)."
 msgstr "أدخل نقاطاً للإضافة (مثل 200) أو للخصم (مثل -200)."
 
-#: administration/people.py:299
+#: administration/people.py:300
 #, python-format
 msgid "They have %(n)s points, so you can take away up to %(n)s."
 msgstr "لدى العميل %(n)s نقطة، لذا يمكنك خصم %(n)s نقطة كحد أقصى."
 
-#: administration/people.py:396
+#: administration/people.py:397
 #, python-format
 msgid "Unknown role: %(roles)s."
 msgstr "دور غير معروف: %(roles)s."
 
-#: administration/people.py:435
+#: administration/people.py:436
 msgid "Set a password for them to sign in with."
 msgstr "عيّن كلمة مرور ليسجّل بها الدخول."
 
-#: administration/people.py:441
+#: administration/people.py:442
 msgid "Someone already has an account with this email."
 msgstr "يوجد حساب بهذا البريد الإلكتروني بالفعل."
 
-#: administration/people.py:469
+#: administration/people.py:470
 msgid "You can't remove yourself. Ask another owner to do it."
 msgstr "لا يمكنك إزالة نفسك. اطلب ذلك من مالك آخر."
 
-#: administration/people.py:485
+#: administration/people.py:486
 msgid "You can't remove your own access to staff management."
 msgstr "لا يمكنك إزالة صلاحية إدارة الموظفين من حسابك."
 
-#: administration/people.py:516
+#: administration/people.py:517
 msgid "Change your own password from your account menu, with your current one."
 msgstr "غيّر كلمة مرورك من قائمة حسابك، باستخدام كلمتك الحالية."
 
-#: administration/people.py:652
+#: administration/people.py:539
+msgid "Switch your own two-step off from your account menu, with a code."
+msgstr "أوقف التحقق بخطوتين لحسابك من قائمة حسابك، باستخدام رمز."
+
+#: administration/people.py:657
 #, python-format
 msgid "version %(n)s"
 msgstr "الإصدار %(n)s"
@@ -1307,7 +1319,7 @@ msgstr "اكتب رداً قبل النشر."
 msgid "Pick a period of up to a year, start before end."
 msgstr "اختر فترة لا تتجاوز سنة، وتبدأ قبل أن تنتهي."
 
-#: administration/returns.py:280
+#: administration/returns.py:283
 msgid ""
 "You asked for this refund, and it's large enough to need a second person. "
 "Ask a colleague."
@@ -1320,24 +1332,24 @@ msgid ""
 "that one first."
 msgstr "لديك عرض بهذا الاسم هنا. اختر اسمًا آخر، أو احذف ذلك العرض أولًا."
 
-#: administration/search.py:108
+#: administration/search.py:113
 #, python-format
 msgid "Gift card …%(last)s"
 msgstr "بطاقة هدية …%(last)s"
 
-#: administration/search.py:126
+#: administration/search.py:131
 msgid "Delivery option"
 msgstr "خيار توصيل"
 
-#: administration/search.py:128
+#: administration/search.py:133
 msgid "Pickup point"
 msgstr "نقطة استلام"
 
-#: administration/search.py:130
+#: administration/search.py:135
 msgid "Delivery window"
 msgstr "فترة توصيل"
 
-#: administration/search.py:132
+#: administration/search.py:137
 msgid "Reward level"
 msgstr "مستوى مكافآت"
 
@@ -2087,27 +2099,31 @@ msgstr "أدخل الرقم مع رمز الدولة، مثل ‎+974 5555 1234.
 msgid "There's no active coupon with that code. Add it under Promotions first."
 msgstr "لا توجد قسيمة فعّالة بهذا الرمز. أضيفيها أولاً من العروض."
 
-#: administration/wallet.py:127
+#: administration/wallet.py:134
 msgid "Enter an amount to add (e.g. 50) or remove (e.g. -50)."
 msgstr "أدخل مبلغًا للإضافة (مثل 50) أو للخصم (مثل -50)."
 
-#: administration/wallet.py:132
+#: administration/wallet.py:139
 msgid "Pick a day after today, or leave it empty."
 msgstr "اختر يومًا بعد اليوم، أو اتركه فارغًا."
 
-#: administration/wallet.py:139
+#: administration/wallet.py:146
 msgid "This customer's account is closed, so nothing can be added to it."
 msgstr "حساب هذا العميل مغلق، فلا يمكن إضافة شيء إليه."
 
-#: administration/wallet.py:487
+#: administration/wallet.py:220 orders/views.py:366
+msgid "Enter a valid IBAN, like QA58 DOHB 0000 1234 5678 90AB CDEF G."
+msgstr "أدخلي رقم آيبان صحيحاً، مثل QA58 DOHB 0000 1234 5678 90AB CDEF G."
+
+#: administration/wallet.py:511
 msgid "Someone has already decided this one."
 msgstr "اتخذ أحدهم القرار في هذا بالفعل."
 
-#: administration/wallet.py:491
+#: administration/wallet.py:515
 msgid "You asked for this credit, so someone else must approve it."
 msgstr "أنت من طلب هذا الرصيد، لذا يجب أن يوافق عليه شخص آخر."
 
-#: administration/wallet.py:499
+#: administration/wallet.py:523
 msgid ""
 "This credit's expiry date has passed. Reject it and ask again with a later "
 "date."
@@ -2935,7 +2951,9 @@ msgstr "هذا حساب موظف في PRIMZEE. استخدمي حسابًا شخ�
 msgid ""
 "To change your mobile, first confirm your current number %(phone)s: get a "
 "code for it here, then change it."
-msgstr "لتغيير رقم جوالك، أكّدي رقمك الحالي %(phone)s أولًا: اطلبي رمزًا له هنا، ثم غيّريه."
+msgstr ""
+"لتغيير رقم جوالك، أكّدي رقمك الحالي %(phone)s أولًا: اطلبي رمزًا له هنا، ثم "
+"غيّريه."
 
 #: identity/services.py:255
 msgid ""
@@ -3436,7 +3454,7 @@ msgid "That delivery option isn't available. Choose another."
 msgstr "خيار التوصيل هذا غير متاح. اختاري خيارًا آخر."
 
 #: orders/services.py:205 payments/services.py:35 payments/store.py:91
-#: wallet/views.py:218
+#: wallet/views.py:219
 msgid "That payment method isn't available right now. Choose another."
 msgstr "طريقة الدفع هذه غير متاحة حالياً. اختاري طريقة أخرى."
 
@@ -3494,7 +3512,8 @@ msgstr "لا يمكن إرجاع النظارات المصنوعة بوصفتك 
 #, python-format
 msgid ""
 "Some of these are already on a return. You can return up to %(left)s more."
-msgstr "بعض هذه القطع ضمن طلب إرجاع بالفعل. يمكنكِ إرجاع %(left)s إضافية كحد أقصى."
+msgstr ""
+"بعض هذه القطع ضمن طلب إرجاع بالفعل. يمكنكِ إرجاع %(left)s إضافية كحد أقصى."
 
 #: orders/services.py:522
 msgid "You can't return more than you ordered."
@@ -3537,10 +3556,6 @@ msgstr "لم يعد بالإمكان إرجاع هذا الطلب. تواصلي 
 #: orders/views.py:364
 msgid "Enter the name on the bank account."
 msgstr "أدخلي الاسم المسجّل على الحساب البنكي."
-
-#: orders/views.py:366
-msgid "Enter a valid IBAN, like QA58 DOHB 0000 1234 5678 90AB CDEF G."
-msgstr "أدخلي رقم آيبان صحيحاً، مثل QA58 DOHB 0000 1234 5678 90AB CDEF G."
 
 #: orders/views.py:411
 msgid "You can review products once your order has been delivered."
@@ -3623,15 +3638,15 @@ msgstr "تعذّر علينا تحديد هذا الموقع. اكتبي الع�
 msgid "This return is %(status)s, so that isn't possible now."
 msgstr "حالة هذا الإرجاع %(status)s، لذا لا يمكن ذلك الآن."
 
-#: shipping/returns.py:58
+#: shipping/returns.py:68
 msgid "Record the condition of every returned line."
 msgstr "سجّل حالة كل صنف مُرتجع."
 
-#: shipping/returns.py:104
+#: shipping/returns.py:114
 msgid "A refund for this return already exists."
 msgstr "يوجد استرداد لهذا الإرجاع بالفعل."
 
-#: shipping/returns.py:112
+#: shipping/returns.py:122
 msgid "This order has no captured payment to refund."
 msgstr "لا توجد دفعة محصّلة في هذا الطلب لاستردادها."
 
@@ -3831,7 +3846,9 @@ msgstr "هذا الرمز غير صالح. تحققي منه وحاولي مرة
 #: wallet/services.py:259
 #, python-format
 msgid "Your wallet can hold up to QAR %(n)s, so this code can't be added now."
-msgstr "يمكن أن تحتوي محفظتكِ على %(n)s ريال كحد أقصى، لذا لا يمكن إضافة هذا الرمز الآن."
+msgstr ""
+"يمكن أن تحتوي محفظتكِ على %(n)s ريال كحد أقصى، لذا لا يمكن إضافة هذا الرمز "
+"الآن."
 
 #: wallet/services.py:280
 msgid "Adding money to the wallet isn't available yet."
@@ -3875,15 +3892,21 @@ msgstr ""
 msgid "Nothing is left on this credit to pay back."
 msgstr "لم يتبقَّ شيء من هذا الرصيد لإعادته."
 
-#: wallet/services.py:394
+#: wallet/services.py:397
+msgid ""
+"Cash is paid back by bank transfer: add the name and IBAN of the customer's "
+"bank account."
+msgstr "يُعاد النقد بتحويل بنكي: أضف الاسم ورقم IBAN لحساب العميل البنكي."
+
+#: wallet/services.py:400
 msgid "Paid back by bank transfer"
 msgstr "أُعيد بتحويل بنكي"
 
-#: wallet/services.py:394
+#: wallet/services.py:400
 msgid "Paid back to the card"
 msgstr "أُعيد إلى البطاقة"
 
-#: wallet/services.py:423
+#: wallet/services.py:431
 #, python-format
 msgid ""
 "Only %(amount)s can be removed: that's the promo and goodwill credit left. "
@@ -3892,27 +3915,27 @@ msgstr ""
 "يمكن خصم %(amount)s فقط: هذا ما تبقّى من رصيد العروض والرصيد من PRIMZEE. "
 "الباقي مال العميل نفسه."
 
-#: wallet/services.py:486
+#: wallet/services.py:494
 #, python-format
 msgid "Wallet bonus: %(rate)s%% on %(amount)s kept %(days)s days"
 msgstr "مكافأة المحفظة: %(rate)s%% على %(amount)s بقيت %(days)s يومًا"
 
-#: wallet/views.py:81
+#: wallet/views.py:82
 msgid "The wallet isn't available right now."
 msgstr "المحفظة غير متاحة حالياً."
 
-#: wallet/views.py:175
+#: wallet/views.py:176
 msgid "Enter the code."
 msgstr "أدخلي الرمز."
 
-#: wallet/views.py:188
+#: wallet/views.py:189
 msgid "Enter riyals with up to 2 decimals, like 150 or 150.50."
 msgstr "أدخلي المبلغ بالريال بخانتين عشريتين كحد أقصى، مثل 150 أو 150.50."
 
-#: wallet/views.py:246
+#: wallet/views.py:247
 msgid "We couldn't find that top-up."
 msgstr "لم نعثر على عملية الشحن هذه."
 
-#: wallet/views.py:270
+#: wallet/views.py:271
 msgid "There are no refunds or top-ups in your wallet to pay back."
 msgstr "لا توجد في محفظتكِ مبالغ مستردة أو مضافة بالبطاقة لإعادتها إليكِ."

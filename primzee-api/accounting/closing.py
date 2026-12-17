@@ -4,7 +4,7 @@ them (owner only, with a reason), hand-written adjustments, the trial balance an
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Count, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import formats, timezone
@@ -446,7 +446,9 @@ class CloseView(StaffView):
         data.is_valid(raise_exception=True)
         through = data.validated_data["through"]
         with transaction.atomic():
-            PeriodClose.objects.select_for_update().order_by("-pk").first()  # one close at a time
+            # One close at a time, the very first too (a row lock finds nothing to lock while the table is empty).
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_xact_lock(hashtext('accounts.close'))")
             locked = books.locked_through()
             first = None if locked else books.first_day()
             if through not in _closable(locked, first):

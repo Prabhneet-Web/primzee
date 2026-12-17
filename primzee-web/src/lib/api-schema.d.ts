@@ -8449,6 +8449,15 @@ export interface components {
             /** @description Change or (null) stop subscribe & reorder. */
             reorder_every_days?: number | null;
         };
+        PayBackInputRequest: {
+            /** @default  */
+            refund_account_name: string;
+            /**
+             * @description Needed for credit from a cash order
+             * @default
+             */
+            refund_iban: string;
+        };
         PayBackRequested: {
             /** Format: decimal */
             amount: string;
@@ -11274,6 +11283,8 @@ export interface components {
             readonly created_at: string;
             /** @description Refund or top-up credit left, paid by card or cash */
             readonly can_pay_back: boolean;
+            /** @description From a cash order: paying back needs a bank IBAN */
+            readonly pays_back_by_bank: boolean;
         };
         /**
          * @description * `pending` - Pending
@@ -17035,7 +17046,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PayBackInputRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

@@ -10,6 +10,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 
+from administration.search import phone_part
 from administration.staff import StaffView, audit, permission_codes
 from core.pagination import PagePagination
 from core.parsers import query_date, query_int
@@ -327,7 +328,9 @@ class StaffOrdersView(StaffView):
             orders = orders.filter(order_status__in=p["status"].split(","))
         if q := p.get("q", "").strip():
             orders = orders.filter(
-                Q(order_number__icontains=q) | Q(customer_phone__contains=q) | Q(customer_email__icontains=q)
+                Q(order_number__icontains=q)
+                | Q(customer_phone__contains=phone_part(q))
+                | Q(customer_email__icontains=q)
             )
         if placed_from := query_date(request, "placed_from"):
             orders = orders.filter(placed_at__date__gte=placed_from)

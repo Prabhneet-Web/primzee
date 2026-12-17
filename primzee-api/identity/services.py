@@ -312,7 +312,7 @@ def use_two_step_code(user: User, code: str) -> bool:
     """An authenticator code not used before, or one of the recovery codes (then it's spent)."""
     from identity import twostep
 
-    code = code.strip().replace(" ", "")
+    code = latin_digits(code.strip().replace(" ", ""))
     if code.isdigit():
         step = twostep.matching_step(user.totp_secret, code, user.totp_last_step)
         if step is None:

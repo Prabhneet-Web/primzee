@@ -131,6 +131,10 @@ class Refund(models.Model):
     paid_back_from = models.ForeignKey(
         "wallet.WalletLot", null=True, blank=True, on_delete=models.PROTECT, related_name="paid_back"
     )  # wallet credit moved back to the card or bank: money leaving the wallet, never a second refund of the order
+    # Credit from a cash order paid back by bank transfer: where to (a return's own refund uses the return's).
+    # Erased once the transfer is confirmed.
+    refund_account_name = models.CharField(max_length=120, blank=True, default="", db_default="")
+    refund_iban = models.CharField(max_length=34, blank=True, default="", db_default="")
     refund_amount = models.DecimalField(max_digits=12, decimal_places=3)
     refund_status = models.CharField(
         max_length=12, choices=RefundStatus.choices, default=RefundStatus.REQUESTED, db_default="requested"

@@ -12,9 +12,11 @@ from administration.models import StoreSetting
 from administration.tests.test_admin_orders import client_for, staff
 from administration.tests.test_admin_returns import ADMIN, ask_return, card_order, delivered
 from administration.tests.test_qa_2026_12_17 import _at_once, _catalogue
+from catalog.models import Category
 from core.errors import ApiError
 from identity import services as identity
-from identity.models import User
+from identity import twostep
+from identity.models import Role, User
 from orders import services as orders
 from orders.models import Order
 from orders.tests.test_orders import guest_with_bag, place
@@ -217,3 +219,90 @@ def test_an_order_shows_its_returns_and_a_second_ask_says_how_many_are_left(api:
     again = {"items": [{"sku_code": line, "quantity": 2}], "reason": "Wrong shade", "unopened": True}
     refused = api.post(f"{url}/returns", again, format="json", HTTP_X_ORDER_TOKEN=token)
     assert refused.json()["error"]["message"] == "Some of these are already on a return. You can return up to 1 more."
+
+
+# ------------------------------------------------------------------ Admin round (docs/qa/r2-2026-12-17/admin)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_return_approved_twice_at_once_is_approved_once(api: APIClient):
+    """ADM2-01: approvals (or an approval and a rejection) sent together all succeeded, each telling the shopper."""
+    _catalogue()
+    order, token = card_order(api)
+    delivered(order)
+    url = f"{ADMIN}/returns/{ask_return(api, order, token)}"
+    staff("order_manager")
+    manager = User.objects.get(email="order_manager@example.com")
+    codes = _at_once(lambda: client_for(manager).post(f"{url}/approve").status_code)
+    assert sorted(codes) == [200, 409]
+    assert client_for(manager).post(f"{url}/reject", {"reason": "late"}, format="json").status_code == 409
+
+
+def test_an_owner_cannot_strip_their_own_two_step_without_a_code():
+    """ADM2-05: the owners' "reset someone's two-step" worked on themselves, with no code."""
+    me = User.objects.create_user(email="owner-r2@example.com", password="x" * 12, is_staff=True)
+    me.roles.add(Role.objects.get(role_code="super_admin"))
+    User.objects.filter(pk=me.pk).update(totp_secret="JBSWY3DPEHPK3PXP", totp_enabled_at=timezone.now())
+    refused = client_for(me).delete(f"{ADMIN}/staff/{me.pk}/two-step")
+    assert refused.status_code == 409 and User.objects.get(pk=me.pk).totp_enabled_at is not None
+
+
+def test_a_two_step_code_in_arabic_digits_is_read_and_odd_characters_never_crash():
+    """ADM2-06: ١٢٣٤٥٦ crashed sign-in (500) in compare_digest."""
+    secret, now = "JBSWY3DPEHPK3PXP", 1_800_000_000
+    code = twostep._code(secret, now // twostep.STEP)
+    arabic = code.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    assert twostep.matching_step(secret, arabic, None, now) == now // twostep.STEP
+    assert twostep.matching_step(secret, "é12345", None, now) is None
+
+
+def test_list_searches_find_a_mobile_written_as_admin_shows_it(api: APIClient):
+    """ADM2-09: "+974 5555 1234" and Arabic digits found nothing, though the header search found them."""
+    number = card_order(api)[0].order_number
+    phone = Order.objects.get(order_number=number).customer_phone[-8:]
+    manager = staff("order_manager")
+    for typed in (phone, f"+974 {phone[:4]} {phone[4:]}", phone.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))):
+        found = manager.get(f"{ADMIN}/orders", {"q": typed}).json()["results"]
+        assert [o["order_number"] for o in found] == [number], typed
+
+
+def test_a_live_category_keeps_its_arabic_name():
+    """ADM2-11: a switched-on category's Arabic name could be blanked."""
+    lenses = Category.objects.filter(is_active=True, parent_category=None).order_by("pk").first()
+    assert lenses is not None
+    owner = staff("super_admin")
+    body = {"category_name": lenses.category_name, "category_name_ar": "  "}
+    refused = owner.put(f"{ADMIN}/categories/{lenses.pk}", body, format="json")
+    assert refused.status_code == 400 and "category_name_ar" in refused.json()["error"]["fields"]
+
+
+def test_a_huge_wallet_credit_is_refused_not_a_crash():
+    """ADM2-13: QAR 1,000,000,000 overflowed the column (500)."""
+    user, _client = shopper("+97455550931")
+    finance = staff("finance_manager", "huge@example.com")
+    url = f"{ADMIN}/customers/{user.pk}/wallet"
+    assert finance.post(url, {"amount": "1000000000", "note": "x"}, format="json").status_code == 400
+
+
+def test_cash_credit_is_paid_back_only_with_a_bank_account_which_goes_once_the_transfer_is_done(api: APIClient):
+    """API2-08: paying back credit from a cash refund made a bank refund with nowhere to send it."""
+    from wallet.tests.test_wallet import _card_order_refunded_to_wallet
+
+    user, _client, order, lot = _card_order_refunded_to_wallet("+97455550932", "5555 0932")
+    Payment.objects.filter(order=order).update(payment_method="cash_on_delivery")
+    finance = staff("finance_manager", "bank-back@example.com")
+    seen = finance.get(f"{ADMIN}/customers/{user.pk}/wallet").json()
+    assert next(x for x in seen["lots"] if x["id"] == lot.pk)["pays_back_by_bank"] is True
+    url = f"{ADMIN}/wallet-lots/{lot.pk}/withdraw"
+    assert finance.post(url).json()["error"]["code"] == "bank_details_needed"
+    bad = {"refund_account_name": "Mariam", "refund_iban": "QA00 1234"}
+    assert finance.post(url, bad, format="json").status_code == 400
+    good = {"refund_account_name": "Mariam  Al Thani", "refund_iban": "QA58 DOHB 0000 1234 5678 90AB CDEF G"}
+    assert finance.post(url, good, format="json").status_code == 200
+    back = Refund.objects.get(paid_back_from=lot)
+    listed = next(r for r in finance.get(f"{ADMIN}/refunds").json() if r["id"] == back.pk)
+    assert listed["bank"]["name"] == "Mariam Al Thani" and listed["bank"]["iban"].startswith("QA58")
+    done = finance.post(f"{ADMIN}/refunds/{back.pk}/confirm", {"provider_refund_reference": "TRF-1"}, format="json")
+    assert done.status_code == 200
+    back.refresh_from_db()
+    assert (back.refund_account_name, back.refund_iban) == ("", "")

@@ -375,9 +375,9 @@ def paid_with(lot: WalletLot) -> Payment | None:
     return None
 
 
-def pay_back(lot: WalletLot, by) -> Refund:
+def pay_back(lot: WalletLot, by, bank: tuple[str, str] = ("", "")) -> Refund:
     """Staff pay what's left of a top-up or a refund back to how the customer paid. It leaves the wallet now;
-    finance sends it from Refunds (card at once, cash orders by bank transfer)."""
+    finance sends it from Refunds (card at once, cash orders by bank transfer to `bank`: name and checked IBAN)."""
     with transaction.atomic():
         lot = WalletLot.objects.select_related("refund__payment").select_for_update(of=("self",)).get(pk=lot.pk)
         payment = paid_with(lot)
@@ -391,6 +391,12 @@ def pay_back(lot: WalletLot, by) -> Refund:
             raise ApiError("nothing_to_pay_back", _("Nothing is left on this credit to pay back."), 409)
         amount = lot.balance_amount
         by_bank = payment.payment_method == "cash_on_delivery"
+        if by_bank and not all(bank):
+            raise ApiError(
+                "bank_details_needed",
+                _("Cash is paid back by bank transfer: add the name and IBAN of the customer's bank account."),
+                fields={"refund_iban": ["required"]},
+            )
         note = _("Paid back by bank transfer") if by_bank else _("Paid back to the card")
         _move(lot, -amount, "withdrawn", payment=payment, created_by=by, note=note)
         lot.lot_status = "closed"
@@ -402,6 +408,8 @@ def pay_back(lot: WalletLot, by) -> Refund:
             refund_amount=amount,
             refund_reason="unused wallet top-up" if lot.source == "top_up" else "wallet credit paid back",
             requested_by_user=by,
+            refund_account_name=bank[0][:120] if by_bank else "",
+            refund_iban=bank[1] if by_bank else "",
         )
 
 

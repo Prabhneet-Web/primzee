@@ -38,11 +38,16 @@ def _name(user) -> str:
     return " ".join(filter(None, [user.first_name, user.last_name])) or user.email or user.phone_number or ""
 
 
+def phone_part(q: str) -> str:
+    """A mobile as said on a call or written on a slip ("5540 0642", "+974 5540-0642", "٥٥٤٠٠٦٤٢") as the digits
+    stored; anything else as typed. Every staff search box matches phones with it."""
+    digits = re.sub(r"[\s\-()+]", "", latin_digits(q))
+    return digits if digits.isdigit() and len(digits) >= 4 else q
+
+
 def _hits(q: str, can: set[str]) -> list[dict]:
     hits: list[dict] = []
-    # A mobile as said on a call or written on a slip: "5540 0642", "+974 5540-0642", "٥٥٤٠٠٦٤٢" (round 4).
-    digits = re.sub(r"[\s\-()+]", "", latin_digits(q))
-    phone = digits if digits.isdigit() and len(digits) >= 4 else q
+    phone = phone_part(q)  # round 4
 
     def add(kind: str, key, title: str, subtitle: str = "") -> None:
         hits.append({"kind": kind, "key": str(key), "title": title, "subtitle": subtitle})

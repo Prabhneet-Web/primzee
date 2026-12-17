@@ -3233,4 +3233,10 @@ export const AR: Record<string, string> = {
   "Prescription lenses: {lenses}": "عدسات طبية: {lenses}",
   "for {name}": "لـ{name}",
   "Glasses to make": "نظارات للتصنيع",
+  "They paid cash, so finance sends it by bank transfer from Refunds.":
+    "دفعوا نقدًا، لذا يرسلها قسم المالية بتحويل بنكي من المبالغ المستردة.",
+  "Name on the bank account": "الاسم على الحساب البنكي",
+  "Enter the name on the account.": "أدخل الاسم على الحساب.",
+  IBAN: "رقم IBAN",
+  "Enter their IBAN.": "أدخل رقم IBAN الخاص بهم.",
 };

@@ -8,6 +8,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema
 from rest_framework import serializers
 from rest_framework.response import Response
 
+from administration.search import phone_part
 from administration.staff import StaffView, audit, permission_codes
 from core.errors import ApiError
 from core.pagination import PagePagination
@@ -68,9 +69,11 @@ class RefundSerializer(serializers.Serializer):
     )
     def get_bank(self, refund) -> dict | None:
         ret = refund.return_request
-        if not (ret and ret.refund_iban):
+        # A pay-back of cash credit keeps its own; a return's refund uses the return's.
+        own = refund if refund.refund_iban else ret if ret and ret.refund_iban else None
+        if own is None:
             return None
-        return {"name": ret.refund_account_name, "iban": _iban(ret.refund_iban, self.context.get("full_iban", True))}
+        return {"name": own.refund_account_name, "iban": _iban(own.refund_iban, self.context.get("full_iban", True))}
 
     def get_paid_back(self, refund) -> bool:
         return refund.paid_back_from_id is not None or refund.payment.wallet_lot_id is not None
@@ -120,7 +123,7 @@ class ReturnsView(StaffView):
             rows = rows.filter(
                 Q(return_number__icontains=q)
                 | Q(order__order_number__icontains=q)
-                | Q(order__customer_phone__contains=q)
+                | Q(order__customer_phone__contains=phone_part(q))
             )
         pager = PagePagination()
         return pager.get_paginated_response(
@@ -289,6 +292,9 @@ class RefundActionView(StaffView):
             if (ret := refund.return_request) and ret.refund_iban:  # paid: the bank details aren't kept
                 ret.refund_account_name = ret.refund_iban = ""
                 ret.save(update_fields=["refund_account_name", "refund_iban"])
+            if refund.refund_iban:
+                refund.refund_account_name = refund.refund_iban = ""
+                refund.save(update_fields=["refund_account_name", "refund_iban"])
         audit(request, f"refund.{self.action}", refund, request.data or None)
         return Response(RefundSerializer(refund).data)
 
