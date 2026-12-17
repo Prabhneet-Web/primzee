@@ -12,10 +12,12 @@ import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/empty_state.dart';
 import 'package:primzee/widgets/lens_art.dart';
 import 'package:primzee/widgets/load_failed.dart';
+import 'package:primzee/widgets/net_image.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/rich_words.dart';
 
-/// Two styles side by side: family, shades, wear, effect, power range and character, with a way to each.
+/// Two styles side by side, with a way to each: for lenses their family, shades, wear, effect, power range and
+/// character; for frames and lashes every detail either has, then what each comes in (the website's compare page).
 class CompareScreen extends GetView<CompareController> {
   const CompareScreen({super.key});
 
@@ -24,7 +26,7 @@ class CompareScreen extends GetView<CompareController> {
     final c = context.colors;
     return PageScaffold(
       eyebrow: t('compare.eyebrow'),
-      title: t('compare.title'),
+      title: t(ShopService.to.several ? 'compare.titleAny' : 'compare.title'),
       intro: t('compare.lede'),
       body: () {
         if (controller.loading.value) {
@@ -36,8 +38,8 @@ class CompareScreen extends GetView<CompareController> {
           ];
         }
         if (controller.failed.value) return [LoadFailed(onRetry: controller.load)];
-        final products = controller.products;
-        if (products.length < 2) {
+        final products = controller.products, kind = products.firstOrNull?.kind;
+        if (products.length < 2 || products[1].kind != kind) {
           return [
             EmptyState(
               title: plain(t('compare.emptyTitle')),
@@ -52,12 +54,42 @@ class CompareScreen extends GetView<CompareController> {
           return '${power('${ps.reduce((a, b) => a > b ? a : b)}')} … ${power('${ps.reduce((a, b) => a < b ? a : b)}')}';
         }
 
+        String joined(Iterable<String> values) => values.isEmpty ? '–' : listOf(values);
         final rows = <(String, String Function(Product))>[
-          (t('compare.family'), (p) => p.variants.firstOrNull?.attr('color_family')?.label ?? ''),
-          (t('compare.shades'), (p) => p.variants.map((v) => v.name).join(', ')),
-          (t('compare.wear'), (p) => p.attr('replacement_schedule')?.label ?? ''),
-          (t('compare.effect'), (p) => p.attr('effect_intensity')?.label ?? ''),
-          (t('compare.powers'), range),
+          if (kind == 'lenses') ...[
+            (t('compare.family'), (p) => p.variants.firstOrNull?.attr('color_family')?.label ?? ''),
+            (t('compare.shades'), (p) => p.variants.map((v) => v.name).join(', ')),
+            (t('compare.wear'), (p) => p.attr('replacement_schedule')?.label ?? ''),
+            (t('compare.effect'), (p) => p.attr('effect_intensity')?.label ?? ''),
+            (t('compare.powers'), range),
+          ] else ...[
+            // Every detail either one has, then the sizes (or curls and lengths) each comes in.
+            for (final MapEntry(key: code, value: name) in {
+              for (final p in products)
+                for (final a in p.attributes)
+                  if (a.code != 'merch_badge') a.code: a.name,
+            }.entries)
+              (
+                name,
+                (p) => joined([
+                  for (final a in p.attributes)
+                    if (a.code == code) a.label,
+                ]),
+              ),
+            for (final detail in products.first.itemDetails.where((d) => d.isChoice))
+              (
+                detail.name,
+                (p) => joined([
+                  for (final v in p.itemDetails.where((d) => d.code == detail.code).firstOrNull?.values ?? const [])
+                    // A lash pack says its pairs, as the website's detailLabel (the product page has the same).
+                    detail.code != 'lash_pack'
+                        ? v.label
+                        : v.value == '1'
+                        ? t('pdp.pair')
+                        : t('pdp.pairs', {'n': v.value}),
+                ]),
+              ),
+          ],
           (t('compare.character'), (p) => p.shortDescription),
         ];
         Widget pair(Widget Function(Product) cell) => Row(
@@ -71,7 +103,16 @@ class CompareScreen extends GetView<CompareController> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpace.xs,
               children: [
-                LensArt(p.variants.firstOrNull?.hex ?? '', label: p.name),
+                if (kind != 'lenses' && p.variants.isNotEmpty && p.photos(p.variants.first.code).isNotEmpty)
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: NetImage(p.photos(p.variants.first.code).first.url, label: p.name),
+                    ),
+                  )
+                else
+                  LensArt(p.variants.firstOrNull?.hex ?? '', label: p.name),
                 Text(caps(p.brand), style: context.text.labelSmall.copyWith(color: c.accent)),
                 Text(p.name, style: context.text.headlineSmall),
                 Text(money(p.priceFrom), style: context.text.titleSmall),
@@ -90,7 +131,10 @@ class CompareScreen extends GetView<CompareController> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppSpace.sm,
               children: [
-                FilledButton(onPressed: () => AppRoutes.openProduct(p.slug), child: Text(caps(t('compare.choose')))),
+                FilledButton(
+                  onPressed: () => AppRoutes.openProduct(p.slug),
+                  child: Text(caps(t(kind == 'lenses' ? 'compare.choose' : 'compare.chooseAny'))),
+                ),
                 TextButton(
                   onPressed: () => ShopService.to.toggleCompare(p.slug),
                   child: Text(caps(t('compare.remove'))),

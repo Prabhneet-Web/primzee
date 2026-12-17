@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:primzee/widgets/labeled_field.dart';
 import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/presentation/shop/controller/shop_controller.dart';
+import 'package:primzee/presentation/shop/model/filter.dart';
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_space.dart';
@@ -11,7 +12,8 @@ import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/utils/scaling_utility.dart';
 
-/// The website's phone filter sheet: wear, effect, suits dark eyes, power and price. Each choice applies at once;
+/// The website's phone filter sheet: wear, effect, suits dark eyes, power and price for Lenses; another category's
+/// filters as staff placed them in Admin (Filters, then More filters), and price. Each choice applies at once;
 /// "Show results" closes the sheet.
 class ShopFiltersSheet extends GetView<ShopController> {
   const ShopFiltersSheet({super.key, required this._tag});
@@ -49,9 +51,49 @@ class ShopFiltersSheet extends GetView<ShopController> {
       );
     }
 
+    /// Another category's filters of one place, each with the yes/no ones that follow it (the website's ShopBar).
+    /// A filter with one answer tells nobody anything, unless it's the one already chosen. Tap again to clear.
+    List<Widget> placed(String place) {
+      final groups = <List<Filter>>[];
+      for (final f in controller.filters.where((f) => f.place == place)) {
+        final yesNo = f.dataType == 'boolean';
+        if (!yesNo && f.options.length < 2 && !controller.picks.containsKey(f.code)) continue;
+        yesNo && groups.isNotEmpty ? groups.last.add(f) : groups.add([f]);
+      }
+      return [
+        for (final group in groups)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppSpace.sm,
+            children: [
+              if (group.first.dataType != 'boolean') Text(group.first.name, style: context.text.titleSmall),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                children: [
+                  for (final f in group)
+                    for (final (value, label)
+                        in f.dataType == 'boolean'
+                            ? [('true', f.name)]
+                            : [for (final o in f.options) (o.value, o.label)])
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: controller.picks[f.code] == value,
+                        onSelected: (_) => controller.pick(f.code, value),
+                      ),
+                ],
+              ),
+            ],
+          ),
+      ];
+    }
+
     return SafeArea(
       child: Obx(() {
-        final max = controller.maxPrice.value ?? shop.priceMax;
+        final lenses = controller.isLenses;
+        final (low, high) = lenses ? (shop.priceMin, shop.priceMax) : (controller.priceMin, controller.priceMax);
+        final max = controller.maxPrice.value ?? high;
+        final more = lenses ? const <Widget>[] : placed('more');
         final powers = shop.options('lens_power').toList()
           ..sort((a, b) => (num.tryParse(b.value) ?? 0).compareTo(num.tryParse(a.value) ?? 0));
         return SingleChildScrollView(
@@ -67,16 +109,17 @@ class ShopFiltersSheet extends GetView<ShopController> {
                   IconButton(onPressed: Get.back, icon: const Icon(AppIcons.x), tooltip: t('shop.closeFilters')),
                 ],
               ),
-              group(t('shop.anyWear'), 'replacement_schedule', controller.wear),
-              group(t('shop.anyEffect'), 'effect_intensity', controller.effect),
-              if (shop.options('suits_dark_eyes').isNotEmpty)
+              if (!lenses) ...placed('main'),
+              if (lenses) group(t('shop.anyWear'), 'replacement_schedule', controller.wear),
+              if (lenses) group(t('shop.anyEffect'), 'effect_intensity', controller.effect),
+              if (lenses && shop.options('suits_dark_eyes').isNotEmpty)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(shop.filterName('suits_dark_eyes') ?? ''),
                   value: controller.dark.value,
                   onChanged: (on) => controller.dark.value = on,
                 ),
-              if (powers.isNotEmpty)
+              if (lenses && powers.isNotEmpty)
                 LabeledField(
                   label: t('shop.myPower'),
                   help: t('shop.powerHelp'),
@@ -95,23 +138,24 @@ class ShopFiltersSheet extends GetView<ShopController> {
                     onChanged: (value) => controller.power.value = value,
                   ),
                 ),
-              if (shop.priceMax > shop.priceMin)
+              if (high > low)
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(t('shop.maxPrice'), style: context.text.titleSmall),
                     Slider(
-                      min: shop.priceMin.toDouble(),
-                      max: shop.priceMax.toDouble(),
-                      divisions: (shop.priceMax - shop.priceMin) ~/ 5,
-                      value: max.clamp(shop.priceMin, shop.priceMax).toDouble(),
+                      min: low.toDouble(),
+                      max: high.toDouble(),
+                      divisions: (high - low) ~/ 5,
+                      value: max.clamp(low, high).toDouble(),
                       label: t('shop.upTo', {'price': money(max)}),
                       semanticFormatterCallback: (v) => t('shop.upTo', {'price': money(v.round())}),
-                      onChanged: (v) => controller.maxPrice.value = v.round() >= shop.priceMax ? null : v.round(),
+                      onChanged: (v) => controller.maxPrice.value = v.round() >= high ? null : v.round(),
                     ),
                     Text(t('shop.upTo', {'price': money(max)}), style: context.text.bodySmall),
                   ],
                 ),
+              if (more.isNotEmpty) ...[Text(t('shop.moreFilters'), style: context.text.titleMedium), ...more],
               FilledButton(onPressed: Get.back, child: Text(caps(t('shop.showResults')))),
             ],
           ),

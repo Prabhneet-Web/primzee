@@ -19,8 +19,9 @@ import 'package:primzee/widgets/feedback.dart';
 import 'package:primzee/widgets/qty_stepper.dart';
 
 /// A line in the bag, on its own frosted glass card: the photo on the shade's aura; the brand, the name in Playfair
-/// and a Remove mark in its corner; the shade and power as a chip that opens Change power; then how many boxes and
-/// the line's price (and each box's, when there are several).
+/// and a Remove mark in its corner; a lens's shade and power as a chip that opens Change power (glasses and lashes:
+/// their colour and item in words, another is picked on their page); glasses' prescription lenses; then how many and
+/// the line's price (and each one's, when there are several). As the website's LineItem (commerce.tsx).
 class CartLineTile extends StatelessWidget {
   const CartLineTile(this.line, {super.key});
 
@@ -30,6 +31,7 @@ class CartLineTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors, cart = CartService.to;
     final powerText = line.power == '0' ? t('bag.noPower') : power(line.power);
+    final lenses = line.lenses, isLens = line.kind == 'lenses';
     return Material(
       color: c.surface,
       shape: RoundedRectangleBorder(
@@ -51,9 +53,11 @@ class CartLineTile extends StatelessWidget {
                 height: 100,
                 clipBehavior: Clip.antiAlias,
                 decoration: aura(line.hex, radius: BorderRadius.circular(AppRadius.md), day: context.colors.isDay),
-                child: line.image.isEmpty
+                child: line.image.isNotEmpty
+                    ? NetImage(line.image, label: '${line.name}, ${line.shade}')
+                    : isLens
                     ? Padding(padding: const EdgeInsets.all(16), child: LensArt(line.hex))
-                    : NetImage(line.image, label: '${line.name}, ${line.shade}'),
+                    : null,
               ),
             ),
             Expanded(
@@ -80,14 +84,25 @@ class CartLineTile extends StatelessWidget {
                         ),
                       ),
                       IconButton(
-                        // Removed at once, with Undo on the toast (the same boxes back), as on the website.
+                        // Removed at once, with Undo on the toast (the same items back, glasses with their lenses),
+                        // as on the website.
                         onPressed: () async {
                           if (!await cart.remove(line)) return;
                           showToast(
                             t('bag.removed', {'name': line.name}),
                             actionLabel: t('bag.undo'),
                             onAction: () => cart.add([
-                              {'sku_code': line.sku, 'quantity': line.quantity},
+                              {
+                                'sku_code': line.sku,
+                                'quantity': line.quantity,
+                                if (lenses?['prescription_id'] != null)
+                                  'lenses': {
+                                    'use': lenses!['use'],
+                                    'package_id': lenses['package_id'],
+                                    'extra_ids': lenses['extra_ids'] ?? const [],
+                                    'prescription_id': lenses['prescription_id'],
+                                  },
+                              },
                             ], reorderDays: line.reorderDays),
                           );
                         },
@@ -96,43 +111,76 @@ class CartLineTile extends StatelessWidget {
                       ),
                     ],
                   ),
-                  // The shade and power, tappable: another power of the same shade.
-                  Semantics(
-                    button: true,
-                    label: '${t('bag.changePower')}: ${line.shade}, $powerText',
-                    excludeSemantics: true,
-                    child: InkWell(
-                      onTap: () => PowerChangeSheet.open(line),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: c.hover,
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(8, 7, 12, 7),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 7,
-                              children: [
-                                IrisDot(line.hex, size: 14),
-                                Flexible(
-                                  // Wraps, never cut: the power is what the shopper checks here.
-                                  child: Text(
-                                    '${line.shade} · $powerText',
-                                    style: context.text.bodySmall.copyWith(color: c.textSecondary),
+                  // Glasses, lashes: the colour and the item; another is picked on their page (the photo goes there).
+                  if (!isLens)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        '${line.shade} · ${itemText(line.label, line.power)}',
+                        style: context.text.bodySmall.copyWith(color: c.textSecondary),
+                      ),
+                    )
+                  else
+                    // The shade and power, tappable: another power of the same shade.
+                    Semantics(
+                      button: true,
+                      label: '${t('bag.changePower')}: ${line.shade}, $powerText',
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: () => PowerChangeSheet.open(line),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: c.hover,
+                              borderRadius: BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(8, 7, 12, 7),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 7,
+                                children: [
+                                  IrisDot(line.hex, size: 14),
+                                  Flexible(
+                                    // Wraps, never cut: the power is what the shopper checks here.
+                                    child: Text(
+                                      '${line.shade} · $powerText',
+                                      style: context.text.bodySmall.copyWith(color: c.textSecondary),
+                                    ),
                                   ),
-                                ),
-                                Icon(AppIcons.pencil, size: 13, color: c.accent),
-                              ],
+                                  Icon(AppIcons.pencil, size: 13, color: c.accent),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  if (lenses != null)
+                    Text(
+                      t('bag.withLenses', {
+                            'lenses': [
+                              lenses['package_name'],
+                              lenses['lens_index'],
+                              ...lenses['extras'] as List? ?? const [],
+                            ].where((s) => '${s ?? ''}'.isNotEmpty).join(' · '),
+                          }) +
+                          ('${lenses['prescription_name'] ?? ''}'.isEmpty
+                              ? ''
+                              : ' · ${t('bag.lensesFor', {'name': '\u2068${lenses['prescription_name']}\u2069'})}'),
+                      style: context.text.bodySmall.copyWith(color: c.textSecondary),
+                    ),
+                  // The lenses can't be made as chosen any more (the prescription expired…): the API says why.
+                  if ('${lenses?['problem'] ?? ''}' case final problem when problem.isNotEmpty)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        problem,
+                        style: context.text.bodySmall.copyWith(color: c.error, fontWeight: FontWeight.w600),
+                      ),
+                    ),
                   // Sold out or taken off sale since it went in the bag: said on the line, as the website.
                   if (line.available == 0)
                     Semantics(

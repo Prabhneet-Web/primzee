@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
+import 'package:primzee/presentation/account/controller/prescriptions_controller.dart';
 import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
 import 'package:primzee/presentation/payment/screen/payment_screen.dart';
 import 'package:primzee/services/api_error.dart';
 import 'package:primzee/services/api_service.dart';
+import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/services/cart_service.dart';
 import 'package:primzee/services/config_service.dart';
@@ -68,6 +70,7 @@ class OrderController extends GetxController {
     iban.dispose();
     reviewTitle.dispose();
     reviewBody.dispose();
+    if (_prescriptions != null) Get.delete<PrescriptionsController>(tag: 'order-$number');
     super.onClose();
   }
 
@@ -220,6 +223,34 @@ class OrderController extends GetxController {
       await load();
     });
   }
+
+  /// The optician asked about the prescription for these glasses: the shopper corrects it (the form, agreeing to its
+  /// use for glasses), then it goes back to them, as the website's GlassesLine. Signed out, they sign in first (a
+  /// prescription is kept in the account).
+  Future<void> fixPrescription(Map lenses) async {
+    if (!AuthService.to.signedIn) {
+      Get.toNamed(AppRoutes.signIn);
+      return;
+    }
+    final rx = _prescriptions ?? Get.put<PrescriptionsController>(PrescriptionsController(), tag: 'order-$number');
+    _prescriptions = rx;
+    await rx.load();
+    await rx.edit(
+      rx.items.where((p) => p['id'] == lenses['prescription_id']).firstOrNull,
+      true,
+      (saved) => _act(() async {
+        await ApiService.to.post('/api/v1/store/orders/$number/glasses/${lenses['job_id']}/answer', {
+          'prescription_id': saved['id'],
+        }, _token);
+        showToast(t('order.lensAnswerSent'));
+        await load();
+      }),
+    );
+  }
+
+  /// The prescription form's, made when first needed and kept until the order closes (its sheet may still be
+  /// closing when the answer is sent).
+  PrescriptionsController? _prescriptions;
 
   Future<void> _act(Future<void> Function() call) async {
     busy.value = true;

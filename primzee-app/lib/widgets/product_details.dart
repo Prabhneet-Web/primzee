@@ -14,31 +14,69 @@ import 'package:primzee/utils/scaling_utility.dart';
 import 'package:primzee/widgets/labeled_field.dart';
 
 /// The website's accordions: details with the medical note, specifications, care, delivery and returns, reviews,
-/// questions and answers.
+/// questions and answers. Glasses add their measurements per size and lashes their length map; their safety note,
+/// care and return condition are their category's (web p/[slug]/page.tsx).
 class ProductDetails extends StatelessWidget {
   const ProductDetails({super.key, required this.controller});
 
   final ProductController controller;
 
+  /// The letters on a frame's measurement drawing, as the website's.
+  static const _letters = {
+    'frame_lens_width': 'A',
+    'frame_bridge': 'B',
+    'frame_temple': 'C',
+    'frame_lens_height': 'D',
+    'frame_total_width': 'E',
+  };
+  static const _lashMap = ['lash_inner_length', 'lash_center_length', 'lash_outer_length'];
+
+  /// "10 mm, 12 mm": each value kept whole and in order inside Arabic (web listOf).
+  static String _listOf(Iterable<String> values) => values
+      .map((v) => '\u2068${v.replaceAllMapped(RegExp(r'(\d) '), (m) => '${m[1]}\u00a0')}\u2069')
+      .join(WordsService.to.isArabic ? '، ' : ', ');
+
   @override
   Widget build(BuildContext context) => Obx(() {
     final p = controller.product.value!, c = context.colors, config = ConfigService.to.config;
     final muted = context.text.bodySmall.copyWith(color: c.muted);
-    final first = p.variants.firstOrNull;
+    final first = p.variants.firstOrNull, lens = p.isLenses;
     final powers = [for (final s in first?.skus ?? const []) ?num.tryParse(s.power)];
-    final specs = <(String, String)>[
-      for (final a in p.attributes)
-        if (a.code != 'merch_badge') (a.name, a.label),
-      if (powers.isNotEmpty)
-        (
-          t('pdp.power'),
-          '${power('${powers.reduce((a, b) => a > b ? a : b)}')} … ${power('${powers.reduce((a, b) => a < b ? a : b)}')}',
-        ),
-      for (final e in first?.skus.firstOrNull?.specs.entries ?? const <MapEntry<String, String>>[])
-        if (e.key != 'lens_power')
-          ({'base_curve': 'BC', 'lens_diameter': 'DIA', 'pack_quantity': t('pdp.boxes')}[e.key] ?? e.key, e.value),
-      (t('pdp.shade'), p.variants.map((v) => v.name).join(', ')),
+    final lengths = [for (final code in _lashMap) ?p.attr(code)];
+    final lengthMap = lengths.length == _lashMap.length;
+    // One row per detail; one that can hold several answers (occasions, what's in the box) lists them.
+    final facts = <String, List<String>>{};
+    for (final a in p.attributes) {
+      if (a.code != 'merch_badge' && !(lengthMap && _lashMap.contains(a.code))) (facts[a.name] ??= []).add(a.label);
+    }
+    final sizes = p.kind == 'glasses' ? first?.skus ?? const [] : const [];
+    final measured = p.itemDetails.where((d) => sizes.any((s) => s.specs[d.code] != null)).toList();
+    final itemSpecs = <(String, String)>[
+      for (final MapEntry(key: name, value: values) in facts.entries) (name, _listOf(values)),
+      if (p.kind != 'glasses') // a frame's sizes are in the measurements
+        for (final d in p.itemDetails) (d.name, _listOf(d.values.map((v) => detailLabel(d.code, v)))),
+      if (p.variants.length > 1)
+        (p.kind == 'glasses' ? t('pdp.frameColour') : t('pdp.version'), _listOf(p.variants.map((v) => v.name))),
     ];
+    final care = const {'lenses': 'pdp.careText', 'glasses': 'pdp.careGlasses', 'lashes': 'pdp.careLashes'}[p.kind];
+    final specs = !lens
+        ? itemSpecs
+        : <(String, String)>[
+            for (final a in p.attributes)
+              if (a.code != 'merch_badge') (a.name, a.label),
+            if (powers.isNotEmpty)
+              (
+                t('pdp.power'),
+                '${power('${powers.reduce((a, b) => a > b ? a : b)}')} … ${power('${powers.reduce((a, b) => a < b ? a : b)}')}',
+              ),
+            for (final e in first?.skus.firstOrNull?.specs.entries ?? const <MapEntry<String, String>>[])
+              if (e.key != 'lens_power')
+                (
+                  {'base_curve': 'BC', 'lens_diameter': 'DIA', 'pack_quantity': t('pdp.boxes')}[e.key] ?? e.key,
+                  e.value,
+                ),
+            (t('pdp.shade'), p.variants.map((v) => v.name).join(', ')),
+          ];
     Widget section(String title, List<Widget> body, {bool open = false}) => ExpansionTile(
       title: Text(title, style: context.text.headlineSmall.copyWith(fontSize: 17)),
       initiallyExpanded: open,
@@ -53,8 +91,56 @@ class ProductDetails extends StatelessWidget {
         children: [
           section(t('pdp.details'), [
             Text(p.longDescription.isNotEmpty ? p.longDescription : p.shortDescription),
-            Text(t('pdp.medical'), style: muted),
+            if (lens)
+              Text(t('pdp.medical'), style: muted)
+            else if (p.category?.safetyNote case final note? when note.isNotEmpty)
+              Text(note, style: muted),
           ], open: true),
+          if (sizes.isNotEmpty && measured.isNotEmpty)
+            section(t('pdp.measures'), [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: DataTable(
+                  headingRowHeight: 40,
+                  dataRowMinHeight: 36,
+                  dataRowMaxHeight: 48,
+                  horizontalMargin: 0,
+                  columnSpacing: 20,
+                  columns: [
+                    DataColumn(label: Text(t('pdp.size'), style: muted)),
+                    for (final s in sizes)
+                      DataColumn(
+                        label: Text(s.label, textDirection: TextDirection.ltr, style: context.text.titleSmall),
+                      ),
+                  ],
+                  rows: [
+                    for (final m in measured)
+                      DataRow(
+                        cells: [
+                          DataCell(Text('${_letters[m.code] == null ? '' : '${_letters[m.code]} '}${m.name}')),
+                          for (final s in sizes)
+                            DataCell(
+                              Text(
+                                m.values.where((v) => v.value == s.specs[m.code]).firstOrNull?.label ?? '–',
+                                textDirection: TextDirection.ltr,
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ]),
+          if (lengthMap)
+            section(t('pdp.lengthMap'), [
+              for (final l in lengths)
+                Row(
+                  children: [
+                    Expanded(child: Text(l.name, style: muted)),
+                    Text(l.label, textDirection: TextDirection.ltr, style: context.text.bodySmall),
+                  ],
+                ),
+            ]),
           section(t('pdp.specs'), [
             for (final (k, v) in specs)
               Row(
@@ -65,11 +151,16 @@ class ProductDetails extends StatelessWidget {
                 ],
               ),
           ]),
-          section(t('pdp.care'), [Text(t('pdp.careText'))]),
+          if (care != null) section(t(p.kind == 'lashes' ? 'pdp.careLashesTitle' : 'pdp.care'), [Text(t(care))]),
           section(t('pdp.delivery'), [
             for (final o in config['delivery_options'] as List? ?? const [])
               Text('• ${optionLine(o as Map<String, dynamic>)}'),
-            Text(t('pdp.returnsText', {'days': '${config['return_window_days'] ?? ''}'})),
+            Text(
+              lens
+                  ? t('pdp.returnsText', {'days': '${config['return_window_days'] ?? ''}'})
+                  : '${t('pdp.returnsDays', {'days': '${config['return_window_days'] ?? ''}'})} '
+                        '${p.category?.returnCondition ?? ''}',
+            ),
           ]),
           section('${t('pdp.reviews')} (${p.ratingCount})', [
             if (controller.reviews.isEmpty) Text(t('pdp.noReviews'), style: muted),

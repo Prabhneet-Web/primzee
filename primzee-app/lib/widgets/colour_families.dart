@@ -20,7 +20,7 @@ class ColourFamilies extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shop = ShopService.to, shades = shadesOf(shop.products), c = context.colors;
+    final shop = ShopService.to, shades = shadesOf(shop.lenses.toList()), c = context.colors;
     final families = shop.options('color_family');
     return Padding(
       padding: sectionPadding.copyWith(start: 0, end: 0),

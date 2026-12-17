@@ -938,6 +938,7 @@
     "rxFileAttached": "Attached",
     "rxFileRemove": "Remove",
     "rxFileBusy": "Uploading…",
+    "rxFileChoose": "Choose a photo",
     "rxConsentGlasses": "I agree that PRIMZEE's optician and lab may use this prescription to make my glasses.",
     "rxChecked": "Checked by our optician",
     "rxConsentNeeded": "Tick the box to use this prescription for glasses."

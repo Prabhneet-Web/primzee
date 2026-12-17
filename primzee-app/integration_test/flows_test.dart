@@ -451,7 +451,8 @@ void main() {
         expect(find.byType(BottomSheet), findsOneWidget, reason: 'a prescription with no name is not saved');
         await shot('r2-rx-empty');
         await type(inSheet(TextField), 'Flow Rx');
-        Get.find<PrescriptionsController>().right.value = '0'; // a power for at least one eye, as the API asks
+        // A power for at least one eye, as the API asks.
+        Get.find<PrescriptionsController>().picked['right_sphere'] = '0.00';
         FocusManager.instance.primaryFocus?.unfocus();
         await settle(1);
         await tester.scrollUntilVisible(text('SAVE PRESCRIPTION'), 200, scrollable: inSheet(Scrollable).first);

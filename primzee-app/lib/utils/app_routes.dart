@@ -100,8 +100,9 @@ abstract final class AppRoutes {
     preventDuplicates: false,
   );
 
-  /// A shop page for one facet: a colour family, a wear, "bestsellers" or "offers" (the website's /shop/{facet});
-  /// no facet is every shade. `power`: only shades in stock in that power (the website's ?power=).
+  /// A shop page for one facet: a colour family, a wear, "bestsellers" or "offers", another category and a choice
+  /// in its first row ("glasses", "glasses/round", "bestsellers/glasses"), as the website's /shop/{facet}; no facet
+  /// is every shade. `power`: only shades in stock in that power (the website's ?power=).
   static Future<void>? openShop(String? facet, {String? power}) =>
       Get.toNamed(shop, arguments: (facet: facet, tag: 's${_opened++}', power: power), preventDuplicates: false);
 
@@ -122,6 +123,8 @@ abstract final class AppRoutes {
         openProduct(slug);
       case ['shop', final facet]:
         openShop(facet, power: power);
+      case ['shop', final facet, final choice]:
+        openShop('$facet/$choice', power: power);
       case ['shop']:
         uri.queryParameters['sort'] == 'bestselling' ? openShop('bestsellers') : openShop(null, power: power);
       case [] when uri.fragment == 'offers':

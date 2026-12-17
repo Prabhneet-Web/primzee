@@ -11,7 +11,8 @@ import 'package:primzee/widgets/card_header.dart';
 import 'package:primzee/widgets/section_card.dart';
 import 'package:primzee/widgets/summary_row.dart';
 
-/// Saved prescriptions as white cards: each eye's power and until when, with Edit and Remove.
+/// Saved prescriptions as white cards: each eye's power and until when, whether our optician checked it and the paper
+/// one is attached, with Edit and Remove.
 class PrescriptionsScreen extends GetView<PrescriptionsController> {
   const PrescriptionsScreen({super.key});
 
@@ -38,6 +39,13 @@ class PrescriptionsScreen extends GetView<PrescriptionsController> {
               SummaryRow(t('pdp.leftShort'), eye(rx['left_sphere'])),
             ],
           ),
+          // As the website's cards: checked by the optician, and whether the paper one is attached.
+          if ([
+                if (rx['verification_status'] == 'verified') t('account.rxChecked'),
+                if (rx['file_id'] != null) t('account.rxFileAttached'),
+              ].join(' · ')
+              case final more when more.isNotEmpty)
+            Text(more, style: context.text.bodySmall.copyWith(color: context.colors.muted)),
           Wrap(
             children: [
               TextButton(onPressed: () => controller.edit(rx), child: Text(caps(t('account.rxEdit')))),

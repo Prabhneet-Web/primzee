@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:primzee/presentation/product/model/variant.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/widgets/iris_dot.dart';
+import 'package:primzee/widgets/net_image.dart';
 
 /// A product's shades as iris dots; the chosen one has a ring. Each is a full-size tap target with its name for
-/// screen readers. Large on the product page (34 in 56), small on cards (16 in 34, a 44 tap area).
+/// screen readers. Large on the product page (34 in 56), small on cards (16 in 34, a 44 tap area). A frame colour or
+/// a lash version shows its own [photo] instead, when it has one.
 class Swatches extends StatelessWidget {
   const Swatches(
     this.variants, {
@@ -15,6 +17,7 @@ class Swatches extends StatelessWidget {
     required this.label,
     this.large = false,
     this.dark = false,
+    this.photo,
   });
 
   final List<Variant> variants;
@@ -25,6 +28,9 @@ class Swatches extends StatelessWidget {
 
   /// On a dark band: the chosen ring is white.
   final bool dark;
+
+  /// A version's picture by its code ('' or null: the colour dot).
+  final String? Function(String code)? photo;
 
   @override
   Widget build(BuildContext context) {
@@ -58,10 +64,24 @@ class Swatches extends StatelessWidget {
                         border: Border.all(
                           color: i == selected
                               ? (dark ? context.colors.onBand : context.colors.text)
-                              : Colors.transparent,
+                              : photo == null
+                              ? Colors.transparent
+                              : context.colors.line, // a photo's edge
                         ),
                       ),
-                      child: IrisDot(v.hex, size: dot),
+                      child: switch (photo?.call(v.code)) {
+                        // The whole frame or strip, inside the ring: a photo needs more room than a colour dot.
+                        final String url when url.isNotEmpty => ClipOval(
+                          child: ColoredBox(
+                            color: context.colors.raised,
+                            child: SizedBox.square(
+                              dimension: ring - 4,
+                              child: NetImage(url, fit: BoxFit.contain),
+                            ),
+                          ),
+                        ),
+                        _ => IrisDot(v.hex, size: dot),
+                      },
                     ),
                   ),
                 ),

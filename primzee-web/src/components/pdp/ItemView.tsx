@@ -46,7 +46,8 @@ function axesOf(product: ProductDetail, skus: Sku[], d: PdpStrings["pdp"]): Axis
           label: detailLabel(d, detail.attribute_code, v),
           hint: v.description,
         })),
-    }));
+    }))
+    .filter((axis) => axis.options.length > 0); // a choice this version's items don't have: nothing to pick
 }
 
 export function ItemViewFromUrl(props: PdpProps) {

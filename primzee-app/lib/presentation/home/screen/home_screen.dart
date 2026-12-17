@@ -14,6 +14,8 @@ import 'package:primzee/widgets/announcement_strip.dart';
 import 'package:primzee/widgets/home_hero.dart';
 import 'package:primzee/widgets/shade_ticker.dart';
 import 'package:primzee/widgets/colour_families.dart';
+import 'package:primzee/widgets/category_tiles.dart';
+import 'package:primzee/widgets/spotlights.dart';
 import 'package:primzee/widgets/bestsellers.dart';
 import 'package:primzee/widgets/try_band.dart';
 import 'package:primzee/widgets/why_primzee.dart';
@@ -27,6 +29,7 @@ import 'package:primzee/widgets/glass.dart';
 import 'package:primzee/utils/shades.dart';
 
 /// The shop's home: the sections staff switch on, in their order (Admin › Settings › Website › Home page sections).
+/// "Shop by category" and the category bands show once the shop sells more than Lenses.
 class HomeScreen extends GetView<HomeController> {
   const HomeScreen({super.key});
 
@@ -83,7 +86,12 @@ class HomeScreen extends GetView<HomeController> {
         final order = sections(), strip = controller.strip;
         final built = {
           'hero': () => const HomeHero(),
-          'ticker': () => ShadeTicker(shades: shadesOf(shop.products)),
+          'ticker': () => ShadeTicker(
+            shades: shadesOf(shop.lenses.toList()),
+            more: [for (final c in shop.categories) ?controller.others[c.slug]?.lead],
+          ),
+          'categories': () => const CategoryTiles(),
+          'spotlights': () => const Spotlights(),
           'families': () => const ColourFamilies(),
           'bestsellers': () => const Bestsellers(),
           'tryon': () => const TryBand(),

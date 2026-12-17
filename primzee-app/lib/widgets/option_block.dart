@@ -4,13 +4,13 @@ import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 
 /// One choice on the product page, as the website's ".opt": a small-capitals label, the chosen value in plum
-/// italics on the other side, the controls under it, and a hairline below.
+/// italics on the other side, the controls under it (none when there's nothing to choose), and a hairline below.
 class OptionBlock extends StatelessWidget {
-  const OptionBlock({super.key, required this.label, this.value, required this.child});
+  const OptionBlock({super.key, required this.label, this.value, this.child});
 
   final String label;
   final String? value;
-  final Widget child;
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -43,7 +43,7 @@ class OptionBlock extends StatelessWidget {
                 ),
             ],
           ),
-          child,
+          ?child,
         ],
       ),
     ),

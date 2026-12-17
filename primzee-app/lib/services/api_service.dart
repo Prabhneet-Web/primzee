@@ -77,6 +77,14 @@ class ApiService extends GetxService {
   Future<dynamic> patch(String path, Object body) =>
       _send(ApiOp.patch, path, null, (h) => _client.patch(_uri(path, null), headers: h, body: jsonEncode(body)));
 
+  /// A file sent as a form (a prescription's photo, field `file`); the API reads what it is from its bytes.
+  Future<dynamic> upload(String path, List<int> bytes, String filename) => _send(ApiOp.post, path, null, (h) async {
+    final form = http.MultipartRequest('POST', _uri(path, null))
+      ..headers.addAll(h..remove('Content-Type')) // the form sets its own, with the boundary
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
+    return http.Response.fromStream(await _client.send(form));
+  });
+
   Future<dynamic> delete(String path) =>
       _send(ApiOp.delete, path, null, (h) => _client.delete(_uri(path, null), headers: h));
 

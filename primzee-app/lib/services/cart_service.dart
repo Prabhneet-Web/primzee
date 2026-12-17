@@ -37,7 +37,8 @@ class CartService extends GetxService {
   Future<void> load() async =>
       failed.value = !await _run(() => ApiService.to.get('/api/v1/store/cart'), quiet: true) && cart.value == null;
 
-  /// Adds boxes; false (with the API's reason shown) when it couldn't, e.g. the last box just sold.
+  /// Adds items (glasses with their `lenses`); false (with the API's reason shown) when it couldn't, e.g. the last
+  /// box just sold.
   Future<bool> add(List<Map<String, Object>> items, {int? reorderDays, bool fromTryOn = false}) => _run(
     () => ApiService.to.post('/api/v1/store/cart/items', {
       'items': items,
@@ -52,22 +53,22 @@ class CartService extends GetxService {
   final wanted = <String, int>{}.obs;
   final _sending = <String>{};
 
-  int quantityOf(CartLine line) => wanted[line.sku] ?? line.quantity;
+  int quantityOf(CartLine line) => wanted[line.key] ?? line.quantity;
 
   void setQuantity(CartLine line, int quantity) {
-    wanted[line.sku] = quantity;
-    if (_sending.add(line.sku)) unawaited(_send(line.sku));
+    wanted[line.key] = quantity;
+    if (_sending.add(line.key)) unawaited(_send(line.key));
   }
 
-  Future<void> _send(String sku) async {
+  Future<void> _send(String key) async {
     try {
-      for (int? n = wanted[sku]; n != null; n = wanted[sku]) {
-        final done = await _run(() => ApiService.to.patch('/api/v1/store/cart/items/$sku', {'quantity': n}));
+      for (int? n = wanted[key]; n != null; n = wanted[key]) {
+        final done = await _run(() => ApiService.to.patch('/api/v1/store/cart/items/$key', {'quantity': n}));
         // Refused (the last boxes just sold…): the bag as the API holds it, with its reason shown.
-        if (!done || wanted[sku] == n) wanted.remove(sku);
+        if (!done || wanted[key] == n) wanted.remove(key);
       }
     } finally {
-      _sending.remove(sku);
+      _sending.remove(key);
     }
   }
 
@@ -80,12 +81,12 @@ class CartService extends GetxService {
 
   /// Another power of the same shade, keeping the boxes.
   Future<bool> replace(CartLine line, String sku) => _run(
-    () => ApiService.to.patch('/api/v1/store/cart/items/${line.sku}', {'quantity': line.quantity, 'replace_with': sku}),
+    () => ApiService.to.patch('/api/v1/store/cart/items/${line.key}', {'quantity': line.quantity, 'replace_with': sku}),
   );
 
   Future<bool> remove(CartLine line) async {
-    wanted.remove(line.sku); // taps on its stepper no longer matter
-    final done = await _run(() => ApiService.to.delete('/api/v1/store/cart/items/${line.sku}'));
+    wanted.remove(line.key); // taps on its stepper no longer matter
+    final done = await _run(() => ApiService.to.delete('/api/v1/store/cart/items/${line.key}'));
     if (done) await load();
     return done;
   }
