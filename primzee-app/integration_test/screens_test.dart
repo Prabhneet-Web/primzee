@@ -194,14 +194,14 @@ void main() {
       final orders = await ApiService.to.get('/api/v1/store/orders');
       final list = orders is Map ? orders['results'] as List : orders as List;
       if (list.isNotEmpty) {
-        Get.toNamed(AppRoutes.order, arguments: (number: '${list.first['order_number']}', fresh: true));
+        Get.toNamed(AppRoutes.order, arguments: (number: '${list.first['order_number']}', fresh: true, unpaid: false));
         await wait(tester);
         await binding.takeScreenshot('22-order');
         await scroll(tester, 700);
         await binding.takeScreenshot('22b-order-scrolled');
         Get.back();
         await wait(tester);
-        Get.toNamed(AppRoutes.order, arguments: (number: '${list[1]['order_number']}', fresh: false));
+        Get.toNamed(AppRoutes.order, arguments: (number: '${list[1]['order_number']}', fresh: false, unpaid: false));
         await wait(tester);
         await binding.takeScreenshot('22c-order-detail');
         Get.back();

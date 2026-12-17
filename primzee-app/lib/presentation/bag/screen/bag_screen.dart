@@ -9,6 +9,7 @@ import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/widgets/load_failed.dart';
 import 'package:primzee/widgets/bottom_bar.dart';
 import 'package:primzee/widgets/cart_line_tile.dart';
 import 'package:primzee/widgets/empty_state.dart';
@@ -93,7 +94,11 @@ class BagScreen extends StatelessWidget {
       }),
       body: () {
         final cart = service.cart.value;
-        if (cart == null) return [GridSkeleton(label: t('shop.loading'), count: 2)];
+        if (cart == null) {
+          return [
+            service.failed.value ? LoadFailed(onRetry: service.load) : GridSkeleton(label: t('shop.loading'), count: 2),
+          ];
+        }
         if (cart.lines.isEmpty) {
           return [
             EmptyState(

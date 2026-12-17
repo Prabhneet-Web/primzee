@@ -44,6 +44,23 @@ String caps(String words) => WordsService.to.isArabic ? words : words.toUpperCas
 /// it as UTC, which would show 29 Nov for an order placed at 1:30 in the morning in Doha.
 String day(String? iso, {bool long = false}) => _format(iso, long ? 'd MMMM y' : 'd MMM y');
 
+/// An order line's item as the website names it: "No power" for plano lenses, else the label kept at purchase
+/// ("−0.50 · 10 lenses", "52-18-145"), isolated so it reads left to right in Arabic.
+String itemLabel(Map line) => '${(line['attributes'] as Map?)?['lens_power']}' == '0'
+    ? t('bag.noPower')
+    : '\u2066${line['item_label'] ?? ''}\u2069';
+
+/// A delivery day as the website labels it, by its date in Doha (UTC+3 all year): Today, Tomorrow, else "Sat 19 Dec".
+String deliveryDay(String iso) {
+  final doha = DateTime.now().toUtc().add(const Duration(hours: 3));
+  final date = DateTime.tryParse('${iso}T00:00:00Z');
+  return switch (date?.difference(DateTime.utc(doha.year, doha.month, doha.day)).inDays) {
+    0 => t('checkout.today'),
+    1 => t('checkout.tomorrow'),
+    _ => _format('${iso}T12:00:00Z', 'EEE d MMM'),
+  };
+}
+
 /// "30 Nov 2026, 13:05": a step in an order's history, with its time (the website's medium date, short time).
 String when(String? iso) => _format(iso, 'd MMM y${WordsService.to.isArabic ? '،' : ','} HH:mm');
 

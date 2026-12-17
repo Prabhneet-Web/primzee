@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:primzee/utils/app_icons.dart';
+import 'package:primzee/services/api_error.dart';
 import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/order_tokens.dart';
 import 'package:primzee/services/words_service.dart';
@@ -29,9 +30,9 @@ class PaymentScreen extends StatelessWidget {
   /// The website's address, per build: `--dart-define=SITE_URL=https://primzee.com`.
   static const site = String.fromEnvironment('SITE_URL', defaultValue: 'http://localhost:3000');
 
-  /// Starts the payment and shows the page; returns once the shopper is back (paid, failed or closed). With no
-  /// session (the gateway down), the order page shows the unpaid order and its "Try paying again".
-  static Future<void> pay(String number, String method) async {
+  /// Starts the payment and shows the page; returns null once the shopper is back (paid, failed or closed). When the
+  /// page can't open (the gateway down, no signal), the reason ("" if none came) for the order page's "Pay now".
+  static Future<String?> pay(String number, String method) async {
     final back = '$site/${WordsService.to.locale.value.languageCode}/order/$number';
     try {
       final session = await ApiService.to.post(
@@ -40,8 +41,11 @@ class PaymentScreen extends StatelessWidget {
         {'X-Order-Token': ?orderToken(number)},
       );
       await open('${(session as Map)['redirect_url']}', back);
+      return null;
+    } on ApiError catch (e) {
+      return e.message;
     } catch (_) {
-      // The order page explains and offers a retry.
+      return '';
     }
   }
 

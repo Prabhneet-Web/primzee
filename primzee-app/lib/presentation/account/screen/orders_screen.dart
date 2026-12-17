@@ -29,7 +29,8 @@ class OrdersScreen extends GetView<OrdersController> {
         final boxes = [for (final i in o['items'] as List? ?? const []) (i['quantity'] as num?) ?? 0]
             .fold<num>(0, (a, b) => a + b);
         return InkWell(
-          onTap: () => Get.toNamed(AppRoutes.order, arguments: (number: '${o['order_number']}', fresh: false)),
+          onTap: () =>
+              Get.toNamed(AppRoutes.order, arguments: (number: '${o['order_number']}', fresh: false, unpaid: false)),
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 22),
             decoration: BoxDecoration(

@@ -60,7 +60,7 @@ import 'package:primzee/presentation/wishlist/screen/wishlist_screen.dart';
 /// another product's "More shades" keeps both on the way back.
 typedef ProductArgs = ({String slug, String? shade, String tag, bool pickPower});
 typedef ShopArgs = ({String? facet, String tag, String? power});
-typedef OrderArgs = ({String number, bool fresh});
+typedef OrderArgs = ({String number, bool fresh, bool unpaid}); // unpaid: the payment page never opened
 
 abstract final class AppRoutes {
   static const home = '/home';
@@ -171,7 +171,7 @@ abstract final class AppRoutes {
       page: () => OrderScreen(tag: (Get.arguments as OrderArgs).number),
       binding: BindingsBuilder(() {
         final a = Get.arguments as OrderArgs;
-        Get.put(OrderController(a.number, fresh: a.fresh), tag: a.number);
+        Get.put(OrderController(a.number, fresh: a.fresh)..unpaid.value = a.unpaid, tag: a.number);
       }),
     ),
     // Arguments: a number to start from (checkout's), or none.

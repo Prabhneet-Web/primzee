@@ -124,5 +124,9 @@ class AppTabBar extends StatelessWidget {
   }
 
   /// A tab name on one line, shrunk to its slot with the biggest text sizes (in Arabic they ran into each other).
-  static Widget _fit(Text text) => FittedBox(fit: BoxFit.scaleDown, child: text);
+  // A small gap each side: at the largest text, names shrink but never touch each other or the screen edge.
+  static Widget _fit(Text text) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 3),
+    child: FittedBox(fit: BoxFit.scaleDown, child: text),
+  );
 }

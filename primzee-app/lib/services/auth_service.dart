@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
@@ -22,6 +23,9 @@ class AuthService extends GetxService {
 
   bool get signedIn => me.value != null;
 
+  /// Signed in on this phone, but the details haven't loaded yet (the app opened with no connection).
+  bool get waiting => me.value == null && _refresh != null;
+
   Future<AuthService> init() async {
     // iOS keeps the Keychain after the app is deleted, but this app's storage goes with it: a fresh install starts
     // signed out, so a phone passed on after deleting the app doesn't open on her wallet (R4-A-12).
@@ -35,6 +39,8 @@ class AuthService extends GetxService {
     _refresh = await _vault.read(key: 'refresh');
     api.renew = renew;
     if (_refresh != null) unawaited(loadMe());
+    // Opened offline: the details load when the shopper comes back to the app.
+    AppLifecycleListener(onResume: () => waiting ? unawaited(loadMe()) : null);
     return this;
   }
 
@@ -109,6 +115,7 @@ class AuthService extends GetxService {
     ApiService.to.access = null;
     _refresh = null;
     me.value = null;
+    me.refresh(); // also when the details never loaded: "waiting" ends, the account page shows Sign in
     await _vault.deleteAll();
   }
 }

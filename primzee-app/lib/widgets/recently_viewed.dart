@@ -39,7 +39,7 @@ class RecentlyViewed extends StatelessWidget {
               ),
             ),
             SizedBox(
-              height: 400,
+              height: 280 + MediaQuery.textScalerOf(context).scale(120), // 400 at normal text; grows with it
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: scale.getPadding(horizontal: AppSpace.screen),

@@ -212,7 +212,7 @@ void main() {
         'can_return': false,
       },
     });
-    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-1', fresh: false));
+    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-1', fresh: false, unpaid: false));
     await tester.pumpAndSettle();
     expect(find.text('−QAR 10'), findsOneWidget); // the code alone: the points have their own row
     expect(find.text('−QAR 5'), findsOneWidget);
@@ -488,7 +488,7 @@ void main() {
           'can_return': false,
         },
       }, seen);
-      Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-2', fresh: false));
+      Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-2', fresh: false, unpaid: false));
       await tester.pumpAndSettle();
       expect(find.text("The payment didn't go through. Your order wasn't charged."), findsOneWidget);
       await tester.tap(find.text('TRY PAYING AGAIN'));
@@ -554,7 +554,7 @@ void main() {
         'can_return': false,
       },
     }, seen);
-    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-3', fresh: false));
+    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-3', fresh: false, unpaid: false));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 200)); // the page slides in (its spinner never settles)
     }

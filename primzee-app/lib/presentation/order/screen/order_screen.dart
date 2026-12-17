@@ -210,12 +210,23 @@ class OrderScreen extends GetView<OrderController> {
                         ),
                       ),
                       // The price and, under it, how many boxes (so the shade line never wraps on "× 1").
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(money(i['line_total']), style: context.text.titleSmall),
-                          Text('× ${i['quantity']}', style: context.text.bodySmall.copyWith(color: c.muted)),
-                        ],
+                      // At most a third of the row, so the name keeps room at the largest text sizes.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 3),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            // Before the code and points, as the website: those are the summary's own lines.
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                money((num.tryParse('${i['unit_price']}') ?? 0) * (i['quantity'] as num)),
+                                style: context.text.titleSmall,
+                              ),
+                            ),
+                            Text('× ${i['quantity']}', style: context.text.bodySmall.copyWith(color: c.muted)),
+                          ],
+                        ),
                       ),
                     ],
                   ),

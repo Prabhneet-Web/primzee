@@ -50,7 +50,7 @@ void main() {
   ) async {
     fakePlatform();
     await boot(tester, {...shop(), ...catalogue(), '/api/v1/store/orders/PZ-9': order({})});
-    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false));
+    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false, unpaid: false));
     await tester.pumpAndSettle();
     expect(find.text('QAR 15'), findsOneWidget, reason: 'delivery without the fee');
     expect(find.text('Cash on delivery fee'), findsOneWidget);
@@ -65,7 +65,7 @@ void main() {
       ...catalogue(),
       '/api/v1/store/orders/PZ-9': order({'order_status': 'delivered', 'collect_on': '2026-12-10'}),
     });
-    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false));
+    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false, unpaid: false));
     await tester.pumpAndSettle();
     expect(find.text("We'll collect your return on 10 Dec 2026."), findsOneWidget);
     expect(find.textContaining('Arrives by'), findsNothing, reason: 'delivered: no promise left to keep');
@@ -83,7 +83,7 @@ void main() {
       },
       '/api/v1/store/orders/PZ-9': order({'order_status': 'payment_failed', 'payment_method': 'card'}),
     });
-    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false));
+    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false, unpaid: false));
     await tester.pumpAndSettle();
     expect(find.text('PAY ON DELIVERY INSTEAD'), findsOneWidget);
   });

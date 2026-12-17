@@ -23,7 +23,7 @@ class TrackController extends GetxController {
         'phone_number': e164(phone.text),
       }) as Map;
       keepOrderToken('${order['order_number']}', '${order['order_token']}');
-      Get.toNamed(AppRoutes.order, arguments: (number: '${order['order_number']}', fresh: false));
+      Get.toNamed(AppRoutes.order, arguments: (number: '${order['order_number']}', fresh: false, unpaid: false));
     } catch (_) {
       error.value = t('track.notFound');
     } finally {

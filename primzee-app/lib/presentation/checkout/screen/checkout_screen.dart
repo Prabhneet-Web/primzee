@@ -402,15 +402,9 @@ class CheckoutScreen extends GetView<CheckoutController> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final (i, d) in days.indexed)
+                    for (final d in days)
                       ChoiceChip(
-                        label: Text(
-                          i == 0
-                              ? t('checkout.today')
-                              : i == 1
-                              ? t('checkout.tomorrow')
-                              : day(d.date),
-                        ),
+                        label: Text(deliveryDay(d.date)),
                         selected: controller.day.value == d.date,
                         onSelected: (_) => controller.day.value = d.date,
                       ),

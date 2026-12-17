@@ -494,7 +494,7 @@ void main() {
       }
       await step('Delivered order: a review with no stars asks for a rating; 5 stars is thanked', () async {
         expect(reviewable, isNotNull, reason: 'the test shopper needs a delivered order not yet reviewed');
-        Get.toNamed(AppRoutes.order, arguments: (number: reviewable!, fresh: false));
+        Get.toNamed(AppRoutes.order, arguments: (number: reviewable!, fresh: false, unpaid: false));
         await settle(3);
         await tap(text('WRITE A REVIEW'));
         await tap(text('SEND REVIEW'));
@@ -509,7 +509,7 @@ void main() {
         'Delivered order: a return needs the unopened tick, boxes and a reason; once sent, it is gone',
         () async {
           expect(returnable, isNotNull, reason: 'the test shopper needs a delivered order that can be returned');
-          Get.toNamed(AppRoutes.order, arguments: (number: returnable!, fresh: false));
+          Get.toNamed(AppRoutes.order, arguments: (number: returnable!, fresh: false, unpaid: false));
           await settle(3);
           await tap(text('REQUEST A RETURN'));
           final send = find.widgetWithText(FilledButton, 'SEND RETURN REQUEST');

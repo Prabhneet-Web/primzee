@@ -8,6 +8,7 @@ import 'package:get/get.dart';
 import 'package:primzee/presentation/bag/model/cart.dart';
 import 'package:primzee/presentation/payment/screen/payment_screen.dart';
 import 'package:primzee/services/api_error.dart';
+import 'package:primzee/widgets/feedback.dart';
 import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/auth_service.dart';
@@ -177,14 +178,14 @@ class CheckoutController extends GetxController {
             (me['order_phones'] as List? ?? const []).contains(typed));
   }
 
-  /// The points to use: as many as the shopper has, up to the share of the order staff allow.
+  /// The points to use: as many as the shopper has, up to the share of the order staff allow (after the code's money
+  /// off, as the API counts it).
   int get pointsToUse {
     final r = q?.rewards;
     if (r == null) return 0;
     final balance = (r['balance'] as num?)?.toInt() ?? 0, value = num.tryParse('${r['point_value']}') ?? 0;
-    final cap = value > 0
-        ? ((num.tryParse(q!.subtotal) ?? 0) * ((r['max_percent'] as num?) ?? 0) / 100 / value).floor()
-        : 0;
+    final base = (num.tryParse(q!.subtotal) ?? 0) - q!.couponDiscount;
+    final cap = value > 0 ? (base * ((r['max_percent'] as num?) ?? 0) / 100 / value).floor() : 0;
     final points = min(balance, cap);
     return points >= ((r['min_redeem'] as num?)?.toInt() ?? 0) ? points : 0;
   }
@@ -355,8 +356,9 @@ class CheckoutController extends GetxController {
       _placed = true; // the draft goes with it
       unawaited(AuthService.to.loadMe());
       final paid = cod || order['payment_status'] == 'paid';
-      if (!paid) await PaymentScreen.pay(number, payment.value);
-      Get.offNamed(AppRoutes.order, arguments: (number: number, fresh: true));
+      final problem = paid ? null : await PaymentScreen.pay(number, payment.value);
+      Get.offNamed(AppRoutes.order, arguments: (number: number, fresh: true, unpaid: problem != null));
+      if (problem != null) showToast(problem.isEmpty ? t('bag.failed') : problem);
     } on ApiError catch (e) {
       _attempt = '';
       errors.assignAll(e.fields);

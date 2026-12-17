@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
@@ -40,9 +41,15 @@ class ShopService extends GetxService {
     // Names, labels and prices arrive in the shopper's language.
     ever(WordsService.to.locale, (_) => load());
     // Signed in: the phone's saved shades join the account's (as the website merges the browser's).
-    ever(AuthService.to.me, (me) => me == null ? _synced = false : _sync());
+    // Signed out (or the account deleted): the phone forgets her saved shades, so the next account never gets them.
+    ever(AuthService.to.me, (me) {
+      if (me != null) return unawaited(_sync());
+      _synced = false;
+      wish.clear();
+    });
     if (AuthService.to.signedIn) unawaited(_sync());
     unawaited(load());
+    AppLifecycleListener(onResume: () => products.isEmpty ? unawaited(load()) : null); // opened offline
     return this;
   }
 

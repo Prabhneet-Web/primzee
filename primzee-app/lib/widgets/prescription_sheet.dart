@@ -30,12 +30,18 @@ class PrescriptionSheet extends StatelessWidget {
     Widget eye(String label, RxnString value) => LabeledField(
       label: label,
       child: DropdownButtonFormField<String?>(
-        initialValue: powers.contains(value.value) ? value.value : null,
+        // By number: the API sends "-1.00" for the shop's "-1".
+        initialValue: powers.where((p) => num.tryParse(p) == num.tryParse(value.value ?? '')).firstOrNull,
+        isExpanded: true, // the largest text sizes wrap inside the field instead of overflowing it
         icon: const Icon(AppIcons.caretDown, size: 18),
         decoration: InputDecoration(),
         items: [
-          DropdownMenuItem(child: Text(t('account.rxNone'))),
-          for (final p in powers) DropdownMenuItem(value: p, child: Text(p == '0' ? t('pdp.noPower') : power(p))),
+          DropdownMenuItem(child: Text(t('account.rxNone'), overflow: TextOverflow.ellipsis)),
+          for (final p in powers)
+            DropdownMenuItem(
+              value: p,
+              child: Text(p == '0' ? t('pdp.noPower') : power(p), overflow: TextOverflow.ellipsis),
+            ),
         ],
         onChanged: (v) => value.value = v,
       ),

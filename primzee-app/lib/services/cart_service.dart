@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/presentation/bag/model/cart.dart';
@@ -18,6 +19,9 @@ class CartService extends GetxService {
   final cart = Rxn<Cart>();
   final busy = false.obs;
 
+  /// The bag couldn't load (no connection): the bag page offers Try again instead of loading forever.
+  final failed = false.obs;
+
   int get count => cart.value?.itemCount ?? 0;
 
   Future<CartService> init() async {
@@ -25,11 +29,13 @@ class CartService extends GetxService {
     ever(WordsService.to.locale, (_) => load());
     ever(AuthService.to.me, (_) => load());
     unawaited(load());
+    AppLifecycleListener(onResume: () => cart.value == null ? unawaited(load()) : null);
     return this;
   }
 
   /// Quietly: a bag that can't load now just loads next time.
-  Future<void> load() => _run(() => ApiService.to.get('/api/v1/store/cart'), quiet: true);
+  Future<void> load() async =>
+      failed.value = !await _run(() => ApiService.to.get('/api/v1/store/cart'), quiet: true) && cart.value == null;
 
   /// Adds boxes; false (with the API's reason shown) when it couldn't, e.g. the last box just sold.
   Future<bool> add(List<Map<String, Object>> items, {int? reorderDays, bool fromTryOn = false}) => _run(

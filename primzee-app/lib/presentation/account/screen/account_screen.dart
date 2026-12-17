@@ -8,6 +8,7 @@ import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/widgets/load_failed.dart';
 import 'package:primzee/widgets/appearance_sheet.dart';
 import 'package:primzee/widgets/menu_panel.dart';
 import 'package:primzee/widgets/menu_row.dart';
@@ -59,6 +60,7 @@ class AccountScreen extends GetView<AccountController> {
             MenuRow(icon: AppIcons.eye, title: t('about.eyebrow'), onTap: () => Get.toNamed(AppRoutes.about)),
           ],
         );
+        if (me == null && auth.waiting) return [LoadFailed(onRetry: auth.loadMe)];
         if (me == null) {
           return [
             SectionCard(

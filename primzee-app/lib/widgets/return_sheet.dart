@@ -62,7 +62,10 @@ class ReturnSheet extends StatelessWidget {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text('${i['product_name']} · ${i['variant_name']}', style: context.text.bodyMedium),
+                          child: Text(
+                            '${i['product_name']} · ${i['variant_name']} · ${itemLabel(i)}',
+                            style: context.text.bodyMedium,
+                          ),
                         ),
                         QtyStepper(
                           value: controller.returning['${i['line_key']}'] ?? 0,

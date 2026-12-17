@@ -34,8 +34,13 @@ class StatCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 4,
             children: [
-              Eyebrow(eyebrow),
-              Text(value, style: context.text.headlineMedium.copyWith(height: 1.15)),
+              // Shrunk to fit, never split: at the largest text "QAR 80" read as "QAR 8" over "0".
+              FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Eyebrow(eyebrow)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(value, style: context.text.headlineMedium.copyWith(height: 1.15)),
+              ),
               if (note != null) Text(note!, style: context.text.bodySmall.copyWith(color: c.muted, height: 1.4)),
               if (warning != null)
                 Text(
