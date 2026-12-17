@@ -993,7 +993,12 @@ function WalletCard({ id, canAdjust, canPayBack }: { id: number; canAdjust: bool
     mutationFn: ({ lotId, body }: { lotId: number; body?: { refund_account_name: string; refund_iban: string } }) =>
       unwrap(client.POST("/api/v1/admin/wallet-lots/{lot_id}/withdraw", { params: { path: { lot_id: lotId } }, body })),
     onSuccess: (data) => done(data, t("Refund created. Send it from Refunds.")),
-    onError: (e) => void message.error(e.message),
+    onError: (e) => {
+      // A refused bank account says why on its own field; anything else as a message.
+      const bad = (["refund_account_name", "refund_iban"] as const).filter((name) => e.fields[name]);
+      if (bad.length) bank.setFields(bad.map((name) => ({ name, errors: [e.fields[name]] })));
+      else void message.error(e.message);
+    },
   });
   const w = wallet.data;
   const soon = dayjs().add(7, "day");
