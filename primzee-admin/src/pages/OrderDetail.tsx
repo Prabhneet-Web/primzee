@@ -771,6 +771,8 @@ function ShipModal({ open, order, act, onClose }: { open: boolean; order: Order;
 function CancelModal({ open, order, act, onClose }: { open: boolean; order: Order; act: Act; onClose: () => void }) {
   const [form] = Form.useForm<{ reason: string }>();
   const packed = ["packed", "shipped"].includes(order.order_status);
+  // optical.models.MAKING: the lenses are at the lab, back for checking, or made
+  const making = order.items.some((i) => ["at_lab", "quality", "ready"].includes(i.lenses?.status ?? ""));
   return (
     <Modal
       open={open}
@@ -783,11 +785,22 @@ function CancelModal({ open, order, act, onClose }: { open: boolean; order: Orde
       onOk={() => form.submit()}
       destroyOnHidden
     >
+      {making && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={t("The lenses for this order are already being made.")}
+          description={t(
+            "Cancelling also cancels the glasses job here, but the lab isn't told. Contact the lab yourself.",
+          )}
+        />
+      )}
       <Typography.Paragraph>
         {packed
           ? t("The packed boxes go back on the shelf, into the batches they came from.")
           : t("Reserved stock is released for other customers.")}{" "}
-        {order.payment_status === "paid" && t("A refund request is created for finance.")} This can't be undone.
+        {order.payment_status === "paid" && t("A refund request is created for finance.")} {t("This can't be undone.")}
       </Typography.Paragraph>
       <Form
         form={form}

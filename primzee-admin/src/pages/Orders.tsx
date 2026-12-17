@@ -102,6 +102,7 @@ export function Orders() {
       dataIndex: "placed_at",
       sorter: true,
       sortOrder: sortOrder("placed_at") ?? (params.get("ordering") ? null : "descend"),
+      sortDirections: ["descend", "ascend"], // newest first is the default, so "no sort" would look the same
       render: when,
     },
     {
@@ -321,13 +322,11 @@ export function Orders() {
                 showSizeChanger: false,
                 showTotal: (total) => t("{n} orders", { n: total }),
               }}
-              onChange={(pagination, _filters, sorter) => {
+              onChange={(pagination, _filters, sorter, { action }) => {
+                if (action === "paginate") return update({ page: String(pagination.current ?? 1) });
                 const s = Array.isArray(sorter) ? sorter[0] : sorter;
                 const field = s.field === "total" ? "total" : "placed_at";
-                const ordering = s.order ? `${s.order === "descend" ? "-" : ""}${field}` : undefined;
-                const changes: Record<string, string | undefined> = { ordering };
-                if (ordering === (params.get("ordering") ?? undefined)) changes.page = String(pagination.current ?? 1);
-                update(changes);
+                update({ ordering: s.order ? `${s.order === "descend" ? "-" : ""}${field}` : undefined });
               }}
               rowSelection={{
                 selectedRowKeys: selected,

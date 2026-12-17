@@ -330,6 +330,12 @@ function MediaList({
     <Form.List name={name}>
       {(fields, { add, remove }) => (
         <Flex vertical gap={8}>
+          {/* 360° frames show under SpinFrames, but each needs a field: Save and useWatch only see rows with fields. */}
+          {fields
+            .filter((field) => form.getFieldValue([name, field.name, "media_role"]) === "spin")
+            .map((field) => (
+              <Form.Item key={field.key} name={field.name} noStyle />
+            ))}
           {fields
             .filter((field) => form.getFieldValue([name, field.name, "media_role"]) !== "spin")
             .map((field) => (
@@ -1099,7 +1105,7 @@ function ShadeDrawer({
           ))}
         </Row>
         <Flex gap={12}>
-          <Form.Item name="sort_order" label={t("Order")} extra={t("Lower shows first.")}>
+          <Form.Item name="sort_order" label={t("Position")} extra={t("Lower shows first.")}>
             <InputNumber min={0} max={999} />
           </Form.Item>
           <Form.Item
@@ -1177,7 +1183,7 @@ function Skus({ product, setup, kind }: { product: Product; setup: Setup; kind: 
       {editable && selected.length > 0 && (
         <Card size="small" style={{ marginBottom: 12 }}>
           <Flex wrap gap={8} align="center">
-            <Typography.Text strong>{selected.length} selected</Typography.Text>
+            <Typography.Text strong>{t("{n} selected", { n: selected.length })}</Typography.Text>
             <Space.Compact>
               <InputNumber
                 aria-label={t("New price")}

@@ -164,6 +164,7 @@ export const AR: Record<string, string> = {
   "All orders": "كل الطلبات",
   "No orders yet.": "لا توجد طلبات بعد.",
   Order: "الطلب",
+  Position: "الترتيب",
   Customer: "العميل",
   Total: "الإجمالي",
   Status: "الحالة",
@@ -3233,4 +3234,7 @@ export const AR: Record<string, string> = {
   "Prescription lenses: {lenses}": "عدسات طبية: {lenses}",
   "for {name}": "لـ{name}",
   "Glasses to make": "نظارات للتصنيع",
+  "The lenses for this order are already being made.": "بدأ صنع عدسات هذا الطلب بالفعل.",
+  "Cancelling also cancels the glasses job here, but the lab isn't told. Contact the lab yourself.":
+    "الإلغاء يُلغي مهمة تصنيع النظارة هنا أيضًا، لكن المعمل لا يُبلَّغ. تواصل مع المعمل بنفسك.",
 };

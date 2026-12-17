@@ -106,7 +106,14 @@ export function Banners() {
                     />
                   ) : null}
                   <Flex vertical>
-                    <span>{b.banner_title}</span>
+                    <Button
+                      type="link"
+                      style={{ padding: 0, height: "auto", justifyContent: "flex-start" }}
+                      onClick={() => setEditing(b)}
+                      disabled={!can("marketing.update")}
+                    >
+                      {b.banner_title}
+                    </Button>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                       {b.link_url || t("No link")}
                     </Typography.Text>
@@ -118,7 +125,7 @@ export function Banners() {
               ),
             },
             { title: t("Where"), render: (_, b) => BANNER_PLACE[b.placement_code] },
-            { title: t("Order"), dataIndex: "sort_order", align: "right", className: "num" },
+            { title: t("Position"), dataIndex: "sort_order", align: "right", className: "num" },
             {
               title: t("Status"),
               render: (_, b) => <Schedule active={b.is_active ?? true} starts={b.starts_at} ends={b.ends_at} />,
@@ -373,7 +380,7 @@ function BannerDrawer({ banner, onClose }: { banner: Banner | null; onClose: () 
           }}
         </Form.Item>
         <Flex gap={12} wrap>
-          <Form.Item name="sort_order" label={t("Order")} extra={t("Lower first.")}>
+          <Form.Item name="sort_order" label={t("Position")} extra={t("Lower first.")}>
             <InputNumber min={0} max={999} />
           </Form.Item>
           <Form.Item name="window" label={t("Show between (optional)")} extra={t("Doha time. Empty: always.")}>
