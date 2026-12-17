@@ -11,17 +11,25 @@ import 'package:primzee/widgets/product_grid.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/rich_words.dart';
 
-/// The shades saved with the heart, each card on its saved shade. Kept on the phone, as the website keeps them.
+/// The shades and styles saved with the heart, each card on its saved colour. Kept on the phone, as the website keeps
+/// them.
 class WishlistScreen extends StatelessWidget {
   const WishlistScreen({super.key});
+
+  /// Each saved product that's sold now, on its saved colour: what the page shows and the heart's badge counts (one
+  /// switched off in Admin is kept, not shown, until it's back).
+  static Map<String, String> saved() {
+    final shop = ShopService.to;
+    return {
+      for (final p in shop.products)
+        if (p.variants.where((v) => shop.wish.contains(v.code)).firstOrNull case final v?) p.slug: v.code,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final shop = ShopService.to;
-    Map<String, String> shades() => {
-      for (final p in shop.products)
-        if (p.variants.where((v) => shop.wish.contains(v.code)).firstOrNull case final v?) p.slug: v.code,
-    };
+    const shades = saved;
     return PageScaffold(
       eyebrow: t('wishlist.eyebrow'),
       title: t('wishlist.title'),

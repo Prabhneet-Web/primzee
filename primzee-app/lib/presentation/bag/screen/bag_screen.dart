@@ -117,7 +117,7 @@ class BagScreen extends StatelessWidget {
             FreeDeliveryBar(subtotal: '${(num.tryParse(cart.subtotal) ?? 0) - cart.couponDiscount}', freeFrom: from),
             const SizedBox(height: 18),
           ],
-          Column(spacing: 12, children: [for (final line in cart.lines) CartLineTile(line, key: ValueKey(line.sku))]),
+          Column(spacing: 12, children: [for (final line in cart.lines) CartLineTile(line, key: ValueKey(line.key))]),
           const SizedBox(height: 24),
           SectionCard(
             title: t('bag.summary'),

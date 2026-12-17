@@ -13,7 +13,9 @@ import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/iris_dot.dart';
 import 'package:primzee/widgets/load_failed.dart';
+import 'package:primzee/widgets/net_image.dart';
 import 'package:primzee/widgets/notice_box.dart';
+import 'package:primzee/widgets/order_lenses.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/return_sheet.dart';
 import 'package:primzee/widgets/review_sheet.dart';
@@ -181,8 +183,12 @@ class OrderScreen extends GetView<OrderController> {
                         width: 56,
                         height: 56,
                         alignment: Alignment.center,
+                        clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(12)),
-                        child: IrisDot('${i['color_hex']}', size: 34),
+                        // Lenses as their colour; frames and lashes as their photo (the website's ItemPic).
+                        child: '${i['product_kind'] ?? 'lenses'}' == 'lenses' || '${i['image_url'] ?? ''}'.isEmpty
+                            ? IrisDot('${i['color_hex']}', size: 34)
+                            : NetImage('${i['image_url']}', label: '${i['product_name']}'),
                       ),
                       Expanded(
                         child: Column(
@@ -191,9 +197,10 @@ class OrderScreen extends GetView<OrderController> {
                           children: [
                             Text('${i['product_name']}', style: context.text.headlineSmall),
                             Text(
-                              '${i['variant_name']} · ${_power(i)}',
+                              '${i['variant_name']} · ${_item(i)}',
                               style: context.text.bodySmall.copyWith(color: c.textSecondary),
                             ),
+                            if (i['lenses'] case final Map lenses) OrderLenses(lenses, controller: controller),
                             if (status == 'delivered' && me != null)
                               i['reviewed'] == true
                                   ? Text(
@@ -431,7 +438,9 @@ class OrderScreen extends GetView<OrderController> {
     );
   }
 
-  static String _power(Map i) {
+  /// A lens's power ("No power" for none); anything else its item as kept at purchase ("52-18-145", "C · 12 mm").
+  static String _item(Map i) {
+    if ('${i['product_kind'] ?? 'lenses'}' != 'lenses') return itemLabel(i);
     final p = '${(i['attributes'] as Map?)?['lens_power'] ?? '0'}';
     return p == '0' ? t('bag.noPower') : power(p);
   }

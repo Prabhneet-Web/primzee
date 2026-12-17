@@ -44,11 +44,19 @@ String caps(String words) => WordsService.to.isArabic ? words : words.toUpperCas
 /// it as UTC, which would show 29 Nov for an order placed at 1:30 in the morning in Doha.
 String day(String? iso, {bool long = false}) => _format(iso, long ? 'd MMMM y' : 'd MMM y');
 
-/// An order line's item as the website names it: "No power" for plano lenses, else the label kept at purchase
-/// ("−0.50 · 10 lenses", "52-18-145"), isolated so it reads left to right in Arabic.
-String itemLabel(Map line) => '${(line['attributes'] as Map?)?['lens_power']}' == '0'
-    ? t('bag.noPower')
-    : '\u2066${line['item_label'] ?? ''}\u2069';
+/// A bag or order line's item as the website names it: "No power" for plano lenses, else the label kept at purchase
+/// ("−0.50 · 10 lenses", "52-18-145", "C · 12 mm"), isolated so it reads left to right in Arabic.
+String itemText(String label, String lensPower) => lensPower == '0' ? t('bag.noPower') : '\u2066$label\u2069';
+
+/// The same for an order line as the API sends it.
+String itemLabel(Map line) =>
+    itemText('${line['item_label'] ?? ''}', '${(line['attributes'] as Map?)?['lens_power'] ?? ''}');
+
+/// "10 mm, 12 mm", as the website's listOf: each value kept whole and in its order inside Arabic, a number and its
+/// unit on one line.
+String listOf(Iterable<String> values) => values
+    .map((v) => '\u2068${v.replaceAllMapped(RegExp(r'(\d) '), (m) => '${m[1]}\u00a0')}\u2069')
+    .join(WordsService.to.isArabic ? '، ' : ', ');
 
 /// A delivery day as the website labels it, by its date in Doha (UTC+3 all year): Today, Tomorrow, else "Sat 19 Dec".
 String deliveryDay(String iso) {

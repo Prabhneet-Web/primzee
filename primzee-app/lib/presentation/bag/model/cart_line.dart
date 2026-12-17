@@ -1,7 +1,9 @@
-/// One line in the bag: a shade in one power, how many boxes, and its price.
+/// One line in the bag: an item (a shade in one power, a frame in one size…), how many, and its price. Glasses with
+/// prescription lenses are a line of their own, keyed "SKU~n"; every other line's key is its SKU.
 class CartLine {
   CartLine.fromJson(Map<String, dynamic> j)
     : sku = j['sku_code'] as String,
+      key = '${j['line_key'] ?? j['sku_code']}',
       quantity = (j['quantity'] as num).toInt(),
       reorderDays = (j['reorder_every_days'] as num?)?.toInt(),
       unitPrice = '${j['unit_price']}',
@@ -14,10 +16,32 @@ class CartLine {
       variantCode = '${j['variant_code']}',
       shade = '${j['variant_name'] ?? ''}',
       hex = '${j['color_hex'] ?? ''}',
-      power = '${(j['attributes'] as Map?)?['lens_power'] ?? '0'}',
+      power = '${(j['attributes'] as Map?)?['lens_power'] ?? ''}',
+      label = '${j['item_label'] ?? ''}',
+      kind = '${j['product_kind'] ?? 'lenses'}',
+      canReorder = j['can_reorder'] != false,
+      lenses = (j['lenses'] as Map?)?.cast<String, dynamic>(),
       image = '${j['image_url'] ?? ''}';
 
-  final String sku, unitPrice, total, slug, name, brand, variantCode, shade, hex, power, image;
+  final String sku, unitPrice, total, slug, name, brand, variantCode, shade, hex, image;
+
+  /// The line's address in the bag API (/store/cart/items/{key}).
+  final String key;
+
+  /// A lens's power ("0": none); '' for anything that isn't a lens.
+  final String power;
+
+  /// The item in short ("52-18-145", "C · 12 mm"); itemText in formatters.dart words it.
+  final String label;
+
+  /// lenses, glasses, lashes or general.
+  final String kind;
+
+  /// Its category can be subscribed to (Admin › Categories).
+  final bool canReorder;
+
+  /// The prescription lenses made for these glasses: package_name, extras, prescription_name, price, problem…
+  final Map<String, dynamic>? lenses;
   final String? compareAt;
   final int quantity, available;
   final int? reorderDays;

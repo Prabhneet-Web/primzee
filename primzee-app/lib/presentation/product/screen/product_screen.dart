@@ -20,10 +20,15 @@ import 'package:primzee/widgets/buy_bar.dart';
 import 'package:primzee/widgets/compare_tray.dart';
 import 'package:primzee/widgets/eyebrow.dart';
 import 'package:primzee/widgets/glass.dart';
+import 'package:primzee/widgets/item_density.dart';
+import 'package:primzee/widgets/item_gallery.dart';
+import 'package:primzee/widgets/item_picker.dart';
+import 'package:primzee/widgets/lens_picker.dart';
 import 'package:primzee/widgets/load_failed.dart';
 import 'package:primzee/widgets/notice_box.dart';
 import 'package:primzee/widgets/option_block.dart';
 import 'package:primzee/widgets/power_picker.dart';
+import 'package:primzee/widgets/empty_state.dart';
 import 'package:primzee/widgets/price_text.dart';
 import 'package:primzee/widgets/product_details.dart';
 import 'package:primzee/widgets/product_gallery.dart';
@@ -35,7 +40,8 @@ import 'package:primzee/widgets/swatches.dart';
 import 'package:primzee/utils/whatsapp.dart';
 
 /// The product page: the stage, brand and name, price, shade, power, boxes, the delivery and payment promises,
-/// details, reviews and questions, more shades. Price and "Add to bag" stay at the bottom, always in reach.
+/// details, reviews and questions, more shades. Price and "Add to bag" stay at the bottom, always in reach. Glasses,
+/// lashes and the rest show their photos and pick an item instead (web ItemView.tsx); lenses keep this page.
 class ProductScreen extends GetView<ProductController> {
   const ProductScreen({super.key, required this._tag});
 
@@ -54,6 +60,24 @@ class ProductScreen extends GetView<ProductController> {
           appBar: AppBar(),
           body: !controller.failed.value
               ? const Center(child: CircularProgressIndicator(strokeWidth: 1.5))
+              : controller.offMessage.value.isNotEmpty
+              // Its category is switched off in Admin: says so, with what other shoppers love (web NotSold.tsx).
+              ? ListView(
+                  padding: scale.getPadding(all: AppSpace.screen),
+                  children: [
+                    Center(child: Eyebrow(t('notSold.eyebrow'))),
+                    EmptyState(
+                      title: controller.offMessage.value,
+                      text: t('notSold.text'),
+                      action: OutlinedButton(
+                        onPressed: () => AppRoutes.openShop(null),
+                        child: Text(caps(t('notSold.cta'))),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.xl),
+                    ProductGrid(shop.products.take(4).toList()),
+                  ],
+                )
               : controller.gone.value
               ? Center(
                   child: Padding(
@@ -71,7 +95,7 @@ class ProductScreen extends GetView<ProductController> {
               : LoadFailed(onRetry: controller.load),
         );
       }
-      final v = controller.variant, config = ConfigService.to.config;
+      final v = controller.variant, config = ConfigService.to.config, lens = p.isLenses;
       final options = config['delivery_options'] as List? ?? const [];
       final badge = p.attr('merch_badge')?.label;
       final perBox = (controller.chosen.first ?? v.skus.firstOrNull)?.specs['pack_quantity'];
@@ -153,7 +177,7 @@ class ProductScreen extends GetView<ProductController> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ProductGallery(controller: controller),
+              lens ? ProductGallery(controller: controller) : ItemGallery(controller: controller),
               // The details on the night, a sheet rising over the foot of the photo.
               Transform.translate(
                 offset: const Offset(0, -28),
@@ -167,11 +191,13 @@ class ProductScreen extends GetView<ProductController> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Eyebrow(
-                        t('pdp.eyebrow', {
-                              'family': v.attr('color_family')?.label ?? '',
-                              'wear': p.attr('replacement_schedule')?.label ?? '',
-                            }) +
-                            (badge == null ? '' : ' · $badge'),
+                        lens
+                            ? t('pdp.eyebrow', {
+                                    'family': v.attr('color_family')?.label ?? '',
+                                    'wear': p.attr('replacement_schedule')?.label ?? '',
+                                  }) +
+                                  (badge == null ? '' : ' · $badge')
+                            : p.highlightLabels.join(' · '),
                       ),
                       const SizedBox(height: 16),
                       Text(caps(p.brand), style: context.text.labelSmall.copyWith(color: c.muted)),
@@ -190,8 +216,11 @@ class ProductScreen extends GetView<ProductController> {
                             children: [
                               Flexible(
                                 child: PriceText(
-                                  controller.chosen.first?.price ?? p.priceFrom,
-                                  was: controller.chosen.first?.compareAt ?? p.compareAtFrom,
+                                  controller.priced?.price ?? p.priceFrom,
+                                  // An item's own "was" once chosen (none if it isn't reduced), as the website.
+                                  was: lens || controller.priced == null
+                                      ? controller.priced?.compareAt ?? p.compareAtFrom
+                                      : controller.priced!.compareAt,
                                   style: context.text.titleLarge.copyWith(fontSize: 19),
                                 ),
                               ),
@@ -229,22 +258,33 @@ class ProductScreen extends GetView<ProductController> {
                         style: context.text.bodyLarge.copyWith(color: c.textSecondary, fontWeight: FontWeight.w300),
                       ),
                       // "Will it show on my brown eyes?": answered for this shade's effect, as the website.
-                      if (p.attr('effect_intensity')?.value case final effect? when effect.isNotEmpty) ...[
+                      if (p.attr('effect_intensity')?.value case final effect? when lens && effect.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Text(t('pdp.onDarkEyes.$effect'), style: context.text.bodyMedium.copyWith(color: c.muted)),
                       ],
+                      if (p.attr('lash_density') case final density?
+                          when !lens && ItemDensity.steps.contains(density.value)) ...[
+                        const SizedBox(height: 12),
+                        ItemDensity(density),
+                      ],
                       const SizedBox(height: 6),
-                      OptionBlock(
-                        label: t('pdp.shade'),
-                        value: v.name,
-                        child: Swatches(
-                          p.variants,
-                          selected: controller.selected.value,
-                          onSelect: controller.pickShade,
-                          label: t('card.shadeGroup', {'name': p.name}),
-                          large: true,
+                      if (lens || p.variants.length > 1)
+                        OptionBlock(
+                          label: lens
+                              ? t('pdp.shade')
+                              : p.kind == 'glasses'
+                              ? t('pdp.frameColour')
+                              : t('pdp.version'),
+                          value: v.name,
+                          child: Swatches(
+                            p.variants,
+                            selected: controller.selected.value,
+                            onSelect: controller.pickShade,
+                            label: t('card.shadeGroup', {'name': p.name}),
+                            large: true,
+                            photo: lens ? null : (code) => p.photos(code).firstOrNull?.url,
+                          ),
                         ),
-                      ),
                       if (v.tryOn)
                         // The try-on as a feature, not one more button: dark, with the plum eye of the Try on tab.
                         Padding(
@@ -296,16 +336,17 @@ class ProductScreen extends GetView<ProductController> {
                             ),
                           ),
                         ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(t('pdp.renderNote'), style: context.text.bodySmall.copyWith(color: c.muted)),
-                      ),
-                      if (controller.pickPower && !controller.ready)
+                      if (lens)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(t('pdp.renderNote'), style: context.text.bodySmall.copyWith(color: c.muted)),
+                        ),
+                      if (lens && controller.pickPower && !controller.ready)
                         Padding(
                           padding: const EdgeInsets.only(top: 16),
                           child: NoticeBox(t('tryOn.choosePower', {'shade': v.name})),
                         ),
-                      if (controller.saved.isNotEmpty)
+                      if (lens && controller.saved.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 20),
                           child: LabeledField(
@@ -335,16 +376,22 @@ class ProductScreen extends GetView<ProductController> {
                             ),
                           ),
                         ),
-                      PowerPicker(key: controller.powerKey, controller: controller),
+                      if (lens)
+                        PowerPicker(key: controller.powerKey, controller: controller)
+                      else ...[
+                        ItemPicker(key: controller.powerKey, controller: controller),
+                        LensPicker(controller: controller),
+                      ],
                       OptionBlock(
-                        label:
-                            (controller.eachEye.value ? t('pdp.boxesPerEye') : t('pdp.boxes')) +
-                            (perBox == null
-                                ? ''
-                                // A daily box lasts half as many days as it has lenses (two eyes), as the website.
-                                : p.attr('replacement_schedule')?.value == 'daily'
-                                ? ' · ${t('pdp.lensesDaily', {'n': perBox, 'days': (num.tryParse(perBox) ?? 0) ~/ 2})}'
-                                : ' · ${t('pdp.lensesPerBox', {'n': perBox})}'),
+                        label: !lens
+                            ? t('pdp.quantity')
+                            : (controller.eachEye.value ? t('pdp.boxesPerEye') : t('pdp.boxes')) +
+                                  (perBox == null
+                                      ? ''
+                                      // A daily box lasts half as many days as it has lenses (two eyes), as the website.
+                                      : p.attr('replacement_schedule')?.value == 'daily'
+                                      ? ' · ${t('pdp.lensesDaily', {'n': perBox, 'days': (num.tryParse(perBox) ?? 0) ~/ 2})}'
+                                      : ' · ${t('pdp.lensesPerBox', {'n': perBox})}'),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: QtyStepper(
@@ -354,9 +401,11 @@ class ProductScreen extends GetView<ProductController> {
                           ),
                         ),
                       ),
-                      // A reorder reminder is a message: offered only once one can be sent.
+                      // A reorder reminder is a message: offered only once one can be sent, and for what staff let
+                      // shoppers subscribe to (Admin › Categories).
                       if ((config['reorder_intervals'] as List? ?? const []).isNotEmpty &&
-                          ConfigService.to.channels.isNotEmpty)
+                          ConfigService.to.channels.isNotEmpty &&
+                          p.category?.canReorder != false)
                         OptionBlock(
                           label: t('pdp.purchase'),
                           child: Column(
@@ -426,20 +475,21 @@ class ProductScreen extends GetView<ProductController> {
                 ),
               ),
               ProductDetails(controller: controller),
-              ColoredBox(
-                color: c.surface,
-                child: Padding(
-                  padding: sectionPadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: AppSpace.xxl,
-                    children: [
-                      SectionHead(eyebrow: t('pdp.moreEyebrow'), title: t('pdp.moreTitle')),
-                      ProductGrid(controller.related),
-                    ],
+              if (controller.related case final related when related.isNotEmpty)
+                ColoredBox(
+                  color: c.surface,
+                  child: Padding(
+                    padding: sectionPadding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpace.xxl,
+                      children: [
+                        SectionHead(eyebrow: t('pdp.moreEyebrow'), title: t(lens ? 'pdp.moreTitle' : 'pdp.moreLike')),
+                        ProductGrid(related),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               RecentlyViewed(exclude: p.slug),
             ],
           ),

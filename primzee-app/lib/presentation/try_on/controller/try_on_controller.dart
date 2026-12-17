@@ -19,7 +19,7 @@ import 'package:primzee/utils/app_routes.dart';
 class TryOnController extends GetxController {
   TryOnController(this.sku);
 
-  /// The shade to start on; the first bestseller the try-on has when none.
+  /// The shade to start on; the first lens bestseller the try-on has when none, as the website's Try on link.
   final String? sku;
 
   /// Per build: `--dart-define=VTO_URL=https://tryon.primzee.com`.
@@ -33,7 +33,7 @@ class TryOnController extends GetxController {
 
   String get _sku {
     if (sku != null) return sku!;
-    for (final p in ShopService.to.products) {
+    for (final p in ShopService.to.lenses) {
       for (final v in p.variants) {
         if (v.tryOn) return v.code;
       }

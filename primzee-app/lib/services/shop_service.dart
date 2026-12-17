@@ -7,20 +7,23 @@ import 'package:get_storage/get_storage.dart';
 import 'package:primzee/presentation/product/model/product.dart';
 import 'package:primzee/presentation/shop/model/filter.dart';
 import 'package:primzee/presentation/shop/model/filter_option.dart';
+import 'package:primzee/presentation/shop/model/shop_category.dart';
 import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/widgets/feedback.dart';
 
-/// The catalogue every screen shares (all shades, bestsellers first, and the filter options staff set), plus the
-/// shopper's own picks kept on the phone as the website keeps them in the browser: saved shades, the two styles
-/// being compared and the last products opened.
+/// The catalogue every screen shares: what the shop sells now (the categories switched on in Admin, every product in
+/// them, bestsellers first) and the lens filter options staff set, plus the shopper's own picks kept on the phone as
+/// the website keeps them in the browser: saved items, the two styles being compared and the last products opened.
 class ShopService extends GetxService {
   static ShopService get to => Get.find();
 
-  static const category = 'coloured-lenses'; // ponytail: one vertical at launch, as the website
+  /// Lenses: always on (the website's CATEGORY). [filters] are theirs.
+  static const category = 'coloured-lenses';
 
   final _box = GetStorage();
+  final categories = <ShopCategory>[].obs;
   final products = <Product>[].obs;
   final filters = <Filter>[].obs;
   final loading = true.obs;
@@ -49,20 +52,41 @@ class ShopService extends GetxService {
     });
     if (AuthService.to.signedIn) unawaited(_sync());
     unawaited(load());
-    AppLifecycleListener(onResume: () => products.isEmpty ? unawaited(load()) : null); // opened offline
+    // Opened offline, or back after a while: staff may have switched a category on or off since.
+    AppLifecycleListener(
+      onResume: () => products.isEmpty || DateTime.now().difference(_loadedAt) > const Duration(minutes: 5)
+          ? unawaited(load())
+          : null,
+    );
     return this;
   }
+
+  var _loadedAt = DateTime(0);
+
+  /// Lens products only, for what shows shades (the hero, colour families, the ticker).
+  Iterable<Product> get lenses => products.where((p) => p.isLenses);
+
+  /// The shop sells more than Lenses: categories show in the shop, the home and the menu (the website's getShelves).
+  bool get several => categories.length > 1;
+
+  ShopCategory? categoryOf(String slug) => categories.where((c) => c.slug == slug).firstOrNull;
 
   Future<void> load() async {
     loading.value = true;
     failed.value = false;
     try {
       final api = ApiService.to;
-      final [list, options] = await Future.wait([
-        api.get('/api/v1/store/products', query: {'category': category, 'sort': 'bestselling', 'page_size': '100'}),
+      // No category: every one the shop sells now. ponytail: one page of 100, more when the catalogue passes it.
+      final [list, options, shelves] = await Future.wait([
+        api.get('/api/v1/store/products', query: {'sort': 'bestselling', 'page_size': '100'}),
         api.get('/api/v1/store/filters', query: {'category': category}),
+        api.get('/api/v1/store/categories').catchError((_) => null), // unanswered: the ones known stay
       ]);
+      if (shelves is List) {
+        categories.value = [for (final c in shelves) ShopCategory.fromJson(c as Map<String, dynamic>)];
+      }
       products.value = [for (final p in (list as Map)['results'] as List) ?Product.sellable(p as Map<String, dynamic>)];
+      _loadedAt = DateTime.now();
       priceMin = (num.parse('${(options as Map)['price_min'] ?? 0}') / 5).floor() * 5;
       priceMax = (num.parse('${options['price_max'] ?? 0}') / 5).ceil() * 5;
       filters.value = [for (final f in options['attributes'] as List) Filter.fromJson(f as Map<String, dynamic>)];
@@ -110,6 +134,9 @@ class ShopService extends GetxService {
   void toggleCompare(String slug) {
     if (compare.remove(slug)) return;
     if (compare.length >= 2) return showToast(t('compare.limit'));
+    // Two of a kind, as the website: lenses beside frames have nothing to line up.
+    String kind(String s) => bySlug(s)?.kind ?? 'lenses';
+    if (compare.any((s) => kind(s) != kind(slug))) return showToast(t('compare.sameKind'));
     compare.add(slug);
   }
 

@@ -152,9 +152,11 @@ class CheckoutScreen extends GetView<CheckoutController> {
                     height: 48,
                     clipBehavior: Clip.antiAlias,
                     decoration: aura(line.hex, radius: BorderRadius.circular(12), day: context.colors.isDay),
-                    child: line.image.isEmpty
+                    child: line.image.isNotEmpty
+                        ? NetImage(line.image, label: '${line.name}, ${line.shade}')
+                        : line.kind == 'lenses'
                         ? Padding(padding: const EdgeInsets.all(10), child: LensArt(line.hex))
-                        : NetImage(line.image, label: '${line.name}, ${line.shade}'),
+                        : null,
                   ),
                   Expanded(
                     child: Column(
@@ -162,9 +164,19 @@ class CheckoutScreen extends GetView<CheckoutController> {
                       children: [
                         Text('${line.quantity} × ${line.name}', style: context.text.titleSmall),
                         Text(
-                          '${line.shade} · ${line.power == '0' ? t('bag.noPower') : power(line.power)}',
+                          '${line.shade} · ${line.kind == 'lenses' ? (line.power == '0' ? t('bag.noPower') : power(line.power)) : itemText(line.label, line.power)}',
                           style: context.text.bodySmall.copyWith(color: c.muted),
                         ),
+                        if (line.lenses case final lenses?)
+                          Text(
+                            t('bag.withLenses', {
+                              'lenses': [
+                                lenses['package_name'],
+                                lenses['lens_index'],
+                              ].where((s) => '${s ?? ''}'.isNotEmpty).join(' · '),
+                            }),
+                            style: context.text.bodySmall.copyWith(color: c.muted),
+                          ),
                       ],
                     ),
                   ),
@@ -377,6 +389,8 @@ class CheckoutScreen extends GetView<CheckoutController> {
             number: 3,
             title: t('checkout.delivery'),
             children: [
+              // Glasses made to a prescription: the days below already include making them (Checkout.tsx).
+              if (q.makingDays > 0) NoticeBox(t('checkout.makingDays', {'n': q.makingDays})),
               for (final o in options)
                 ChoiceTile(
                   selected: controller.method.value == o.code,
@@ -539,7 +553,12 @@ class CheckoutScreen extends GetView<CheckoutController> {
               children: [
                 if (controller.powered)
                   agree(controller.powersConfirmed, t('checkout.powerConfirm'), controller.errors['power']),
-                agree(controller.terms, t('checkout.terms'), controller.errors['terms']),
+                // "Unopened boxes only" is a lens rule: anything else takes the plain terms.
+                agree(
+                  controller.terms,
+                  t(q.lines.every((l) => l.kind == 'lenses') ? 'checkout.terms' : 'checkout.termsAny'),
+                  controller.errors['terms'],
+                ),
                 CheckboxListTile(
                   value: controller.marketing.value,
                   onChanged: (on) => controller.marketing.value = on ?? false,

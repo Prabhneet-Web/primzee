@@ -10,7 +10,8 @@ import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/product_grid.dart';
 import 'package:primzee/widgets/section_head.dart';
 
-/// Bestsellers, all or one wear at a time (the website's pill tabs), with the way to the rest.
+/// Bestsellers, all or one wear at a time (the website's pill tabs), with the way to the rest; once the shop sells
+/// more than Lenses, all or one category at a time.
 class Bestsellers extends StatelessWidget {
   const Bestsellers({super.key});
 
@@ -19,10 +20,12 @@ class Bestsellers extends StatelessWidget {
 
   Widget _list(BuildContext context, RxString tab) {
     final shop = ShopService.to, wears = shop.options('replacement_schedule');
+    if (shop.several) return _byCategory(context, tab);
     final wear = wears.where((w) => w.value == tab.value).firstOrNull;
+    // Lenses only, even if the list of categories didn't answer and others are on sale.
     final shown = wear == null
-        ? shop.products.take(8).toList()
-        : shop.products.where((p) => p.attr('replacement_schedule')?.value == tab.value).toList();
+        ? shop.lenses.take(8).toList()
+        : shop.lenses.where((p) => p.attr('replacement_schedule')?.value == tab.value).toList();
     return Padding(
       padding: sectionPadding,
       child: Column(
@@ -56,6 +59,61 @@ class Bestsellers extends StatelessWidget {
                       : t('home.bestCtaWear', {
                           'wear': WordsService.to.isArabic ? wear.label : wear.label.toLowerCase(),
                         }),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The website's bestseller tabs by category: All, then each category in Admin's order, each with its own page.
+  Widget _byCategory(BuildContext context, RxString tab) {
+    final shop = ShopService.to, category = shop.categoryOf(tab.value);
+    String lower(String s) => WordsService.to.isArabic ? s : s.toLowerCase();
+    final shown = category == null
+        ? shop.products.take(8).toList()
+        // ponytail: a category's products by their kind; two categories of one kind would share them.
+        : shop.products.where((p) => p.kind == category.kind).take(8).toList();
+    return Padding(
+      padding: sectionPadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpace.xxl,
+        children: [
+          SectionHead(eyebrow: t('home.bestEyebrow'), title: t('home.bestTitleAny')),
+          Semantics(
+            label: t('home.bestTabsAny'),
+            container: true,
+            child: SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                children: [
+                  for (final (i, c) in [null, ...shop.categories].indexed)
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : AppSpace.sm),
+                      child: ChoiceChip(
+                        label: Text(c?.name ?? t('home.tabAll')),
+                        selected: c?.slug == category?.slug,
+                        onSelected: (_) => tab.value = c?.slug ?? 'all',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          ProductGrid(shown),
+          Center(
+            child: OutlinedButton(
+              onPressed: () => AppRoutes.openShop(category == null ? 'bestsellers' : 'bestsellers/${category.slug}'),
+              child: Text(
+                caps(
+                  category == null
+                      ? t('home.bestCtaAny')
+                      : t('home.bestCtaCategory', {'category': lower(category.name)}),
                 ),
               ),
             ),

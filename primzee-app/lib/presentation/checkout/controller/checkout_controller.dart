@@ -162,7 +162,9 @@ class CheckoutController extends GetxController {
 
   Cart? get q => quote.value;
   bool get pickupMode => q?.pickupPoints.isNotEmpty ?? false;
-  bool get powered => q?.lines.any((l) => l.power != '0') ?? false;
+
+  /// A lens with a power is in the order: the shopper confirms it (lashes and glasses have none, '').
+  bool get powered => q?.lines.any((l) => l.power.isNotEmpty && l.power != '0') ?? false;
   bool get covered =>
       (num.tryParse(q?.amountDue ?? '') ?? 1) == 0 &&
       (num.tryParse(q?.giftCardAmount ?? '') ?? 0) + (num.tryParse(q?.walletAmount ?? '') ?? 0) > 0;

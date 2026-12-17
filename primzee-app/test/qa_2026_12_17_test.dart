@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:primzee/widgets/form_sheet.dart';
 import 'package:primzee/presentation/account/controller/prescriptions_controller.dart';
 import 'package:primzee/presentation/order/controller/order_controller.dart';
 import 'package:primzee/services/auth_service.dart';
@@ -32,6 +33,12 @@ void main() {
     await tester.runAsync(AuthService.to.loadMe);
     Get.put(PrescriptionsController()).edit({'id': 1, 'profile_name': 'Expired Rx', 'expires_on': '2020-06-30'});
     await tester.pumpAndSettle();
+    // The form is long (SPH, CYL, AXIS, PD…): the date is further down the sheet.
+    await tester.scrollUntilVisible(
+      find.textContaining('2020'),
+      200,
+      scrollable: find.descendant(of: find.byType(FormSheet), matching: find.byType(Scrollable)).first,
+    );
     await tester.tap(find.textContaining('2020'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

@@ -18,7 +18,8 @@ import 'package:primzee/widgets/notice_box.dart';
 import 'package:primzee/widgets/qty_stepper.dart';
 
 /// "Return unopened boxes": how many of each, the reason (the website's fixed list), more words if they like, that
-/// the boxes are sealed, and (signed in) where the refund goes.
+/// the boxes are sealed, and (signed in) where the refund goes. An order with glasses or lashes speaks of items and
+/// shows each category's own return condition instead (OrderView.tsx).
 class ReturnSheet extends StatelessWidget {
   const ReturnSheet({super.key, required this.controller});
 
@@ -39,7 +40,12 @@ class ReturnSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = controller.order.value?['items'] as List? ?? const [];
-    const reasons = ['colour', 'comfort', 'wrong_power', 'damaged', 'wrong_item', 'changed_mind', 'other'];
+    final lenses = items.where((i) => '${i['product_kind'] ?? 'lenses'}' == 'lenses').length;
+    final onlyLenses = lenses == items.length;
+    final reasons = [
+      for (final r in const ['colour', 'comfort', 'wrong_power', 'damaged', 'wrong_item', 'changed_mind', 'other'])
+        if (lenses > 0 || r != 'wrong_power') r,
+    ];
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .85),
@@ -53,8 +59,10 @@ class ReturnSheet extends StatelessWidget {
               MediaQuery.viewInsetsOf(context).bottom + 24,
             ),
             children: [
-              Text(t('order.returnTitle'), style: context.text.headlineMedium),
+              Text(t(onlyLenses ? 'order.returnTitle' : 'order.returnTitleAny'), style: context.text.headlineMedium),
               const SizedBox(height: 12),
+              if (items.any((i) => i['lenses'] != null))
+                Padding(padding: const EdgeInsets.only(bottom: 12), child: NoticeBox(t('order.returnMadeForYou'))),
               for (final i in items)
                 if ((i['quantity'] as num).toInt() - controller.onReturn('${i['line_key']}') > 0)
                   Padding(
@@ -87,9 +95,13 @@ class ReturnSheet extends StatelessWidget {
                     onTap: () => controller.reason.value = r,
                   ),
                 ),
-              // Opened lenses can't come back (hygiene); a damaged or wrong box is sorted by photo, not sent back.
-              if (const ['colour', 'comfort'].contains(controller.reason.value))
+              // Opened lenses can't come back (hygiene); anything else says each category's own condition (Admin ›
+              // Categories). A damaged or wrong box is sorted by photo, not sent back.
+              if (onlyLenses && const ['colour', 'comfort'].contains(controller.reason.value))
                 Padding(padding: const EdgeInsets.only(bottom: 12), child: NoticeBox(t('order.returnOpened'))),
+              if (!onlyLenses)
+                for (final condition in {for (final i in items) '${i['return_condition'] ?? ''}'}..remove(''))
+                  Padding(padding: const EdgeInsets.only(bottom: 12), child: NoticeBox(condition)),
               if (const ['damaged', 'wrong_item'].contains(controller.reason.value)) ...[
                 NoticeBox(t('order.returnPhoto')),
                 const SizedBox(height: 12),
@@ -119,7 +131,7 @@ class ReturnSheet extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   activeColor: context.colors.text,
-                  title: Text(t('order.returnUnopened')),
+                  title: Text(t(onlyLenses ? 'order.returnUnopened' : 'order.returnReady')),
                 ),
                 if (AuthService.to.signedIn) ...[
                   Text(caps(t('order.refundTo')), style: context.text.labelMedium),

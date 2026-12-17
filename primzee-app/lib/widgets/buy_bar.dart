@@ -9,8 +9,8 @@ import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/glass.dart';
 
-/// The product page's bar at the bottom, always in reach: the total and "Add to bag", or "Choose your power",
-/// which scrolls to the picker.
+/// The product page's bar at the bottom, always in reach: the total and "Add to bag", or what's left to choose
+/// ("Choose your power", "Choose size"), which scrolls to it.
 class BuyBar extends StatelessWidget {
   const BuyBar({super.key, required this.controller});
 
@@ -44,17 +44,10 @@ class BuyBar extends StatelessWidget {
                 child: FilledButton(
                   onPressed: CartService.to.busy.value
                       ? null
-                      : () {
-                          if (ready) {
-                            controller.addToBag();
-                            return;
-                          }
-                          final picker = controller.powerKey.currentContext;
-                          if (picker != null) {
-                            Scrollable.ensureVisible(picker, alignment: .2, duration: 300.milliseconds);
-                          }
-                        },
-                  child: Text(caps(ready ? t('pdp.addShort') : t('pdp.choosePower'))),
+                      : ready
+                      ? controller.addToBag
+                      : controller.toChoice,
+                  child: Text(caps(ready ? t('pdp.addShort') : controller.chooseLabel)),
                 ),
               ),
             ],

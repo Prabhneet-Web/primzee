@@ -27,6 +27,9 @@ class Cart {
   String _s(String key) => '${json[key] ?? ''}';
 
   int get itemCount => (json['item_count'] as num?)?.toInt() ?? 0;
+
+  /// Working days to make prescription glasses (a quote's); the delivery dates already include them.
+  int get makingDays => (json['making_days'] as num?)?.toInt() ?? 0;
   String get subtotal => _s('subtotal');
   String get discount => _s('discount');
   String get shipping => _s('shipping');
