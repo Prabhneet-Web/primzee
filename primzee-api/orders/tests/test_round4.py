@@ -160,7 +160,7 @@ def test_r4_pm_04_the_code_limit_per_address_lets_a_shared_carrier_address_throu
 
 def test_r4_pm_07_a_wallet_credit_offer_below_the_wallet_minimum_is_refused(monkeypatch):
     monkeypatch.setitem(store_settings.DEFAULTS, "wallet_min_use", 20)
-    editor = staff("operations_manager")
+    editor = staff("super_admin")  # wallet credit codes need the wallet permission too (QA r2, API2-03)
     body = {"promotion_name": "Welcome credit", "promotion_type": "wallet_credit"}
     small = editor.post(f"{ADMIN}/promotions", {**body, "discount_value": "10"}, format="json")
     assert small.status_code == 400 and "QAR 20" in small.json()["error"]["field_messages"]["discount_value"]

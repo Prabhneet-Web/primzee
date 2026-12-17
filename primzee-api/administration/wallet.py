@@ -5,6 +5,7 @@ goodwill credit; orders.refund to pay refund or top-up credit back to how the cu
 from datetime import timedelta
 from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import Count, F, Min, OuterRef, Q, Subquery, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -148,29 +149,40 @@ class CustomerWalletView(StaffView):
     @extend_schema(request=WalletAdjustInput, responses=CustomerWalletSerializer, tags=["admin"])
     def post(self, request, user_id: int):
         """Add credit (goodwill, with an optional expiry) or take back promo and goodwill credit. Audited."""
-        user = get_object_or_404(User, pk=user_id, is_staff=False)
         data = WalletAdjustInput(data=request.data)
         data.is_valid(raise_exception=True)
         v = data.validated_data
-        if v["amount"] > 0:
-            closed(user)
-        # Credit split into small pieces still adds up: what this customer was given in the last day counts too.
-        today = WalletLot.objects.filter(
-            user=user, source="goodwill", created_at__gte=timezone.now() - timedelta(days=1)
-        ).aggregate(n=Sum("initial_amount"))["n"] or Decimal(0)
-        if v["amount"] > 0 and needs_second_person(v["amount"] + today):
-            asked = CreditRequest.objects.create(
-                user=user, amount=v["amount"], note=v["note"], expires_on=v.get("expires_on"), requested_by=request.user
-            )
-            audit(request, "wallet.credit_requested", user, {"amount": str(v["amount"]), "request": asked.pk})
-            return Response(CustomerWalletSerializer(_wallet(user)).data, status=202)
-        if v["amount"] > 0:
-            services.credit(
-                user, "goodwill", v["amount"], expires_on=v.get("expires_on"), note=v["note"], by=request.user
-            )
-        else:
-            services.adjust(user, -v["amount"], v["note"], request.user)
-        audit(request, "wallet.adjust", user, {"amount": str(v["amount"]), "note": v["note"]})
+        with transaction.atomic():
+            # The customer row is locked, so credit split into pieces sent at once is counted one after the other.
+            user = get_object_or_404(User.objects.select_for_update(), pk=user_id, is_staff=False)
+            if v["amount"] > 0:
+                closed(user)
+            # Credit split into small pieces still adds up: what this customer was given, or is waiting for a second
+            # person, in the last day counts too.
+            since = timezone.now() - timedelta(days=1)
+            given = WalletLot.objects.filter(user=user, source="goodwill", created_at__gte=since).aggregate(
+                n=Sum("initial_amount")
+            )["n"] or Decimal(0)
+            waiting = CreditRequest.objects.filter(user=user, decided_at__isnull=True, created_at__gte=since).aggregate(
+                n=Sum("amount")
+            )["n"] or Decimal(0)
+            if v["amount"] > 0 and needs_second_person(v["amount"] + given + waiting):
+                asked = CreditRequest.objects.create(
+                    user=user,
+                    amount=v["amount"],
+                    note=v["note"],
+                    expires_on=v.get("expires_on"),
+                    requested_by=request.user,
+                )
+                audit(request, "wallet.credit_requested", user, {"amount": str(v["amount"]), "request": asked.pk})
+                return Response(CustomerWalletSerializer(_wallet(user)).data, status=202)
+            if v["amount"] > 0:
+                services.credit(
+                    user, "goodwill", v["amount"], expires_on=v.get("expires_on"), note=v["note"], by=request.user
+                )
+            else:
+                services.adjust(user, -v["amount"], v["note"], request.user)
+            audit(request, "wallet.adjust", user, {"amount": str(v["amount"]), "note": v["note"]})
         return Response(CustomerWalletSerializer(_wallet(user)).data)
 
 

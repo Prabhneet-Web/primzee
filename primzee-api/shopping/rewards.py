@@ -226,10 +226,14 @@ def expires_on(user, have: int | None = None) -> date | None:
         .values_list("delivered_at", flat=True)
         .first()
     )
+    # Points used on an order that was then cancelled or never paid got their points back: not the shopper being
+    # active, or placing and cancelling would keep points for ever.
+    undone = PointsEntry.objects.filter(user=user, entry_type="restored", order__isnull=False).values("order")
     moved = (  # points earned or used; staff taking points away isn't the shopper being active
         PointsEntry.objects.filter(user=user)
-        .exclude(entry_type__in=["expired", "reversed"])
+        .exclude(entry_type__in=["expired", "reversed", "restored"])
         .exclude(entry_type="adjusted", points__lt=0)
+        .exclude(entry_type="redeemed", order__in=undone)
         .order_by("-created_at")
         .values_list("created_at", flat=True)
         .first()

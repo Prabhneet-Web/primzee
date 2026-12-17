@@ -71,6 +71,9 @@ class User(AbstractBaseUser, Timestamped):
     totp_recovery = models.JSONField(default=list, blank=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
     phone_verified_at = models.DateTimeField(null=True, blank=True)
+    # The last WhatsApp code from the account's own number (sign-in, or proving it again): the wallet's "it's you".
+    # Proving a new number doesn't count, or whoever holds an open session could pass it with their own phone.
+    stepped_up_at = models.DateTimeField(null=True, blank=True)
     marketing_opt_in_at = models.DateTimeField(null=True, blank=True)  # PDPPL: explicit opt-in, timestamped
     whatsapp_opt_in_at = models.DateTimeField(null=True, blank=True)  # offers on WhatsApp: its own opt-in
     roles = models.ManyToManyField(Role, db_table="user_roles", blank=True, related_name="users")

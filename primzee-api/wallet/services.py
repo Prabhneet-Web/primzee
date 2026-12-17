@@ -141,9 +141,10 @@ def step_up_amount() -> Decimal:
 
 def needs_step_up(user, amount: Decimal) -> bool:
     """Above the threshold, a WhatsApp code from the last 10 minutes is needed (the wallet's answer to a PIN)."""
+    from identity.services import confirmed_recently
+
     limit = step_up_amount()
-    recent = user.phone_verified_at and user.phone_verified_at >= timezone.now() - timedelta(minutes=10)
-    return limit > 0 and amount > limit and not recent
+    return limit > 0 and amount > limit and not confirmed_recently(user)
 
 
 def spend(order, user, amount: Decimal) -> Payment:
@@ -254,6 +255,10 @@ def redeem_promo(user, code: str) -> WalletLot:
             why = _("This code has been fully used.")
         if not why and used.filter(user=user).count() >= coupon.usage_limit_per_user:
             why = _("You've already used this code.")
+        if not why and balance(user) + coupon.promotion.discount_value > _money("wallet_max_balance"):
+            why = _("Your wallet can hold up to QAR %(n)s, so this code can't be added now.") % {
+                "n": f"{_money('wallet_max_balance'):,.0f}"
+            }
         if why:
             raise ApiError("code_unavailable", why, fields={"code": ["unavailable"]})
         days = coupon.promotion.credit_expiry_days or int(store_settings.get("wallet_promo_expiry_days"))
@@ -338,8 +343,18 @@ def lot_from_token(token: str, user) -> WalletLot | None:
 
 
 def activate_top_up(lot: WalletLot) -> None:
-    """The webhook confirmed the card payment (called under its lock)."""
+    """The webhook confirmed the card payment (called under its lock). The limits are checked again here: a page
+    left open past the card hold no longer counts at the start, so several could each be paid. Over a limit, the lot
+    closes and the payment goes back to the card (finance sends it from Refunds)."""
     if lot.lot_status != "pending":
+        return
+    if _top_up_problem(lot.user, lot.initial_amount):
+        lot.lot_status = "closed"
+        lot.save(update_fields=["lot_status", "updated_at"])
+        payment = lot.top_up_payments.get(payment_status="captured")
+        Refund.objects.create(
+            payment=payment, refund_amount=payment.amount, refund_reason="wallet top-up over the limit"
+        )
         return
     lot.lot_status = "active"
     lot.save(update_fields=["lot_status", "updated_at"])

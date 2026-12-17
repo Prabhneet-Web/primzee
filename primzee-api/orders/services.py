@@ -143,7 +143,12 @@ def place_order(
     from shopping.services import sellable
 
     with transaction.atomic():
-        cart = Cart.objects.select_for_update().get(pk=cart.pk)
+        # Two "Place order" at once (two tabs, a double tap): the second waits here, then finds the bag already
+        # ordered rather than placing it again.
+        locked = Cart.objects.select_for_update().filter(pk=cart.pk, cart_status="active").first()
+        if locked is None:
+            raise ApiError("empty_cart", _("Your bag is empty. Add something to continue."))
+        cart = locked
         if cart.coupon_id:  # two bags using a code at once take turns, so its limits are counted one after the other
             Coupon.objects.select_for_update().filter(pk=cart.coupon_id).first()
         items = list(cart_items(cart))

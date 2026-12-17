@@ -200,10 +200,17 @@ def verify_otp(phone: str, code: str) -> User:
         phone_number=phone, preferred_language=_site_language()
     )
     _check_active(user)
+    if user.is_staff:  # staff sign in to PRIMZEE Admin with email, password and two-step, never by a shopper code
+        raise ApiError("staff_account", _("This number belongs to a PRIMZEE staff account. Use a personal number."))
     user.phone_verified_at = user.phone_verified_at or now
-    user.last_login = now
-    user.save(update_fields=["phone_verified_at", "last_login", "updated_at"])
+    user.stepped_up_at = user.last_login = now
+    user.save(update_fields=["phone_verified_at", "stepped_up_at", "last_login", "updated_at"])
     return user
+
+
+def confirmed_recently(user: User) -> bool:
+    """A WhatsApp code from the account's own number in the last 10 minutes."""
+    return bool(user.stepped_up_at and user.stepped_up_at >= timezone.now() - timedelta(minutes=10))
 
 
 ORDER_PHONES_TTL = 3600  # ponytail: kept in the cache for an hour, a table if orders need it longer
@@ -218,10 +225,29 @@ def verify_phone_for(user: User, phone: str, code: str, *, for_order: bool = Fal
     """A signed-in shopper proves a mobile number. From checkout (`for_order`) a number that isn't the account's own
     is confirmed for orders only: the account never takes another person's number, or that person's sign-in would
     open this account. From Profile it becomes the account's number."""
+    if user.is_staff:  # a staff account never takes a shopper's phone sign-in
+        raise ApiError("staff_account", _("This is a PRIMZEE staff account. Use a personal account in the shop."))
     _consume_code(phone, code, OtpChallenge.Purpose.VERIFY_CONTACT)
-    if for_order and phone != user.phone_number:
+    now = timezone.now()
+    if phone == user.phone_number:  # the account's own number proved again: it's her (the wallet asks for this)
+        user.phone_verified_at = user.stepped_up_at = now
+        user.save(update_fields=["phone_verified_at", "stepped_up_at", "updated_at"])
+        return user
+    if for_order:
         cache.set(f"order-phones:{user.pk}", [*order_phones(user), phone][-5:], ORDER_PHONES_TTL)
         return user
+    if user.phone_number and not confirmed_recently(user):
+        # Changing the number moves the sign-in: whoever holds an open session mustn't take the account with theirs.
+        raise ApiError(
+            "confirm_current_number",
+            _(
+                "To change your mobile, first confirm your current number %(phone)s: get a code for it here, "
+                "then change it."
+            )
+            % {"phone": user.phone_number},
+            403,
+            fields={"phone_number": ["confirm_current_number"]},
+        )
     if User.objects.filter(phone_number=phone).exclude(pk=user.pk).exists():
         raise ApiError(
             "phone_in_use",
@@ -231,8 +257,10 @@ def verify_phone_for(user: User, phone: str, code: str, *, for_order: bool = Fal
             ),
             409,
         )
-    user.phone_number, user.phone_verified_at = phone, timezone.now()
-    user.save(update_fields=["phone_number", "phone_verified_at", "updated_at"])
+    if not user.phone_number:  # a first number: the only one she has, so it counts as her
+        user.stepped_up_at = now
+    user.phone_number, user.phone_verified_at = phone, now
+    user.save(update_fields=["phone_number", "phone_verified_at", "stepped_up_at", "updated_at"])
     return user
 
 
@@ -375,8 +403,20 @@ def social_user(provider: str, claims: dict, first_name: str = "", last_name: st
                     "email_required",
                     _("Allow PRIMZEE to see your email when you sign in, or sign in with your phone number."),
                 )
-            user = User.objects.filter(email=email).first() or User.objects.create_user(
-                email=email, first_name=first_name[:80], last_name=last_name[:80], preferred_language=_site_language()
+            if User.objects.filter(email=email, is_staff=True).exists():
+                raise ApiError(
+                    "staff_account", _("This email belongs to a PRIMZEE staff account. Use a personal account.")
+                )
+            # Only a proved email joins the sign-in to an account: anyone can type someone else's email in Profile,
+            # and that person's Google sign-in would then open the typist's account. An unproved one is freed.
+            proved = User.objects.filter(email=email, email_verified_at__isnull=False).first()
+            if proved is None:
+                User.objects.filter(email=email, email_verified_at__isnull=True).update(email=None)
+            user = proved or User.objects.create_user(
+                email=email,
+                first_name=first_name[:80],
+                last_name=last_name[:80],
+                preferred_language=_site_language(),
             )
             if user.is_staff:  # staff sign in to PRIMZEE Admin with email and password, never via a shopper login
                 raise ApiError(

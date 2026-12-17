@@ -110,13 +110,17 @@ def refund(ret: Return, by=None) -> list[Refund]:
     )
     if not paid:
         raise ApiError("nothing_paid", _("This order has no captured payment to refund."), 409)
-    left = sum(
-        (
-            i.order_item.line_total_amount / i.order_item.quantity * i.quantity
-            for i in ret.items.select_related("order_item")
-        ),
-        Decimal(0),
-    ).quantize(Decimal("0.01"))  # cards are refunded in whole dirhams
+    # Each line's share is rounded on what's been refunded of it so far (cards are refunded in whole dirhams), so a
+    # line returned one box at a time adds up to exactly what it cost, never a dirham more.
+    refunded = ReturnItem.objects.filter(
+        return_request__refunds__in=Refund.objects.exclude(refund_status="failed")
+    ).exclude(return_request=ret)
+    left = Decimal(0)
+    for i in ret.items.select_related("order_item"):
+        line = i.order_item
+        before = refunded.filter(order_item=line).aggregate(n=Sum("quantity"))["n"] or 0
+        upto = (line.line_total_amount * (before + i.quantity) / line.quantity).quantize(Decimal("0.01"))
+        left += upto - (line.line_total_amount * before / line.quantity).quantize(Decimal("0.01"))
     made = []
     for payment in paid:
         back = (

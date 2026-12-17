@@ -12,7 +12,8 @@ from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers
 from rest_framework.response import Response
 
-from administration.staff import StaffView, audit
+from administration.staff import StaffView, audit, permission_codes
+from administration.wallet import second_approval_from
 from content.services import published
 from core.errors import ApiError
 from engagement.models import Banner
@@ -20,6 +21,27 @@ from shopping.models import Coupon, Promotion
 from wallet import services as wallet
 
 READ, WRITE = "marketing.view", "marketing.update"
+
+
+def _credit_allowed(request, kind: str, value: Decimal) -> None:
+    """A "wallet credit" promotion hands out money: only staff who may credit a wallet make or change one, and each
+    code gives less than one person may give alone (above that, credit goes through the customer's wallet)."""
+    if kind != "wallet_credit":
+        return
+    if "wallet.adjust" not in permission_codes(request.user):
+        raise ApiError(
+            "wallet_permission",
+            _("Only staff who can add wallet credit can make or change a wallet credit promotion."),
+            403,
+        )
+    limit = second_approval_from()
+    if limit and value >= limit:
+        raise ApiError(
+            "validation_failed",
+            _("Less than QAR %(n)s: credit this big needs a second person, so add it from the customer's wallet.")
+            % {"n": f"{limit:,.0f}"},
+            fields={"discount_value": ["too_high"]},
+        )
 
 
 def _when_ok(data):
@@ -252,6 +274,7 @@ class PromotionsView(StaffView):
     def post(self, request):
         data = AdminPromotionSerializer(data=request.data)
         data.is_valid(raise_exception=True)
+        _credit_allowed(request, data.validated_data["promotion_type"], data.validated_data.get("discount_value", 0))
         promotion = data.save()
         audit(request, "promotion.create", promotion, {"name": promotion.promotion_name})
         published("settings")  # the home page offer (app-config) may show this code
@@ -267,8 +290,13 @@ class PromotionView(StaffView):
 
     @extend_schema(request=AdminPromotionSerializer, responses=AdminPromotionSerializer, tags=["admin"])
     def put(self, request, promotion_id: int):
-        data = AdminPromotionSerializer(get_object_or_404(Promotion, pk=promotion_id), data=request.data)
+        promotion = get_object_or_404(Promotion, pk=promotion_id)
+        data = AdminPromotionSerializer(promotion, data=request.data)
         data.is_valid(raise_exception=True)
+        if promotion.promotion_type == "wallet_credit":  # changing one at all needs the wallet permission
+            _credit_allowed(request, "wallet_credit", Decimal(0))
+        kind = data.validated_data.get("promotion_type", promotion.promotion_type)
+        _credit_allowed(request, kind, data.validated_data.get("discount_value", promotion.discount_value))
         promotion = data.save()
         audit(request, "promotion.update", promotion, {"name": promotion.promotion_name})
         published("settings")  # the home page offer (app-config) may show this code
@@ -302,6 +330,7 @@ class CouponsView(StaffView):
     @extend_schema(request=AdminCouponSerializer, responses={201: AdminCouponSerializer}, tags=["admin"])
     def post(self, request, promotion_id: int):
         promotion = get_object_or_404(Promotion, pk=promotion_id)
+        _credit_allowed(request, promotion.promotion_type, promotion.discount_value)
         data = AdminCouponSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         coupon = data.save(promotion=promotion)
@@ -315,7 +344,8 @@ class CouponView(StaffView):
 
     @extend_schema(request=AdminCouponSerializer, responses=AdminCouponSerializer, tags=["admin"])
     def put(self, request, coupon_code: str):
-        coupon = get_object_or_404(Coupon, coupon_code=coupon_code.upper())
+        coupon = get_object_or_404(Coupon.objects.select_related("promotion"), coupon_code=coupon_code.upper())
+        _credit_allowed(request, coupon.promotion.promotion_type, coupon.promotion.discount_value)
         data = AdminCouponSerializer(coupon, data=request.data)
         data.is_valid(raise_exception=True)
         coupon = data.save()

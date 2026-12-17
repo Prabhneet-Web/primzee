@@ -25,17 +25,23 @@ class ObjectJSONParser(JSONParser):
 
 def unreadable(value) -> bool:
     """A NUL or half of a surrogate pair anywhere in the body: PostgreSQL can't store either, and a reply that echoed
-    one back couldn't be written."""
-    if isinstance(value, str):
-        try:
-            value.encode()
-        except UnicodeEncodeError:
-            return True
-        return "\x00" in value
-    if isinstance(value, dict):
-        return any(unreadable(k) or unreadable(v) for k, v in value.items())
-    if isinstance(value, list):
-        return any(unreadable(v) for v in value)
+    one back couldn't be written. Walked with a list, not recursion: a body nested a thousand deep is a 400, not a
+    crash."""
+    todo = [value]
+    while todo:
+        value = todo.pop()
+        if isinstance(value, str):
+            try:
+                value.encode()
+            except UnicodeEncodeError:
+                return True
+            if "\x00" in value:
+                return True
+        elif isinstance(value, dict):
+            todo.extend(value.keys())
+            todo.extend(value.values())
+        elif isinstance(value, list):
+            todo.extend(value)
     return False
 
 

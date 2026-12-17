@@ -173,7 +173,7 @@ def test_gift_cards_and_promo_codes_become_credit(api):
 def test_big_wallet_payments_need_a_fresh_whatsapp_code(api):
     user, client = shopper()
     wallet.credit(user, "top_up", Decimal(1000))
-    User.objects.filter(pk=user.pk).update(phone_verified_at=timezone.now() - timedelta(hours=1))
+    User.objects.filter(pk=user.pk).update(stepped_up_at=timezone.now() - timedelta(hours=1))
     client.force_authenticate(User.objects.get(pk=user.pk))
     token = guest_with_bag(client, 5)  # QAR 675, over the QAR 500 threshold
     quote = client.post(
@@ -182,7 +182,7 @@ def test_big_wallet_payments_need_a_fresh_whatsapp_code(api):
     assert quote["wallet"]["step_up_needed"] is True
     refused = place(client, token, use_wallet="675", phone_number="5555 0202")
     assert refused.status_code == 403 and refused.json()["error"]["code"] == "wallet_verification_required"
-    User.objects.filter(pk=user.pk).update(phone_verified_at=timezone.now())  # just verified by WhatsApp
+    User.objects.filter(pk=user.pk).update(stepped_up_at=timezone.now())  # just verified by WhatsApp
     client.force_authenticate(User.objects.get(pk=user.pk))
     assert place(client, token, use_wallet="675", phone_number="5555 0202").status_code == 201
 
