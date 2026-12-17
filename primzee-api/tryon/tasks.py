@@ -18,13 +18,13 @@ def _compact(items) -> str:
 
 
 @shared_task(autoretry_for=(OSError,), retry_backoff=True, max_retries=3)
-def deploy_vto(client: str, version: int, contacts: list[dict], lashes: list[dict] = ()) -> None:
+def deploy_vto(client: str, version: int, contacts: list[dict], lashes: list[dict] | None = None) -> None:
     """Start the VTO's Publish catalogue workflow with the published lists; it checks each item and deploys."""
     if not settings.VTO_DEPLOY_TOKEN:
         return  # not set up (dev, tests): the snapshot is saved, nothing is sent; the admin says so
     inputs = {"client": client, "version": str(version), "contacts": _compact(contacts)}
     if lashes:  # only when there are some, so a VTO without the input still takes a lenses-only publish
-        inputs["lashes"] = _compact(list(lashes))
+        inputs["lashes"] = _compact(lashes)
     size = len(inputs["contacts"]) + len(inputs.get("lashes", ""))
     if size > MAX_LIST:
         raise ValueError(f"The try-on list is {size} characters; GitHub takes {MAX_LIST}. Use contactsUrl.")
