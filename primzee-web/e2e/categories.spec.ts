@@ -90,8 +90,13 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
   const turns = hero.getByRole("group", { name: "Choose what the picture shows" });
   try {
     await turn(false);
-    // The home picture gives a category its turn only with a picture of its own: Lenses' stands in when it has none.
-    if (!glasses.image_url) await staff.put(`categories/${glasses.id}`, { ...glasses, image_url: lenses.image_url });
+    // The home picture gives a category its turn only with a picture of its own: Lenses' (or the home hero's, as the demo
+    // Lenses has none) stands in when it has none.
+    const banners: { image_url: string }[] = await (
+      await page.request.get(`${API}/store/banners?placement=home_hero`)
+    ).json();
+    const picture = lenses.image_url || banners.find((b) => b.image_url)!.image_url;
+    if (!glasses.image_url) await staff.put(`categories/${glasses.id}`, { ...glasses, image_url: picture });
     await frame(staff, glasses.id, slug, name);
     await page.goto(`/en/p/${slug}`);
     await expect(page.getByRole("heading", { name: "We're not selling Glasses right now." })).toBeVisible();
