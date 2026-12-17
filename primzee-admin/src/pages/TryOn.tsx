@@ -6,7 +6,22 @@ import {
   SyncOutlined,
 } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Card, Drawer, Flex, Radio, Skeleton, Slider, Switch, Table, Tag, Typography } from "antd";
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Drawer,
+  Flex,
+  Radio,
+  Segmented,
+  Skeleton,
+  Slider,
+  Switch,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
 import { useState } from "react";
 
 import { client, unwrap, type Schemas } from "../api";
@@ -20,6 +35,10 @@ type Publication = Schemas["Publication"];
 
 const DARK_IRIS = "#4A3122"; // previews sit on a brown eye: most shoppers' natural colour
 const code = (texture: string) => texture.split("/").at(-2) ?? texture; // /contacts/primzee/prz-cl-07/v1.webp
+// A lens shade takes a lens texture (/contacts/…); a lash style takes a straightened strip (/lashes/…).
+const FOLDER = { lenses: "/contacts/", lashes: "/lashes/" } as const;
+type Kind = keyof typeof FOLDER;
+const kindOf = (s: Shade): Kind => (s.product_kind === "lashes" ? "lashes" : "lenses");
 
 /** Reads the try-on itself (public files): which PRIMZEE version it serves, and the textures it ships. */
 async function vtoFile<T>(url: string): Promise<T> {
@@ -28,11 +47,13 @@ async function vtoFile<T>(url: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** Each shade's lens texture on the virtual try-on, then Publish: the try-on rebuilds with PRIMZEE's list. */
+/** Each shade's lens texture and each lash style's strip on the virtual try-on, then Publish: the try-on rebuilds
+ *  with PRIMZEE's list. */
 export function TryOn() {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
   const [editing, setEditing] = useState<Shade | null>(null);
+  const [kind, setKind] = useState<Kind>("lenses");
   const page = useQuery({ queryKey: ["tryon"], queryFn: () => unwrap(client.GET("/api/v1/admin/tryon")) });
   const vto = page.data ? `${page.data.vto_base_url}/c/${page.data.client_code}` : "";
   const latest = page.data?.publications.find((p) => p.publication_status === "succeeded");
@@ -57,7 +78,7 @@ export function TryOn() {
       void queryClient.invalidateQueries({ queryKey: ["tryon"] });
       void queryClient.invalidateQueries({ queryKey: ["tryon-live"] });
       void message.success(
-        t("Published version {catalog_version} with {item_count} shades.", {
+        t("Published version {catalog_version} with {item_count} items.", {
           catalog_version: p.catalog_version,
           item_count: p.item_count,
         }),
@@ -70,6 +91,9 @@ export function TryOn() {
   if (!page.data) return <Loading shape="table" />;
   const data = page.data;
   const inUse = [...new Set(data.shades.flatMap((s) => (s.texture_url ? [s.texture_url] : [])))].sort();
+  const hasLashes = data.shades.some((s) => kindOf(s) === "lashes");
+  const lashes = hasLashes && kind === "lashes"; // the switch shows only once there are lash styles
+  const rows = data.shades.filter((s) => kindOf(s) === (lashes ? "lashes" : "lenses"));
 
   return (
     <>
@@ -79,7 +103,11 @@ export function TryOn() {
             {t("Try-on")}
           </Typography.Title>
           <Typography.Text type="secondary">
-            {t("Which lens image each shade shows in the virtual try-on. Shoppers see changes after you publish.")}
+            {hasLashes
+              ? t(
+                  "Which lens image each shade, and which strip each lash style, shows in the virtual try-on. Shoppers see changes after you publish.",
+                )
+              : t("Which lens image each shade shows in the virtual try-on. Shoppers see changes after you publish.")}
           </Typography.Text>
         </div>
         <Button
@@ -107,29 +135,43 @@ export function TryOn() {
             title={t("You have changes that aren't published. The try-on shows them after you publish.")}
           />
         )}
+        {hasLashes && (
+          <Segmented<Kind>
+            aria-label={t("Products")}
+            value={lashes ? "lashes" : "lenses"}
+            onChange={setKind}
+            options={[
+              { label: t("Lenses"), value: "lenses" },
+              { label: t("Lashes"), value: "lashes" },
+            ]}
+            style={{ alignSelf: "flex-start" }}
+          />
+        )}
         <Table
           scroll={{ x: "max-content" }}
           rowKey="variant_code"
           size="small"
-          dataSource={data.shades}
+          dataSource={rows}
           pagination={{ pageSize: 50, hideOnSinglePage: true }}
           locale={{ emptyText: t("No shades yet. Add them under Products.") }}
           columns={[
             {
-              title: t("Shade"),
+              title: lashes ? t("Lash style") : t("Shade"),
               render: (_, s) => (
                 <Flex gap={8} align="center">
-                  <span
-                    aria-hidden
-                    style={{
-                      width: 20,
-                      height: 20,
-                      flex: "none",
-                      borderRadius: "50%",
-                      background: s.color_hex || "#E6E2E3",
-                      border: "1px solid #E6E2E3",
-                    }}
-                  />
+                  {!lashes && (
+                    <span
+                      aria-hidden
+                      style={{
+                        width: 20,
+                        height: 20,
+                        flex: "none",
+                        borderRadius: "50%",
+                        background: s.color_hex || "#E6E2E3",
+                        border: "1px solid #E6E2E3",
+                      }}
+                    />
+                  )}
                   <Flex vertical>
                     <span>{s.variant_name}</span>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -141,7 +183,7 @@ export function TryOn() {
               ),
             },
             {
-              title: t("Lens image"),
+              title: lashes ? t("Lash strip") : t("Lens image"),
               render: (_, s) =>
                 s.texture_url ? (
                   <Flex gap={8} align="center">
@@ -152,12 +194,16 @@ export function TryOn() {
                   <Typography.Text type="secondary">{t("None")}</Typography.Text>
                 ),
             },
-            {
-              title: t("Colour strength"),
-              align: "right",
-              className: "num",
-              render: (_, s) => (s.opacity ? `${Math.round(Number(s.opacity) * 100)}%` : "—"),
-            },
+            ...(lashes
+              ? []
+              : [
+                  {
+                    title: t("Colour strength"),
+                    align: "right" as const,
+                    className: "num",
+                    render: (_: unknown, s: Shade) => (s.opacity ? `${Math.round(Number(s.opacity) * 100)}%` : "—"),
+                  },
+                ]),
             {
               title: t("Try on button"),
               filters: [
@@ -209,7 +255,7 @@ export function TryOn() {
             locale={{ emptyText: t("Not published yet.") }}
             columns={[
               { title: t("Version"), dataIndex: "catalog_version", className: "num" },
-              { title: t("Shades"), dataIndex: "item_count", align: "right", className: "num" },
+              { title: t("Items"), dataIndex: "item_count", align: "right", className: "num" },
               {
                 title: t("Result"),
                 dataIndex: "publication_status",
@@ -235,7 +281,7 @@ export function TryOn() {
         <TextureDrawer
           shade={editing}
           base={data.vto_base_url}
-          textures={textures.data ?? inUse}
+          textures={(textures.data ?? inUse).filter((x) => x.startsWith(FOLDER[kindOf(editing)]))}
           texturesMissing={textures.isError}
           onClose={() => setEditing(null)}
         />
@@ -277,7 +323,7 @@ function LiveStatus({
       <Alert
         type="success"
         showIcon
-        title={t("Live: the try-on shows version {catalog_version} ({item_count} shades).", {
+        title={t("Live: the try-on shows version {catalog_version} ({item_count} items).", {
           catalog_version: latest.catalog_version,
           item_count: latest.item_count,
         })}
@@ -322,7 +368,8 @@ function LiveStatus({
   );
 }
 
-/** The texture over a brown eye, at the chosen opacity: roughly how it reads on most shoppers. */
+/** The texture over a brown eye, at the chosen opacity: roughly how it reads on most shoppers. A lash strip shows
+ *  flat and wide (the try-on bends it along the lash line). */
 function TexturePreview({
   base,
   texture,
@@ -334,6 +381,17 @@ function TexturePreview({
   opacity: number;
   size: number;
 }) {
+  if (texture.startsWith(FOLDER.lashes))
+    return (
+      <img
+        src={`${base}${texture}`}
+        alt=""
+        width={size * 2}
+        height={size / 2}
+        loading="lazy"
+        style={{ display: "block", objectFit: "contain", background: "#F3EEF0", borderRadius: 6 }}
+      />
+    );
   return (
     <span style={{ display: "inline-block", width: size, height: size, borderRadius: "50%", background: DARK_IRIS }}>
       <img
@@ -363,6 +421,7 @@ function TextureDrawer({
 }) {
   const queryClient = useQueryClient();
   const { message } = App.useApp();
+  const lash = kindOf(shade) === "lashes";
   const [texture, setTexture] = useState(shade.texture_url ?? "");
   const [opacity, setOpacity] = useState(Number(shade.opacity ?? 0.9));
   const [active, setActive] = useState(shade.texture_url ? shade.is_active : true);
@@ -408,25 +467,33 @@ function TextureDrawer({
           <Alert
             type="warning"
             showIcon
-            title={t("Couldn't load the try-on's list of lens images, so only the ones already in use are shown.")}
+            title={
+              lash
+                ? t("Couldn't load the try-on's list of lash strips, so only the ones already in use are shown.")
+                : t("Couldn't load the try-on's list of lens images, so only the ones already in use are shown.")
+            }
           />
         )}
         <Flex gap={16} align="center">
           {texture ? (
             <TexturePreview base={base} texture={texture} opacity={opacity} size={120} />
           ) : (
-            <span
-              style={{ width: 120, height: 120, borderRadius: "50%", background: DARK_IRIS, display: "inline-block" }}
-            />
+            !lash && (
+              <span
+                style={{ width: 120, height: 120, borderRadius: "50%", background: DARK_IRIS, display: "inline-block" }}
+              />
+            )
           )}
           <Typography.Text type="secondary">
-            {t("Preview on a brown eye. The try-on adds the shopper's own eye, light and lens edge.")}
+            {lash
+              ? t("The strip as it was photographed, straightened. The try-on bends it along the shopper's lash line.")
+              : t("Preview on a brown eye. The try-on adds the shopper's own eye, light and lens edge.")}
           </Typography.Text>
         </Flex>
 
         <div>
           <Typography.Title level={2} style={{ fontSize: 14, marginBottom: 8 }} id="texture-label">
-            {t("Lens image")}
+            {lash ? t("Lash strip") : t("Lens image")}
           </Typography.Title>
           <Radio.Group
             aria-labelledby="texture-label"
@@ -445,11 +512,13 @@ function TextureDrawer({
             ))}
           </Radio.Group>
           <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
-            {t(t("New lens images are added by your developer and appear here once they're live."))}
+            {lash
+              ? t("New lash strips are added by your developer and appear here once they're live.")
+              : t("New lens images are added by your developer and appear here once they're live.")}
           </Typography.Paragraph>
         </div>
 
-        <div>
+        <div hidden={lash}>
           <Flex justify="space-between">
             <Typography.Title level={2} style={{ fontSize: 14, margin: 0 }} id="opacity-label">
               {t("Colour strength")}
@@ -473,7 +542,9 @@ function TextureDrawer({
 
         <Flex gap={8} align="center">
           <Switch checked={active} onChange={setActive} id="tryon-active" />
-          <label htmlFor="tryon-active">{t("Show a Try on button for this shade")}</label>
+          <label htmlFor="tryon-active">
+            {lash ? t("Show a Try on button for this lash style") : t("Show a Try on button for this shade")}
+          </label>
         </Flex>
       </Flex>
     </Drawer>

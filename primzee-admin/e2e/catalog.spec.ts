@@ -103,9 +103,7 @@ test("try-on: a shade's opacity reaches the list the try-on builds from when pub
     const done = page.waitForResponse((r) => r.url().endsWith("/admin/tryon/publish") && r.status() === 201);
     await page.getByRole("button", { name: "Publish to try-on" }).click();
     const { catalog_version } = (await (await done).json()) as { catalog_version: number }; // this publish, not the last
-    await expect(
-      page.getByText(new RegExp(`^Published version ${catalog_version} with \\d+ shades\\.$`)),
-    ).toBeVisible();
+    await expect(page.getByText(new RegExp(`^Published version ${catalog_version} with \\d+ items\\.$`))).toBeVisible();
   };
 
   await page.goto("/catalog/tryon");

@@ -23065,6 +23065,9 @@ components:
     TryOnShade:
       type: object
       properties:
+        product_kind:
+          type: string
+          description: lenses (a lens texture) or lashes (a lash strip)
         variant_code:
           type: string
         variant_name:
@@ -23089,6 +23092,7 @@ components:
       - color_hex
       - is_active
       - opacity
+      - product_kind
       - product_live
       - product_name
       - texture_url
