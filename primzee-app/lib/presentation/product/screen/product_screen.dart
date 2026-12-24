@@ -341,10 +341,14 @@ class ProductScreen extends GetView<ProductController> {
                           padding: const EdgeInsets.only(top: 12),
                           child: Text(t('pdp.renderNote'), style: context.text.bodySmall.copyWith(color: c.muted)),
                         ),
-                      if (lens && controller.pickPower && !controller.ready)
+                      if (controller.pickPower && (lens ? !controller.ready : controller.asked != null))
                         Padding(
                           padding: const EdgeInsets.only(top: 16),
-                          child: NoticeBox(t('tryOn.choosePower', {'shade': v.name})),
+                          child: NoticeBox(
+                            lens
+                                ? t('tryOn.choosePower', {'shade': v.name})
+                                : t('tryOn.chooseOption', {'option': controller.asked!, 'name': p.name}),
+                          ),
                         ),
                       if (lens && controller.saved.isNotEmpty)
                         Padding(

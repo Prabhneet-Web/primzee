@@ -19,7 +19,7 @@ void showToast(String message, {String? actionLabel, VoidCallback? onAction}) {
   // seconds stayed open.
   if (Get.isBottomSheetOpen ?? false) return _showOverSheet(message);
   rootMessengerKey.currentState
-    ?..hideCurrentSnackBar()
+    ?..clearSnackBars() // one still waiting its turn too: only the newest matters
     ..showSnackBar(
       SnackBar(
         content: Text(message),

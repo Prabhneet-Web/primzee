@@ -7,15 +7,18 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import 'package:primzee/services/cart_service.dart';
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/events.dart';
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
+import 'package:primzee/widgets/feedback.dart';
 
 /// The camera try-on (PRIMZEE's own, hosted) full screen in a WebView. It talks over the `VTO` channel:
-/// `vto:ready` (counted as a try-on opened), `vto:addToCart` {sku} (that shade's page, at the power picker, as the
-/// website does) and `vto:close`. Only the try-on's own address may load, and only it may use the camera.
+/// `vto:ready` (counted as a try-on opened), `vto:addToCart` {sku, lens} (in the bag when there's nothing to choose,
+/// else its page at the choice, as the website does) and `vto:close`. Only the try-on's own address may load, and only
+/// it may use the camera.
 class TryOnController extends GetxController {
   TryOnController(this.sku);
 
@@ -98,15 +101,22 @@ class TryOnController extends GetxController {
     await web.loadRequest(address);
   }
 
+  bool _added = false; // a second tap would close the page under the try-on too
+
   void _message(Map m) {
     switch (m['type']) {
       case 'vto:ready':
         count('tryon_open');
       case 'vto:addToCart':
-        final code = '${m['sku']}';
+        if (_added) return;
+        _added = true;
+        final code = '${m['sku']}', lens = m['lens'];
         final product = ShopService.to.products.where((p) => p.variants.any((v) => v.code == code)).firstOrNull;
         Get.back();
-        if (product != null) AppRoutes.openProduct(product.slug, shade: code, pickPower: true);
+        if (product == null) return showToast(t('tryOn.unavailable'));
+        // The try-on shows optical frames with tinted lenses too; the shop sells them as they come.
+        final tinted = lens != null && lens != 'clear' && product.attr('glasses_type')?.value == 'optical';
+        CartService.to.addOne(product, code, fromTryOn: true, tinted: tinted);
       case 'vto:close':
         Get.back();
       case 'vto:privacy': // the start screen's privacy policy link: the app's own page, over the try-on

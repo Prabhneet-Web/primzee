@@ -69,7 +69,7 @@ keyPassword=…
 
 - [ ] `make check` is green (format, analyze, tests).
 - [ ] Run on a real iPhone and a real Android phone against the staging API:
-  - [ ] Try-on: the camera opens, and "Add to cart" lands on the power picker.
+  - [ ] Try-on: the camera opens, and "Add to cart" lands on a lens's power picker, and puts a frame in one size in the bag.
   - [ ] A card order through the gateway page.
   - [ ] Cash on delivery with the WhatsApp code.
   - [ ] Arabic, right to left.

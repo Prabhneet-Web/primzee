@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
+import 'package:primzee/services/cart_service.dart';
+import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/widgets/bestsellers.dart';
@@ -288,6 +290,44 @@ void main() {
     await add('Add PRIMZEE Luna Cat to bag');
     expect(added(), hasLength(2));
     expect(Get.currentRoute, AppRoutes.product);
+  });
+
+  testWidgets('The try-on\'s Add to cart: one frame size goes in, two open at the size, a lens at its power', (
+    tester,
+  ) async {
+    final all = routes();
+    final seen = await start(tester, all);
+    Iterable<http.Request> added() => seen.where((r) => r.url.path == '/api/v1/store/cart/items');
+    Future<void> tried(String slug, {bool tinted = false}) async {
+      final product = ShopService.to.products.firstWhere((p) => p.slug == slug);
+      CartService.to.addOne(product, '$slug-1', fromTryOn: true, tinted: tinted);
+      await tester.pumpAndSettle();
+    }
+
+    await tried('doha-round');
+    expect(added(), hasLength(1));
+    expect(jsonDecode(added().single.body), containsPair('from_tryon', true));
+    expect(find.text('Doha Round added to your bag'), findsOneWidget);
+    expect(Get.currentRoute, isNot(AppRoutes.product));
+
+    await tried('doha-round', tinted: true);
+    expect(find.textContaining('The lens colour you tried isn\'t included.'), findsOneWidget);
+
+    await tried('luna-cat');
+    expect(added(), hasLength(2)); // not this one
+    expect(Get.currentRoute, AppRoutes.product);
+    expect(find.text('Choose the size to add Luna Cat to your bag.'), findsOneWidget);
+
+    await tried('silver-mist');
+    expect(added(), hasLength(2));
+    expect(find.text('Choose your power to add Silver Gray to your bag.'), findsOneWidget);
+
+    all['/api/v1/store/products/doha-round'] = product('doha-round', 'glasses', [
+      {...one.single, 'quantity_available': 0},
+    ], true);
+    await tried('doha-round');
+    expect(added(), hasLength(2));
+    expect(find.text('Doha Round · Out of stock'), findsOneWidget);
   });
 
   testWidgets('Home: category tiles, bestseller tabs and hero acts once the shop sells several', (tester) async {

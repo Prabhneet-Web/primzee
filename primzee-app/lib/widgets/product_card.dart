@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/utils/app_icons.dart';
-import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
 import 'package:primzee/presentation/product/model/product.dart';
-import 'package:primzee/presentation/product/model/sku.dart';
-import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/cart_service.dart';
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
@@ -14,7 +11,6 @@ import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/net_image.dart';
-import 'package:primzee/widgets/feedback.dart';
 import 'package:primzee/widgets/price_text.dart';
 import 'package:primzee/widgets/swatches.dart';
 
@@ -186,9 +182,6 @@ class ProductCard extends StatelessWidget {
     );
   }
 
-  /// Quick add, as the website's card: lenses go in with no power (0.00, the usual pick for coloured lenses; powers
-  /// on the product page); anything else only when there's one item to buy. A choice to make, or nothing in stock:
-  /// its page opens. The list has no items, so the product's own page answers which.
   Widget _quickAdd(BuildContext context, String code, bool several) {
     final c = context.colors, p = product;
     return ObxValue(
@@ -197,36 +190,8 @@ class ProductCard extends StatelessWidget {
             ? null
             : () async {
                 adding.value = true;
-                try {
-                  final detail = Product.sellable(
-                    Map<String, dynamic>.from(await ApiService.to.get('/api/v1/store/products/${p.slug}') as Map),
-                  );
-                  final skus = detail?.variants.where((v) => v.code == code).firstOrNull?.skus ?? const <Sku>[];
-                  final pick = p.isLenses
-                      ? skus.where((s) => s.power == '0').firstOrNull
-                      : (skus.length == 1 ? skus.first : null);
-                  if (pick == null || pick.available <= 0) {
-                    AppRoutes.openProduct(p.slug, shade: code);
-                  } else if (await CartService.to.add([
-                    {'sku_code': pick.code, 'quantity': 1},
-                  ])) {
-                    final shade = detail!.variants.firstWhere((v) => v.code == code).name;
-                    showToast(
-                      p.isLenses
-                          ? t('bag.addedPlano', {'name': p.name, 'shade': shade})
-                          : t('bag.addedItem', {'name': p.name}),
-                      actionLabel: t('bag.title'),
-                      onAction: () {
-                        Get.until((route) => route.isFirst);
-                        MainNavigationController.to.tab.value = MainNavigationController.bag;
-                      },
-                    );
-                  }
-                } catch (_) {
-                  AppRoutes.openProduct(p.slug, shade: code); // offline or gone: its page says why
-                } finally {
-                  adding.value = false;
-                }
+                await CartService.to.addOne(p, code); // answers for its own errors
+                adding.value = false;
               },
         style: IconButton.styleFrom(backgroundColor: c.background.withValues(alpha: .9)),
         icon: adding.value

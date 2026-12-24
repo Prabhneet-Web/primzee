@@ -303,12 +303,13 @@ class ProductController extends GetxController {
     return ([...variant.skus]..sort((a, b) => distance(a).compareTo(distance(b)))).firstOrNull;
   }
 
+  /// The first choice still to make, as it reads inside a sentence.
+  String? get asked => WordsService.to.isArabic ? missing?.name : missing?.name.toLowerCase();
+
   /// The bottom bar's words until everything is chosen.
   String get chooseLabel {
     if (isLenses) return t('pdp.choosePower');
-    if (missing case final m?) {
-      return t('pdp.chooseOption', {'name': WordsService.to.isArabic ? m.name : m.name.toLowerCase()});
-    }
+    if (asked case final name?) return t('pdp.chooseOption', {'name': name});
     final left = item?.available ?? 0;
     if (left <= 0) return t('pdp.outOfStock');
     return lensMissing.isNotEmpty ? lensMissing : t('pdp.onlyLeftItem', {'n': left}); // fewer left than asked for
