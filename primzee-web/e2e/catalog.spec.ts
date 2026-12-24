@@ -361,6 +361,29 @@ test("try-on: with the power already chosen on the page, its Add to cart puts th
   await expect(page.locator("main").getByRole("button", { name: "Save to wishlist" })).toBeVisible();
 });
 
+test("try-on: with one eye's power still to choose, its Add to cart keeps the rest and asks for that one", async ({
+  page,
+}) => {
+  await tryOnHere(page);
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+  const each = page.getByRole("button", { name: "Different per eye" });
+  await live(each);
+  await each.click();
+  await page.locator("#power-r").selectOption("-2");
+  await page.locator("main").getByRole("button", { name: "Increase quantity" }).click();
+  const addFromTryOn = () =>
+    page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } })));
+  await addFromTryOn();
+  await expect(page.getByText("Choose your power to add Forest Green to your bag.")).toBeVisible();
+  await expect(page.locator("#power-l")).toBeFocused();
+  await expect(page.locator("#power-r")).toHaveValue("-2");
+  await page.locator("#power-l").selectOption("-3");
+  const sent = sentToBag(page);
+  await addFromTryOn();
+  await expect(page.getByRole("dialog", { name: "Your bag (4)" })).toBeVisible();
+  expect(sent).toMatchObject([{ from_tryon: true, items: [{ quantity: 2 }, { quantity: 2 }] }]);
+});
+
 test("about: short, with the catalogue's real numbers and one way on; accessible", async ({ page }) => {
   const api = `${API}/api/v1/store`;
   const filters = await (await page.request.get(`${api}/filters?category=coloured-lenses`)).json();

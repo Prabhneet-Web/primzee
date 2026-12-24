@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 
 import { eyes, type Prescription } from "@/components/account/Prescriptions";
 import { useCommerce } from "@/components/commerce";
@@ -50,7 +51,6 @@ export function ProductView({
   initialView?: View | null;
   pickPower?: boolean;
 }) {
-  const router = useRouter();
   const { toast, viewed } = useShop();
   const { me } = useCommerce();
   const start = Math.max(
@@ -67,6 +67,7 @@ export function ProductView({
   const [left, setLeft] = useState("");
   const [saved, setSaved] = useState<Prescription[]>([]);
   const [rxId, setRxId] = useState("");
+  const [asked, setAsked] = useState(pickPower ? initialShade : null); // the shade the try-on's "Add to cart" asked for
   const powerRef = useRef<HTMLSelectElement>(null); // a ref: Next keeps the last product page mounted, hidden
   useEffect(() => {
     if (!pickPower) return;
@@ -87,7 +88,6 @@ export function ProductView({
   }, [me]);
   const variant = product.variants[selected] ?? product.variants[0];
   if (!variant) return null;
-  const tried = pickPower && variant.variant_code === initialShade; // the shade the try-on sent them with
 
   const media = (role: string) =>
     product.media.find((m) => m.media_role === role && (!m.variant_code || m.variant_code === variant.variant_code));
@@ -111,6 +111,7 @@ export function ProductView({
   const skuFor = (value: string) => variant.skus.find((s) => s.attributes.lens_power === value);
   const powers = [...variant.skus].sort((a, b) => Number(b.attributes.lens_power) - Number(a.attributes.lens_power));
   const chosen = eachEye ? [skuFor(right), skuFor(left)] : [skuFor(right)];
+  const toChoose = !eachEye ? "power" : chosen[0]?.quantity_available ? "power-l" : "power-r";
   const family = attr(variant.attributes, "color_family")?.value_label;
   const wear = attr(product.attributes, "replacement_schedule")?.value_label;
   const badge = attr(product.attributes, "merch_badge")?.value_label;
@@ -141,7 +142,7 @@ export function ProductView({
       <span className="select">
         <select
           id={id}
-          ref={id === "power" || id === "power-r" ? powerRef : undefined} // each eye: the right one first
+          ref={id === toChoose ? powerRef : undefined}
           value={value}
           required
           onChange={(e) => {
@@ -337,7 +338,7 @@ export function ProductView({
               </span>
             </div>
           )}
-          {pickPower && !chosen.every((s) => s?.quantity_available) && (
+          {asked && !chosen.every((s) => s?.quantity_available) && (
             // From the try-on's "Add to cart": on the page (not a pop-up), so it survives a reload and stays until done.
             <p className="notice" role="status">
               {t(d.tryOn.choosePower, { shade: variant.variant_name })}
@@ -370,18 +371,17 @@ export function ProductView({
           }`}
           choose={d.pdp.choosePower}
           onChoose={(fromTryOn) => {
-            // From the try-on: its own link to this page, so that what it asks for survives a reload.
-            if (fromTryOn && !tried)
-              return router.push(
-                `/${lang}/p/${product.product_slug}?shade=${encodeURIComponent(variant.variant_code)}&pick=power`,
-              );
-            if (fromTryOn) toast("");
+            if (fromTryOn) {
+              flushSync(() => setAsked(variant.variant_code)); // the line that says why, before scrolling to it
+              const left = Math.min(...chosen.map((s) => s?.quantity_available ?? 0)); // some: more boxes wanted than that
+              toast(left ? `${product.product_name} · ${t(d.pdp.onlyLeft, { n: left })}` : "");
+            }
             powerRef.current?.scrollIntoView({ block: "center" });
             powerRef.current?.focus();
           }}
           added={t(d.bag.added, { name: product.product_name, shade: variant.variant_name })}
           flyFrom={`.pdp__stage[data-view="${shown}"] .pdp__layer, .pdp__stage .pdp__lens`}
-          fromTryOn={tried}
+          fromTryOn={asked === variant.variant_code}
         />
       </div>
     </section>

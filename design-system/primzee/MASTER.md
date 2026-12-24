@@ -171,7 +171,7 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 
 **Try-on on cards:** every product card has a small "Try on" pill at the top corner, opposite the leaf curve, for its shown shade. Like every `[data-vto-sku]` button it stays hidden until the try-on confirms that shade.
 
-**The try-on's "Add to cart"** (website and app): with one thing to buy (a frame in one size) it goes straight in the bag (the website opens the bag, the app's message leads to it); on the website so does what is already chosen on the page behind. With a choice left its page opens at that choice and says why (`?pick=power` for a lens, `?pick=item` for a size, a curl, a length or a pack). Sold out says so. Quick add on a card follows the same rule, but adds a lens with no power.
+**The try-on's "Add to cart"** (website and app): with one thing to buy (a frame in one size) it goes straight in the bag (the website opens the bag, the app's message leads to it); on the website so does what is already chosen on the page behind. With a choice left its page opens at that choice and says why (`?pick=power` for a lens, `?pick=item` for a size, a curl, a length or a pack). A page already open on it stays as it is, with what is chosen there, and goes to what is missing. Sold out says so. Quick add on a card follows the same rule, but adds a lens with no power.
 
 **Product page:** the on-eye photo is the first view, filling the stage. The same "Try on" pill sits at its top start corner, opposite the badge; the full-width try-on button stays in the details. Thumbnails never break a word. On phones a fixed buy bar (price plus the action) appears once the main button has scrolled away, after the cookie choice.
 
