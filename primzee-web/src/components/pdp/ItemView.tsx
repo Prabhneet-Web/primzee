@@ -60,8 +60,14 @@ function show(group: Element | null | undefined) {
 /** Reads ?shade= and ?pick= (from the try-on's "Add to cart": there's still a choice to make). */
 export function ItemViewFromUrl(props: PdpProps) {
   const params = useSearchParams();
-  const shade = params.get("shade");
-  return <ItemView key={shade} {...props} initialVersion={shade} pickItem={params.has("pick")} />;
+  return (
+    <ItemView
+      key={params.toString()} // a new link to this page (e.g. from the try-on) starts from its colour
+      {...props}
+      initialVersion={params.get("shade")}
+      pickItem={params.has("pick")}
+    />
+  );
 }
 
 /** Glasses, lashes and any category that isn't lenses: photos, the version (a frame's colour), then what its items

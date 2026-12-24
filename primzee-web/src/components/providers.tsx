@@ -37,7 +37,7 @@ type Shop = {
   lang: Locale;
   /** A short note; with `action`, a button on it (Undo) and a little longer to reach it. */
   toast: (message: string, action?: { label: string; run: () => void }) => void;
-  /** "One moment…" and a spinner until the next toast (`toast("")`: nothing more to say). */
+  /** "One moment…" and a spinner until the next toast (`toast("")`: nothing more to say), 15 s at most. */
   wait: () => void;
   wished: (variantCode: string) => boolean;
   toggleWish: (variantCode: string) => void;
@@ -146,6 +146,7 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
     clearTimeout(timer.current);
     setMessage(strings.wait);
     setAction("wait");
+    timer.current = setTimeout(() => setMessage(""), 15_000); // the page it waited for never came (they went elsewhere)
   }, [strings.wait]);
 
   const toggleWish = useCallback(
