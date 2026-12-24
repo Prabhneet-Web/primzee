@@ -69,6 +69,9 @@ class CartService extends GetxService {
     if (fromTryOn && p.isLenses) return open();
     // The try-on has closed: on a slow network nothing else says so. It stays until what comes next replaces it.
     if (fromTryOn) showToast(t('toast.wait'), persist: true);
+    // From the look-up on, and while the try-on slides away: the page behind has its own Add to bag, in the same place.
+    busy.value = true;
+    final slide = fromTryOn ? Future<void>.delayed(const Duration(milliseconds: 600)) : null;
     try {
       final detail = Product.sellable(
         Map<String, dynamic>.from(await ApiService.to.get('/api/v1/store/products/${p.slug}') as Map),
@@ -97,6 +100,10 @@ class CartService extends GetxService {
       );
     } catch (_) {
       open(); // offline or gone: its page says why
+    } finally {
+      busy.value = true; // adding it has just ended that
+      await slide;
+      busy.value = false;
     }
   }
 

@@ -429,13 +429,28 @@ test("try-on: a bag that never answers says so, and the same thing can be added 
   // Found 2026-12-24: the box was in, only the answer got lost. "No connection" made the shopper add it a second time.
   await page.waitForTimeout(600); // from now on a tap counts again
   await page.getByRole("button", { name: "Close bag" }).click();
+  let sent: string | null = null;
   await page.route("**/cart/items", async (route) => {
+    sent = route.request().postData();
     await route.fetch();
     await route.abort();
   });
   await addFromTryOn();
   await expect(page.getByRole("dialog", { name: "Your bag (2)" })).toBeVisible();
   await expect(page.getByText(/added to your bag$/)).toBeVisible();
+
+  // This one never got there, while another tab added the first power again: the bag grew, but not by what was asked.
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: "Close bag" }).click();
+  await power.selectOption("-3");
+  await page.unroute("**/cart/items");
+  await page.route("**/cart/items", async (route) => {
+    await route.fetch({ postData: sent! });
+    await route.abort();
+  });
+  await addFromTryOn();
+  await expect(page.getByText("No connection. Check your internet and try again.")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /Your bag/ })).toBeHidden();
 });
 
 // Found 2026-12-24: the tap was handed over when the header worked, while React had not yet taken over the home band.

@@ -10,6 +10,8 @@ import 'package:primzee/utils/formatters.dart';
 /// Root messenger, handed to GetMaterialApp so toasts work from services and controllers.
 final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
+bool get _screenReader => WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
+
 void showToast(String message, {String? actionLabel, VoidCallback? onAction, bool persist = false}) {
   _overSheet?.remove();
   _overSheet = null;
@@ -23,7 +25,8 @@ void showToast(String message, {String? actionLabel, VoidCallback? onAction, boo
     ..showSnackBar(
       SnackBar(
         content: Text(message),
-        persist: persist, // Flutter keeps one with a button for good otherwise
+        // Flutter keeps one with a button for good otherwise. With a screen reader it stays: finding the button takes time.
+        persist: persist || (actionLabel != null && _screenReader),
         duration: Duration(seconds: actionLabel == null ? 4 : 6), // as the website: a button has to be reached
         action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
       ),

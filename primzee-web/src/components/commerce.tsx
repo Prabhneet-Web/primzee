@@ -96,6 +96,10 @@ export function CommerceProvider({
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [bag, setBag] = useState<Cart | null>(null);
+  const bagNow = useRef(bag); // the newest one, for an add() made before it changed (Undo)
+  useEffect(() => {
+    bagNow.current = bag;
+  }, [bag]);
   const [bagOpen, setBagOpen] = useState(false);
   const synced = useRef<string[] | null>(null);
 
@@ -176,20 +180,27 @@ export function CommerceProvider({
 
   const add = useCallback(
     async (lines: Line[], from?: Element | null, reorderEveryDays?: Reorder, fromTryOn = false) => {
-      const { data, error } = await client.POST("/api/v1/store/cart/items", {
-        body: {
-          items: lines,
-          ...(reorderEveryDays ? { reorder_every_days: reorderEveryDays } : {}),
-          from_tryon: fromTryOn,
-        },
-        signal: inTime(),
-      }).catch(() => ({ data: undefined, error: undefined })); // the answer stopped half way
+      const boxes = (b: Cart) =>
+        b.lines.reduce((n, l) => n + (lines.some((x) => x.sku_code === l.sku_code) ? l.quantity : 0), 0);
+      const had = bagNow.current && boxes(bagNow.current);
+      const { data, error } = await client
+        .POST("/api/v1/store/cart/items", {
+          body: {
+            items: lines,
+            ...(reorderEveryDays ? { reorder_every_days: reorderEveryDays } : {}),
+            from_tryon: fromTryOn,
+          },
+          signal: inTime(),
+        })
+        .catch(() => ({ data: undefined, error: undefined })); // the answer stopped half way
       let now = data;
       if (!now && (!error || (error as ApiError).error?.code === "network")) {
         // No answer isn't "not added": look in the bag first, or trying again puts it in twice.
-        const { data: held } = await client.GET("/api/v1/store/cart", { signal: inTime(5_000) });
+        const { data: held } = await client
+          .GET("/api/v1/store/cart", { signal: inTime(5_000) })
+          .catch(() => ({ data: undefined }));
         if (held) setBag(held);
-        if (held && bag && held.item_count > bag.item_count) now = held;
+        if (held && had !== null && boxes(held) > had) now = held; // these boxes: another tab may have added others
       }
       if (!now) {
         toast(messageOf(error, d.failed));
@@ -200,7 +211,7 @@ export function CommerceProvider({
       setBagOpen(true);
       return true;
     },
-    [bag, toast, d.failed],
+    [toast, d.failed],
   );
 
   const update = useCallback(

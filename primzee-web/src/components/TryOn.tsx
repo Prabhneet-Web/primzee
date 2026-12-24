@@ -77,7 +77,7 @@ export function TryOn({
       });
       const product = data?.results[0];
       if (!product) return toast(messageOf(error, d.tryOn.unavailable));
-      wait(); // again: 15 s for each step
+      wait(); // again: 20 s for each step
       const lenses = product.product_kind === "lenses"; // the power is always the shopper's to choose
       const { item, inStock, error: lost } = lenses ? { inStock: true } : await itemToAdd(product.product_slug, sku);
       if (!item && inStock) {

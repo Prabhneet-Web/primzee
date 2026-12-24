@@ -13,6 +13,7 @@ import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/widgets/bestsellers.dart';
+import 'package:primzee/widgets/feedback.dart';
 import 'package:primzee/widgets/looks_row.dart';
 import 'package:primzee/widgets/net_image.dart';
 import 'package:primzee/widgets/product_card.dart';
@@ -353,6 +354,7 @@ void main() {
       final product = ShopService.to.products.firstWhere((p) => p.slug == slug);
       CartService.to.addOne(product, '$slug-1', fromTryOn: true, tinted: tinted);
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 600)); // the try-on has slid away
     }
 
     await tried('doha-round');
@@ -398,22 +400,39 @@ void main() {
     await tester.pumpAndSettle();
     final button = tester.getCenter(find.text('ADD TO BAG'));
 
-    Get.toNamed(AppRoutes.tryOn, arguments: 'doha-round-1');
-    await tester.pumpAndSettle();
-    await tester.tapAt(button);
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 20));
+    // On the try-on still, and at both ends of its slide.
+    for (final (n, gap) in [200, 400, 640].indexed) {
+      Get.toNamed(AppRoutes.tryOn, arguments: 'doha-round-1');
+      await tester.pumpAndSettle();
+      await tester.tapAt(button);
+      for (var i = 0; i < gap; i += 20) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.tapAt(button);
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pumpAndSettle();
+      expect(added(), hasLength(n + 1), reason: '$gap ms');
+      expect(Get.currentRoute, AppRoutes.product);
+      // The note with a button goes by itself too.
+      expect(find.text('Doha Round added to your bag'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Doha Round added to your bag'), findsNothing);
     }
+    // From then on its own Add to bag works. With a screen reader the note stays: its button has to be found first.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      accessibleNavigation: true,
+    );
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await tester.tapAt(button);
-    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    expect(added(), hasLength(1));
-    expect(Get.currentRoute, AppRoutes.product);
-    // The note with a button goes by itself too.
-    expect(find.text('Doha Round added to your bag'), findsOneWidget);
+    expect(added(), hasLength(4));
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
-    expect(find.text('Doha Round added to your bag'), findsNothing);
+    expect(find.text('Doha Round added to your bag'), findsOneWidget);
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    rootMessengerKey.currentState!.clearSnackBars();
+    await tester.pumpAndSettle();
 
     Get.toNamed(AppRoutes.tryOn, arguments: 'doha-round-1');
     await tester.pumpAndSettle();
@@ -421,9 +440,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     fromTryOn(const JavaScriptMessage(message: '{"type":"vto:close"}'));
     fromTryOn(const JavaScriptMessage(message: '{"type":"vto:close"}'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
-    expect(added(), hasLength(2));
+    expect(added(), hasLength(5));
     expect(Get.currentRoute, AppRoutes.product);
   });
 
