@@ -40,6 +40,10 @@ export const cartToken = {
   },
 };
 
+/** For what a shopper waits on to add to the bag: a connection that hangs counts as none after 15 s, so they are told and
+ *  can try again. */
+export const inTime = () => AbortSignal.timeout(15_000);
+
 const REF_KEY = "primzee-ref";
 
 /** A friend's referral code from a shared link (?ref=CODE), kept in this browser until checkout applies it. */

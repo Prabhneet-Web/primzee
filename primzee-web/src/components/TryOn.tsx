@@ -8,7 +8,7 @@ import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useShop } from "@/components/providers";
 import type { Locale, ProductCard, ProductDetail } from "@/lib/api";
 import { attr } from "@/lib/attributes";
-import { client as api, messageOf } from "@/lib/client";
+import { client as api, inTime, messageOf } from "@/lib/client";
 import { t } from "@/lib/format";
 
 import { itemToAdd, useCommerce } from "./commerce";
@@ -68,7 +68,10 @@ export function TryOn({
       if (here) {
         if (!(await here.add())) return;
       } else {
-        const { data, error } = await api.GET("/api/v1/store/products", { params: { query: { variant: sku } } });
+        const { data, error } = await api.GET("/api/v1/store/products", {
+          params: { query: { variant: sku } },
+          signal: inTime(),
+        });
         product = data?.results[0];
         if (!product) return toast(messageOf(error, d.tryOn.unavailable));
         const lenses = product.product_kind === "lenses"; // the power is always the shopper's to choose

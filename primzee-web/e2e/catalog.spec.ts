@@ -384,6 +384,26 @@ test("try-on: with one eye's power still to choose, its Add to cart keeps the re
   expect(sent).toMatchObject([{ from_tryon: true, items: [{ quantity: 2 }, { quantity: 2 }] }]);
 });
 
+test("try-on: a bag that never answers says so, and the same thing can be added again", async ({ page }) => {
+  await tryOnHere(page);
+  await page.addInitScript(() => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => timeout(ms / 10); // not 15 s here
+  });
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+  const power = page.locator("#power:visible");
+  await live(power);
+  await power.selectOption("-2");
+  const addFromTryOn = () =>
+    page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } })));
+  await page.route("**/cart/items", () => {}); // no answer
+  await addFromTryOn();
+  await expect(page.getByText("No connection. Check your internet and try again.")).toBeVisible();
+  await page.unroute("**/cart/items");
+  await addFromTryOn();
+  await expect(page.getByRole("dialog", { name: "Your bag (1)" })).toBeVisible();
+});
+
 // Found 2026-12-24: the tap was handed over when the header worked, while React had not yet taken over the home band.
 test("home: Try on tapped before the page's code is there opens the try-on, not the link's page", async ({ page }) => {
   await tryOnHere(page);

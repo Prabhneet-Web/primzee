@@ -6,7 +6,7 @@ import { createContext, Suspense, use, useCallback, useEffect, useMemo, useRef, 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { cartToken, client, hasSession, messageOf, type Cart, type Me } from "@/lib/client";
+import { cartToken, client, hasSession, inTime, messageOf, type Cart, type Me } from "@/lib/client";
 import { itemLabel, money, power, t } from "@/lib/format";
 
 import { ItemPic } from "./illustrations";
@@ -182,6 +182,7 @@ export function CommerceProvider({
           ...(reorderEveryDays ? { reorder_every_days: reorderEveryDays } : {}),
           from_tryon: fromTryOn,
         },
+        signal: inTime(),
       });
       if (!data) {
         toast(messageOf(error, d.failed));
@@ -443,6 +444,7 @@ function detailOf(slug: string) {
 export async function itemToAdd(slug: string, variantCode: string, noPower = false) {
   const { data, error } = await client.GET("/api/v1/store/products/{product_slug}", {
     params: { path: { product_slug: slug } },
+    signal: inTime(),
   });
   const skus = data?.variants.find((v) => v.variant_code === variantCode)?.skus ?? [];
   const only = noPower ? skus.find((s) => s.attributes.lens_power === "0") : skus.length === 1 ? skus[0] : undefined;
