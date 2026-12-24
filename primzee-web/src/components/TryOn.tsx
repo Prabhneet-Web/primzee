@@ -24,8 +24,8 @@ declare global {
   }
 }
 
-/** The product page on show: the version chosen there, and what adding it from the try-on does (true: it's in the bag). */
-type PageProduct = { product: ProductDetail; code: string; add: () => Promise<boolean> };
+/** The product page on show: the version chosen there, and what adding it from the try-on does. */
+type PageProduct = { code: string; add: () => Promise<unknown> };
 let onPage: PageProduct | null = null;
 
 /** Each product page says what it shows, so the camera in the header opens on that and the try-on's "Add to cart" takes
@@ -41,6 +41,13 @@ export function usePageProduct(page: PageProduct) {
 
 let adding = ""; // the version on its way to the bag: a second tap doesn't add it twice
 let closedAt = -Infinity; // when "Add to cart" last took the try-on away
+let tinted = ""; // the version last added with the try-on's tinted lenses on
+
+/** Said instead of "added", if so: the try-on shows optical frames with tinted lenses too; the shop sells them as they come. */
+export const addedNoTint = (product: ProductCard | ProductDetail, sku: string, text: string) =>
+  sku === tinted && attr(product.attributes, "glasses_type")?.value === "optical"
+    ? t(text, { name: product.product_name })
+    : "";
 
 /**
  * Loads the virtual try-on (our VTO app). Its SDK shows each [data-vto-sku] button only when the try-on has that
@@ -61,33 +68,25 @@ export function TryOn({
   const { toast, wait } = useShop();
   const { add } = useCommerce();
   useEffect(() => {
-    const addToBag = async (sku: string, lens: unknown) => {
+    const addToBag = async (sku: string) => {
       wait();
-      const here = onPage?.code === sku ? onPage : null;
-      let product: ProductCard | ProductDetail | undefined = here?.product;
-      if (here) {
-        if (!(await here.add())) return;
-      } else {
-        const { data, error } = await api.GET("/api/v1/store/products", {
-          params: { query: { variant: sku } },
-          signal: inTime(),
-        });
-        product = data?.results[0];
-        if (!product) return toast(messageOf(error, d.tryOn.unavailable));
-        const lenses = product.product_kind === "lenses"; // the power is always the shopper's to choose
-        const { item, inStock, error: lost } = lenses ? { inStock: true } : await itemToAdd(product.product_slug, sku);
-        if (!item && inStock) {
-          const page = `/${lang}/p/${product.product_slug}?shade=${encodeURIComponent(sku)}&pick=${lenses ? "power" : "item"}`;
-          // Says why there. Already at that address, with another version chosen since: from the start.
-          return location.href.endsWith(page) ? location.reload() : router.push(page);
-        }
-        if (!item) return toast(lost ? messageOf(lost, d.bag.failed) : `${product.product_name} · ${d.pdp.outOfStock}`);
-        if (!(await add([{ sku_code: item, quantity: 1 }], null, undefined, true))) return;
-        toast(t(d.bag.addedItem, { name: product.product_name }));
+      if (onPage?.code === sku) return onPage.add();
+      const { data, error } = await api.GET("/api/v1/store/products", {
+        params: { query: { variant: sku } },
+        signal: inTime(),
+      });
+      const product = data?.results[0];
+      if (!product) return toast(messageOf(error, d.tryOn.unavailable));
+      const lenses = product.product_kind === "lenses"; // the power is always the shopper's to choose
+      const { item, inStock, error: lost } = lenses ? { inStock: true } : await itemToAdd(product.product_slug, sku);
+      if (!item && inStock) {
+        const page = `/${lang}/p/${product.product_slug}?shade=${encodeURIComponent(sku)}&pick=${lenses ? "power" : "item"}`;
+        // Says why there. Already at that address, with another version chosen since: from the start.
+        return location.href.endsWith(page) ? location.reload() : router.push(page);
       }
-      // The try-on shows optical frames with tinted lenses too; the shop sells them as they come.
-      if (product && lens && lens !== "clear" && attr(product.attributes, "glasses_type")?.value === "optical")
-        toast(t(d.tryOn.addedNoTint, { name: product.product_name }));
+      if (!item) return toast(lost ? messageOf(lost, d.bag.failed) : `${product.product_name} · ${d.pdp.outOfStock}`);
+      if (await add([{ sku_code: item, quantity: 1 }], null, undefined, true))
+        toast(addedNoTint(product, sku, d.tryOn.addedNoTint) || t(d.bag.addedItem, { name: product.product_name }));
     };
     const onAdd = async (event: Event) => {
       const { sku, lens } = (event as CustomEvent<{ sku?: unknown; lens?: unknown }>).detail ?? {};
@@ -95,8 +94,9 @@ export function TryOn({
       await window.VTO?.close(); // first, or the try-on's history step could land on top of the product page
       if (typeof sku !== "string" || adding === sku) return;
       adding = sku;
+      tinted = lens && lens !== "clear" ? sku : "";
       await new Promise((r) => setTimeout(r, 50)); // that step puts the page's scroll back: only then to the choice
-      await addToBag(sku, lens).finally(() => (adding = ""));
+      await addToBag(sku).finally(() => (adding = ""));
     };
     // The try-on goes on the first tap of a double tap, and the second one falls on the page behind: on another frame's
     // quick add, or a link. Judged by the tap's own time: on a busy phone it can arrive late (3 s at most here: should a

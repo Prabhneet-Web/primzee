@@ -147,8 +147,8 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     // The try-on's "Add to cart" (what its SDK fires): a frame in one size goes straight in the bag, one that's sold out
     // says so, and one in two sizes opens its page at the size.
     const bag = page.getByRole("dialog", { name: /Your bag/ });
-    const addFromTryOn = async (sku: string) => {
-      await page.evaluate((sku) => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku } })), sku);
+    const addFromTryOn = async (sku: string, lens = "clear") => {
+      await page.evaluate((detail) => dispatchEvent(new CustomEvent("vto:addtocart", { detail })), { sku, lens });
       await page.waitForTimeout(600); // a tap sooner is the second one of a double tap: it does nothing
     };
     const closeBag = async () => {
@@ -167,10 +167,24 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     await bag.getByRole("button", { name: /^Remove/ }).click();
     await expect(bag.getByText("50-18-145")).toHaveCount(0);
     await closeBag();
-    await addFromTryOn(twoSizes);
+    await addFromTryOn(twoSizes, "brown");
     await expect(page.getByText(`Choose the size to add ${name} to your bag.`)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/en/p/${slug}\\?shade=.+&pick=item$`));
-    await expect(page.getByRole("button", { name: "49-18-145", exact: true })).toBeFocused();
+    const first = page.getByRole("button", { name: "49-18-145", exact: true });
+    await expect(first).toBeFocused();
+    // Said once the size is chosen too, and long enough to be read.
+    await first.click();
+    await page
+      .getByRole("button", { name: /^Add to bag/ })
+      .first()
+      .click();
+    const noTint = page.getByText(`${name} added to your bag. The lens colour you tried isn't included.`);
+    await expect(noTint).toBeVisible();
+    await page.waitForTimeout(3800);
+    await expect(noTint).toBeVisible();
+    await bag.getByRole("button", { name: /^Remove/ }).click();
+    await expect(bag.getByText("49-18-145")).toHaveCount(0);
+    await closeBag();
 
     // Found 2026-12-24: the address says Black, the page has been turned to Blue since: Black is added, so its sizes are
     // asked for, not Blue's.

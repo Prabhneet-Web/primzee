@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce, type Reorder } from "@/components/commerce";
 import { useShop } from "@/components/providers";
-import { usePageProduct } from "@/components/TryOn";
+import { addedNoTint, usePageProduct } from "@/components/TryOn";
 import { Icon } from "@/components/ui";
 import type { Locale, ProductDetail } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
@@ -92,19 +92,13 @@ export function BuyPanel({
       s ? [{ sku_code: s.sku_code, quantity: qty, ...(lenses ? { lenses } : {}) }] : [],
     );
     const done = await add(lines, document.querySelector(flyFrom), reorder ?? undefined, tried);
-    if (done) toast(added);
+    if (done) toast((tried && addedNoTint(product, variant.variant_code, d.tryOn.addedNoTint)) || added);
     setBusy(false);
-    return done;
   };
   // "Add to cart" in a try-on opened from here: what's chosen on this page goes in, or what's missing is asked for.
   usePageProduct({
-    product,
     code: variant.variant_code,
-    add: async () => {
-      if (ready) return addToBag(true);
-      onChoose(true);
-      return false;
-    },
+    add: async () => (ready ? addToBag(true) : onChoose(true)),
   });
 
   return (

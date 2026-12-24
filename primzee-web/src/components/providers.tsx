@@ -139,7 +139,8 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
     setMessage(text);
     setAction(act ?? null);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMessage(""), act ? 6000 : 3500);
+    // Two sentences need longer than two words: some 14 letters a second.
+    timer.current = setTimeout(() => setMessage(""), act ? 6000 : Math.max(3500, text.length * 70));
   }, []);
 
   const wait = useCallback(() => {
