@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Script from "next/script";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useShop } from "@/components/providers";
@@ -20,7 +20,7 @@ const VTO_URL = process.env.NEXT_PUBLIC_VTO_URL ?? "https://vto.imailcode.worker
 declare global {
   interface Window {
     VTO?: { open(sku: string): void; close(): void | Promise<void> }; // resolves once its Back entry is gone
-    tryOnTap?: HTMLElement; // Try on tapped before React was here (PRE_PAINT in the layout)
+    tryOnTap?: HTMLElement; // Try on tapped before its link worked (PRE_PAINT in the layout)
   }
 }
 
@@ -115,7 +115,6 @@ export function TryOn({
       removeEventListener("click", onTap, true);
     };
   }, [lang, router, toast, wait, add, d]);
-  useEffect(() => window.tryOnTap?.click(), []); // its link works now
   return (
     <Script
       id="vto-sdk"
@@ -172,6 +171,14 @@ export function TryOnLink({
   children: ReactNode;
 }) {
   const { toast, wait } = useShop();
+  const link = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    // Only now does this link work: React takes over a page part by part, the header before the home band.
+    link.current!.dataset.tryOn = "live"; // PRE_PAINT lets its taps through
+    if (window.tryOnTap !== link.current) return;
+    window.tryOnTap = undefined;
+    link.current!.click();
+  }, []);
   const find = () => [onPage?.code, sku].find(has);
   const openOnceHere = async () => {
     if (tapped) return;
@@ -192,6 +199,7 @@ export function TryOnLink({
   return (
     <>
       <a
+        ref={link}
         className={className}
         href={href}
         data-try-on=""

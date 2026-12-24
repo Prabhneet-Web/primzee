@@ -384,6 +384,27 @@ test("try-on: with one eye's power still to choose, its Add to cart keeps the re
   expect(sent).toMatchObject([{ from_tryon: true, items: [{ quantity: 2 }, { quantity: 2 }] }]);
 });
 
+// Found 2026-12-24: the tap was handed over when the header worked, while React had not yet taken over the home band.
+test("home: Try on tapped before the page's code is there opens the try-on, not the link's page", async ({ page }) => {
+  await tryOnHere(page);
+  await page.addInitScript(() => {
+    const later = window.setTimeout; // the page gives its code 3 s: more here, on a slow machine
+    window.setTimeout = ((run: () => void, ms?: number, ...rest: []) =>
+      later(run, ms === 3000 ? 60_000 : ms, ...rest)) as typeof setTimeout;
+  });
+  let arrive = () => {};
+  const code = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await code;
+    await route.continue();
+  });
+  await page.goto("/en", { waitUntil: "commit" });
+  await page.locator("main [data-try-on]").evaluate((link: HTMLElement) => link.click());
+  arrive();
+  await expect(page.locator("body")).toHaveAttribute("data-opened", /^PRZ-/);
+  await expect(page).toHaveURL(/\/en$/);
+});
+
 test("about: short, with the catalogue's real numbers and one way on; accessible", async ({ page }) => {
   const api = `${API}/api/v1/store`;
   const filters = await (await page.request.get(`${api}/filters?category=coloured-lenses`)).json();
