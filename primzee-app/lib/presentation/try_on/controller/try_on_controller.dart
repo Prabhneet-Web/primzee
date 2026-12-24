@@ -101,24 +101,27 @@ class TryOnController extends GetxController {
     await web.loadRequest(address);
   }
 
-  bool _added = false; // a second tap would close the page under the try-on too
+  bool _added = false;
 
-  void _message(Map m) {
+  Future<void> _message(Map m) async {
     switch (m['type']) {
       case 'vto:ready':
         count('tryon_open');
       case 'vto:addToCart':
         if (_added) return;
         _added = true;
+        // A double tap's second tap must fall on the try-on: while it slides away it takes none, and that tap went to
+        // the product page's Add to bag, in the same place.
+        await Future<void>.delayed(const Duration(milliseconds: 350));
         final code = '${m['sku']}', lens = m['lens'];
         final product = ShopService.to.products.where((p) => p.variants.any((v) => v.code == code)).firstOrNull;
-        Get.back();
+        if (Get.currentRoute == AppRoutes.tryOn) Get.back(); // not closed meanwhile (its X, the phone's Back)
         if (product == null) return showToast(t('tryOn.unavailable'));
         // The try-on shows optical frames with tinted lenses too; the shop sells them as they come.
         final tinted = lens != null && lens != 'clear' && product.attr('glasses_type')?.value == 'optical';
         CartService.to.addOne(product, code, fromTryOn: true, tinted: tinted);
       case 'vto:close':
-        Get.back();
+        if (Get.currentRoute == AppRoutes.tryOn) Get.back();
       case 'vto:privacy': // the start screen's privacy policy link: the app's own page, over the try-on
         Get.toNamed(AppRoutes.page, arguments: 'privacy');
     }

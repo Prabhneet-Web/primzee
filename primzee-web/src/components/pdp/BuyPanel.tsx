@@ -92,7 +92,7 @@ export function BuyPanel({
       s ? [{ sku_code: s.sku_code, quantity: qty, ...(lenses ? { lenses } : {}) }] : [],
     );
     const done = await add(lines, document.querySelector(flyFrom), reorder ?? undefined, tried);
-    if (done) toast((tried && addedNoTint(product, variant.variant_code, d.tryOn.addedNoTint)) || added);
+    if (done) toast((tried && !lenses && addedNoTint(product, variant.variant_code, d.tryOn.addedNoTint)) || added);
     setBusy(false);
   };
   // "Add to cart" in a try-on opened from here: what's chosen on this page goes in, or what's missing is asked for.

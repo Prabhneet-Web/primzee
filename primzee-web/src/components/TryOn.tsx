@@ -77,14 +77,16 @@ export function TryOn({
       });
       const product = data?.results[0];
       if (!product) return toast(messageOf(error, d.tryOn.unavailable));
+      wait(); // again: 15 s for each step
       const lenses = product.product_kind === "lenses"; // the power is always the shopper's to choose
       const { item, inStock, error: lost } = lenses ? { inStock: true } : await itemToAdd(product.product_slug, sku);
       if (!item && inStock) {
         const page = `/${lang}/p/${product.product_slug}?shade=${encodeURIComponent(sku)}&pick=${lenses ? "power" : "item"}`;
         // Says why there. Already at that address, with another version chosen since: from the start.
-        return location.href.endsWith(page) ? location.reload() : router.push(page);
+        return router.push(location.href.endsWith(page) ? `${page}&again` : page);
       }
       if (!item) return toast(lost ? messageOf(lost, d.bag.failed) : `${product.product_name} · ${d.pdp.outOfStock}`);
+      wait();
       if (await add([{ sku_code: item, quantity: 1 }], null, undefined, true))
         toast(addedNoTint(product, sku, d.tryOn.addedNoTint) || t(d.bag.addedItem, { name: product.product_name }));
     };

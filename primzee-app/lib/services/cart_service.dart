@@ -51,19 +51,24 @@ class CartService extends GetxService {
     }),
   );
 
+  /// The frame last tried on with a lens colour the shop doesn't sell on it: the product page says so once it is added.
+  String? triedTint;
+
   /// A card's quick add, as the website's: the only item of this colour goes in; of a lens the box with no power (0.00,
   /// the usual pick for coloured lenses; powers on the product page). A choice to make, or nothing in stock: its page
   /// opens. The list has no items, so the product's own page answers which.
   /// [fromTryOn]: the try-on's "Add to cart". A lens's power is then always theirs to choose, the page opens at the
   /// choice, and sold out says so here. [tinted]: with a lens colour the shop doesn't sell on this frame.
   Future<void> addOne(Product p, String code, {bool fromTryOn = false, bool tinted = false}) async {
+    triedTint = tinted ? code : null;
     void open() {
       if (fromTryOn) rootMessengerKey.currentState?.clearSnackBars(); // "One moment…" is over
       AppRoutes.openProduct(p.slug, shade: code, pickPower: fromTryOn);
     }
 
     if (fromTryOn && p.isLenses) return open();
-    if (fromTryOn) showToast(t('toast.wait')); // the try-on has closed: on a slow network nothing else says so
+    // The try-on has closed: on a slow network nothing else says so. It stays until what comes next replaces it.
+    if (fromTryOn) showToast(t('toast.wait'), persist: true);
     try {
       final detail = Product.sellable(
         Map<String, dynamic>.from(await ApiService.to.get('/api/v1/store/products/${p.slug}') as Map),

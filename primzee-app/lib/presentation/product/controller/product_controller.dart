@@ -465,7 +465,9 @@ class ProductController extends GetxController {
     showToast(
       isLenses
           ? t('bag.added', {'name': product.value!.name, 'shade': variant.name})
-          : t('bag.addedItem', {'name': product.value!.name}),
+          : t(fromTryOn && CartService.to.triedTint == variant.code ? 'tryOn.addedNoTint' : 'bag.addedItem', {
+              'name': product.value!.name,
+            }),
       actionLabel: t('bag.title'),
       onAction: () {
         Get.until((route) => route.isFirst);

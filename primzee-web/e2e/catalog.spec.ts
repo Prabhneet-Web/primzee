@@ -281,7 +281,8 @@ test("a filtered list: the try-on gets just its shades, and each card starts on 
     .map((s) => s.variant_code);
 
   await page.goto("/en/shop/blue");
-  const only = await page.locator("#shopgrid").getAttribute("data-vto-only");
+  // #main: right after a load the streamed copy of the list is still in the page too.
+  const only = await page.locator("#main #shopgrid").getAttribute("data-vto-only");
   const tryOn = shades.filter((s) => s.vto_available && blue.includes(s.variant_code)).map((s) => s.variant_code);
   expect(only?.split(" ") ?? []).toEqual(tryOn);
   const cards = await page
@@ -291,7 +292,7 @@ test("a filtered list: the try-on gets just its shades, and each card starts on 
   for (const sku of cards) expect(blue).toContain(sku);
 
   await page.goto("/en/shop"); // not narrowed: the try-on shows everything, as before
-  await expect(page.locator("#shopgrid")).not.toHaveAttribute("data-vto-only");
+  await expect(page.locator("#main #shopgrid")).not.toHaveAttribute("data-vto-only");
 });
 
 test("product: shade, power per eye, stock; unknown slug is a 404", async ({ page }) => {
@@ -424,6 +425,17 @@ test("try-on: a bag that never answers says so, and the same thing can be added 
   await page.unroute("**/cart/items");
   await addFromTryOn();
   await expect(page.getByRole("dialog", { name: "Your bag (1)" })).toBeVisible();
+
+  // Found 2026-12-24: the box was in, only the answer got lost. "No connection" made the shopper add it a second time.
+  await page.waitForTimeout(600); // from now on a tap counts again
+  await page.getByRole("button", { name: "Close bag" }).click();
+  await page.route("**/cart/items", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await addFromTryOn();
+  await expect(page.getByRole("dialog", { name: "Your bag (2)" })).toBeVisible();
+  await expect(page.getByText(/added to your bag$/)).toBeVisible();
 });
 
 // Found 2026-12-24: the tap was handed over when the header worked, while React had not yet taken over the home band.

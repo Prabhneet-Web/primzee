@@ -6,7 +6,7 @@ import { createContext, Suspense, use, useCallback, useEffect, useMemo, useRef, 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { cartToken, client, hasSession, inTime, messageOf, type Cart, type Me } from "@/lib/client";
+import { cartToken, client, hasSession, inTime, messageOf, type ApiError, type Cart, type Me } from "@/lib/client";
 import { itemLabel, money, power, t } from "@/lib/format";
 
 import { ItemPic } from "./illustrations";
@@ -183,17 +183,24 @@ export function CommerceProvider({
           from_tryon: fromTryOn,
         },
         signal: inTime(),
-      });
-      if (!data) {
+      }).catch(() => ({ data: undefined, error: undefined })); // the answer stopped half way
+      let now = data;
+      if (!now && (!error || (error as ApiError).error?.code === "network")) {
+        // No answer isn't "not added": look in the bag first, or trying again puts it in twice.
+        const { data: held } = await client.GET("/api/v1/store/cart", { signal: inTime(5_000) });
+        if (held) setBag(held);
+        if (held && bag && held.item_count > bag.item_count) now = held;
+      }
+      if (!now) {
         toast(messageOf(error, d.failed));
         return false;
       }
       flyToBag(from);
-      setBag(data);
+      setBag(now);
       setBagOpen(true);
       return true;
     },
-    [toast, d.failed],
+    [bag, toast, d.failed],
   );
 
   const update = useCallback(

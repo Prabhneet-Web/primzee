@@ -111,7 +111,8 @@ export function ProductView({
   const skuFor = (value: string) => variant.skus.find((s) => s.attributes.lens_power === value);
   const powers = [...variant.skus].sort((a, b) => Number(b.attributes.lens_power) - Number(a.attributes.lens_power));
   const chosen = eachEye ? [skuFor(right), skuFor(left)] : [skuFor(right)];
-  const toChoose = !eachEye ? "power" : chosen[0]?.quantity_available ? "power-l" : "power-r";
+  const stock = (i: number) => chosen[i]?.quantity_available ?? 0;
+  const toChoose = !eachEye ? "power" : stock(1) < stock(0) ? "power-l" : "power-r";
   const family = attr(variant.attributes, "color_family")?.value_label;
   const wear = attr(product.attributes, "replacement_schedule")?.value_label;
   const badge = attr(product.attributes, "merch_badge")?.value_label;
