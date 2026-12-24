@@ -147,8 +147,15 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     // The try-on's "Add to cart" (what its SDK fires): a frame in one size goes straight in the bag, one that's sold out
     // says so, and one in two sizes opens its page at the size.
     const bag = page.getByRole("dialog", { name: /Your bag/ });
-    const addFromTryOn = (sku: string) =>
-      page.evaluate((sku) => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku } })), sku);
+    const addFromTryOn = async (sku: string) => {
+      await page.evaluate((sku) => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku } })), sku);
+      await page.waitForTimeout(600); // a tap sooner is the second one of a double tap: it does nothing
+    };
+    const closeBag = async () => {
+      // Each change in the bag ends with the focus on Close: an Escape a few hundredths of a second sooner is lost.
+      await expect(bag.getByRole("button", { name: "Close bag" })).toBeFocused();
+      await page.keyboard.press("Escape");
+    };
     await page.waitForFunction(() => document.documentElement.classList.contains("hydrated"));
     await addFromTryOn(soldOut);
     await expect(page.getByText(`E2E None ${stamp} · Out of stock`)).toBeVisible();
@@ -159,7 +166,7 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     await expect(bag.getByText("50-18-145")).toBeVisible();
     await bag.getByRole("button", { name: /^Remove/ }).click();
     await expect(bag.getByText("50-18-145")).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await closeBag();
     await addFromTryOn(twoSizes);
     await expect(page.getByText(`Choose the size to add ${name} to your bag.`)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/en/p/${slug}\\?shade=.+&pick=item$`));

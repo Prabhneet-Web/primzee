@@ -40,6 +40,7 @@ export function usePageProduct(page: PageProduct) {
 }
 
 let adding = ""; // the version on its way to the bag: a second tap doesn't add it twice
+let closedAt = -Infinity; // when "Add to cart" last took the try-on away
 
 /**
  * Loads the virtual try-on (our VTO app). Its SDK shows each [data-vto-sku] button only when the try-on has that
@@ -87,18 +88,31 @@ export function TryOn({
     };
     const onAdd = async (event: Event) => {
       const { sku, lens } = (event as CustomEvent<{ sku?: unknown; lens?: unknown }>).detail ?? {};
+      closedAt = performance.now();
       await window.VTO?.close(); // first, or the try-on's history step could land on top of the product page
       if (typeof sku !== "string" || adding === sku) return;
       adding = sku;
       await new Promise((r) => setTimeout(r, 50)); // that step puts the page's scroll back: only then to the choice
       await addToBag(sku, lens).finally(() => (adding = ""));
     };
+    // The try-on goes on the first tap of a double tap, and the second one falls on the page behind: on another frame's
+    // quick add, or a link. Judged by the tap's own time: on a busy phone it can arrive late (3 s at most here: should a
+    // browser's two clocks disagree, the shop's buttons must not stay dead).
+    const onTap = (event: Event) => {
+      if (event.timeStamp > closedAt + 600 || performance.now() > closedAt + 3000) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
     const onReady = () => count("tryon_open"); // it opened on a device that can run it (not just a click)
     addEventListener("vto:addtocart", onAdd);
     addEventListener("vto:ready", onReady);
+    addEventListener("mousedown", onTap, true); // takes the focus, opens a list
+    addEventListener("click", onTap, true);
     return () => {
       removeEventListener("vto:addtocart", onAdd);
       removeEventListener("vto:ready", onReady);
+      removeEventListener("mousedown", onTap, true);
+      removeEventListener("click", onTap, true);
     };
   }, [lang, router, toast, wait, add, d]);
   useEffect(() => window.tryOnTap?.click(), []); // its link works now

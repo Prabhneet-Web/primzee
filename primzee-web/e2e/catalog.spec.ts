@@ -25,6 +25,15 @@ const tryOnHere = (page: Page, ready?: Promise<void>) =>
     });
   });
 
+/** The boxes sent to the bag from here on. */
+const sentToBag = (page: Page) => {
+  const sent: { from_tryon: boolean; items: { quantity: number }[] }[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/cart/items")) sent.push(r.postDataJSON());
+  });
+  return sent;
+};
+
 test("home: hero, bestsellers, try-on band, offer; accessible", async ({ page }) => {
   await page.goto("/en");
   await expect(page.getByRole("heading", { level: 1, name: "Your eyes, in any shade." })).toBeVisible();
@@ -333,16 +342,23 @@ test("try-on: with the power already chosen on the page, its Add to cart puts th
   const power = page.locator("#power:visible");
   await live(power);
   await power.selectOption("-2");
-  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/cart/items"));
+  const sent = sentToBag(page);
   await page.evaluate(() => {
     const add = () => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } }));
     add();
-    add(); // a double tap
+    add(); // a double tap: the second one on the try-on still, or on what lies behind it
+    document.querySelector<HTMLElement>('main [aria-label="Save to wishlist"]')!.click();
+    document.querySelector<HTMLElement>('footer a[href$="/about"]')!.click();
   });
-  expect((await sent).postDataJSON()).toMatchObject({ from_tryon: true, items: [{ quantity: 1 }] });
   const bag = page.getByRole("dialog", { name: "Your bag (1)" });
   await expect(bag.getByRole("combobox", { name: "Power" }).locator("option:checked")).toContainText("−2.00");
   await expect(bag.getByRole("button", { name: "Close bag" })).toBeFocused();
+  expect(sent).toMatchObject([{ from_tryon: true, items: [{ quantity: 1 }] }]); // once
+  await expect(page).toHaveURL(/shade=PRZ-OLS-FORESTGR$/);
+  await page.waitForTimeout(600); // from now on a tap counts again
+  await bag.getByRole("button", { name: "Close bag" }).click();
+  await expect(bag).toBeHidden();
+  await expect(page.locator("main").getByRole("button", { name: "Save to wishlist" })).toBeVisible();
 });
 
 test("about: short, with the catalogue's real numbers and one way on; accessible", async ({ page }) => {
