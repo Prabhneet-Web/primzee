@@ -59,8 +59,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // Runs before first paint: reveal styles only apply when JS is on, and the intro plays once per session.
 // Failsafe: if the app hasn't hydrated within 3s (blocked or failed JS), drop .js so every reveal shows.
+// Until then a tap on Try on is kept for TryOn.tsx (or follows its link after those 3s), not lost to the link's page.
 const PRE_PAINT = `(function(d){var h=d.documentElement;h.classList.add('js');if(!d.startViewTransition)h.classList.add('no-vt');
-setTimeout(function(){if(!h.classList.contains('hydrated'))h.classList.remove('js')},3000);
+var early=function(){return h.classList.contains('js')&&!h.classList.contains('hydrated')};
+d.addEventListener('click',function(e){var a=e.target.closest('[data-try-on]');if(a&&early()){e.preventDefault();window.tryOnTap=a}});
+setTimeout(function(){if(early()){h.classList.remove('js');if(window.tryOnTap)location=window.tryOnTap.href}},3000);
 try{if(sessionStorage.getItem('primzee-intro')||matchMedia('(prefers-reduced-motion: reduce)').matches)h.classList.add('intro-seen')}catch(e){h.classList.add('intro-seen')}})(document)`;
 
 export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
@@ -138,7 +141,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
               />
             </div>
             <CookieBanner d={d.cookies} privacyHref={`/${lang}/privacy#cookies`} />
-            <TryOn lang={lang} clientCode={config.vto.client_code} d={d.tryOn} />
+            <TryOn lang={lang} clientCode={config.vto.client_code} d={d} />
             <Visit />
           </CommerceProvider>
         </ShopProvider>

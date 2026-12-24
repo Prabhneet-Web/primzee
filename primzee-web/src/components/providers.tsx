@@ -26,6 +26,7 @@ type Strings = {
   removed: string;
   limit: string;
   sameKind: string;
+  wait: string;
   tray: string;
   trayTitle: string;
   traySelected: string;
@@ -36,6 +37,8 @@ type Shop = {
   lang: Locale;
   /** A short note; with `action`, a button on it (Undo) and a little longer to reach it. */
   toast: (message: string, action?: { label: string; run: () => void }) => void;
+  /** "One moment…" and a spinner until the next toast (`toast("")`: nothing more to say). */
+  wait: () => void;
   wished: (variantCode: string) => boolean;
   toggleWish: (variantCode: string) => void;
   wishCount: number;
@@ -120,7 +123,7 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
   const [compare, setCompare] = useStored<CompareItem[]>("primzee-compare", NONE);
   const [recent, setRecent] = useStored<string[]>("primzee-recent", NONE); // product slugs, newest first
   const [message, setMessage] = useState("");
-  const [action, setAction] = useState<{ label: string; run: () => void } | null>(null);
+  const [action, setAction] = useState<{ label: string; run: () => void } | "wait" | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -138,6 +141,12 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setMessage(""), act ? 6000 : 3500);
   }, []);
+
+  const wait = useCallback(() => {
+    clearTimeout(timer.current);
+    setMessage(strings.wait);
+    setAction("wait");
+  }, [strings.wait]);
 
   const toggleWish = useCallback(
     (code: string) => {
@@ -171,6 +180,7 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
     () => ({
       lang,
       toast,
+      wait,
       wished: (c) => wish.includes(c),
       toggleWish,
       wishCount: wish.length,
@@ -182,7 +192,7 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
       viewed,
       clearRecent: () => setRecent([]),
     }),
-    [lang, toast, wish, setWish, toggleWish, compare, toggleCompare, recent, viewed, setRecent],
+    [lang, toast, wait, wish, setWish, toggleWish, compare, toggleCompare, recent, viewed, setRecent],
   );
 
   return (
@@ -219,9 +229,9 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
       <div className={`toast${message ? " show" : ""}`} role="status" aria-live="polite">
         {message && (
           <>
-            <Icon name="check" size={16} />
+            {action === "wait" ? <i className="toast__wait" aria-hidden="true" /> : <Icon name="check" size={16} />}
             <span>{message}</span>
-            {action && (
+            {action && action !== "wait" && (
               <button
                 type="button"
                 className="toast__act"

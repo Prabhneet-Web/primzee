@@ -1,10 +1,29 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
 import { live } from "./live";
 import { API } from "./shopper";
 
 test.use({ reducedMotion: "reduce" });
+
+/** A stand-in for the try-on's script (the real one shows no button on a test site): it has every shade, and notes on the
+ *  page which one it was opened on. It arrives once `ready`. */
+const tryOnHere = (page: Page, ready?: Promise<void>) =>
+  page.route("**/v1/sdk.js", async (route) => {
+    await ready;
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: `
+        const show = () => document.querySelectorAll("[data-vto-sku][hidden]").forEach((b) => (b.hidden = false));
+        new MutationObserver(show).observe(document.body, { childList: true, subtree: true });
+        window.VTO = { open: (sku) => (document.body.dataset.opened = sku), close() {} };
+        addEventListener("click", (e) => {
+          const button = e.target.closest("[data-vto-sku]");
+          if (button) VTO.open(button.dataset.vtoSku);
+        });
+        show();`,
+    });
+  });
 
 test("home: hero, bestsellers, try-on band, offer; accessible", async ({ page }) => {
   await page.goto("/en");
@@ -74,6 +93,33 @@ test.describe("on a phone", () => {
     await expect(page.locator(".buybar")).toBeVisible();
     await page.locator(".buybar .btn").click();
     await expect(page.locator("#power")).toBeFocused(); // no power yet: it takes you to the picker
+  });
+
+  test("product: Try on on the picture; the camera at the top opens the shade on show, however early the tap", async ({
+    page,
+  }) => {
+    let arrive = () => {};
+    await tryOnHere(page, new Promise((resolve) => (arrive = resolve)));
+    await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+    const camera = page.getByRole("banner").getByRole("link", { name: "Try on" });
+    const pill = page.locator(".pdp__stage .card__try");
+    const opened = page.locator("body");
+    await live(camera);
+    await expect(pill).toBeHidden(); // only when the try-on has the shade
+    await camera.click();
+    await expect(page.getByText("One moment…")).toBeVisible();
+    arrive();
+    await expect(opened).toHaveAttribute("data-opened", "PRZ-OLS-FORESTGR");
+    await expect(page).toHaveURL(/\/en\/p\/puralenses-olive-story\?shade=PRZ-OLS-FORESTGR$/);
+
+    const box = (await pill.boundingBox())!;
+    expect(box.y + box.height).toBeLessThan(640); // the first screen of a small phone
+    await page.getByRole("group", { name: "Olive Story shade" }).getByRole("button", { name: "Sage Green" }).click();
+    await pill.click();
+    await expect(opened).toHaveAttribute("data-opened", "PRZ-OLS-SAGEGREE");
+    await page.getByRole("button", { name: "Forest Green" }).first().click();
+    await camera.click();
+    await expect(opened).toHaveAttribute("data-opened", "PRZ-OLS-FORESTGR");
   });
 
   // Found 2026-11-22: the menu closed before its links handled the tap, so every menu link reloaded the whole page
@@ -264,7 +310,8 @@ test("try-on: a Try on button per shade; the try-on's Add to cart opens that sha
   page,
 }) => {
   await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-OLIVEGRE");
-  await expect(page.locator('[data-vto-sku="PRZ-OLS-OLIVEGRE"]')).toHaveCount(1); // the SDK shows it if the try-on has it
+  // On the picture and above the price; the SDK shows them if the try-on has the shade.
+  await expect(page.locator('.pdp [data-vto-sku="PRZ-OLS-OLIVEGRE"]')).toHaveCount(2);
   await page.waitForFunction(() => document.documentElement.classList.contains("hydrated"));
   // What the SDK fires when the shopper taps "Add to cart" in the try-on, here for another product's shade.
   await page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-ALB-AMBERHAZ" } })));
@@ -276,6 +323,26 @@ test("try-on: a Try on button per shade; the try-on's Add to cart opens that sha
   await page.goto("/en/shop");
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(10);
   await expect(page.locator("#shopgrid .card:visible .card__try[data-vto-sku]")).toHaveCount(10);
+});
+
+test("try-on: with the power already chosen on the page, its Add to cart puts the lenses in the bag", async ({
+  page,
+}) => {
+  await tryOnHere(page);
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+  const power = page.locator("#power:visible");
+  await live(power);
+  await power.selectOption("-2");
+  const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/cart/items"));
+  await page.evaluate(() => {
+    const add = () => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } }));
+    add();
+    add(); // a double tap
+  });
+  expect((await sent).postDataJSON()).toMatchObject({ from_tryon: true, items: [{ quantity: 1 }] });
+  const bag = page.getByRole("dialog", { name: "Your bag (1)" });
+  await expect(bag.getByRole("combobox", { name: "Power" }).locator("option:checked")).toContainText("−2.00");
+  await expect(bag.getByRole("button", { name: "Close bag" })).toBeFocused();
 });
 
 test("about: short, with the catalogue's real numbers and one way on; accessible", async ({ page }) => {

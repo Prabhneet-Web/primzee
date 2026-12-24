@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce, type Reorder } from "@/components/commerce";
 import { useShop } from "@/components/providers";
+import { usePageProduct } from "@/components/TryOn";
 import { Icon } from "@/components/ui";
 import type { Locale, ProductDetail } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
@@ -56,7 +57,7 @@ export function BuyPanel({
   chosen: (Sku | undefined)[];
   quantityLabel: string;
   choose: string; // the button until everything is chosen: "Choose your power"
-  onChoose: () => void; // takes the shopper to what's left to choose
+  onChoose: (fromTryOn?: boolean) => void; // takes the shopper to what's left to choose
   added: string;
   flyFrom: string; // selector of the picture that flies to the bag
   image?: string; // for the compare tray (lenses are drawn there)
@@ -85,14 +86,26 @@ export function BuyPanel({
   const isWished = wished(variant.variant_code);
   const comparing = compare.some((c) => c.slug === product.product_slug);
 
-  const addToBag = async () => {
+  const addToBag = async (tried = fromTryOn) => {
     setBusy(true);
     const lines = chosen.flatMap((s) =>
       s ? [{ sku_code: s.sku_code, quantity: qty, ...(lenses ? { lenses } : {}) }] : [],
     );
-    if (await add(lines, document.querySelector(flyFrom), reorder ?? undefined, fromTryOn)) toast(added);
+    const done = await add(lines, document.querySelector(flyFrom), reorder ?? undefined, tried);
+    if (done) toast(added);
     setBusy(false);
+    return done;
   };
+  // "Add to cart" in a try-on opened from here: what's chosen on this page goes in, or what's missing is asked for.
+  usePageProduct({
+    product,
+    code: variant.variant_code,
+    add: async () => {
+      if (ready) return addToBag(true);
+      onChoose(true);
+      return false;
+    },
+  });
 
   return (
     <>
@@ -158,7 +171,7 @@ export function BuyPanel({
       )}
 
       <div className="pdp__buy" ref={buyRef}>
-        <button type="button" className="btn" disabled={!ready || busy} aria-busy={busy} onClick={addToBag}>
+        <button type="button" className="btn" disabled={!ready || busy} aria-busy={busy} onClick={() => addToBag()}>
           {ready ? t(d.pdp.addToBag, { price: money(total, lang) }) : choose}
         </button>
         <button

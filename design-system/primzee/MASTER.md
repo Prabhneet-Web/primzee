@@ -138,7 +138,7 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 
 ### Page Pattern
 
-**Header (owner, 2026-11-22, replaces colour-first).** Logo at the start; then one row of text links that staff edit in Admin › Settings › Website (`header_links`, defaults All shades, Bestsellers, Offers, Gift cards, About); then language, search, account, wishlist and bag. **Try on always sits in the middle of the row**, whatever links staff set (the website inserts it at half the list). It is the menu's one action: a plum gradient pill with a soft glow, camera icon and label; below 1024px the row folds into the menu button and Try on stays in the bar as a plum circle. It opens the camera try-on when it has the shade, otherwise the shade's page with its preview. Bestsellers (`/shop/bestsellers`) and Offers (`/shop/offers`, only shades below their was-price, with the code chosen in Admin) are real pages; a colour picked inside one stays inside it (`?family=`). The colour families live in the shop filters, the phone menu tiles and the search panel, not the top row. Links never wrap.
+**Header (owner, 2026-11-22, replaces colour-first).** Logo at the start; then one row of text links that staff edit in Admin › Settings › Website (`header_links`, defaults All shades, Bestsellers, Offers, Gift cards, About); then language, search, account, wishlist and bag. **Try on always sits in the middle of the row**, whatever links staff set (the website inserts it at half the list). It is the menu's one action: a plum gradient pill with a soft glow, camera icon and label; below 1024px the row folds into the menu button and Try on stays in the bar as a plum circle. On a product page it opens the camera try-on on the version being looked at, elsewhere on the first bestseller the try-on has; tapped before the try-on has loaded it waits for it ("One moment…"), and without a try-on it opens the shade's page with its preview. Bestsellers (`/shop/bestsellers`) and Offers (`/shop/offers`, only shades below their was-price, with the code chosen in Admin) are real pages; a colour picked inside one stays inside it (`?family=`). The colour families live in the shop filters, the phone menu tiles and the search panel, not the top row. Links never wrap.
 - The current page is marked (`aria-current`).
 - With seven or more links (Glasses and Eyelashes on) the row tightens at 1320px and folds at 1240px, so it never touches the logo or the wallet balance.
 - The phone bar keeps menu, logo, Try on, search and bag.
@@ -171,7 +171,9 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 
 **Try-on on cards:** every product card has a small "Try on" pill at the top corner, opposite the leaf curve, for its shown shade. Like every `[data-vto-sku]` button it stays hidden until the try-on confirms that shade.
 
-**Product page:** the on-eye photo is the first view, filling the stage. Thumbnails never break a word. On phones a fixed buy bar (price plus the action) appears once the main button has scrolled away, after the cookie choice.
+**The try-on's "Add to cart"** (website and app): with one thing to buy (a frame in one size) it goes straight in the bag (the website opens the bag, the app's message leads to it); on the website so does what is already chosen on the page behind. With a choice left its page opens at that choice and says why (`?pick=power` for a lens, `?pick=item` for a size, a curl, a length or a pack). Sold out says so. Quick add on a card follows the same rule, but adds a lens with no power.
+
+**Product page:** the on-eye photo is the first view, filling the stage. The same "Try on" pill sits at its top start corner, opposite the badge; the full-width try-on button stays in the details. Thumbnails never break a word. On phones a fixed buy bar (price plus the action) appears once the main button has scrolled away, after the cookie choice.
 
 **No page reads as a bare form (owner, 2026-11-22):**
 - Panels are soft cards (`.panel`: no border, 20px radius, `--bg-2`).
@@ -191,7 +193,7 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 **Measuring (for Admin › Analytics › Marketing), `src/components/Track.tsx`:**
 - Anonymous daily counts only (`POST /store/events`): a visit (arriving from outside; not a reload, Back, or the payment page sending them back), a product view, opening checkout, the try-on opening. Bag adds are counted by the API. Nothing about the shopper is sent or stored, so no consent is needed for these.
 - Where they came from (`utm_*` from the landing link, else the referring site, else "(direct)") is kept in memory and, **only when the shopper allowed analytics cookies**, saved for 30 days (first arrival wins) and sent with the order. Turning analytics off deletes it. The cookie banner's Analytics line says this (`cookies.analyticsText`). Campaign names are kept in lower case.
-- A shade added after the try-on's "Add to cart" (`?pick=power` with the same shade) is sent as `from_tryon`.
+- What is added by the try-on's "Add to cart", at once or after the choice it asked for (`?pick=…` with the same shade), is sent as `from_tryon`.
 - Returns: the shopper picks a reason (fixed list, words in the dictionaries under `order.returnReasons`); their own words are optional.
 
 **Loading (`src/components/Skeleton.tsx`):**

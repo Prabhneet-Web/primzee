@@ -438,6 +438,21 @@ function detailOf(slug: string) {
   return found;
 }
 
+/** What one tap puts in the bag (a card's quick add, the try-on's "Add to cart"): the only item of this version, if it's
+ *  in stock; of a lens on a card, the box with no power. No `item`: a choice to make, or nothing `inStock`. */
+export async function itemToAdd(slug: string, variantCode: string, noPower = false) {
+  const { data, error } = await client.GET("/api/v1/store/products/{product_slug}", {
+    params: { path: { product_slug: slug } },
+  });
+  const skus = data?.variants.find((v) => v.variant_code === variantCode)?.skus ?? [];
+  const only = noPower ? skus.find((s) => s.attributes.lens_power === "0") : skus.length === 1 ? skus[0] : undefined;
+  return {
+    item: only && only.quantity_available > 0 ? only.sku_code : undefined,
+    inStock: skus.some((s) => s.quantity_available > 0),
+    error,
+  };
+}
+
 /** The mockup's line config: change shade or power in the bag (swaps the SKU, keeping power and pack size). */
 function LineConfig({ line, d, update }: { line: CartLine; d: Dictionary["bag"]; update: Commerce["update"] }) {
   const product = use(detailOf(line.product_slug));

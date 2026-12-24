@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { eyes, type Prescription } from "@/components/account/Prescriptions";
@@ -50,6 +50,7 @@ export function ProductView({
   initialView?: View | null;
   pickPower?: boolean;
 }) {
+  const router = useRouter();
   const { toast, viewed } = useShop();
   const { me } = useCommerce();
   const start = Math.max(
@@ -68,8 +69,10 @@ export function ProductView({
   const [rxId, setRxId] = useState("");
   const powerRef = useRef<HTMLSelectElement>(null); // a ref: Next keeps the last product page mounted, hidden
   useEffect(() => {
-    if (pickPower) powerRef.current?.focus(); // from the try-on: the power is all that's left to choose
-  }, [pickPower]);
+    if (!pickPower) return;
+    powerRef.current?.focus(); // from the try-on: the power is all that's left to choose
+    toast(""); // the wait for this page is over
+  }, [pickPower, toast]);
   useEffect(() => {
     viewed(product.product_slug);
     count("product_view", product.product_slug);
@@ -84,6 +87,7 @@ export function ProductView({
   }, [me]);
   const variant = product.variants[selected] ?? product.variants[0];
   if (!variant) return null;
+  const tried = pickPower && variant.variant_code === initialShade; // the shade the try-on sent them with
 
   const media = (role: string) =>
     product.media.find((m) => m.media_role === role && (!m.variant_code || m.variant_code === variant.variant_code));
@@ -214,6 +218,14 @@ export function ProductView({
             <EyeSvg hex={variant.color_hex} label={`${d.pdp.views.preview}: ${variant.variant_name}`} />
           </div>
           <p className="pdp__cap">{d.pdp.views[shown]}</p>
+          {variant.vto_available && (
+            <TryOnButton
+              sku={variant.variant_code}
+              label={d.card.tryOn}
+              ariaLabel={t(d.card.tryOnShade, { shade: variant.variant_name })}
+              className="card__try pdp__try"
+            />
+          )}
         </div>
         <div className="pdp__thumbs" role="group" aria-label={d.pdp.viewsLabel}>
           {views.map((v) => (
@@ -357,13 +369,19 @@ export function ProductView({
               : ""
           }`}
           choose={d.pdp.choosePower}
-          onChoose={() => {
+          onChoose={(fromTryOn) => {
+            // From the try-on: its own link to this page, so that what it asks for survives a reload.
+            if (fromTryOn && !tried)
+              return router.push(
+                `/${lang}/p/${product.product_slug}?shade=${encodeURIComponent(variant.variant_code)}&pick=power`,
+              );
+            if (fromTryOn) toast("");
             powerRef.current?.scrollIntoView({ block: "center" });
             powerRef.current?.focus();
           }}
           added={t(d.bag.added, { name: product.product_name, shade: variant.variant_name })}
           flyFrom={`.pdp__stage[data-view="${shown}"] .pdp__layer, .pdp__stage .pdp__lens`}
-          fromTryOn={pickPower && variant.variant_code === initialShade} // the shade the try-on sent them with
+          fromTryOn={tried}
         />
       </div>
     </section>

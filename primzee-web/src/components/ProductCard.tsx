@@ -9,10 +9,9 @@ import { preload } from "react-dom";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale, ProductCard as Product, Variant } from "@/lib/api";
 import { attr, highlightsOf, photosOf } from "@/lib/attributes";
-import { client } from "@/lib/client";
 import { money, t } from "@/lib/format";
 
-import { useCommerce } from "./commerce";
+import { itemToAdd, useCommerce } from "./commerce";
 import { useShop } from "./providers";
 import { TryOnButton } from "./TryOn";
 import { Icon } from "./ui";
@@ -231,13 +230,9 @@ export function ProductCard({
             // Anything else goes straight in when there's one size to buy; with a choice to make, its page opens.
             const visual = e.currentTarget.closest(".card")?.querySelector(".card__vis");
             setAdding(true);
-            const { data } = await client.GET("/api/v1/store/products/{product_slug}", {
-              params: { path: { product_slug: product.product_slug } },
-            });
-            const skus = data?.variants.find((v) => v.variant_code === variant.variant_code)?.skus ?? [];
-            const pick = lenses ? skus.find((s) => s.attributes.lens_power === "0") : skus.length === 1 && skus[0];
-            if (!pick || pick.quantity_available <= 0) router.push(href);
-            else if (await add([{ sku_code: pick.sku_code, quantity: 1 }], visual))
+            const { item } = await itemToAdd(product.product_slug, variant.variant_code, lenses);
+            if (!item) router.push(href);
+            else if (await add([{ sku_code: item, quantity: 1 }], visual))
               toast(
                 lenses
                   ? t(d.bag.addedPlano, { name: product.product_name, shade: variant.variant_name })

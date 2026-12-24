@@ -2,13 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import Script from "next/script";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useShop } from "@/components/providers";
-import type { Locale } from "@/lib/api";
-import { client as api } from "@/lib/client";
+import type { Locale, ProductCard, ProductDetail } from "@/lib/api";
+import { attr } from "@/lib/attributes";
+import { client as api, messageOf } from "@/lib/client";
+import { t } from "@/lib/format";
 
+import { itemToAdd, useCommerce } from "./commerce";
 import { count } from "./Track";
 import { Icon } from "./ui";
 
@@ -17,27 +20,78 @@ const VTO_URL = process.env.NEXT_PUBLIC_VTO_URL ?? "https://vto.imailcode.worker
 declare global {
   interface Window {
     VTO?: { open(sku: string): void; close(): void | Promise<void> }; // resolves once its Back entry is gone
+    tryOnTap?: HTMLElement; // Try on tapped before React was here (PRE_PAINT in the layout)
   }
 }
 
+/** The product page on show: the version chosen there, and what adding it from the try-on does (true: it's in the bag). */
+type PageProduct = { product: ProductDetail; code: string; add: () => Promise<boolean> };
+let onPage: PageProduct | null = null;
+
+/** Each product page says what it shows, so the camera in the header opens on that and the try-on's "Add to cart" takes
+ *  what is already chosen there (a size, a power). An effect: Next keeps earlier product pages mounted, hidden. */
+export function usePageProduct(page: PageProduct) {
+  useEffect(() => {
+    onPage = page;
+    return () => {
+      if (onPage === page) onPage = null;
+    };
+  });
+}
+
+let adding = ""; // the version on its way to the bag: a second tap doesn't add it twice
+
 /**
  * Loads the virtual try-on (our VTO app). Its SDK shows each [data-vto-sku] button only when the try-on has that
- * shade, and opens it full screen. The try-on's "Add to cart" sends just the shade, and lenses need a power: so it
- * opens that shade's page with the power picker focused.
+ * shade, and opens it full screen. The try-on's "Add to cart" sends the version tried on. With nothing left to choose
+ * (a frame in one size) it goes straight in the bag; otherwise its page opens at the choice: a lens's power, a lash's
+ * length, a frame's size.
  */
-export function TryOn({ lang, clientCode, d }: { lang: Locale; clientCode: string; d: Dictionary["tryOn"] }) {
+export function TryOn({
+  lang,
+  clientCode,
+  d,
+}: {
+  lang: Locale;
+  clientCode: string;
+  d: Pick<Dictionary, "tryOn" | "bag" | "pdp">;
+}) {
   const router = useRouter();
-  const { toast } = useShop();
+  const { toast, wait } = useShop();
+  const { add } = useCommerce();
   useEffect(() => {
+    const addToBag = async (sku: string, lens: unknown) => {
+      wait();
+      const here = onPage?.code === sku ? onPage : null;
+      let product: ProductCard | ProductDetail | undefined = here?.product;
+      if (here) {
+        if (!(await here.add())) return;
+      } else {
+        const { data, error } = await api.GET("/api/v1/store/products", { params: { query: { variant: sku } } });
+        product = data?.results[0];
+        if (!product) return toast(messageOf(error, d.tryOn.unavailable));
+        const lenses = product.product_kind === "lenses"; // the power is always the shopper's to choose
+        const { item, inStock, error: lost } = lenses ? { inStock: true } : await itemToAdd(product.product_slug, sku);
+        if (!item && inStock) {
+          const page = `/${lang}/p/${product.product_slug}?shade=${encodeURIComponent(sku)}&pick=${lenses ? "power" : "item"}`;
+          // Says why there. Already at that address, with another version chosen since: from the start.
+          return location.href.endsWith(page) ? location.reload() : router.push(page);
+        }
+        if (!item) return toast(lost ? messageOf(lost, d.bag.failed) : `${product.product_name} · ${d.pdp.outOfStock}`);
+        if (!(await add([{ sku_code: item, quantity: 1 }], null, undefined, true))) return;
+        toast(t(d.bag.addedItem, { name: product.product_name }));
+      }
+      // The try-on shows optical frames with tinted lenses too; the shop sells them as they come.
+      if (product && lens && lens !== "clear" && attr(product.attributes, "glasses_type")?.value === "optical")
+        toast(t(d.tryOn.addedNoTint, { name: product.product_name }));
+    };
     const onAdd = async (event: Event) => {
-      const sku = (event as CustomEvent<{ sku?: unknown }>).detail?.sku;
+      const { sku, lens } = (event as CustomEvent<{ sku?: unknown; lens?: unknown }>).detail ?? {};
       await window.VTO?.close(); // first, or the try-on's history step could land on top of the product page
-      if (typeof sku !== "string") return;
-      const { data } = await api.GET("/api/v1/store/products", { params: { query: { variant: sku } } });
-      const product = data?.results[0];
-      const shade = product?.variants.find((v) => v.variant_code === sku);
-      if (!product || !shade) return toast(d.unavailable);
-      router.push(`/${lang}/p/${product.product_slug}?shade=${encodeURIComponent(sku)}&pick=power`); // says why there
+      if (typeof sku !== "string" || adding === sku) return;
+      adding = sku;
+      await new Promise((r) => setTimeout(r, 50)); // that step puts the page's scroll back: only then to the choice
+      await addToBag(sku, lens).finally(() => (adding = ""));
     };
     const onReady = () => count("tryon_open"); // it opened on a device that can run it (not just a click)
     addEventListener("vto:addtocart", onAdd);
@@ -46,9 +100,26 @@ export function TryOn({ lang, clientCode, d }: { lang: Locale; clientCode: strin
       removeEventListener("vto:addtocart", onAdd);
       removeEventListener("vto:ready", onReady);
     };
-  }, [lang, router, toast, d]);
-  return <Script id="vto-sdk" src={`${VTO_URL}/v1/sdk.js`} data-client={clientCode} strategy="lazyOnload" />;
+  }, [lang, router, toast, wait, add, d]);
+  useEffect(() => window.tryOnTap?.click(), []); // its link works now
+  return (
+    <Script
+      id="vto-sdk"
+      src={`${VTO_URL}/v1/sdk.js`}
+      data-client={clientCode}
+      strategy="lazyOnload"
+      onLoad={() => setTimeout(() => (settled = true), 5000)} // its list of products is in by then, or isn't coming
+      onError={() => (settled = true)}
+    />
+  );
 }
+
+let settled = false; // the try-on is here or can't come: nothing left to wait for
+let tapped = false; // a tap on Try on is waiting for it
+
+/** Whether the try-on has this product: its SDK has shown a button for it. */
+const has = (sku?: string) =>
+  Boolean(sku && window.VTO && document.querySelector(`[data-vto-sku="${CSS.escape(sku)}"]:not([hidden])`));
 
 /** Hidden until the try-on confirms it has this shade. Keyed by shade so the SDK re-checks when it changes. */
 export function TryOnButton({
@@ -70,9 +141,10 @@ export function TryOnButton({
 }
 
 /**
- * Always visible (the header, the home band): opens the try-on when it has this shade, otherwise goes to `href`
- * (the shade's page with its preview). A hidden probe asks the SDK; the link itself carries no data-vto-sku, so a
- * try-on that can't load never opens a blank overlay.
+ * Always visible (the header, the home band): opens the try-on on the product in view (on its page), or on this shade;
+ * without a try-on it goes to `href` (the shade's page with its preview). A tap before the try-on is here waits for it.
+ * A hidden probe asks the SDK; the link itself carries no data-vto-sku, so a try-on that can't load never opens a
+ * blank overlay.
  */
 export function TryOnLink({
   sku,
@@ -85,22 +157,42 @@ export function TryOnLink({
   className: string;
   children: ReactNode;
 }) {
-  const probe = useRef<HTMLButtonElement>(null);
+  const { toast, wait } = useShop();
+  const find = () => [onPage?.code, sku].find(has);
+  const openOnceHere = async () => {
+    if (tapped) return;
+    tapped = true;
+    wait();
+    const from = location.href;
+    let found: string | undefined;
+    for (let i = 0; !found && !settled && i < 100 && location.href === from; i++) {
+      await new Promise((r) => setTimeout(r, 100)); // 10 s at most
+      found = find();
+    }
+    tapped = false;
+    toast("");
+    if (location.href !== from) return; // gone elsewhere since
+    if (found) window.VTO?.open(found);
+    else location.assign(href);
+  };
   return (
     <>
       <a
         className={className}
         href={href}
+        data-try-on=""
         onClick={(e) => {
-          if (probe.current?.hidden !== false || !window.VTO) return;
+          const found = find();
+          if (!found && settled) return;
           e.preventDefault();
-          window.VTO.open(sku);
+          if (found) window.VTO?.open(found);
+          else void openOnceHere();
         }}
       >
         <Icon name="camera" size={18} />
         {children}
       </a>
-      <button ref={probe} type="button" className="vto-probe" data-vto-sku={sku} hidden tabIndex={-1} aria-hidden />
+      <button type="button" className="vto-probe" data-vto-sku={sku} hidden tabIndex={-1} aria-hidden />
     </>
   );
 }
