@@ -660,7 +660,11 @@ function BagDrawer({
       }
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    addEventListener("popstate", onClose); // Back changes the page behind: the bag doesn't stay over it
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      removeEventListener("popstate", onClose);
+    };
   }, [open, onClose]);
 
   return (

@@ -131,6 +131,28 @@ test.describe("on a phone", () => {
     await expect(opened).toHaveAttribute("data-opened", "PRZ-OLS-FORESTGR");
   });
 
+  // Found 2026-12-24: on a first visit the cookie bar lay over "Secure checkout", and Back changed the page behind the bag.
+  test("bag: the cookie bar doesn't cover checkout; Back closes the bag", async ({ page }) => {
+    await page.goto("/en/shop");
+    const necessary = page.getByRole("button", { name: "Necessary only" });
+    await live(necessary);
+    await page.locator("#shopgrid .card:visible .card__title a, #shopgrid a.card__title:visible").first().click();
+    const power = page.locator("#power:visible");
+    await live(power);
+    await power.selectOption("-2");
+    await page
+      .getByRole("button", { name: /^Add to bag/ })
+      .filter({ visible: true })
+      .first()
+      .click();
+    const bag = page.getByRole("dialog", { name: "Your bag (1)" });
+    await bag.getByRole("link", { name: "Secure checkout" }).click({ trial: true });
+    await page.goBack();
+    await expect(page).toHaveURL(/\/en\/shop$/);
+    await expect(bag).toBeHidden();
+    await necessary.click(); // it is back in reach
+  });
+
   // Found 2026-11-22: the menu closed before its links handled the tap, so every menu link reloaded the whole page
   // and Try on went to the preview page instead of opening the try-on.
   test("menu: links switch pages without a reload, and the menu closes", async ({ page }) => {

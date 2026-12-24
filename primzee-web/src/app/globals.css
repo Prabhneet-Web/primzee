@@ -1064,6 +1064,7 @@ html:not(.js) .intro,.intro-seen .intro{display:none}
 .cookie__btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .cookie .btn{min-height:44px}
 body.has-tray .cookie{bottom:110px}
+body.locked .cookie{z-index:69} /* under the open bag: it covered "Secure checkout"; it is back once the bag closes */
 /* Phones: a slim bar, both choices side by side, so the photo or product behind it stays in view */
 @media (max-width:560px){.cookie{inset-inline:8px;bottom:8px;padding:12px 14px;gap:10px;border-radius:16px}.cookie__text{font-size:13px;line-height:1.45}.cookie__btns{flex-wrap:nowrap;gap:8px}.cookie__btns .btn{flex:1 1 0;min-height:44px;padding-inline:10px;white-space:nowrap}}
 /* selects and textareas match the mockup's inputs */
