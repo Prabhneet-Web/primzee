@@ -408,11 +408,14 @@
   },
   "tryOn": {
     "choosePower": "Choose your power to add {shade} to your bag.",
+    "chooseOption": "Choose the {option} to add {name} to your bag.",
+    "addedNoTint": "{name} added to your bag. The lens colour you tried isn't included.",
     "unavailable": "That one isn't available right now. Have a look at the others."
   },
   "toast": {
     "saved": "Saved to your wishlist",
-    "removed": "Removed from your wishlist"
+    "removed": "Removed from your wishlist",
+    "wait": "One moment…"
   },
   "notFound": {
     "eyebrow": "Page not found",

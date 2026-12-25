@@ -1,10 +1,50 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
 import { live } from "./live";
-import { API } from "./shopper";
+import { API, shopper, signIn } from "./shopper";
 
 test.use({ reducedMotion: "reduce" });
+
+/** A stand-in for the try-on's script (the real one shows no button on a test site): it has every shade, and notes on the
+ *  page which one it was opened on. It arrives once `ready`. */
+const tryOnHere = (page: Page, ready?: Promise<void>) =>
+  page.route("**/v1/sdk.js", async (route) => {
+    await ready;
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: `
+        const show = () => document.querySelectorAll("[data-vto-sku][hidden]").forEach((b) => (b.hidden = false));
+        new MutationObserver(show).observe(document.body, { childList: true, subtree: true });
+        window.VTO = { open: (sku) => (document.body.dataset.opened = sku), close() {} };
+        addEventListener("click", (e) => {
+          const button = e.target.closest("[data-vto-sku]");
+          if (button) VTO.open(button.dataset.vtoSku);
+        });
+        show();`,
+    });
+  });
+
+/** The boxes sent to the bag from here on. */
+const sentToBag = (page: Page) => {
+  const sent: { from_tryon: boolean; items: { quantity: number }[] }[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/cart/items")) sent.push(r.postDataJSON());
+  });
+  return sent;
+};
+
+/** What a shopper waits 15 s for, 1.5 s from here on, until the function it gives is called. */
+const shortWaits = async (page: Page) => {
+  const timeout = await page.evaluateHandle(() => AbortSignal.timeout);
+  await page.evaluate((whole) => {
+    AbortSignal.timeout = (ms) => whole.call(AbortSignal, ms / 10);
+  }, timeout);
+  return () =>
+    page.evaluate((whole) => {
+      AbortSignal.timeout = whole;
+    }, timeout);
+};
 
 test("home: hero, bestsellers, try-on band, offer; accessible", async ({ page }) => {
   await page.goto("/en");
@@ -81,6 +121,53 @@ test.describe("on a phone", () => {
     await expect(bar).toBeVisible();
   });
 
+  test("product: Try on, and the camera at the top, open the shade on show, however early the tap", async ({
+    page,
+  }) => {
+    let arrive = () => {};
+    await tryOnHere(page, new Promise((resolve) => (arrive = resolve)));
+    await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+    const camera = page.getByRole("banner").getByRole("link", { name: "Try on" });
+    const button = page.getByRole("button", { name: "Try it on with your camera" });
+    const opened = page.locator("body");
+    await live(camera);
+    await expect(button).toBeHidden(); // only when the try-on has the shade
+    await camera.click();
+    await expect(page.getByText("One moment…")).toBeVisible();
+    arrive();
+    await expect(opened).toHaveAttribute("data-opened", "PRZ-OLS-FORESTGR");
+    await expect(page).toHaveURL(/\/en\/p\/puralenses-olive-story\?shade=PRZ-OLS-FORESTGR$/);
+
+    await page.getByRole("group", { name: "Olive Story shade" }).getByRole("button", { name: "Sage Green" }).click();
+    await button.click();
+    await expect(opened).toHaveAttribute("data-opened", "PRZ-OLS-SAGEGREE");
+    await page.getByRole("button", { name: "Forest Green" }).first().click();
+    await camera.click();
+    await expect(opened).toHaveAttribute("data-opened", "PRZ-OLS-FORESTGR");
+  });
+
+  // Found 2026-12-24: on a first visit the cookie bar lay over "Secure checkout", and Back changed the page behind the bag.
+  test("bag: the cookie bar doesn't cover checkout; Back closes the bag", async ({ page }) => {
+    await page.goto("/en/shop");
+    const necessary = page.getByRole("button", { name: "Necessary only" });
+    await live(necessary);
+    await page.locator("#shopgrid .card:visible .card__title a").first().click();
+    const power = page.locator("#power:visible");
+    await live(power);
+    await power.selectOption("-2");
+    await page
+      .getByRole("button", { name: /^Add to bag/ })
+      .filter({ visible: true })
+      .first()
+      .click();
+    const bag = page.getByRole("dialog", { name: "Your bag (1)" });
+    await bag.getByRole("link", { name: "Secure checkout" }).click({ trial: true });
+    await page.goBack();
+    await expect(page).toHaveURL(/\/en\/shop$/);
+    await expect(bag).toBeHidden();
+    await necessary.click(); // it is back in reach
+  });
+
   // Found 2026-11-22: the menu closed before its links handled the tap, so every menu link reloaded the whole page
   // and Try on went to the preview page instead of opening the try-on.
   test("menu: links switch pages without a reload, and the menu closes", async ({ page }) => {
@@ -126,6 +213,17 @@ test("shop card: pointing at a shade picks it", async ({ page }) => {
   await expect(second).toHaveAttribute("aria-pressed", "true");
   await expect(card.locator(".card__meta")).toContainText((await second.getAttribute("aria-label"))!);
   await page.mouse.move(0, 0); // away from the card: the shade stays picked
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+
+  // Found 2026-12-25: after a double click on the try-on's Add to cart the mouse is over a card. Safari tells of it as
+  // the mouse leaving the page for the shade, and that picked the shade.
+  await page.evaluate(() => {
+    dispatchEvent(new CustomEvent("vto:addtocart"));
+    const shade = [...document.querySelectorAll("#shopgrid .swatch:not([aria-pressed=true])")].find((el) =>
+      el.checkVisibility(),
+    );
+    document.body.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: shade }));
+  });
   await expect(second).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -220,7 +318,7 @@ test("a filtered list: the try-on gets just its shades, and each card starts on 
   for (const sku of cards) expect(blue).toContain(sku);
 
   await page.goto("/en/shop"); // not narrowed: the try-on shows everything, as before
-  await expect(page.locator("#shopgrid")).not.toHaveAttribute("data-vto-only");
+  await expect(page.locator("#main #shopgrid")).not.toHaveAttribute("data-vto-only");
 });
 
 test("product: shade, power per eye, stock; unknown slug is a 404", async ({ page }) => {
@@ -282,6 +380,154 @@ test("try-on: a Try on button per shade; the try-on's Add to cart opens that sha
   await page.goto("/en/shop");
   await expect(page.locator("#shopgrid .card:visible")).toHaveCount(10);
   await expect(page.locator("#shopgrid .card:visible .card__try[data-vto-sku]")).toHaveCount(10);
+});
+
+test("try-on: with the power already chosen on the page, its Add to cart puts the lenses in the bag", async ({
+  page,
+}) => {
+  await tryOnHere(page);
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+  const power = page.locator("#power:visible");
+  await live(power);
+  await power.selectOption("-2");
+  const sent = sentToBag(page);
+  await page.evaluate(() => {
+    const add = () => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } }));
+    add();
+    add(); // a double tap: the second one on the try-on still, or on what lies behind it
+    document.querySelector<HTMLElement>("main .is-wish")!.click();
+    document.querySelector<HTMLElement>('footer a[href$="/about"]')!.click();
+  });
+  const bag = page.getByRole("dialog", { name: "Your bag (1)" });
+  await expect(bag.getByRole("combobox", { name: "Power" }).locator("option:checked")).toContainText("−2.00");
+  await expect(bag.getByRole("button", { name: "Close bag" })).toBeFocused();
+  expect(sent).toMatchObject([{ from_tryon: true, items: [{ quantity: 1 }] }]); // once
+  await expect(page).toHaveURL(/shade=PRZ-OLS-FORESTGR$/);
+  await page.waitForTimeout(600); // from now on a tap counts again
+  await bag.getByRole("button", { name: "Close bag" }).click();
+  await expect(bag).toBeHidden();
+  await expect(page.locator("main").getByRole("button", { name: "Save to wishlist" })).toBeVisible();
+});
+
+test("try-on: with one eye's power still to choose, its Add to cart keeps the rest and asks for that one", async ({
+  page,
+}) => {
+  await tryOnHere(page);
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+  const each = page.getByRole("button", { name: "Different per eye" });
+  await live(each);
+  await each.click();
+  await page.locator("#power-r").selectOption("-2");
+  await page.locator("main").getByRole("button", { name: "Increase quantity" }).click();
+  const addFromTryOn = () =>
+    page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } })));
+  await addFromTryOn();
+  await expect(page.getByText("Choose your power to add Forest Green to your bag.")).toBeVisible();
+  await expect(page.locator("#power-l")).toBeFocused();
+  await expect(page.locator("#power-r")).toHaveValue("-2");
+  await page.locator("#power-l").selectOption("-6"); // sold out: that eye's again, not the first one's
+  await page.locator("main").getByRole("button", { name: "Increase quantity" }).focus();
+  await page.waitForTimeout(600); // from now on a tap counts again
+  await addFromTryOn();
+  await expect(page.locator("#power-l")).toBeFocused();
+  await page.locator("#power-l").selectOption("-3");
+  const sent = sentToBag(page);
+  await addFromTryOn();
+  await expect(page.getByRole("dialog", { name: "Your bag (4)" })).toBeVisible();
+  expect(sent).toMatchObject([{ from_tryon: true, items: [{ quantity: 2 }, { quantity: 2 }] }]);
+});
+
+test("try-on: a bag that never answers says so, and the same thing can be added again", async ({ page }) => {
+  await tryOnHere(page);
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+  const power = page.locator("#power:visible");
+  await live(power);
+  await power.selectOption("-2");
+  const wholeWaits = await shortWaits(page);
+  const addFromTryOn = () =>
+    page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } })));
+  await page.route("**/cart/items", () => {}); // no answer
+  await addFromTryOn();
+  await expect(page.getByText("No connection. Check your internet and try again.")).toBeVisible();
+  await page.unroute("**/cart/items");
+  await wholeWaits(); // a slow machine's answers have their time again
+  await addFromTryOn();
+  await expect(page.getByRole("dialog", { name: "Your bag (1)" })).toBeVisible();
+
+  // Found 2026-12-24: the box was in, only the answer got lost. "No connection" made the shopper add it a second time.
+  await page.waitForTimeout(600); // from now on a tap counts again
+  await page.getByRole("button", { name: "Close bag" }).click();
+  let sent: string | null = null;
+  await page.route("**/cart/items", async (route) => {
+    sent = route.request().postData();
+    await route.fetch();
+    await route.abort();
+  });
+  await addFromTryOn();
+  await expect(page.getByRole("dialog", { name: "Your bag (2)" })).toBeVisible();
+  await expect(page.getByText("No connection. Check your internet and try again.")).toBeHidden();
+
+  // This one never got there, while another tab added the first power again: the bag grew, but not by what was asked.
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: "Close bag" }).click();
+  await power.selectOption("-3");
+  await page.unroute("**/cart/items");
+  await page.route("**/cart/items", async (route) => {
+    await route.fetch({ postData: sent! });
+    await route.abort();
+  });
+  await addFromTryOn();
+  await expect(page.getByText("No connection. Check your internet and try again.")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /Your bag/ })).toBeHidden();
+});
+
+// Found 2026-12-25: her pass had run out, and the 15 s didn't count for its renewal: no word, and that product's button
+// was dead until the browser gave up.
+test("try-on: signed in, a renewal that never answers says so too, and it isn't stopped half way", async ({ page }) => {
+  let answer = () => {},
+    renewals = 0;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/auth/token/refresh", async (route) => {
+    renewals++;
+    await held;
+    await route.continue();
+  });
+  await signIn(page, { ...shopper(), access: "run-out" });
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+  const power = page.locator("#power:visible");
+  await live(power);
+  await power.selectOption("-2");
+  const wholeWaits = await shortWaits(page);
+  const add = page.getByRole("button", { name: /^Add to bag/ }).first();
+  await add.click();
+  await expect(page.getByText("No connection. Check your internet and try again.")).toBeVisible();
+  await expect(add).toHaveAttribute("aria-busy", "false");
+  await wholeWaits();
+  answer();
+  await page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } })));
+  await expect(page.getByRole("dialog", { name: "Your bag (1)" })).toBeVisible();
+  expect(renewals).toBe(1); // a second one with the old pass would sign her out
+});
+
+// Found 2026-12-24: the tap was handed over when the header worked, while React had not yet taken over the home band.
+test("home: Try on tapped before the page's code is there opens the try-on, not the link's page", async ({ page }) => {
+  await tryOnHere(page);
+  await page.addInitScript(() => {
+    const later = window.setTimeout; // the page gives its code 3 s: more here, on a slow machine
+    window.setTimeout = ((run: () => void, ms?: number, ...rest: []) =>
+      later(run, ms === 3000 ? 60_000 : ms, ...rest)) as typeof setTimeout;
+  });
+  let arrive = () => {};
+  const code = new Promise<void>((resolve) => (arrive = resolve));
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await code;
+    await route.continue();
+  });
+  await page.goto("/en", { waitUntil: "commit" });
+  await page.locator("#try [data-try-on]").evaluate((link: HTMLElement) => link.click());
+  arrive();
+  await expect(page.locator("body")).toHaveAttribute("data-opened", /^PRZ-/);
+  await expect(page).toHaveURL(/\/en$/);
 });
 
 test("about: short, with the catalogue's real numbers and one way on; accessible", async ({ page }) => {

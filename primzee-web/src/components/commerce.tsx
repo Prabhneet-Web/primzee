@@ -18,7 +18,7 @@ import { flushSync } from "react-dom";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { cartToken, client, hasSession, messageOf, type ApiError, type Cart, type Me } from "@/lib/client";
+import { cartToken, client, hasSession, inTime, messageOf, type ApiError, type Cart, type Me } from "@/lib/client";
 import { itemLabel, money, power, t } from "@/lib/format";
 
 import { ItemPic } from "./illustrations";
@@ -135,6 +135,10 @@ export function CommerceProvider({
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [bag, setBag] = useState<Cart | null>(null);
+  const bagNow = useRef(bag); // the newest one, for an add() made before it changed (Undo)
+  useEffect(() => {
+    bagNow.current = bag;
+  }, [bag]);
   const [lost, setLost] = useState({ me: false, bag: false }); // the shop didn't answer: not the same as "none"
   const [bagOpen, setBagOpen] = useState<boolean | "late">(false); // late: once the tick and the flight to it are seen
   const closeBag = useCallback(() => setBagOpen(false), []);
@@ -237,22 +241,38 @@ export function CommerceProvider({
 
   const add = useCallback(
     async (lines: Line[], from?: Element | null, reorderEveryDays?: Reorder, fromTryOn = false) => {
-      const { data, error } = await client.POST("/api/v1/store/cart/items", {
-        body: {
-          items: lines,
-          ...(reorderEveryDays ? { reorder_every_days: reorderEveryDays } : {}),
-          from_tryon: fromTryOn,
-        },
-      });
-      if (!data) {
+      const boxes = (b: Cart) =>
+        b.lines.reduce((n, l) => n + (lines.some((x) => x.sku_code === l.sku_code) ? l.quantity : 0), 0);
+      const had = bagNow.current && boxes(bagNow.current);
+      const { data, error } = await client
+        .POST("/api/v1/store/cart/items", {
+          body: {
+            items: lines,
+            ...(reorderEveryDays ? { reorder_every_days: reorderEveryDays } : {}),
+            from_tryon: fromTryOn,
+          },
+          signal: inTime(),
+        })
+        .catch(() => ({ data: undefined, error: undefined })); // the answer stopped half way
+      let now = data;
+      if (!now && (!error || (error as ApiError).error?.code === "network")) {
+        // No answer isn't "not added": look in the bag first, or trying again puts it in twice.
+        const { data: held } = await client
+          .GET("/api/v1/store/cart", { signal: inTime(5_000) })
+          .catch(() => ({ data: undefined }));
+        if (held) setBag(held);
+        if (held && had !== null && boxes(held) > had) now = held; // these boxes: another tab may have added others
+      }
+      if (!now) {
         toast(messageOf(error, d.failed), "error");
         return false;
       }
+      const added = now;
       if (from?.closest(".card")) {
-        flyToBag(from, () => setBag(data)); // she stays in the list: the count opens when it lands, and the message leads to the bag
+        flyToBag(from, () => setBag(added)); // she stays in the list: the count opens when it lands, and the message leads to the bag
       } else {
         flyToBag(from);
-        setBag(data);
+        setBag(added);
         if (!document.getElementById("bag-title")?.offsetParent) setBagOpen(from ? "late" : true); // not over the bag page
       }
       return true;
@@ -511,6 +531,18 @@ function detailOf(slug: string) {
   return found;
 }
 
+/** What one tap puts in the bag (a card's quick add, the try-on's "Add to cart"): the only item of this version, if it's
+ *  in stock; of a lens on a card, the box with no power. No `item`: a choice to make, or none in stock. No `skus`: no
+ *  answer (`error`). */
+export async function itemToAdd(slug: string, variantCode: string, noPower = false) {
+  const { data, error } = await client
+    .GET("/api/v1/store/products/{product_slug}", { params: { path: { product_slug: slug } }, signal: inTime() })
+    .catch(() => ({ data: undefined, error: undefined })); // the answer stopped half way
+  const skus = data && (data.variants.find((v) => v.variant_code === variantCode)?.skus ?? []);
+  const only = noPower ? skus?.find((s) => s.attributes.lens_power === "0") : skus?.length === 1 ? skus[0] : undefined;
+  return { skus, item: only && only.quantity_available > 0 ? only.sku_code : undefined, error };
+}
+
 /** The mockup's line config: change shade or power in the bag (swaps the SKU, keeping power and pack size). */
 function LineConfig({ line, d, update }: { line: CartLine; d: Dictionary["bag"]; update: Commerce["update"] }) {
   const product = use(detailOf(line.product_slug));
@@ -730,8 +762,10 @@ function BagDrawer({
     closeButton.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
+    addEventListener("popstate", onClose); // Back changes the page behind: the bag doesn't stay over it
     return () => {
       document.removeEventListener("keydown", onKey);
+      removeEventListener("popstate", onClose);
       site.inert = false;
       const back = from !== document.body && from?.isConnected ? from : document.getElementById("bag-btn");
       (back as HTMLElement | null)?.focus({ preventScroll: true });

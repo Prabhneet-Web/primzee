@@ -23,8 +23,18 @@ const admin = (request: APIRequestContext) => {
   return { get: send("get"), post: send("post"), put: send("put") };
 };
 
-/** A live frame with one colour in two sizes, only the first in stock; `worn` stands in for both its photos. */
-async function frame(staff: ReturnType<typeof admin>, category: number, slug: string, name: string, worn: string) {
+/** A live frame in these sizes, only the first in stock; `worn` stands in for both its photos. Gives its (first)
+ *  colour's code. */
+async function frame(
+  staff: ReturnType<typeof admin>,
+  category: number,
+  slug: string,
+  name: string,
+  worn: string,
+  widths = [49, 52],
+  stock = 5,
+  colours = ["Black"],
+): Promise<string> {
   const [brand] = await staff.get("brands");
   const details = { frame_shape: "round", glasses_type: "optical" };
   const product = await staff.post("products", {
@@ -36,21 +46,24 @@ async function frame(staff: ReturnType<typeof admin>, category: number, slug: st
     attributes: details,
   });
   const url = `products/${product.id}`;
-  const colour = await staff.post(`${url}/variants`, {
-    variant_code: `${slug}-black`,
-    variant_name: "Black",
-    variant_name_ar: "أسود",
-    media: ["packshot", "model"].map((media_role) => ({ media_role, media_url: worn })),
-  });
+  const media = ["packshot", "model"].map((media_role) => ({ media_role, media_url: worn }));
+  const codes: string[] = [];
+  for (const colour of colours) {
+    const variant = { variant_code: `${slug}-${colour.toLowerCase()}`, variant_name: colour, variant_name_ar: colour };
+    codes.push((await staff.post(`${url}/variants`, { ...variant, media })).variant_code);
+  }
   const size = (width: number) => ({ frame_lens_width: width, frame_bridge: 18, frame_temple: 145 });
   await staff.post(`${url}/items`, {
-    variant_codes: [colour.variant_code],
-    items: [size(49), size(52)],
+    variant_codes: codes,
+    items: widths.map(size),
     price_amount: "450",
   });
   await staff.put(url, { ...product, product_status: "active" });
   const skus: { sku_code: string }[] = await staff.get(`${url}/skus`);
-  await staff.post("inventory/receipts", { lines: [{ code: skus[0].sku_code, quantity: 5 }] });
+  const first = skus.filter((s) => s.sku_code.endsWith(`-${widths[0]}-18-145`));
+  if (stock)
+    await staff.post("inventory/receipts", { lines: first.map((s) => ({ code: s.sku_code, quantity: stock })) });
+  return codes[0];
 }
 
 /** The page as it is once the website has heard of the change: reloaded until `seen`. Seconds, or its one-minute cache
@@ -98,7 +111,11 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     ).json();
     const picture = lenses.image_url || banners.find((b) => b.image_url)!.image_url;
     if (!glasses.image_url) await staff.put(`categories/${glasses.id}`, { ...glasses, image_url: picture });
-    await frame(staff, glasses.id, slug, name, picture);
+    const twoSizes = await frame(staff, glasses.id, slug, name, picture);
+    const oneSize = await frame(staff, glasses.id, `e2e-one-${stamp}`, `E2E One ${stamp}`, picture, [50]);
+    const soldOut = await frame(staff, glasses.id, `e2e-none-${stamp}`, `E2E None ${stamp}`, picture, [50], 0);
+    const colours = ["Black", "Blue"];
+    const black = await frame(staff, glasses.id, `e2e-two-${stamp}`, `E2E Two ${stamp}`, picture, [49, 52], 5, colours);
     await page.goto(`/en/p/${slug}`);
     await expect(page.getByRole("heading", { name: "We're not selling Glasses right now." })).toBeVisible();
 
@@ -135,6 +152,53 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     await expect(saved.first()).toBeVisible();
     expect(await (await page.request.get("/sitemap.xml")).text()).toContain(`/en/p/${slug}`);
 
+    // The try-on's "Add to cart" (what its SDK fires): a frame in one size goes straight in the bag, one that's sold out
+    // says so, and one in two sizes opens its page at the size.
+    const bag = page.getByRole("dialog", { name: /Your bag/ });
+    const addFromTryOn = async (sku: string, lens = "clear") => {
+      await page.evaluate((detail) => dispatchEvent(new CustomEvent("vto:addtocart", { detail })), { sku, lens });
+      await page.waitForTimeout(600); // a tap sooner is the second one of a double tap: it does nothing
+    };
+    await page.waitForFunction(() => document.documentElement.classList.contains("hydrated"));
+    await addFromTryOn(soldOut);
+    await expect(page.getByText(`E2E None ${stamp} · Out of stock`)).toBeVisible();
+    await page.route("**/cart/items", (route) => route.continue()); // else Playwright can't read what was sent
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/cart/items"));
+    await addFromTryOn(oneSize);
+    expect((await sent).postDataJSON()).toMatchObject({ from_tryon: true, items: [{ quantity: 1 }] });
+    await expect(bag.getByText("50-18-145")).toBeVisible();
+    await bag.getByRole("button", { name: /^Remove/ }).click();
+    await expect(bag.getByText("50-18-145")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await addFromTryOn(twoSizes, "brown");
+    await expect(page.getByText(`Choose the size to add ${name} to your bag.`)).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/en/p/${slug}\\?shade=.+&pick=item$`));
+    const first = page.getByRole("button", { name: "49-18-145", exact: true });
+    await expect(first).toBeFocused();
+    // Said once the size is chosen too, and long enough to be read.
+    await first.click();
+    await page
+      .getByRole("button", { name: /^Add to bag/ })
+      .first()
+      .click();
+    const noTint = page.getByText(`${name} added to your bag. The lens colour you tried isn't included.`);
+    await expect(noTint).toBeVisible();
+    await page.waitForTimeout(3800);
+    await expect(noTint).toBeVisible();
+    await bag.getByRole("button", { name: /^Remove/ }).click();
+    await expect(bag.getByText("49-18-145")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    // Found 2026-12-24: the address says Black, the page has been turned to Blue since: Black is added, so its sizes are
+    // asked for, not Blue's.
+    await page.goto(`/en/p/e2e-two-${stamp}?shade=${black}`);
+    const colour = page.getByRole("group", { name: "Frame colour" });
+    await live(colour.getByRole("button", { name: "Blue" }));
+    await colour.getByRole("button", { name: "Blue" }).click();
+    await addFromTryOn(black);
+    await expect(page.getByText(`Choose the size to add E2E Two ${stamp} to your bag.`)).toBeVisible();
+    await expect(colour.getByRole("button", { name: "Black" })).toHaveAttribute("aria-pressed", "true");
+
     // A lens goes in the bag too: what's still sold must stay buyable.
     await page.goto("/en/p/puralenses-velvet-cocoa");
     const power = page.locator("#power:visible");
@@ -157,7 +221,6 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
       .getByRole("button", { name: /^Add to bag/ })
       .first()
       .click();
-    const bag = page.getByRole("dialog", { name: /Your bag/ });
     await expect(bag.getByText("49-18-145")).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Save to wishlist" }).click();

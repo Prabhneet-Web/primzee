@@ -9,11 +9,11 @@ import { preload } from "react-dom";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale, ProductCard as Product, Variant } from "@/lib/api";
 import { attr, highlightsOf, photosOf } from "@/lib/attributes";
-import { client, messageOf } from "@/lib/client";
+import { messageOf } from "@/lib/client";
 import { irisOf, itemOf, pupilsOf } from "@/lib/eyes";
 import { money, t } from "@/lib/format";
 
-import { useCommerce } from "./commerce";
+import { itemToAdd, useCommerce } from "./commerce";
 import { still, travel } from "./open";
 import { useShop } from "./providers";
 import { TryOnButton } from "./TryOn";
@@ -481,17 +481,13 @@ export function ProductCard({
           // Anything else goes straight in when there's one size to buy; with a choice to make, its page opens.
           const button = e.currentTarget;
           setAdding(true);
-          const { data, error } = await client.GET("/api/v1/store/products/{product_slug}", {
-            params: { path: { product_slug: product.product_slug } },
-          });
-          if (!data) {
+          const { skus, item, error } = await itemToAdd(product.product_slug, variant.variant_code, lenses);
+          if (!skus) {
             toast(messageOf(error, d.bag.failed), "error"); // no connection: she stays in the list
             return setAdding(false);
           }
-          const skus = data.variants.find((v) => v.variant_code === variant.variant_code)?.skus ?? [];
-          const pick = lenses ? skus.find((s) => s.attributes.lens_power === "0") : skus.length === 1 && skus[0];
-          if (!pick || pick.quantity_available <= 0) router.push(href);
-          else if (await add([{ sku_code: pick.sku_code, quantity: 1 }], button)) {
+          if (!item) router.push(href);
+          else if (await add([{ sku_code: item, quantity: 1 }], button)) {
             setAdded(true);
             setTimeout(() => setAdded(false), 1700);
             const words = lenses

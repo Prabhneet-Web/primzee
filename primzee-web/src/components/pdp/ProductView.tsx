@@ -4,6 +4,7 @@ import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 
 import { eyes, type Prescription } from "@/components/account/Prescriptions";
 import { useCommerce } from "@/components/commerce";
@@ -74,12 +75,14 @@ export function ProductView({
   const [left, setLeft] = useState("");
   const [saved, setSaved] = useState<Prescription[]>([]);
   const [rxId, setRxId] = useState("");
+  const [asked, setAsked] = useState(pickPower ? initialShade : null); // the shade the try-on's "Add to cart" asked for
   const page = useRef<HTMLElement>(null); // a ref: Next keeps the last product page mounted, hidden
   const passing = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** To what is left to choose: the power, the right eye's first. The ruler gives a nudge, so she sees it slides. */
+  /** To what is left to choose: the power, the right eye's first, or the one that's sold out. The ruler gives a nudge,
+   *  so she sees it slides. */
   const toPower = () => {
     const select = [...page.current!.querySelectorAll<HTMLSelectElement>(".power select")];
-    const empty = select.find((s) => !s.value) ?? select[0];
+    const empty = select.find((s) => !s.value || s.classList.contains("is-sold")) ?? select[0];
     empty?.scrollIntoView({ block: "center", behavior: still() ? "instant" : "smooth" });
     empty?.focus({ preventScroll: true });
     if (still()) return;
@@ -93,8 +96,10 @@ export function ProductView({
       );
   };
   useEffect(() => {
-    if (pickPower) toPower(); // from the try-on: the power is all that's left to choose
-  }, [pickPower]);
+    if (!pickPower) return;
+    toPower(); // from the try-on: the power is all that's left to choose
+    toast(""); // the wait for this page is over
+  }, [pickPower, toast]);
   useEffect(() => {
     viewed(product.product_slug);
     count("product_view", product.product_slug);
@@ -420,7 +425,7 @@ export function ProductView({
                 </span>
               </div>
             )}
-            {pickPower && !chosen.every((s) => s?.quantity_available) && (
+            {asked && !chosen.every((s) => s?.quantity_available) && (
               // From the try-on's "Add to cart": on the page (not a pop-up), so it survives a reload and stays until done.
               <p className="notice" role="status">
                 {t(d.tryOn.choosePower, { shade: variant.variant_name })}
@@ -450,9 +455,14 @@ export function ProductView({
               .join(". ")}
             choose={d.pdp.choosePower}
             onChoose={toPower}
+            onTried={() => {
+              flushSync(() => setAsked(variant.variant_code)); // the line that says why, before going to it
+              toast("");
+              toPower();
+            }}
             added={t(d.bag.added, { name: product.product_name, shade: variant.variant_name })}
             flyFrom=".opt--shade .swatch[aria-pressed=true] i"
-            fromTryOn={pickPower && variant.variant_code === initialShade} // the shade the try-on sent them with
+            fromTryOn={asked === variant.variant_code}
           />
         </div>
       </section>

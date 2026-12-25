@@ -5,10 +5,14 @@ import 'package:get/get.dart';
 
 import 'package:primzee/presentation/bag/model/cart.dart';
 import 'package:primzee/presentation/bag/model/cart_line.dart';
+import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
+import 'package:primzee/presentation/product/model/product.dart';
+import 'package:primzee/presentation/product/model/sku.dart';
 import 'package:primzee/services/api_error.dart';
 import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/widgets/feedback.dart';
 
 /// The bag, kept by the API (a guest's by its token, a shopper's by their account; signing in merges them). Every
@@ -46,6 +50,62 @@ class CartService extends GetxService {
       'from_tryon': fromTryOn,
     }),
   );
+
+  /// The frame last tried on with a lens colour the shop doesn't sell on it: the product page says so once it is added.
+  String? triedTint;
+
+  /// A card's quick add, as the website's: the only item of this colour goes in; of a lens the box with no power (0.00,
+  /// the usual pick for coloured lenses; powers on the product page). A choice to make, or nothing in stock: its page
+  /// opens. The list has no items, so the product's own page answers which.
+  /// [fromTryOn]: the try-on's "Add to cart". A lens's power is then always theirs to choose, the page opens at the
+  /// choice, and sold out says so here. [tinted]: with a lens colour the shop doesn't sell on this frame.
+  Future<void> addOne(Product p, String code, {bool fromTryOn = false, bool tinted = false}) async {
+    triedTint = tinted ? code : null;
+    void open() {
+      if (fromTryOn) rootMessengerKey.currentState?.clearSnackBars(); // "One moment…" is over
+      AppRoutes.openProduct(p.slug, shade: code, pickPower: fromTryOn);
+    }
+
+    if (fromTryOn && p.isLenses) return open();
+    // The try-on has closed: on a slow network nothing else says so. It stays until what comes next replaces it.
+    if (fromTryOn) showToast(t('toast.wait'), persist: true);
+    // From the look-up on, and while the try-on slides away: the page behind has its own Add to bag, in the same place.
+    busy.value = true;
+    final slide = fromTryOn ? Future<void>.delayed(const Duration(milliseconds: 600)) : null;
+    try {
+      final detail = Product.sellable(
+        Map<String, dynamic>.from(await ApiService.to.get('/api/v1/store/products/${p.slug}') as Map),
+      );
+      final version = detail?.variants.where((v) => v.code == code).firstOrNull;
+      final skus = version?.skus ?? const <Sku>[];
+      if (fromTryOn && skus.every((s) => s.available <= 0)) {
+        return showToast('${p.name} · ${t('pdp.outOfStock')}');
+      }
+      final pick = p.isLenses ? skus.where((s) => s.power == '0').firstOrNull : (skus.length == 1 ? skus.first : null);
+      if (pick == null || pick.available <= 0) return open();
+      if (!await add([
+        {'sku_code': pick.code, 'quantity': 1},
+      ], fromTryOn: fromTryOn)) {
+        return;
+      }
+      showToast(
+        p.isLenses
+            ? t('bag.addedPlano', {'name': p.name, 'shade': version!.name})
+            : t(tinted ? 'tryOn.addedNoTint' : 'bag.addedItem', {'name': p.name}),
+        actionLabel: t('bag.title'),
+        onAction: () {
+          Get.until((route) => route.isFirst);
+          MainNavigationController.to.tab.value = MainNavigationController.bag;
+        },
+      );
+    } catch (_) {
+      open(); // offline or gone: its page says why
+    } finally {
+      busy.value = true; // adding it has just ended that
+      await slide;
+      busy.value = false;
+    }
+  }
 
   /// Numbers of boxes tapped but not yet in the bag the API holds. The stepper shows them at once, so quick taps
   /// (+ + +) add up instead of each sending the same "one more"; each line sends its changes one at a time, always

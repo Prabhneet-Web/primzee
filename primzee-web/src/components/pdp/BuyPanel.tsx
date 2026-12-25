@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import { useCommerce, type Reorder } from "@/components/commerce";
 import { useShop } from "@/components/providers";
+import { sayNoTint, usePageProduct } from "@/components/TryOn";
 import { Icon } from "@/components/ui";
 import type { Locale, ProductDetail } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
@@ -48,6 +49,7 @@ export function BuyPanel({
   quantityNote,
   choose,
   onChoose,
+  onTried,
   added,
   flyFrom,
   image,
@@ -61,6 +63,7 @@ export function BuyPanel({
   quantityNote?: string; // what's in one: "10 lenses"
   choose: string; // the button until everything is chosen: "Choose your power"
   onChoose?: () => void; // takes the shopper to what's left to choose; none: it's sold out and there's no other
+  onTried: () => void; // the try-on's "Add to cart" with something left to choose: says what, and goes there
   added: string; // read out: the tick and the bag show it
   flyFrom: string; // selector of the picture that flies to the bag
   image?: string; // for the compare tray (lenses are drawn there) and the phone buy bar
@@ -68,7 +71,7 @@ export function BuyPanel({
   lenses?: components["schemas"]["LensesInputRequest"] | null; // a frame made up with prescription lenses
   lensPrice?: number; // theirs, per pair
 }) {
-  const { wished, toggleWish, compare, toggleCompare } = useShop();
+  const { wished, toggleWish, compare, toggleCompare, toast } = useShop();
   const { add, me, reorderDays, channels, bagOpen } = useCommerce();
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -116,15 +119,27 @@ export function BuyPanel({
   const isWished = wished(variant.variant_code);
   const comparing = compare.some((c) => c.slug === product.product_slug);
 
-  const addToBag = async () => {
+  const addToBag = async (tried = fromTryOn) => {
     setBusy(true);
     const lines = chosen.flatMap((s) =>
       s ? [{ sku_code: s.sku_code, quantity: boxes, ...(lenses ? { lenses } : {}) }] : [],
     );
     // Then one thing after another (globals.css): the tick, her shade on its way to the bag, the bag.
-    if (await add(lines, document.querySelector(flyFrom), reorder ?? undefined, fromTryOn)) setDone(true);
+    if (await add(lines, document.querySelector(flyFrom), reorder ?? undefined, tried)) {
+      setDone(true);
+      if (tried && !lenses) sayNoTint(product, variant.variant_code, d.tryOn.addedNoTint, toast);
+    }
     setBusy(false);
   };
+  // "Add to cart" in a try-on opened from here: what's chosen on this page goes in, or what's missing is asked for.
+  usePageProduct({
+    code: variant.variant_code,
+    add: async () => {
+      if (ready) return addToBag(true);
+      if (variant.skus.some((s) => s.quantity_available > 0)) return onTried();
+      toast(`${product.product_name} · ${d.pdp.outOfStock}`, "error");
+    },
+  });
   const answer = done && ready;
   /** The same button here and in the phone bar. */
   const buy = (words: string) => (

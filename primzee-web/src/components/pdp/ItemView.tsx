@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { still } from "@/components/open";
 import { Swatches, Price } from "@/components/ProductCard";
@@ -58,9 +59,17 @@ function axesOf(product: ProductDetail, skus: Sku[], d: PdpStrings["pdp"]): Axis
 /** `story`: its details and folds, beside the measurements. */
 type Props = PdpProps & { story: ReactNode };
 
+/** Reads ?shade= and ?pick= (from the try-on's "Add to cart": there's still a choice to make). */
 export function ItemViewFromUrl(props: Props) {
-  const shade = useSearchParams().get("shade");
-  return <ItemView key={shade} {...props} initialVersion={shade} />;
+  const params = useSearchParams();
+  return (
+    <ItemView
+      key={params.toString()} // a new link to this page (e.g. from the try-on) starts from its colour
+      {...props}
+      initialVersion={params.get("shade")}
+      pickItem={params.has("pick")}
+    />
+  );
 }
 
 const WIDE = 74; // how much of the stage's width a frame or a strip takes, in %
@@ -96,9 +105,14 @@ function wornAt(url: string, glasses: boolean) {
 
 /** Glasses, lashes and any category that isn't lenses: photos, the version (a frame's colour), then what its items
  *  differ by. Only a lone choice is made for the shopper. */
-export function ItemView({ initialVersion = null, story, ...props }: Props & { initialVersion?: string | null }) {
+export function ItemView({
+  initialVersion = null,
+  pickItem = false,
+  story,
+  ...props
+}: Props & { initialVersion?: string | null; pickItem?: boolean }) {
   const { lang, d, product } = props;
-  const { viewed } = useShop();
+  const { toast, viewed } = useShop();
   const [selected, setSelected] = useState(() =>
     Math.max(
       0,
@@ -107,7 +121,18 @@ export function ItemView({ initialVersion = null, story, ...props }: Props & { i
   );
   const [shot, setShot] = useState(0);
   const [picks, setPicks] = useState<Record<string, string>>({});
+  const [asked, setAsked] = useState(pickItem ? initialVersion : null); // the version the try-on's "Add to cart" asked for
   const info = useRef<HTMLDivElement>(null); // a ref: Next keeps the last product page mounted, hidden
+  const goTo = (choice: string) => {
+    const first = info.current?.querySelector(choice)?.querySelector<HTMLElement>("button, input:not(:disabled)");
+    first?.scrollIntoView({ block: "center", behavior: still() ? "instant" : "smooth" });
+    first?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (!pickItem) return;
+    goTo("[data-axis]"); // from the try-on: the first choice to make
+    toast(""); // the wait for this page is over
+  }, [pickItem, toast]);
   const glasses = product.product_kind === "glasses";
   const lens = useLenses(product.product_slug, glasses, d.glasses);
   useEffect(() => {
@@ -213,6 +238,7 @@ export function ItemView({ initialVersion = null, story, ...props }: Props & { i
   const matches = (sku: Sku, but?: Axis) =>
     axes.every((a) => a === but || !picked(a) || valueOf(sku, a.code) === picked(a));
   const missing = axes.find((a) => !picked(a));
+  const missingName = (lang === "ar" ? missing?.name : missing?.name.toLowerCase()) ?? "";
   const chosen = missing ? undefined : skus.find((s) => matches(s));
   const choose = (axis: Axis, value: string) =>
     setPicks(
@@ -322,6 +348,12 @@ export function ItemView({ initialVersion = null, story, ...props }: Props & { i
             const option = axis.options.find((o) => o.value === picked(axis));
             return (
               <div className="opt opt--line" key={axis.code}>
+                {asked === variant.variant_code && axis === missing && (
+                  // On the page, not a pop-up, so it survives a reload and stays until done.
+                  <p className="notice" role="status">
+                    {t(d.tryOn.chooseOption, { option: missingName, name: product.product_name })}
+                  </p>
+                )}
                 <span className="opt__label">{axis.name}</span>
                 <div className="chips picks" role="group" aria-label={axis.name} data-axis={axis.code}>
                   {axis.options.map((o) => {
@@ -362,22 +394,23 @@ export function ItemView({ initialVersion = null, story, ...props }: Props & { i
             quantityLabel={d.pdp.quantity}
             choose={
               missing
-                ? t(d.pdp.chooseOption, { name: lang === "ar" ? missing.name : missing.name.toLowerCase() })
+                ? t(d.pdp.chooseOption, { name: missingName })
                 : lens.missing && chosen?.quantity_available
                   ? lens.missing
                   : d.pdp.outOfStock
             }
-            onChoose={
-              left
-                ? () => {
-                    const first = info.current
-                      ?.querySelector(left)
-                      ?.querySelector<HTMLElement>("button, input:not(:disabled)");
-                    first?.scrollIntoView({ block: "center", behavior: still() ? "instant" : "smooth" });
-                    first?.focus({ preventScroll: true });
-                  }
-                : undefined
-            }
+            onChoose={left ? () => goTo(left) : undefined}
+            onTried={() => {
+              flushSync(() => setAsked(variant.variant_code)); // the line that says why, before going to it
+              if (missing) toast("");
+              else
+                toast(
+                  chosen?.quantity_available ? lens.missing : `${product.product_name} · ${d.pdp.outOfStock}`,
+                  "error",
+                );
+              if (left) goTo(left);
+            }}
+            fromTryOn={asked === variant.variant_code}
             added={t(d.bag.addedItem, { name: product.product_name })}
             flyFrom={shot === 1 && worn && glasses ? ".wear__own img" : `.stage__slide:nth-child(${shot + 1}) img`}
             image={photos[0]?.media_url}

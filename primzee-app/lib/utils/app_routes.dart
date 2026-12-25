@@ -93,7 +93,7 @@ abstract final class AppRoutes {
 
   static var _opened = 0;
 
-  /// [pickPower]: from the try-on's "Add to cart": the page opens at the power, the only choice left.
+  /// [pickPower]: from the try-on's "Add to cart": the page opens at the choice left (a power, a size).
   static Future<void>? openProduct(String slug, {String? shade, bool pickPower = false}) => Get.toNamed(
     product,
     arguments: (slug: slug, shade: shade, tag: 'p${_opened++}', pickPower: pickPower),

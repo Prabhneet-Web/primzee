@@ -40,6 +40,10 @@ export const cartToken = {
   },
 };
 
+/** For what a shopper waits on to add to the bag: a connection that hangs counts as none after 15 s, so they are told and
+ *  can try again. */
+export const inTime = (ms = 15_000) => AbortSignal.timeout(ms);
+
 const REF_KEY = "primzee-ref";
 
 /** A friend's referral code from a shared link (?ref=CODE), kept in this browser until checkout applies it. */
@@ -113,6 +117,14 @@ function refreshSession(): Promise<boolean> {
 // A pristine copy of each request, taken before fetch consumes its body, so a 401 can be replayed once.
 const replays = new WeakMap<Request, Request>();
 
+function noConnection() {
+  const ar = document.documentElement.lang === "ar";
+  const message = ar
+    ? "لا يوجد اتصال بالإنترنت. تحقّقي منه وحاولي مرة أخرى."
+    : "No connection. Check your internet and try again.";
+  return Response.json({ error: { code: "network", message } }, { status: 503 });
+}
+
 const session: Middleware = {
   onRequest({ request }) {
     const token = cartToken.get();
@@ -127,19 +139,16 @@ const session: Middleware = {
     if (token) cartToken.set(token);
     // Access tokens live 15 minutes: refresh once, then replay the request.
     const copy = replays.get(request);
-    if (response.status === 401 && copy && !request.url.includes("/auth/") && hasSession() && (await refreshSession()))
-      return fetch(copy);
-    return response;
+    if (response.status !== 401 || !copy || request.url.includes("/auth/") || !hasSession()) return response;
+    // A request's time limit (inTime) counts for this wait too. The renewal itself goes on: stopped half way and sent
+    // again, it would look like a stolen token.
+    const late = new Promise<false>((stop) => request.signal.addEventListener("abort", () => stop(false)));
+    if (await Promise.race([refreshSession(), late])) return fetch(copy).catch(noConnection);
+    return request.signal.aborted ? noConnection() : response;
   },
   // No connection (a phone losing signal for a moment): an error reply like any other, so every caller shows a
   // message and frees its button instead of the fetch throwing past it.
-  onError() {
-    const ar = document.documentElement.lang === "ar";
-    const message = ar
-      ? "لا يوجد اتصال بالإنترنت. تحقّقي منه وحاولي مرة أخرى."
-      : "No connection. Check your internet and try again.";
-    return Response.json({ error: { code: "network", message } }, { status: 503 });
-  },
+  onError: () => noConnection(),
 };
 
 export const client = createClient<paths>({ baseUrl: API, credentials: "include" });

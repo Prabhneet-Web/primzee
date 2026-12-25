@@ -5,12 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
+import 'package:primzee/services/cart_service.dart';
+import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/widgets/band_tabs.dart';
 import 'package:primzee/widgets/bestsellers.dart';
+import 'package:primzee/widgets/feedback.dart';
 import 'package:primzee/widgets/lens_art.dart';
 import 'package:primzee/widgets/looks_row.dart';
 import 'package:primzee/widgets/net_image.dart';
@@ -18,6 +22,56 @@ import 'package:primzee/widgets/product_card.dart';
 import 'package:primzee/widgets/rich_words.dart';
 
 import 'harness.dart';
+
+/// Stands in for the phone's WebView: all of it is the try-on's "Add to cart".
+class FakeWeb extends WebViewPlatform {
+  @override
+  createPlatformWebViewController(params) => FakeWebController(params);
+  @override
+  createPlatformNavigationDelegate(params) => FakeDelegate(params);
+  @override
+  createPlatformWebViewWidget(params) => FakeWidget(params);
+}
+
+late void Function(JavaScriptMessage) fromTryOn;
+late void Function(String) loaded; // else its loader turns for ever
+
+class FakeWebController extends PlatformWebViewController {
+  FakeWebController(super.params) : super.implementation();
+  @override
+  Future<void> addJavaScriptChannel(params) async => fromTryOn = params.onMessageReceived;
+  @override
+  Future<void> setPlatformNavigationDelegate(handler) async {}
+  @override
+  Future<void> setBackgroundColor(color) async {}
+  @override
+  Future<void> setJavaScriptMode(mode) async {}
+  @override
+  Future<void> setOnPlatformPermissionRequest(onRequest) async {}
+  @override
+  Future<void> loadRequest(params) async => loaded('');
+}
+
+class FakeDelegate extends PlatformNavigationDelegate {
+  FakeDelegate(super.params) : super.implementation();
+  @override
+  Future<void> setOnNavigationRequest(callback) async {}
+  @override
+  Future<void> setOnPageFinished(callback) async => loaded = callback;
+  @override
+  Future<void> setOnWebResourceError(callback) async {}
+}
+
+class FakeWidget extends PlatformWebViewWidget {
+  FakeWidget(super.params) : super.implementation();
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    child: const SizedBox.expand(),
+    onTap: () =>
+        fromTryOn(const JavaScriptMessage(message: '{"type":"vto:addToCart","sku":"doha-round-1","lens":"clear"}')),
+  );
+}
 
 /// Phase 3: the shop, home and cards once the shop sells more than Lenses, and Lenses alone as they always were.
 void main() {
@@ -322,6 +376,108 @@ void main() {
     expect(added(), ['LENS-0', 'DOHA-52']);
     await add('Add PRIMZEE Luna Cat to bag');
     expect(added(), hasLength(2));
+    expect(Get.currentRoute, AppRoutes.product);
+  });
+
+  testWidgets('The try-on\'s Add to cart: one frame size goes in, two open at the size, a lens at its power', (
+    tester,
+  ) async {
+    final all = routes();
+    final seen = await start(tester, all);
+    Iterable<http.Request> added() => seen.where((r) => r.url.path == '/api/v1/store/cart/items');
+    Future<void> tried(String slug, {bool tinted = false}) async {
+      final product = ShopService.to.products.firstWhere((p) => p.slug == slug);
+      CartService.to.addOne(product, '$slug-1', fromTryOn: true, tinted: tinted);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 600)); // the try-on has slid away
+    }
+
+    await tried('doha-round');
+    expect(added(), hasLength(1));
+    expect(jsonDecode(added().single.body), containsPair('from_tryon', true));
+    expect(find.text('Doha Round added to your bag'), findsOneWidget);
+    expect(Get.currentRoute, isNot(AppRoutes.product));
+
+    await tried('doha-round', tinted: true);
+    expect(find.textContaining('The lens colour you tried isn\'t included.'), findsOneWidget);
+
+    await tried('luna-cat');
+    expect(added(), hasLength(2)); // not this one
+    expect(Get.currentRoute, AppRoutes.product);
+    expect(find.text('Choose the size to add Luna Cat to your bag.'), findsOneWidget);
+    expect(CartService.to.triedTint, isNull);
+    await tried('luna-cat', tinted: true);
+    expect(CartService.to.triedTint, 'luna-cat-1'); // its page says so once the size is in the bag
+
+    await tried('silver-mist');
+    expect(added(), hasLength(2));
+    expect(find.text('Choose your power to add Silver Gray to your bag.'), findsOneWidget);
+
+    all['/api/v1/store/products/doha-round'] = product('doha-round', 'glasses', [
+      {...one.single, 'quantity_available': 0},
+    ], true);
+    await tried('doha-round');
+    expect(added(), hasLength(2));
+    expect(find.text('Doha Round · Out of stock'), findsOneWidget);
+  });
+
+  // Found 2026-12-24: sliding away, the try-on takes no taps, so a double tap's second one fell on "Add to bag" behind it.
+  testWidgets('The try-on over a product page: a double tap adds one, and closing it twice stays on the page', (
+    tester,
+  ) async {
+    WebViewPlatform.instance = FakeWeb();
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final seen = await start(tester, routes());
+    Iterable<http.Request> added() => seen.where((r) => r.url.path == '/api/v1/store/cart/items');
+    AppRoutes.openProduct('doha-round', shade: 'doha-round-1');
+    await tester.pumpAndSettle();
+    final button = tester.getCenter(find.text('ADD TO BAG'));
+
+    // On the try-on still, and at both ends of its slide.
+    for (final (n, gap) in [200, 400, 640].indexed) {
+      Get.toNamed(AppRoutes.tryOn, arguments: 'doha-round-1');
+      await tester.pumpAndSettle();
+      await tester.tapAt(button);
+      for (var i = 0; i < gap; i += 20) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.tapAt(button);
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pumpAndSettle();
+      expect(added(), hasLength(n + 1), reason: '$gap ms');
+      expect(Get.currentRoute, AppRoutes.product);
+      // The note with a button goes by itself too.
+      expect(find.text('Doha Round added to your bag'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Doha Round added to your bag'), findsNothing);
+    }
+    // From then on its own Add to bag works. With a screen reader the note stays: its button has to be found first.
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      accessibleNavigation: true,
+    );
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.tapAt(button);
+    await tester.pumpAndSettle();
+    expect(added(), hasLength(4));
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Doha Round added to your bag'), findsOneWidget);
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    rootMessengerKey.currentState!.clearSnackBars();
+    await tester.pumpAndSettle();
+
+    Get.toNamed(AppRoutes.tryOn, arguments: 'doha-round-1');
+    await tester.pumpAndSettle();
+    await tester.tapAt(button);
+    await tester.pump(const Duration(milliseconds: 200));
+    fromTryOn(const JavaScriptMessage(message: '{"type":"vto:close"}'));
+    fromTryOn(const JavaScriptMessage(message: '{"type":"vto:close"}'));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    expect(added(), hasLength(5));
     expect(Get.currentRoute, AppRoutes.product);
   });
 

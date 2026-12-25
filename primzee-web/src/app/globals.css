@@ -383,6 +383,7 @@ body.hdr-hidden .pdp__info,body.hdr-hidden .summary{top:24px}
 .overlay.open{opacity:1;visibility:visible}
 .drawer{position:fixed;top:0;inset-inline-end:0;bottom:0;z-index:71;width:min(470px,100%);background:var(--bg-2);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;transform:translateX(calc(100% * var(--dir)));visibility:hidden;transition:transform .6s var(--ease-out),visibility .6s}
 .drawer.open{transform:none;visibility:visible;box-shadow:-30px 0 80px rgba(0,0,0,.6);transition:transform .6s var(--ease-out)} /* visible at once: it takes the focus */
+.drawer.open .iconbtn{visibility:visible} /* with reduced motion too, where every change takes a moment (.01ms) and Close was still hidden */
 .drawer__head{display:flex;justify-content:space-between;align-items:center;padding:20px 24px;border-bottom:1px solid var(--line)}
 .drawer__head h2{font-size:32px;letter-spacing:-.03em}
 .drawer__head h2 span{font:400 15px var(--sans);letter-spacing:0}
@@ -1761,6 +1762,9 @@ html:not(.js) .intro,.intro-seen .intro{display:none}
 .toast__act{flex:none;margin-inline-start:4px;padding:0 10px;font-weight:700;text-underline-offset:4px}
 body:has(.drawer.open) .toast{top:calc(var(--header) + 12px);bottom:auto;transform:translate(-50%,-12px)}
 .toast.show,body:has(.drawer.open) .toast.show{transform:translate(-50%,0)}
+.toast.is-wait::after{content:"";position:absolute;inset:auto 18px 8px;height:3px;border-radius:2px;background:currentColor;transform:scaleX(.9);transform-origin:left;animation:stroke 1.6s var(--open)} /* "One moment…": as the button's */
+[dir=rtl] .toast.is-wait::after{transform-origin:right}
+@keyframes stroke{from{transform:scaleX(0)}}
 
 /* Arabic's letters hang lower: room for them, or a clipped name loses its dots */
 :lang(ar) .card__title{line-height:1.45;padding-bottom:6px;margin-bottom:-3px}
@@ -2508,7 +2512,7 @@ body:has(>.travel) .stage__view img{visibility:hidden} /* one pair of glasses at
 @media (hover:hover){.pdp__lone:hover .i{translate:0 3px}}
 .pdp .opt--line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
 .opt--line .opt__label{margin:0}
-.opt--line>:is(.note,.more){flex-basis:100%;margin:0}
+.opt--line>:is(.note,.more,.notice){flex-basis:100%;margin:0}
 /* A frame with lenses: quiet rows, the name and its price on one line */
 .lenspick .opt__value{font:600 15px/1.4 var(--sans)}
 .lenspick__step{margin:32px 0 0;animation:unfold .4s var(--open)}

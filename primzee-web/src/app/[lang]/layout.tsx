@@ -71,8 +71,12 @@ export async function generateMetadata(): Promise<Metadata> {
 // motion). It's skipped when its pictures aren't there 0.4s after it's first seen (PLAY in Splash.tsx starts it). A click, a
 // key or a scroll ends it; a click and not its press, or it would also open what's underneath.
 // Failsafe: if the app hasn't hydrated within 3s (blocked or failed JS), drop .js so every reveal shows.
+// In those 3s a tap on a Try on that doesn't work yet is kept for it (TryOnLink says when it does); after them it follows
+// its link. Caught on the way down: React stops a click on a part it hasn't taken over yet, but not the link itself.
 const PRE_PAINT = `(function(d){var h=d.documentElement;h.classList.add('js');
-setTimeout(function(){if(!h.classList.contains('hydrated'))h.classList.remove('js')},3000);
+var early=true;
+d.addEventListener('click',function(e){var a=early&&e.target.closest('[data-try-on=""]');if(a){e.preventDefault();e.stopPropagation();window.tryOnTap=a}},true);
+setTimeout(function(){early=false;if(!h.classList.contains('hydrated'))h.classList.remove('js');if(window.tryOnTap)location=window.tryOnTap.href},3000);
 try{if(sessionStorage.getItem('primzee-intro')||matchMedia('(prefers-reduced-motion: reduce)').matches)throw 0;sessionStorage.setItem('primzee-intro','1');
 h.classList.add('intro-on');requestAnimationFrame(function(){setTimeout(function(){if(!h.classList.contains('intro-go'))h.classList.add('intro-out')},400)});
 ['click','keydown','wheel','touchmove'].forEach(function(e){addEventListener(e,function(){h.classList.add('intro-out')},{once:true,passive:true})})
@@ -160,7 +164,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
               />
             </div>
             <CookieBanner d={d.cookies} privacy={{ label: d.account.privacyLink, href: `/${lang}/privacy#cookies` }} />
-            <TryOn lang={lang} clientCode={config.vto.client_code} d={d.tryOn} />
+            <TryOn lang={lang} clientCode={config.vto.client_code} d={d} />
             <Visit />
           </CommerceProvider>
         </ShopProvider>
