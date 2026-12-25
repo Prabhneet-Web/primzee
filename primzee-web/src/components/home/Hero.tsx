@@ -2,6 +2,7 @@
 
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
 
@@ -49,6 +50,7 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const resting = useRef(0);
   const steps = turnOf(acts);
+  const router = useRouter();
 
   const ask = useCallback((id: string) => setPics((all) => (all.includes(id) ? all : [...all, id])), []);
 
@@ -99,21 +101,22 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
   };
   const look = (i: number, worn: boolean): Place => ((worn ? undefined : looks[i].eye) ?? looks[i].face)!;
 
-  /** By hand: the play stops for good, the ring answers at once, and the one after it starts to load. */
+  /** By hand: the play stops for good, the ring answers at once, and the one after it starts to load. Answers as show. */
   const pick = async (i: number) => {
     setPlaying(false);
     setPicked(i);
     const done = await show(i);
     if (done === false) setPicked(shown.current.i);
-    if (!done) return;
+    if (!done) return done;
     setSaid(`${looks[i].name}, ${looks[i].price}`);
     ask(picOf((i + 1) % looks.length, false));
+    return true;
   };
   /** Back to the category on show while another is still coming: that one doesn't come any more. */
-  const pickAct = (act: number) => {
+  const pickAct = async (act: number) => {
     const { i } = shown.current;
     const to = looks[i].act === act ? i : looks.findIndex((l) => l.act === act);
-    if (to !== i || picked !== i) void pick(to);
+    if (to !== i || picked !== i) return pick(to);
   };
 
   // Left alone it plays one turn, about 13 seconds, and rests on the first shade. The line over the category is the
@@ -342,10 +345,10 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
               key={a.slug}
               href={a.shop.href}
               data-on={k === it.act || undefined}
-              onClick={(e) => {
+              onClick={async (e) => {
                 if (k === it.act || !matchMedia("(hover:none)").matches) return;
                 e.preventDefault();
-                pickAct(k);
+                if ((await pickAct(k)) === false) router.push(a.shop.href); // no picture to show: the tap still goes there
               }}
               onPointerEnter={(e) => {
                 if (e.pointerType === "mouse") resting.current = window.setTimeout(pickAct, 120, k);
