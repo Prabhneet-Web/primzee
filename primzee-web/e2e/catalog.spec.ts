@@ -416,20 +416,23 @@ test("try-on: with one eye's power still to choose, its Add to cart keeps the re
 
 test("try-on: a bag that never answers says so, and the same thing can be added again", async ({ page }) => {
   await tryOnHere(page);
-  await page.addInitScript(() => {
-    const timeout = AbortSignal.timeout.bind(AbortSignal);
-    AbortSignal.timeout = (ms) => timeout(ms / 10); // not 15 s here
-  });
   await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
   const power = page.locator("#power:visible");
   await live(power);
   await power.selectOption("-2");
+  const timeout = await page.evaluateHandle(() => AbortSignal.timeout);
+  await page.evaluate((whole) => {
+    AbortSignal.timeout = (ms) => whole.call(AbortSignal, ms / 10); // not 15 s here
+  }, timeout);
   const addFromTryOn = () =>
     page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } })));
   await page.route("**/cart/items", () => {}); // no answer
   await addFromTryOn();
   await expect(page.getByText("No connection. Check your internet and try again.")).toBeVisible();
   await page.unroute("**/cart/items");
+  await page.evaluate((whole) => {
+    AbortSignal.timeout = whole; // a slow machine's answers have their time again
+  }, timeout);
   await addFromTryOn();
   await expect(page.getByRole("dialog", { name: "Your bag (1)" })).toBeVisible();
 
