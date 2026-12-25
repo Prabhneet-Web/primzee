@@ -116,8 +116,9 @@ export function TryOn({
     const onReady = () => count("tryon_open"); // it opened on a device that can run it (not just a click)
     addEventListener("vto:addtocart", onAdd);
     addEventListener("vto:ready", onReady);
-    // mousedown takes the focus, or opens a list; a finger's mouseover picks a card's shade.
-    const taps = ["mouseover", "mousedown", "click"];
+    // mousedown takes the focus, or opens a list; a finger's mouseover picks a card's shade (in Safari a mouse does it
+    // by leaving what it was over: React reads both as entering the shade).
+    const taps = ["mouseout", "mouseover", "mousedown", "click"];
     taps.forEach((type) => addEventListener(type, onTap, true));
     return () => {
       removeEventListener("vto:addtocart", onAdd);

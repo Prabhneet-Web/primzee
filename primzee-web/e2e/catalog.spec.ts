@@ -202,6 +202,17 @@ test("shop card: pointing at a shade picks it", async ({ page }) => {
   await expect(card.locator(".card__meta")).toContainText((await second.getAttribute("aria-label"))!);
   await page.mouse.move(0, 0); // away from the card: the shade stays picked
   await expect(second).toHaveAttribute("aria-pressed", "true");
+
+  // Found 2026-12-25: after a double click on the try-on's Add to cart the mouse is over a card. Safari tells of it as
+  // the mouse leaving the page for the shade, and that picked the shade.
+  await page.evaluate(() => {
+    dispatchEvent(new CustomEvent("vto:addtocart"));
+    const shade = [...document.querySelectorAll("#shopgrid .swatch:not([aria-pressed=true])")].find((el) =>
+      el.checkVisibility(),
+    );
+    document.body.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: shade }));
+  });
+  await expect(second).toHaveAttribute("aria-pressed", "true");
 });
 
 // Owner, 12 Dec 2026: the portraits loaded a little slowly. Entering a card fetches its shades' portraits ahead.
