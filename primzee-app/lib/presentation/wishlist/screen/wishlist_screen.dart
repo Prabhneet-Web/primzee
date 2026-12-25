@@ -35,7 +35,7 @@ class WishlistScreen extends StatelessWidget {
       title: t('wishlist.title'),
       note: () {
         final n = shades().length;
-        return n == 0 ? '' : (n == 1 ? t('common.style') : t('common.styles', {'n': n}));
+        return n == 0 ? '' : plural('common.styles', n);
       },
       bottom: const SafeArea(child: CompareTray()),
       body: () {

@@ -26,6 +26,7 @@ const FRAMES: Record<string, string> = {
 };
 // Lash lengths from the inner corner to the outer one.
 const LASHES: Record<string, string> = {
+  natural: "345555543",
   classic: "456777765",
   wispy: "475859685",
   cat_eye: "234567899",
@@ -58,7 +59,7 @@ const CURLS: Record<string, string> = {
 export function OptionPic({ of, option: o }: { of: string; option: Filter["options"][number] }) {
   if (o.image_url) return <Image src={o.image_url} alt="" width={144} height={144} sizes="72px" />;
   if (o.color_hex) return <i className="iris" style={{ "--c": o.color_hex } as CSSProperties} />;
-  return <ShapeIcon of={of} code={o.value} />;
+  return ShapeIcon({ of, code: o.value }) ?? <b aria-hidden="true">{o.value_label[0]}</b>;
 }
 
 /** A line drawing of a frame shape, lash style or curl, beside its name. A choice staff add later has just its name. */
@@ -97,47 +98,6 @@ export function ShapeIcon({ of, code }: { of: string; code: string }) {
           })}
         </>
       )}
-    </svg>
-  );
-}
-
-/** Where each letter of the size table is measured: A lens width, B bridge, C temple, D lens height, E total width. */
-export function FrameDrawing({ letters }: { letters: string[] }) {
-  const mark = (letter: string, d: string, x: number, y: number) =>
-    letters.includes(letter) && (
-      <g>
-        <path d={d} className="measure" />
-        <text x={x} y={y}>
-          {letter}
-        </text>
-      </g>
-    );
-  return (
-    <svg className="framedraw" viewBox="0 0 340 130" {...LINE}>
-      <path d="M36 44h64q10 0 10 10v22q0 22-22 22H50q-22 0-22-22V52q0-8 8-8Z" />
-      <path d="M214 44h-64q-10 0-10 10v22q0 22 22 22h38q22 0 22-22V52q0-8-8-8Z" />
-      <path d="M110 60q15-10 30 0M28 52l-6 2M222 52l8 0 78 6q16 2 18 22" />
-      {mark("A", "M28 112h82M28 108v8M110 108v8", 69, 126)}
-      {mark("B", "M110 112h30M140 108v8", 125, 126)}
-      {mark("D", "M162 48v46M158 48h8M158 94h8", 174, 75)}
-      {mark("E", "M22 24h208M22 20v8M230 20v8", 126, 18)}
-      {mark("C", "M234 38l76 6M234 34v8M310 40v8", 274, 34)}
-    </svg>
-  );
-}
-
-/** Lash lengths across the lid, drawn from the three staff measure (mm). */
-export function LengthMap({ lengths: [inner, centre, outer] }: { lengths: [number, number, number] }) {
-  return (
-    <svg className="lashmap" viewBox="0 0 300 110" {...LINE}>
-      <path d="M20 84q130 34 260 0" />
-      {Array.from({ length: 27 }, (_, i) => {
-        const u = i / 13 - 1; // -1 at the inner corner, 1 at the outer
-        const mm = u < 0 ? centre + (inner - centre) * u * u : centre + (outer - centre) * u * u;
-        const x = 150 + 130 * u,
-          y = 84 + 17 * (1 - u * u);
-        return <path key={i} d={`M${x} ${y}q${6 * u} ${-mm * 3} ${22 * u} ${-mm * 5}`} />;
-      })}
     </svg>
   );
 }

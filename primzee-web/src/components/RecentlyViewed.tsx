@@ -35,7 +35,7 @@ export function RecentlyViewed({ d, exclude = "" }: { d: CardStrings & Pick<Dict
   const products = loaded.key === key ? loaded.products : [];
   if (!products.length) return null;
   return (
-    <section className="section" aria-labelledby="recent-t">
+    <section className="section recent" aria-labelledby="recent-t">
       <div className="wrap">
         <div className="shead">
           <div>
@@ -48,7 +48,7 @@ export function RecentlyViewed({ d, exclude = "" }: { d: CardStrings & Pick<Dict
             {d.recent.clear}
           </button>
         </div>
-        <div className="grid">
+        <div className="grid grid--four">
           <ProductGrid products={products} d={d} />
         </div>
       </div>

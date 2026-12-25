@@ -63,9 +63,9 @@ class CheckoutCodes extends StatelessWidget {
           controller.giftInput,
           AuthService.to.signedIn ? t('checkout.giftCardToWallet') : t('checkout.giftCard'),
           controller.applyGift,
-          controller.giftError.value.isNotEmpty ? controller.giftError.value : q.giftCardError,
+          controller.giftError.value,
         ),
-        if (controller.giftCode.value.isNotEmpty && q.giftCardError.isEmpty)
+        if (controller.giftCode.value.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(

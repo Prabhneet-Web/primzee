@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from django.db.models import Count
 from django.utils import timezone
+from django.utils.translation import get_language
 
 from administration import store_settings
 from administration.store_settings import WEEKDAYS
@@ -69,6 +70,16 @@ def arrives_by(
     if method is None or is_pickup(method):
         return None
     return _working_days(placed.astimezone(DOHA).date(), making_days + method.estimated_days_max)
+
+
+def one_doha(city: str) -> str:
+    """Doha is kept one way, whichever language she shops in: staff group and filter orders by the city's spelling."""
+    return "Doha" if city.strip() == "الدوحة" else city
+
+
+def shown_city(city: str) -> str:
+    """And shown back in the page's language, as she typed it."""
+    return "الدوحة" if city == "Doha" and get_language() == "ar" else city
 
 
 def same_day_reaches(city: str) -> bool:

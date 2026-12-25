@@ -3,17 +3,17 @@ import 'package:get/get.dart';
 
 import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
 import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_radius.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/eyebrow.dart';
-import 'package:primzee/widgets/iris_dot.dart';
 import 'package:primzee/widgets/net_image.dart';
 import 'package:primzee/widgets/rich_words.dart';
 
 /// About PRIMZEE, short, as the website's: the title and line, the photo staff chose, the philosophy, the quote,
-/// and why the lenses look the way they do.
+/// and how the shop looks after its shoppers.
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
@@ -52,7 +52,7 @@ class AboutScreen extends StatelessWidget {
           const SizedBox(height: 10),
           Text(t('about.p2'), style: context.text.bodyLarge.copyWith(color: c.textSecondary)),
           const SizedBox(height: 28),
-          Text(
+          RichWords(
             t('about.quote'),
             style: context.text.headlineMedium.copyWith(
               fontStyle: FontStyle.italic,
@@ -63,18 +63,18 @@ class AboutScreen extends StatelessWidget {
           const SizedBox(height: 6),
           Text(caps(t('about.signature')), style: context.text.labelMedium.copyWith(color: c.muted)),
           const SizedBox(height: 28),
-          for (final (title, text, hex) in [
-            (t('about.craft1'), t('about.craft1Text'), '#628eac'),
-            (t('about.craft2'), t('about.craft2Text'), '#b99a62'),
-            (t('about.craft3'), t('about.craft3Text'), '#6d865f'),
+          for (final (title, text, icon) in [
+            (t('about.craft1'), t('about.craft1Text'), AppIcons.camera),
+            (t('about.craft2'), t('about.craft2Text'), AppIcons.check),
+            (t('about.craft3'), t('about.craft3Text'), AppIcons.shieldCheck),
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: 20),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 14,
+                spacing: 16,
                 children: [
-                  IrisDot(hex, size: 36),
+                  Icon(icon, size: 24, color: c.accent),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

@@ -105,17 +105,24 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
             <>
               <h4 className="panel__sub">{a.pointsComing}</h4>
               <ul className="ledger">
-                {r.pending.map((p) => (
-                  <li key={p.order_number}>
-                    <span>
-                      <b>{t(a.pointsComingRow, { points: n(p.points), order: p.order_number })}</b>
-                      <small className="muted">
-                        {p.on ? t(a.pointsComingOn, { date: day(p.on) }) : a.pointsComingReturn}
-                      </small>
-                    </span>
-                    <span className="price">+{n(p.points)}</span>
-                  </li>
-                ))}
+                {r.pending.map((p) => {
+                  const [before, after] = t(a.pointsComingRow, { points: n(p.points) }).split("{order}");
+                  return (
+                    <li key={p.order_number}>
+                      <span>
+                        <b>
+                          {before}
+                          <span className="nowrap">{p.order_number}</span>
+                          {after}
+                        </b>
+                        <small className="muted">
+                          {p.on ? t(a.pointsComingOn, { date: day(p.on) }) : a.pointsComingReturn}
+                        </small>
+                      </span>
+                      <span className="price">+{n(p.points)}</span>
+                    </li>
+                  );
+                })}
               </ul>
             </>
           )}
@@ -168,9 +175,9 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
               <li key={i}>
                 <span>
                   <b>{a.pointsTypes[h.entry_type as keyof typeof a.pointsTypes] ?? h.entry_type}</b>
-                  <small className="muted">
-                    {date(h.created_at)}
-                    {h.note ? ` · ${h.note}` : ""}
+                  <small className="muted dots">
+                    <span>{date(h.created_at)}</span>
+                    {h.note && <span>{h.note}</span>}
                   </small>
                 </span>
                 <span className={`price${h.points < 0 ? " is-minus" : ""}`}>

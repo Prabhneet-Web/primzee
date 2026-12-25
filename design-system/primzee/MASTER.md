@@ -62,6 +62,14 @@ Components read tokens only. Never put raw hex in a component.
 
 **Spacing rule (owner, 2026-11-22):** the mockup's 90–170px section padding read as empty. Two sections now sit about 100–160px apart, not 230–316px. Don't add section padding over 80px or headings over 56px. The hero keeps its own rules (Home hero, below).
 
+**A product is always whole (owner, 2026-12-25: "The glasses are cutting"):** a frame, a lash or the eye wearing a lens is never cut by a photo's edge or curve, and nothing lies on it, at any width from 320 to 2560. A photo gets a frame of its own size, never a wide strip.
+
+**Phones (owner, 2026-12-25: "Make sure the mobile view doesn't look clumsy"):**
+- One thing leads each screen. At most four text sizes. Nothing is said twice; no empty counts; no label that's true for every item.
+- The header is 124px at most with the offer strip, and hides while reading down. What sticks never covers the thing being used.
+- A sideways row fades out at its edge; the current item is always in view.
+- Targets are 44px, 8px apart; fields use 16px text.
+
 Use logical properties (`margin-inline`, `padding-inline-start`, `inset-inline-end`) everywhere so `/ar` RTL mirrors without overrides.
 
 ### Motion tokens
@@ -71,8 +79,17 @@ Use logical properties (`margin-inline`, `padding-inline-start`, `inset-inline-e
 | `--ease` | `cubic-bezier(.22,.61,.36,1)` |
 | `--ease-out` | `cubic-bezier(.16,1,.3,1)` |
 | `--ease-io` | `cubic-bezier(.77,0,.18,1)` |
+| `--open`, `--close` | the signature's two curves: opening (460 ms) and closing (150 ms) like an eye |
 
 Micro-interactions (hover, press, toggles) take 150–300ms. Page-level choreography (word reveals, drawer 600ms) is kept from the mockup. Every animation is skipped under `prefers-reduced-motion`.
+
+**The signature (owner, 2026-12-25): things open like an eye, from the pupil outwards.** One language everywhere, in `components/open.ts` and `components/ink.tsx`:
+- **Opening:** a photo opens from the pupil (a face or eye) or from the middle of the product. Another colour in the same eye: only the iris changes, lids and skin stay. Another person: one quick blink.
+- **Ink stroke:** one brush stroke under the current tab or link, which travels to the next one. One ring does the same for round pictures.
+- **Where the eyes are** in each catalogue photo is measured once in `lib/eyes.json`; for a photo that isn't there, lists use the usual place and a product page shows it whole, with a fade.
+- Real photos only, and only cropped, masked or scaled. Never recoloured.
+- What opens on scroll starts just before it reaches the screen, and its photos load ahead, so nothing seems late (owner, 2026-12-25).
+- Only `transform`, `opacity`, `clip-path` and `mask` animate. Words, prices and buttons never wait for an animation. What moves on its own rests within about 13 seconds or can be paused.
 
 ---
 
@@ -99,7 +116,10 @@ One primary (`.btn`) per view; secondary actions use `.btn--ghost` or `.link`.
 
 ### Cards
 
-`.card` is a flex column with no shadow. The media sits on a tinted `aura` (`--c` = shade hex), and the real packshot fades in on hover (fine pointers only). Title in Playfair, price in Manrope 600 tabular.
+`.card` has no shadow. The photo has the leaf corners; faces, frames and lashes sit on one eye line across a row. Then the name (Playfair, two lines at most), one quiet line of details, the shades, and one row with the price at the start and the bag button at the end. Heart in the photo's upper corner, at most one badge, no brand line when the brand is the shop's own.
+- **Mouse:** the second photo opens from the pupil. **Touch:** the shop's switch ("Product / On the face", "Face / Eye") turns every card.
+- **Adding from a card** keeps the shopper in the list: a small circle with the product goes to the bag, and a message offers "View bag".
+- **Try on** is words on a computer and a round camera button on a phone.
 
 ### Inputs and forms
 
@@ -107,6 +127,8 @@ One primary (`.btn`) per view; secondary actions use `.btn--ghost` or `.link`.
 - Errors appear below the field in `--error`, with `role="alert"` and `aria-invalid`.
 - Validate on blur; after a failed submit, focus the first invalid field.
 - Inputs are at least 44px tall with a 16px font (prevents iOS zoom); use the `tel`/`email` input types and `autocomplete`.
+- A notice (`.notice`) is a tinted box with 14px corners, no line at its side.
+- The message at the foot of the screen (`toast`): a confirmation has a tick and goes by itself; a failure (`toast(text, "error")`) has none and stays longer. An open panel would cover it, so close the panel first.
 
 ### Overlays
 
@@ -145,21 +167,31 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 - The phone menu leads with colour photo tiles.
 - Research behind it: every major coloured-lens shop leads with colour, and Baymard puts categories at the first level, not under "Shop". So there are no Daily/Monthly/Studio tabs; those are filters.
 
-**About (short and crisp, 2026-11-22):** four blocks only. (1) Breadcrumb, then the title, a one-line intro and two buttons (Explore the collection, Try on) beside the photo (Admin image slot `media.aboutStory`, shown 4:3). (2) The catalogue in numbers, taken from the API, never typed: shades, colour families, power range and the lowest price. (3) The philosophy beside the three principles as a list, each with an iris in one of the catalogue's colour-family colours. (4) One plum band with the quote and a single button. Don't add blocks that repeat the home page or the footer (colour grid, try-on band, help links).
+**About (short and crisp, 2026-11-22; moving, owner 2026-12-25):** four blocks only. (1) Breadcrumb, then the title, a one-line intro and two buttons (Explore the collection, Try on) beside the photo (Admin image slot `media.aboutStory`, shown 4:3), which opens like an eye. (2) The catalogue in numbers, taken from the API, never typed; each digit rolls into place. (3) The philosophy, lighting up word by word as she reads, beside the three principles, whose icons draw themselves. (4) One plum band that stays while she scrolls: one real eye after another opens over the last, each in another colour family, then the quote and a single button. Everything follows the scroll, so nothing has to be waited for; without scroll timelines or with reduced motion it stands complete. Don't add blocks that repeat the home page or the footer.
 
-**Scrolling (2026-11-22):** every page opens at the top. `<html data-scroll-behavior="smooth">` lets Next turn the CSS smooth scroll off during page changes. Scroll anchoring is off on both html and body, because streamed results made the browser follow the footer down. A route whose page sits inside `<Suspense>` gives it a fallback with real height (an empty `.pagehead` or `.shophead`), so Next has a top of the page to scroll to.
+**Scrolling (2026-11-22, 2026-12-25):** every page opens at the top, and Back returns at once to where she was: no `scroll-behavior:smooth` on html, because browsers then glide to that place from the top. A button that should glide asks for it itself (`behavior:"smooth"`, and `"instant"` with reduced motion). Links to a #section land under the header (`scroll-padding-top`); a page whose words stream in needs `<Reveals />` among them for that. Scroll anchoring is off on both html and body, because streamed results made the browser follow the footer down. A route whose page sits inside `<Suspense>` gives it a fallback with real height (an empty `.pagehead` or `.shophead`), so Next has a top of the page to scroll to. Next goes there only once the page itself is in: a loading screen that takes the place of a whole page inside a layout (`shop/layout.tsx`) holds `<ToTop />`, or the footer shows first.
 
 **Home (lean):** hero (unchanged) → ticker → shop by colour → bestsellers → try-on band (`#try`) → offer band (`#offers`) → recently viewed. Staff switch and reorder these in Admin › Settings › Website.
 
-**Home with Glasses or Eyelashes on (2026-12-17):** the page stays lens-first (the hero takes turns, below), and each other category that's on gets a spotlight band after the colour families (`spotlights`, `Spotlights` in `components/home/Sections.tsx`): a dark panel with the plum glow (its name, "Choose your *shape*" from its main filter, the Admin description, the main filter as round pictures, its count and lowest price, one button) beside its top three cards. The second band mirrors on wide screens; below 1100px the panel stacks above the cards, two cards on phones. The panel has no photo: the category tiles above already show it. With only Lenses on there are no bands.
+**The middle of the home page (owner, 2026-12-25: "Need better design in this area"):** four spreads from edge to edge, each with one thing larger than life. They touch each other, and words begin 4% from the screen's edge, also on a very wide screen (these bands only; other sections keep `--max`). One black button in each names what's chosen ("Shop Round glasses"); "all" is a text link.
+- **Colours** (`Eyes.tsx`): a wall of real eyes, one per colour family, one of them wide open with its shade, price and button. Under 1000px the open eye stays in its place above, with a small round iris for every colour under it: nothing she taps may move away. Admin's family picture decides which shade stands for a family; a family without an eye photo isn't on the wall.
+- **Glasses** (`Spread.tsx`): one frame as large as the page before the giant name of its shape; a small worn photo with name and price, never over the name's letters; the shapes as a row of words.
+- **Eyelashes** (`Spread.tsx`, `ruler`): the eye wearing the strip from the edge of the screen, and a ruler of hairs from the lightest style to the fullest. Under 700px the ruler is a list of names: its marks would be too narrow to tap.
+- **Try on** (`Scan.tsx`): her face over half the screen in two shades with a line to move, plum beside it, and the same eyes in five shades to choose from. The heading's second line lies over her hair, never over an eye.
+- They all choose alike (`choices.ts`): pointing at one shows it, a click goes there. By finger the first tap shows, the second goes there, and sliding across shows one after another. Tab shows the one in focus.
+- With only Lenses on there are no glasses or lash spreads, and a category whose products have no photo of their own has none either.
+- The large pictures are links too. Under 1200px a spread is stacked; between 1000px and 1199px the lash strip stands beside the eye, so both fit the screen with the ruler.
 
-**Home hero, "Three acts" (owner, 2026-12-17):** with only Lenses on, the hero is exactly as designed. With more, each category that's on and has a picture takes a turn, Lenses first, then Admin's order:
-- Only the plum word changes ("Your eyes, *in any shade / frame / curl.*"), as a crossfade. The h1's text for screen readers names them all ("in any shade, frame or curl").
-- The picture crossfades. The card previews the category's products: the drawn lens and colour dots for lenses, the product photo and photo dots for the rest.
-- The tag, intro and buttons follow the turn. The facts row has one link per category; the ticker mixes shades with frame shapes and lash styles.
-- A glass pill at the picture's top corner holds the tabs (the category names) and a pause button (hidden under reduced motion). Choosing a tab or a dot stops the turns.
-- Every changing block keeps all its versions in one grid cell (`.hero__swap`, `.hero__word`), so nothing below it moves.
-- Staff control: words in Admin › Website text (`home.heroWord.*`, `home.heroCount.*`); products and pictures from hero slides linked to a product, else the category's top three and its Admin picture.
+**Home opening (owner, 2026-12-25, replaces "Three acts"):** one large eye. Each category that's on and is worn in a photo takes a turn, Lenses first, then Admin's order.
+- Lenses: the iris changes from shade to shade. Glasses and lashes: somebody wearing them. After one round, about 13 seconds, it rests on the first shade. There's a pause button, and any choice stops it.
+- Only the last word changes ("Your eyes, in any *shade / frame / curl.*"). The h1's text for screen readers names them all.
+- Name and price are one link to the product shown. Round dots choose the shade or product.
+- **Shop by category**, along the bottom: picture, name, count and lowest price. A mouse resting on one shows it above and a click goes there. On touch, the first tap shows it and the second goes there.
+- Which shades: products linked by Admin's home hero banners first, then one shade of each other colour family.
+
+**Splash:** once a visit, the first thing drawn: the logo, the names of what's sold, and one eye that shows each and lands on the opening's own eye. It plays in 1.2 seconds once its pictures are there; when they aren't within 0.4 seconds it's skipped. A tap, a key or a scroll ends it. Check a change by filming it, not by measuring.
+
+**Wording follows what's sold:** the line under the logo, the splash, page titles and the footer are made from the categories that are on ("Lenses · Glasses · Eyelashes"). Never write "lenses" for the whole shop.
 
 **Shop listing (owner, 2026-12-16: full redesign):** a black header band with the category's photo and its main filter as round pictures, then one slim row (count, Filters, Sort), then the products. Rules: [pages/shop.md](pages/shop.md).
 
@@ -167,13 +199,13 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 
 **Two black bands only:** `.shophead` and `.accthead` carry on from the black menu, with a plum glow at the inline-end. Other pages keep the plain `.pagehead`.
 
-**Side panel or bottom sheet (`components/Sheet.tsx`):** a native `<dialog>`, from the inline-end on wide screens, from the bottom on phones. For filters and for every add or edit form in the account. The title and buttons stay, the middle scrolls; Escape, the X and a tap outside close it.
+**Side panel or bottom sheet (`components/Sheet.tsx`):** a native `<dialog>`, from the inline-end on wide screens, from the bottom on phones. For filters and for every add or edit form in the account. The title and buttons stay, the middle scrolls; Escape, the X and a tap outside close it. The page behind it, and behind the bag drawer, stays where it was.
 
-**Try-on on cards:** every product card has a small "Try on" pill at the top corner, opposite the leaf curve, for its shown shade. Like every `[data-vto-sku]` button it stays hidden until the try-on confirms that shade.
+**Try-on on cards:** every product card has a Try on button for its shown shade. Like every `[data-vto-sku]` button it stays hidden until the try-on confirms that shade.
 
 **The try-on's "Add to cart"** (website and app): with one thing to buy (a frame in one size) it goes straight in the bag (the website opens the bag, the app's message leads to it); on the website so does what is already chosen on the page behind. With a choice left its page opens at that choice and says why (`?pick=power` for a lens, `?pick=item` for a size, a curl, a length or a pack). On the website a page already open on it stays as it is, with what is chosen there, and goes to what is missing. Sold out says so. Quick add on a card follows the same rule, but adds a lens with no power.
 
-**Product page:** the on-eye photo is the first view, filling the stage. The same "Try on" pill sits at its top start corner, opposite the badge; the full-width try-on button stays in the details. Thumbnails never break a word. On phones a fixed buy bar (price plus the action) appears once the main button has scrolled away, after the cookie choice.
+**Product page:** the on-eye photo is the first view, filling the stage; a card's photo travels to it. The stage slides by finger, with a thin position line on phones and thumbnails with words on a computer. Below it, measurements and details stand side by side (owner, 2026-12-25: "Too much white space"): the product with its sizes drawn on it, and beside it what it's made of, the rest folded under "More details". Nothing the drawing says is said again. Try on is a chip on the photo on computers, for all three kinds, so the main button is on the first screen. That holds down to a 1280×720 laptop. A worn photo always fills the stage and never zooms in past the frame's arms or a lash's tips (`lib/eyes.json`: the fifth number is where the arms end). On tablets the photo is at most half the screen high. The main button is never grey: without a power or a size it takes the shopper to that choice. On phones a fixed buy bar (photo, price and the same action) shows whenever the main button isn't on the screen, after the cookie choice.
 
 **No page reads as a bare form (owner, 2026-11-22):**
 - Panels are soft cards (`.panel`: no border, 20px radius, `--bg-2`).
@@ -189,6 +221,8 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 - Numbered sections; choices are bordered rows, delivery as a list with the price at the end.
 - Promo and gift card codes and the courier note fold behind links.
 - A sticky summary on wide screens; on phones a folding "Your order · total" at the top.
+- A refused gift card is let go, with its reason; the panel stays open to correct it. A card added to the wallet is used at once.
+- A lost connection shows "Try again" and keeps what she typed. Placing an order leaves by a full page load: Next keeps the last pages as they were, and this one was busy.
 
 **Measuring (for Admin › Analytics › Marketing), `src/components/Track.tsx`:**
 - Anonymous daily counts only (`POST /store/events`): a visit (arriving from outside; not a reload, Back, or the payment page sending them back), a product view, opening checkout, the try-on opening. Bag adds are counted by the API. Nothing about the shopper is sent or stored, so no consent is needed for these.
@@ -197,8 +231,7 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 - Returns: the shopper picks a reason (fixed list, words in the dictionaries under `order.returnReasons`); their own words are optional.
 
 **Loading (`src/components/Skeleton.tsx`):**
-- Never an empty area. `<Skeleton shape="…" lang={lang}>` is built from the page's own layout classes (card, pdp, split, lines), so nothing moves when content arrives. Shapes:
-  - `shop` (band, pictures, cards);
+- Never an empty area. `<Skeleton shape="…" lang={lang}>` is built from the page's own layout classes (card, pdp, split, lines), so nothing moves when content arrives; the product's is at least a screen high, so the footer never flashes. Shapes:
   - `account` (side list, rows);
   - `grid`;
   - `pdp`;
@@ -207,7 +240,7 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
   - `rows` (account sections);
   - `page`.
 - **Timing:** it fades in after 250 ms. Screen readers hear "Loading…" once. The shimmer stops with reduced motion.
-- **Route screens:** `shop/loading.tsx` and `p/[slug]/loading.tsx` give instant feedback on navigation. They take the language from `getLocale()` (root params, safe to prerender); never `useParams()` in a fallback.
+- **Route screens:** `p/[slug]/loading.tsx` gives instant feedback on navigation; under `/shop` the band stays and the list shows `grid`. It takes the language from `getLocale()` (root params, safe to prerender); never `useParams()` in a fallback.
 - **The home page has no loading screen,** so nothing can show before the hero.
 
 Other pages follow `docs/ia.md`.
@@ -216,17 +249,7 @@ Other pages follow `docs/ia.md`.
 
 ## Motion
 
-**Stagger List** (Standard) — Trigger: load or scroll | Duration: 300-450ms | Easing: `back.out(1.4)`
-
-```js
-gsap.from('.grid-item', { opacity: 0, scale: 0.92, y: 16, duration: 0.4, stagger: { each: 0.06, from: 'start', grid: 'auto' }, ease: 'back.out(1.4)' });
-```
-
-**Framework notes:** grid: 'auto' lets GSAP infer rows/columns from a CSS grid layout for a natural wave stagger
-
-- ✅ Combine with from: 'center' for a bento-grid layout to draw the eye inward first
-- ❌ Don't use back.out on dense data tables; the overshoot reads as sloppy on informational UI
-- ⚡ Group DOM writes; avoid interleaving layout reads (getBoundingClientRect) between staggered tweens
+See Motion tokens and the signature above. No animation library: CSS and Web Animations.
 
 ---
 

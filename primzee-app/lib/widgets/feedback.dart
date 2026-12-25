@@ -27,7 +27,7 @@ void showToast(String message, {String? actionLabel, VoidCallback? onAction, boo
         content: Text(message),
         // Flutter keeps one with a button for good otherwise. With a screen reader it stays: finding the button takes time.
         persist: persist || (actionLabel != null && _screenReader),
-        duration: Duration(seconds: actionLabel == null ? 4 : 6), // as the website: a button has to be reached
+        duration: Duration(seconds: actionLabel == null ? 4 : 5), // as the website: a button has to be reached
         action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
       ),
     );

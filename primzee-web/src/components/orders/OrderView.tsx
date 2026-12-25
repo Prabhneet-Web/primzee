@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
-import { useCommerce } from "@/components/commerce";
+import { useCommerce, useReturned } from "@/components/commerce";
 import { RxForm, type Prescription } from "@/components/account/Prescriptions";
 import { Field } from "@/components/Field";
 import { Sheet } from "@/components/Sheet";
@@ -15,7 +15,7 @@ import { SignIn, useSignInWays } from "@/components/SignIn";
 import { Crumbs, EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { client, messageOf, referral, type ApiError, type Order } from "@/lib/client";
+import { client, draft, messageOf, referral, type ApiError, type Order } from "@/lib/client";
 import { itemLabel, money, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
@@ -90,7 +90,7 @@ export function OrderView({
   codUpTo?: number | null;
   confirmation?: boolean;
 }) {
-  const { add, me, wallet } = useCommerce();
+  const { add, bag, me, wallet } = useCommerce();
   const cancelDialog = useRef<HTMLDialogElement>(null);
   const ways = useSignInWays(d.account, lang);
   const { toast } = useShop();
@@ -106,6 +106,7 @@ export function OrderView({
   const [unpaid, setUnpaid] = useState(false);
   const [paying, setPaying] = useState(false);
   const [adding, setAdding] = useState(false); // a double click would put the order in the bag twice
+  const [retry, setRetry] = useState(0); // "Try again" after a lost connection: the wait for the payment starts over
   const o = d.order;
   const chat = whatsapp.replace(/\D/g, ""); // the store's WhatsApp number, if Settings has one
   const locale = lang === "ar" ? "ar-QA-u-nu-latn" : "en-GB"; // day first, Latin digits: as Qatar reads dates
@@ -129,30 +130,37 @@ export function OrderView({
     }
   }, [number]);
 
-  // Card payments are confirmed by the gateway's webhook: poll briefly while it lands.
+  // Card payments are confirmed by the gateway's webhook: poll briefly while it lands. Back from paying (this page's
+  // plain address), Pay now waits for that, so nobody pays twice; opened from the account, or to pay (?pay), it's there.
   useEffect(() => {
+    const paid = confirmation && !new URLSearchParams(location.search).has("pay");
     let tries = 0,
       timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       const data = await load();
       if (data && data.order_status !== "pending_payment") orderTokens.unpaid(number, true);
       if (data?.order_status !== "pending_payment") return;
+      if (!paid || tries >= 15) setUnpaid(true);
       if (tries++ < 15) timer = setTimeout(tick, 2000);
-      else setUnpaid(true);
     };
     void tick();
     return () => clearTimeout(timer);
-  }, [load, me, number]);
+  }, [load, me, number, confirmation, retry]);
+  useReturned(() => {
+    setPaying(false);
+    setAdding(false);
+    void load();
+  });
 
   if (order === undefined) return <Skeleton shape="order" lang={lang} />;
   if (order === "failed")
     return (
-      <div className="wrap section-sm">
+      <div className="wrap section-sm section-top">
         <LoadFailed
           d={d.error}
           onRetry={() => {
             setOrder(undefined);
-            void load();
+            setRetry((n) => n + 1);
           }}
         />
       </div>
@@ -162,7 +170,7 @@ export function OrderView({
     // Signed out (a link from a message, a session that ran out): the order is likely theirs, so ask them to sign in.
     // Signing in changes `me`, which loads the order again.
     return (
-      <div className="wrap acct section-sm">
+      <div className="wrap acct section-sm section-top">
         <section className="panel">
           <h1>{o.signInToSee}</h1>
           <p className="note" style={{ marginBottom: 20 }}>
@@ -174,7 +182,7 @@ export function OrderView({
     );
   if (order === null)
     return (
-      <div className="wrap section-sm">
+      <div className="wrap section-sm section-top">
         <EmptyState
           eyebrow={d.notFound.eyebrow}
           title={d.notFound.title}
@@ -191,6 +199,11 @@ export function OrderView({
   const status = o.status[order.order_status as keyof typeof o.status] ?? order.order_status;
   // Paid by card or cash (not the wallet or a gift card): the only part a refund choice is about.
   const paidElsewise = Number(order.total) - Number(order.wallet_amount) - Number(order.gift_card_amount);
+  // Not paid yet: no day is promised, and buying it again isn't what comes next.
+  const settled =
+    !["unpaid", "authorized"].includes(order.payment_status) || order.payment_method === "cash_on_delivery";
+  const refused = order.order_status === "payment_failed";
+  const ended = refused || order.order_status === "cancelled"; // nothing more will happen to it
   const reached = STEPS.indexOf(order.order_status as (typeof STEPS)[number]);
   // Lenses have their own return words; anything else shows each category's condition from Admin › Categories.
   const lenses = order.items.filter((i) => i.product_kind === "lenses").length;
@@ -205,6 +218,26 @@ export function OrderView({
   const tracking = order.shipments.find((s) => s.tracking_number);
   const headers = { "X-Order-Token": orderTokens.get(number) };
 
+  /** Its card was refused: the same boxes back in the bag, then checkout with this order's code and address filled in. */
+  const tryAgain = async (pay = "") => {
+    setAdding(true);
+    // Back from checkout and trying once more: what's already in the bag isn't added a second time.
+    const missing = again(order).filter((l) => !bag?.lines.some((b) => b.sku_code === l.sku_code));
+    if (missing.length && !(await add(missing))) return setAdding(false);
+    if (order.coupon_code) referral.keep(order.coupon_code); // checkout puts it back on, or says why it can't
+    const to = order.shipping_address;
+    draft.set({
+      ...(order.pickup_point ? { recipient_name: to.recipient_name } : to), // the collection point isn't her address
+      phone_number: order.customer_phone,
+      recipient_phone: to.phone_number === order.customer_phone ? "" : to.phone_number,
+      email: order.customer_email,
+    });
+    // A fresh page, not router.push: checkout reads ?pay= on its first render, and the bag drawer add() opened
+    // doesn't come along.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- on purpose, above
+    location.assign(`/${lang}/checkout${pay}`);
+  };
+
   /** A new payment page for an order still waiting for its payment (the API refuses once it ran out of time). */
   const payNow = async () => {
     setPaying(true);
@@ -218,7 +251,7 @@ export function OrderView({
     });
     if (session) return location.assign(session.redirect_url);
     setPaying(false);
-    toast(messageOf(error, d.bag.failed));
+    toast(messageOf(error, d.bag.failed), "error");
     void load(); // e.g. it ran out of time: show the order as it is now
   };
 
@@ -233,7 +266,7 @@ export function OrderView({
     if (data) {
       setOrder(data);
       toast(o.cancelled);
-    } else toast(messageOf(error, d.bag.failed));
+    } else toast(messageOf(error, d.bag.failed), "error");
   };
 
   const requestReturn = async (form: HTMLFormElement) => {
@@ -269,7 +302,7 @@ export function OrderView({
       void load(); // shows the return and what's left to return
     } else {
       setBankErrors((error as ApiError | undefined)?.error?.field_messages ?? {});
-      toast(messageOf(error, d.bag.failed));
+      toast(messageOf(error, d.bag.failed), "error");
     }
   };
 
@@ -290,23 +323,19 @@ export function OrderView({
             </div>
           )}
           {/* Only a paid or cash order is "confirmed" (round 4: it sat above a refused card). */}
-          {order.order_status === "payment_failed" ? (
-            <h1 className="h-lg">{o.notPaid}</h1>
+          {ended ? (
+            <h1 className="h-lg">{refused ? o.notPaid : status}</h1>
           ) : (
             <>
-              <p className="eyebrow">
-                {order.order_status === "pending_payment"
-                  ? o.waitingPayment
-                  : order.order_status === "cancelled"
-                    ? status
-                    : o.confirmed}
-              </p>
+              <p className="eyebrow">{order.order_status === "pending_payment" ? o.waitingPayment : o.confirmed}</p>
               <h1 className="h-lg">{t(o.thanks, { name: "" })}</h1>
             </>
           )}
           <p className="lede" aria-live="polite">
             {order.order_status === "pending_payment"
-              ? o.awaiting
+              ? unpaid
+                ? o.unpaid
+                : o.awaiting
               : order.order_status === "payment_failed"
                 ? o.failed
                 : order.order_status === "cancelled"
@@ -345,7 +374,7 @@ export function OrderView({
       )}
       {unpaid && order.order_status === "pending_payment" && (
         <div className="wrap stack orderpay" role="status">
-          <p className="notice">{o.unpaid}</p>
+          {!confirmation && <p className="notice">{o.unpaid}</p>}
           <button type="button" className="btn" disabled={paying} aria-busy={paying} onClick={() => void payNow()}>
             {o.payNow}
           </button>
@@ -353,6 +382,18 @@ export function OrderView({
       )}
       <div className="wrap split split--even section-sm">
         <div className="panel">
+          {/* The day it should arrive, promised at checkout: so the shopper can tell whether it's late. */}
+          {order.promised_by && settled && ["processing", "packed", "shipped"].includes(order.order_status) && (
+            <p className="notice" role="status">
+              {t(o.arrivesBy, {
+                date: new Date(`${order.promised_by}T12:00:00`).toLocaleDateString(locale, {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                }),
+              })}
+            </p>
+          )}
           <h2>
             <Rich text={o.items} />
           </h2>
@@ -360,7 +401,7 @@ export function OrderView({
             <div className="mini" key={item.line_key}>
               <span className="mini__img">
                 <ItemPic kind={item.product_kind} hex={item.color_hex} image={item.image_url} />
-                <span className="mini__q">{item.quantity}</span>
+                {item.quantity > 1 && <span className="mini__q">{item.quantity}</span>}
               </span>
               <div>
                 <b>{item.product_name}</b>
@@ -379,25 +420,29 @@ export function OrderView({
                 ))}
             </div>
           ))}
-          <h3 className="panel__sub">{o.next}</h3>
-          <ol className="track">
-            {STEPS.map((step, i) => (
-              <li key={step} className={i <= reached ? "done" : ""}>
-                <b>
-                  {order.pickup_point && step === "shipped"
-                    ? o.readyToCollect
-                    : order.pickup_point && step === "delivered"
-                      ? o.collected
-                      : o.status[step]}
-                </b>
-                <small>
-                  {order.history.find((h) => h.status === step)
-                    ? when(order.history.find((h) => h.status === step)!.at)
-                    : ""}
-                </small>
-              </li>
-            ))}
-          </ol>
+          {!ended && (
+            <>
+              <h3 className="panel__sub">{o.next}</h3>
+              <ol className="track">
+                {STEPS.map((step, i) => (
+                  <li key={step} className={i <= reached ? "done" : ""}>
+                    <b>
+                      {order.pickup_point && step === "shipped"
+                        ? o.readyToCollect
+                        : order.pickup_point && step === "delivered"
+                          ? o.collected
+                          : o.status[step]}
+                    </b>
+                    <small>
+                      {order.history.find((h) => h.status === step)
+                        ? when(order.history.find((h) => h.status === step)!.at)
+                        : ""}
+                    </small>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
           {tracking && (
             <p className="note">
               {t(o.trackWith, {
@@ -408,18 +453,6 @@ export function OrderView({
           )}
         </div>
         <aside className="panel">
-          {/* The day it should arrive, promised at checkout: so the shopper can tell whether it's late. */}
-          {order.promised_by && ["pending_payment", "processing", "packed", "shipped"].includes(order.order_status) && (
-            <p className="notice" role="status">
-              {t(o.arrivesBy, {
-                date: new Date(`${order.promised_by}T12:00:00`).toLocaleDateString(locale, {
-                  weekday: "short",
-                  day: "numeric",
-                  month: "short",
-                }),
-              })}
-            </p>
-          )}
           {order.returns.map((r) => (
             <p key={r.return_number} className="notice" role="status">
               {t(o.returnLine, {
@@ -576,42 +609,38 @@ export function OrderView({
             </p>
           )}
           <div className="stack">
-            {/* The card was refused: many here would rather pay the courier. The same boxes go back in the bag and
-                checkout opens with cash on delivery chosen (the order total must be within the limit). Not for
-                prescription glasses: made for one person, they're paid online. */}
-            {order.order_status === "payment_failed" &&
-              codUpTo != null &&
-              Number(order.total) <= codUpTo &&
-              !order.items.some((i) => i.lenses) && (
-                <button
-                  type="button"
-                  className="btn btn--block"
-                  disabled={adding}
-                  onClick={async () => {
-                    // A fresh page, not router.push: checkout reads ?pay= on its first render, and the bag drawer
-                    // add() opened doesn't come along. Checkout puts the order's code back on, or says why it can't.
-                    setAdding(true);
-                    if (!(await add(again(order)))) return setAdding(false);
-                    if (order.coupon_code) referral.keep(order.coupon_code);
-                    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- on purpose, above
-                    location.assign(`/${lang}/checkout?pay=cash_on_delivery`);
-                  }}
-                >
-                  {o.payOnDelivery}
-                </button>
-              )}
-            <button
-              type="button"
-              className="btn btn--block"
-              disabled={adding}
-              onClick={async () => {
-                setAdding(true);
-                await add(again(order));
-                setAdding(false);
-              }}
-            >
-              <Icon name="bag" size={16} /> {o.buyAgain}
-            </button>
+            {/* A failed payment ends the order (its boxes go back on sale), so trying again is a new order. */}
+            {refused && (
+              <button type="button" className="btn btn--block" disabled={adding} onClick={() => void tryAgain()}>
+                {o.retry}
+              </button>
+            )}
+            {/* Many here would rather pay the courier: checkout opens with cash on delivery chosen (the order total must
+                be within the limit). Not for prescription glasses: made for one person, they're paid online. */}
+            {refused && codUpTo != null && Number(order.total) <= codUpTo && !order.items.some((i) => i.lenses) && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--block"
+                disabled={adding}
+                onClick={() => void tryAgain("?pay=cash_on_delivery")}
+              >
+                {o.payOnDelivery}
+              </button>
+            )}
+            {!refused && (
+              <button
+                type="button"
+                className={`btn btn--block${settled ? "" : " btn--ghost"}`}
+                disabled={adding}
+                onClick={async () => {
+                  setAdding(true);
+                  await add(again(order));
+                  setAdding(false);
+                }}
+              >
+                <Icon name="bag" size={16} /> {o.buyAgain}
+              </button>
+            )}
             <button type="button" className="btn btn--ghost btn--block" onClick={() => print()}>
               {o.print}
             </button>
@@ -915,16 +944,24 @@ function GlassesLine({
       params: { path: { order_number: number, job_id: lenses.job_id } },
       body: { prescription_id: saved.id },
     });
-    if (error) return toast(messageOf(error, d.bag.failed));
-    setRx(undefined);
+    setRx(undefined); // closed first: the open panel would cover the message
+    if (error) return toast(messageOf(error, d.bag.failed), "error");
     toast(o.lensAnswerSent);
     void onAnswered();
   };
   return (
     <div className="lensjob">
-      <small className="muted">
-        {t(d.bag.withLenses, { lenses: [lenses.package_name, lenses.lens_index, ...lenses.extras].join(" · ") })}
-        {lenses.wearer_name && ` · ${t(d.bag.lensesFor, { name: `\u2068${lenses.wearer_name}\u2069` })}`}
+      <small className="muted dots">
+        {[
+          t(d.bag.withLenses, { lenses: lenses.package_name }),
+          lenses.lens_index,
+          ...lenses.extras,
+          lenses.wearer_name && t(d.bag.lensesFor, { name: `\u2068${lenses.wearer_name}\u2069` }),
+        ]
+          .filter(Boolean)
+          .map((part) => (
+            <span key={part}>{part}</span>
+          ))}
       </small>
       <span className="tag">{o.lensStatus[lenses.status]}</span>
       {lenses.status === "question" && (

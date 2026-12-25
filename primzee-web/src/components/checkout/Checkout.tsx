@@ -1,24 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
-import { useCommerce } from "@/components/commerce";
+import { useCommerce, useReturned } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { ItemPic } from "@/components/illustrations";
 import { orderTokens } from "@/components/orders/OrderView";
 import { PhoneCode, SignIn } from "@/components/SignIn";
 import { arrival, count } from "@/components/Track";
-import { EmptyState, Icon, Rich } from "@/components/ui";
+import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { cartToken, client, messageOf, referral, type ApiError, type Me } from "@/lib/client";
+import { cartToken, client, draft, hasSession, messageOf, referral, type ApiError, type Me } from "@/lib/client";
 import { itemLabel, latinDigits, money, onThisDevice, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
-type Strings = Pick<Dictionary, "checkout" | "bag" | "account" | "common" | "info">;
+type Strings = Pick<Dictionary, "checkout" | "bag" | "account" | "common" | "info" | "error">;
 type Quote = components["schemas"]["CheckoutQuote"];
 type Address = components["schemas"]["SavedAddress"];
 type Payment = components["schemas"]["PaymentMethodEnum"];
@@ -44,8 +43,11 @@ const fromAddress = (a: Address) => (v: Values) => ({
 
 const fromMe = (me: Me) => (v: Values) => ({
   ...v,
-  // A newly verified phone wins: cash on delivery checks the order's phone against it.
-  phone_number: (me.phone_verified && me.phone_number) || v.phone_number || me.phone_number || "",
+  // A newly verified phone wins: cash on delivery checks the order's phone against it. Unless the typed one (a
+  // sister's) was itself confirmed for orders.
+  phone_number: me.order_phones.includes(e164(v.phone_number ?? ""))
+    ? v.phone_number
+    : (me.phone_verified && me.phone_number) || v.phone_number || me.phone_number || "",
   email: v.email || me.email || "",
   recipient_name: v.recipient_name || [me.first_name, me.last_name].filter(Boolean).join(" "),
 });
@@ -64,25 +66,18 @@ function dayLabel(iso: string, lang: Locale, c: Strings["checkout"]): string {
   });
 }
 
-/** The typed contact and address for this tab: stepping back to the bag, or switching language, no longer empties the
- * form, as in the app. Kept over the saved address once typed; removed once an order is placed. Storage can be off. */
-const draft = {
-  key: "primzee_checkout_draft",
-  get(): Values {
-    try {
-      return JSON.parse(sessionStorage.getItem(this.key) ?? "{}") as Values;
-    } catch {
-      return {};
-    }
-  },
-  set(values: Values | null) {
-    try {
-      if (values) sessionStorage.setItem(this.key, JSON.stringify(values));
-      else sessionStorage.removeItem(this.key);
-    } catch {
-      // private browsing: nothing kept
-    }
-  },
+/** The checkout is on the screen, loading or ready: the header is its own then (globals.css). Not while Next keeps the
+ * page hidden after she left it by a link: the shop's header comes back. */
+const onScreen = (el: HTMLElement | null) => {
+  if (el) el.dataset.on = "";
+  return () => {
+    if (el) delete el.dataset.on;
+  };
+};
+
+/** "Sign in again" or an empty bag took the long form's place: into view, where a phone was left at the footer. */
+const inSight = (el: HTMLElement | null) => {
+  if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "center" });
 };
 
 /** `verifyPhone`: every order's mobile is confirmed by a WhatsApp code first (Admin › Settings; cash on delivery always).
@@ -101,9 +96,9 @@ export function Checkout({
   codFee: string;
 }) {
   const c = d.checkout;
-  const router = useRouter();
-  const { me, bag, reloadBag, setCoupon, reloadWallet, channels } = useCommerce();
+  const { me, lost: unread, refreshMe, bag, reloadBag, setCoupon, reloadWallet, channels } = useCommerce();
   const [quote, setQuote] = useState<Quote | null>(null);
+  const [lost, setLost] = useState(""); // the newest quote didn't arrive: why, with a way to ask again
   const [quotedFor, setQuotedFor] = useState(""); // the method the current quote answers
   const [method, setMethod] = useState("standard");
   // ?pay=cash_on_delivery (from "Pay on delivery instead" after a refused card) starts with it chosen. Read in the
@@ -113,9 +108,15 @@ export function Checkout({
       ? "cash_on_delivery"
       : "card",
   );
-  const [hadDraft] = useState(() => typeof window !== "undefined" && Object.keys(draft.get()).length > 0);
+  // An address typed before (not just our own first city) is kept over the saved one.
+  const [hadDraft] = useState(() => {
+    const kept: Values = typeof window === "undefined" ? {} : draft.get();
+    return ADDRESS.slice(1).some((k) => kept[k]);
+  });
   const [values, setValues] = useState<Values>(() => {
-    const start = { city: "Doha", ...(typeof window === "undefined" ? {} : draft.get()) };
+    const kept: Values = typeof window === "undefined" ? {} : draft.get();
+    // Our own first city follows the language; one she typed stays.
+    const start = { ...kept, city: /^(Doha|الدوحة)?$/.test(kept.city ?? "") ? c.cityStart : kept.city };
     return me ? fromMe(me)(start) : start; // signed in already (from the bag): the number they verified
   });
   const [errors, setErrors] = useState<Values>({});
@@ -130,6 +131,8 @@ export function Checkout({
   const walletSent = String(Math.max(0, Number(walletAmount) || 0)); // the API caps it at the balance
   const [walletAuto, setWalletAuto] = useState(true); // the wallet is used by itself until the shopper changes it
   const [giftError, setGiftError] = useState("");
+  const [codesOpen, setCodesOpen] = useState(false); // opened by hand: it stays open while a refused code is corrected
+  const [applying, setApplying] = useState(false); // a code is being checked: a double tap would send it twice
   const [pin, setPin] = useState<{ latitude: string; longitude: string } | null>(null);
   const [pickupId, setPickupId] = useState<number | null>(null);
   const [day, setDay] = useState("");
@@ -141,12 +144,16 @@ export function Checkout({
   const idempotency = useRef("");
   const form = useRef<HTMLFormElement>(null);
   const signedIn = Boolean(me);
+  useReturned(() => location.reload()); // the order was made: a fresh page offers to pay it
 
   // Prefill from the account whenever it changes (sign-in, phone verified): adjusted during render, no effect.
   const [seenMe, setSeenMe] = useState(me);
   if (me !== seenMe) {
     setSeenMe(me);
-    if (me) setValues(fromMe(me));
+    if (me) {
+      setValues(fromMe(me));
+      setSummary((s) => (s === c.signedOutAgain ? "" : s));
+    }
   }
 
   useEffect(() => {
@@ -161,15 +168,45 @@ export function Checkout({
           use_wallet: walletSent,
         },
       })
-      .then(({ data }) => {
-        if (!alive || !data) return;
+      .then(({ data, error }) => {
+        if (!alive) return;
+        setLost(data ? "" : messageOf(error, d.error.text));
+        if (!data) return;
+        if (unread.me) void refreshMe(); // the account didn't arrive with the page: she isn't signed out
+        // "Place order" had no answer yet, and the bag is empty: it may have gone through. The form and its message stay,
+        // and pressing again finds that order.
+        if (!data.lines.length && idempotency.current) return setQuotedFor(method);
+        // Signed out in another tab: the bag is the account's, so it isn't "empty". She's asked to sign in again.
+        if (!data.lines.length && me && !hasSession()) {
+          setSummary(c.signedOutAgain);
+          void refreshMe();
+          return;
+        }
+        // A gift card that's refused is let go: kept, it would refuse the order too, with nothing left to remove.
+        if (data.gift_card_error) {
+          setGiftError(data.gift_card_error);
+          setGiftCode("");
+        }
         setQuote(data);
         setQuotedFor(method);
       });
     return () => {
       alive = false;
     };
-  }, [method, payment, bag, usePoints, giftCode, walletSent, me, requote]); // me: a WhatsApp check just done
+  }, [
+    method,
+    payment,
+    bag,
+    usePoints,
+    giftCode,
+    walletSent,
+    me,
+    unread.me,
+    requote,
+    refreshMe,
+    d.error.text,
+    c.signedOutAgain,
+  ]); // me: a WhatsApp check just done
 
   useEffect(() => count("checkout"), []); // once per checkout opened (anonymous)
   useEffect(() => draft.set(values), [values]);
@@ -195,21 +232,42 @@ export function Checkout({
     };
   }, [signedIn, hadDraft]);
 
-  if (!quote) return <Skeleton shape="bag" lang={lang} />;
+  const ask = () => {
+    setLost("");
+    setRequote((n) => n + 1);
+  };
+  if (!quote)
+    return (
+      <div className="co co--wait" data-on="" ref={onScreen}>
+        {lost ? (
+          <div className="wrap section-sm">
+            <LoadFailed d={d.error} onRetry={ask} />
+          </div>
+        ) : (
+          <Skeleton shape="bag" lang={lang} />
+        )}
+      </div>
+    );
   // The chosen method was switched off in PRIMZEE Admin: move to the first one offered (adjusted during render).
   const offered = onThisDevice(quote.payment_methods);
   if (offered.length && !offered.includes(payment)) setPayment(offered[0]);
   if (!quote.lines.length && !busy) {
     const unpaid = orderTokens.unpaid(); // back from the card page: the order waits there
+    const out = !me && summary === c.signedOutAgain; // the bag is the account's: it's there once she signs in again
     return (
-      <div className="wrap section-sm">
+      <div className="wrap section-sm" ref={inSight}>
         <EmptyState
-          eyebrow={c.emptyBag}
-          title={d.bag.empty}
-          text={d.bag.emptyText}
+          icon="bag"
+          as="h2"
+          title={out ? d.account.signInTitle : d.bag.empty}
+          text={out ? summary : d.bag.emptyText}
           action={
-            unpaid ? (
-              <Link className="btn" href={`/${lang}/order/${unpaid}`}>
+            out ? (
+              <Link className="btn" href={`/${lang}/account`}>
+                {c.signIn}
+              </Link>
+            ) : unpaid ? (
+              <Link className="btn" href={`/${lang}/order/${unpaid}?pay=1`}>
                 {t(c.payUnpaid, { number: unpaid })}
               </Link>
             ) : (
@@ -274,6 +332,13 @@ export function Checkout({
     onBlur: () => setErrors((x) => ({ ...x, [name]: check(name) })),
   });
 
+  /** A box ticked after it was asked for: its message goes, and the one by the button with the last of them. */
+  const agree = (name: "terms" | "power") => {
+    const left = { ...errors, [name]: "" };
+    setErrors(left);
+    if (summary === c.fixFields && !Object.values(left).some(Boolean)) setSummary("");
+  };
+
   const fail = (found: Values, message: string) => {
     setErrors(found);
     setSummary(message);
@@ -328,45 +393,52 @@ export function Checkout({
       // key and gets that order, not a second.
       if (refusal?.code === "network") return fail({}, messageOf(error, d.bag.failed));
       idempotency.current = "";
+      // Signed out in another tab: the bag here belongs to the account, so the API sees an empty guest bag.
+      const out = refusal?.code === "empty_cart" && me && !(await refreshMe());
       setRequote((n) => n + 1); // sold out, cut-off passed, total changed: show what's true now
       void reloadBag();
-      // Signed out in another tab: the bag here belongs to the account, so the API sees an empty guest bag.
-      if (refusal?.code === "empty_cart" && me) return fail({}, c.signedOutAgain);
+      if (out) return fail({}, c.signedOutAgain);
       return fail(refusal?.field_messages ?? {}, messageOf(error, d.bag.failed));
     }
     orderTokens.set(order.order_number, order.order_token);
     draft.set(null);
     cartToken.set(null);
-    void reloadBag();
+    // Left by a full load, not router.push: Next would keep this page as it is now ("Placing…", with this order's
+    // key), and her next order would find it so.
     const confirmation = `/${lang}/order/${order.order_number}`;
-    void reloadWallet(); // what the order took (or nothing): the header and bag show the new balance
-    if (cod || order.payment_status === "paid") return router.push(confirmation); // nothing left to pay online
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- on purpose, above
+    if (cod || order.payment_status === "paid") return location.assign(confirmation); // nothing left to pay online
     const { data: session } = await client.POST("/api/v1/store/orders/{order_number}/payments", {
       params: { path: { order_number: order.order_number } },
       headers: { "X-Order-Token": order.order_token },
       body: { payment_method: payment as "card", return_url: `${location.origin}${confirmation}` },
     });
-    // No session (gateway down): the confirmation page shows the unpaid order and its "Pay now" retry.
-    if (session) {
-      orderTokens.unpaid(order.order_number);
-      location.assign(session.redirect_url);
-    } else router.push(confirmation);
+    orderTokens.unpaid(order.order_number);
+    // No session (gateway down): the order's page, with "Pay now" there at once.
+    location.assign(session ? session.redirect_url : `${confirmation}?pay=1`);
   };
 
   /** Signed in: the gift card goes into the wallet and is used at once. Guests: the code pays this order. */
   const applyGift = async () => {
     const giftCodeTyped = giftInput.trim();
-    if (!giftCodeTyped) return;
+    if (!giftCodeTyped || applying) return;
+    setGiftError("");
     if (!me) return setGiftCode(giftCodeTyped);
+    setApplying(true);
     const { data, error } = await client.POST("/api/v1/store/me/wallet/redeem", { body: { code: giftCodeTyped } });
+    setApplying(false);
     if (!data) return setGiftError(messageOf(error, d.bag.failed));
     setGiftInput("");
-    setGiftError("");
-    setWalletAmount(data.balance);
+    setWalletAuto(true); // used by itself, from the new balance: the next quote brings it
+    setRequote((n) => n + 1);
+    void reloadWallet();
   };
 
-  const applyCode = () => {
-    if (code.trim()) void setCoupon(code.trim()).then(setCodeError);
+  const applyCode = async () => {
+    if (!code.trim() || applying) return;
+    setApplying(true);
+    setCodeError(await setCoupon(code.trim()));
+    setApplying(false);
   };
   // The radio follows the shopper's click at once; if the quote then moves the choice (e.g. same-day closed
   // meanwhile), follow the quote (adjusted during render).
@@ -405,6 +477,11 @@ export function Checkout({
               <small className="muted">
                 {t(d.bag.withLenses, { lenses: [l.lenses.package_name, l.lenses.lens_index].join(" · ") })}
               </small>
+            )}
+            {l.quantity_available === 0 && (
+              <Link className="field__err link" href={`/${lang}/bag`}>
+                {d.bag.unavailable}
+              </Link>
             )}
           </div>
           <span className="price">{money(Number(l.unit_price) * l.quantity, lang)}</span>
@@ -470,7 +547,15 @@ export function Checkout({
 
   return (
     <form
-      ref={form}
+      ref={(el) => {
+        form.current = el;
+        const off = onScreen(el);
+        return () => {
+          form.current = null;
+          off();
+        };
+      }}
+      data-on=""
       className="wrap split section-sm co"
       noValidate
       onSubmit={(e) => {
@@ -724,14 +809,6 @@ export function Checkout({
                   </select>
                 </Field>
               )}
-              <div className="grid2 grid2--keep">
-                <Field id="zone_number" label={c.zone} inputMode="numeric" {...field("zone_number")} />
-                <Field id="street_number" label={c.street} inputMode="numeric" {...field("street_number")} />
-                <Field id="building_number" label={c.building} inputMode="numeric" {...field("building_number")} />
-                <Field id="unit_number" label={c.unit} {...field("unit_number")} />
-              </div>
-              <Field id="city" label={c.city} required autoComplete="address-level2" {...field("city")} />
-              <Field id="address_line" label={c.addressLine} autoComplete="address-line1" {...field("address_line")} />
               <button
                 type="button"
                 className="textbtn"
@@ -776,6 +853,14 @@ export function Checkout({
                   </button>
                 </p>
               )}
+              <div className="grid2 grid2--keep">
+                <Field id="zone_number" label={c.zone} inputMode="numeric" {...field("zone_number")} />
+                <Field id="street_number" label={c.street} inputMode="numeric" {...field("street_number")} />
+                <Field id="building_number" label={c.building} inputMode="numeric" {...field("building_number")} />
+                <Field id="unit_number" label={c.unit} {...field("unit_number")} />
+              </div>
+              <Field id="city" label={c.city} required autoComplete="address-level2" {...field("city")} />
+              <Field id="address_line" label={c.addressLine} autoComplete="address-line1" {...field("address_line")} />
             </>
           )}
         </fieldset>
@@ -879,7 +964,7 @@ export function Checkout({
             <div>{covered ? c.coveredNote : cod ? c.codNote : c.cardNote}</div>
           </div>
           {needsVerification && (
-            <div className="panel" style={{ marginTop: 16 }}>
+            <div className="panel" id="verify" style={{ marginTop: 16 }}>
               <p className="note">{cod ? c.codVerify : c.orderVerify}</p>
               <PhoneCode
                 d={d.account}
@@ -915,7 +1000,8 @@ export function Checkout({
         {lines}
         <details
           className="codes"
-          open={Boolean(quote.coupon_code || giftCode || codeError || quote.coupon_error || giftError)}
+          open={codesOpen || Boolean(quote.coupon_code || giftCode || codeError || quote.coupon_error || giftError)}
+          onToggle={(e) => setCodesOpen(e.currentTarget.open)}
         >
           <summary>{c.haveCode}</summary>
           {quote.coupon_code ? (
@@ -942,10 +1028,15 @@ export function Checkout({
                 onKeyDown={(e) => {
                   if (e.key !== "Enter") return;
                   e.preventDefault(); // Enter here applies the code; it must not place the order
-                  applyCode();
+                  void applyCode();
                 }}
               />
-              <button className="btn btn--ghost" type="button" disabled={!code.trim()} onClick={applyCode}>
+              <button
+                className="btn btn--ghost"
+                type="button"
+                disabled={!code.trim() || applying}
+                onClick={() => void applyCode()}
+              >
                 {c.apply}
               </button>
             </div>
@@ -976,12 +1067,15 @@ export function Checkout({
               </label>
               <input
                 id="gift-card"
-                placeholder={me ? c.giftCardToWallet : c.giftCard}
+                placeholder={c.giftCard}
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
                 value={giftInput}
-                onChange={(e) => setGiftInput(e.target.value)}
+                onChange={(e) => {
+                  setGiftInput(e.target.value);
+                  setGiftError("");
+                }}
                 onKeyDown={(e) => {
                   if (e.key !== "Enter") return;
                   e.preventDefault();
@@ -991,15 +1085,20 @@ export function Checkout({
               <button
                 className="btn btn--ghost"
                 type="button"
-                disabled={!giftInput.trim()}
+                disabled={!giftInput.trim() || applying}
                 onClick={() => void applyGift()}
               >
                 {c.apply}
               </button>
             </div>
           )}
+          {me && (
+            <p className="field__help" aria-hidden="true">
+              {c.giftCardToWallet}
+            </p>
+          )}
           <p className="field__err" role="alert">
-            {giftError || (giftCode ? quote.gift_card_error : "")}
+            {giftError}
           </p>
         </details>
         {quote.rewards && quote.rewards.balance >= quote.rewards.min_redeem && (
@@ -1028,6 +1127,7 @@ export function Checkout({
           <input
             type="checkbox"
             name="terms"
+            onChange={() => agree("terms")}
             aria-invalid={errors.terms ? true : undefined}
             aria-describedby="consent-err"
           />
@@ -1040,6 +1140,7 @@ export function Checkout({
             <input
               type="checkbox"
               name="power"
+              onChange={() => agree("power")}
               aria-invalid={errors.power ? true : undefined}
               aria-describedby="consent-err"
             />
@@ -1054,8 +1155,25 @@ export function Checkout({
         </p>
         {/* Beside the button that was pressed, so a refusal is seen (it used to sit far above the screen). */}
         <p className="notice notice--error" role="alert">
-          {summary}
+          {lost || summary}
+          {lost && (
+            <>
+              {" "}
+              <button type="button" className="textbtn" onClick={ask}>
+                {d.error.retry}
+              </button>
+            </>
+          )}
         </p>
+        {needsVerification && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => form.current?.querySelector<HTMLElement>("#verify :is(input,button)")?.focus()}
+          >
+            {cod ? c.codVerify : c.orderVerify}
+          </button>
+        )}
         <button
           id="place-order"
           className="btn btn--block"

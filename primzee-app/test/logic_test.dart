@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/widgets.dart' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +36,22 @@ void main() {
 
   test('words: placeholders fill in, an unknown one stays as it is', () {
     expect(fill('Only {n} left in {power}', {'n': 2}), 'Only 2 left in {power}');
+  });
+
+  test('words: every key a screen asks for is in both languages (`make words` may drop one the website retired)', () {
+    Map<String, dynamic> words(String file) =>
+        jsonDecode(File('assets/words/$file.json').readAsStringSync()) as Map<String, dynamic>;
+    final code = [
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart')) f.readAsStringSync(),
+    ].join();
+    for (final language in ['en', 'ar']) {
+      final tree = {...words(language), 'app': words('app_$language')};
+      final known = flatten(tree).keys.toSet();
+      final asked = RegExp(r"t\(\s*'(\w+(?:\.\w+)+)'").allMatches(code).map((m) => m[1]!).toSet();
+      expect(asked, isNotEmpty);
+      expect(asked.difference(known), isEmpty, reason: language);
+    }
   });
 
   test('words: staff edits change existing words only', () {

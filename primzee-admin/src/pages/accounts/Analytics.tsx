@@ -1189,8 +1189,8 @@ const STEP: Record<string, string> = {
   checkout: t("Checkouts opened"),
   order: t("Orders taken"),
   tryon_open: t("Try-ons opened"),
-  tryon_add: t("Shades added from the try-on"),
-  tryon_order: t("Orders with a try-on shade"),
+  tryon_add: t("Products added from the try-on"),
+  tryon_order: t("Orders with a try-on product"),
   otp_sent: t("WhatsApp codes sent"),
   otp_verified: t("Codes confirmed"),
   payment_opened: t("Card pages opened"),
@@ -1475,7 +1475,7 @@ function Marketing({ period }: { period: Period }) {
             />
             {note(
               t(
-                "A try-on counts when it opens on a device that can run it. An add is a shade sent from the try-on to the bag; an order counts once if any of its shades came from the try-on.",
+                "A try-on counts when it opens on a device that can run it. An add is a product sent from the try-on to the bag; an order counts once if any of its products came from the try-on.",
               ),
             )}
           </Card>

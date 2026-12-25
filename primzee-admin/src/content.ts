@@ -41,24 +41,27 @@ function flatten(tree: Tree, prefix = ""): [string, string][] {
   );
 }
 
+const english = new Map(flatten(en as Tree));
 const arabic = new Map(flatten(ar as Tree));
 
-/** Every website string, in the order the website lists them. */
-export const ENTRIES: TextEntry[] = flatten(en as Tree).map(([key, value]) => ({
+/** Every website string, in the order the website lists them. Arabic counts in more forms than English
+ *  ("common.styles.few"): those are only in its file, and come last. */
+export const ENTRIES: TextEntry[] = [...new Set([...english.keys(), ...arabic.keys()])].map((key) => ({
   key,
   section: key.split(".")[0],
-  en: value,
+  en: english.get(key) ?? "",
   ar: arabic.get(key) ?? "",
 }));
 
 export const isImage = (key: string) => key.startsWith("media.");
 
-/** {name}-style placeholders the website fills in: an edit must keep every one, or the page shows "{name}". */
+/** {name}-style placeholders the website fills in: an edit must keep every one, or the page misses that part.
+ *  {things} (the categories that are on) may go, so staff can write a fixed line of their own. */
 export const placeholders = (text: string) => new Set(text.match(/\{\w+\}/g) ?? []);
 
 export function textProblem(original: string, edit: string): string {
   if (!edit) return "";
-  const missing = [...placeholders(original)].filter((p) => !edit.includes(p));
+  const missing = [...placeholders(original)].filter((p) => p !== "{things}" && !edit.includes(p));
   if (missing.length) return t("Keep {value}: the website fills it in.", { value: missing.join(", ") });
   if (/<(?!\/?(em|b)>)[^>]*>/.test(edit)) return t("Only <em>…</em> (accent style) and <b>…</b> (bold) are allowed.");
   return "";

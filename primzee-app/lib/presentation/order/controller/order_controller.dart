@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/presentation/account/controller/prescriptions_controller.dart';
+import 'package:primzee/presentation/checkout/controller/checkout_controller.dart';
 import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
 import 'package:primzee/presentation/payment/screen/payment_screen.dart';
 import 'package:primzee/services/api_error.dart';
@@ -53,6 +54,7 @@ class OrderController extends GetxController {
 
   Timer? _poll;
   int _tries = 0;
+  late bool _paid = fresh; // back from the payment page: its answer may be a moment away
 
   Map<String, String> get _token => {'X-Order-Token': ?orderToken(number)};
 
@@ -81,16 +83,15 @@ class OrderController extends GetxController {
         await ApiService.to.get('/api/v1/store/orders/$number', headers: _token) as Map,
       );
       failed.value = false;
-      // The gateway tells the API by webhook, moments after the shopper is back: look again for about a minute.
-      if (order.value!['order_status'] == 'pending_payment') {
-        if (_tries++ < 20) {
-          _poll = Timer(const Duration(seconds: 3), load);
-        } else {
-          unpaid.value = true;
-        }
-      }
     } catch (_) {
       failed.value = order.value == null;
+    }
+    // The gateway tells the API by webhook, moments after the shopper is back: look again for about a minute, also
+    // after a look that failed.
+    if (order.value?['order_status'] == 'pending_payment' && !isClosed) {
+      // Pay now waits for that, so nobody pays twice; an order only opened from the list has it at once.
+      if (!_paid || _tries >= 20) unpaid.value = true;
+      if (_tries++ < 20) _poll = Timer(const Duration(seconds: 3), load);
     }
   }
 
@@ -107,6 +108,7 @@ class OrderController extends GetxController {
       await PaymentScreen.open('${(session as Map)['redirect_url']}', back);
     });
     _tries = 0; // look again for about a minute
+    _paid = true;
     await load();
   }
 
@@ -122,35 +124,41 @@ class OrderController extends GetxController {
         (num.tryParse('${order.value?['total']}') ?? 0) + (num.tryParse('${config['cod_fee_amount']}') ?? 0) <= limit;
   }
 
-  Future<void> payCashInstead() async {
-    await buyAgain();
+  /// A refused card ends the order, so trying again is a new one: the same boxes and code, then checkout.
+  Future<void> payAgain([String? method]) async {
+    if (!await buyAgain(missing: true)) return; // sold out since: said, and she stays here
     final code = order.value?['coupon_code'];
     if (code is String && code.isNotEmpty) {
       final problem = await CartService.to.applyCoupon(code); // the order's code goes back on, or we say why not
       if (problem.isNotEmpty) showToast(problem);
     }
     if (CartService.to.cart.value?.lines.isNotEmpty ?? false) {
-      Get.toNamed(AppRoutes.checkout, arguments: 'cash_on_delivery');
+      CheckoutController.refill(order.value ?? const {});
+      Get.toNamed(AppRoutes.checkout, arguments: method);
     }
   }
 
-  Future<void> buyAgain() async {
-    if (CartService.to.busy.value) return; // a double tap would put everything in the bag twice
+  /// The order's boxes back in the bag, or only the `missing` ones (trying to pay a second time). False: not added.
+  Future<bool> buyAgain({bool missing = false}) async {
+    if (CartService.to.busy.value) return false; // a double tap would put everything in the bag twice
+    final had = {if (missing) ...?CartService.to.cart.value?.lines.map((l) => l.sku)};
     final items = [
       for (final i in order.value?['items'] as List? ?? const [])
-        {
-          'sku_code': '${i['sku_code']}',
-          'quantity': (i['quantity'] as num).toInt(),
-          // Glasses come back with the same lenses and prescription, not as a bare frame.
-          if (i['lenses'] case final Map l)
-            'lenses': {
-              for (final k in const ['use', 'package_id', 'extra_ids', 'prescription_id']) k: l[k],
-            },
-        },
+        if (!had.contains('${i['sku_code']}'))
+          {
+            'sku_code': '${i['sku_code']}',
+            'quantity': (i['quantity'] as num).toInt(),
+            // Glasses come back with the same lenses and prescription, not as a bare frame.
+            if (i['lenses'] case final Map l)
+              'lenses': {
+                for (final k in const ['use', 'package_id', 'extra_ids', 'prescription_id']) k: l[k],
+              },
+          },
     ];
-    if (items.isEmpty || !await CartService.to.add(items)) return;
+    if (items.isEmpty ? had.isEmpty : !await CartService.to.add(items)) return false;
     Get.until((route) => route.isFirst);
     MainNavigationController.to.tab.value = MainNavigationController.bag;
+    return true;
   }
 
   /// Refunded to a wallet still under staff's minimum, the money can't pay yet: said beside that choice (as the

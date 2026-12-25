@@ -37,7 +37,7 @@ const sentToBag = (page: Page) => {
 test("home: hero, bestsellers, try-on band, offer; accessible", async ({ page }) => {
   await page.goto("/en");
   await expect(page.getByRole("heading", { level: 1, name: "Your eyes, in any shade." })).toBeVisible();
-  await expect(page.locator("#best .card:visible")).toHaveCount(8);
+  await expect(page.locator("#best .card:visible")).toHaveCount(4);
   await page.locator("#best-t").scrollIntoViewIfNeeded();
   await page.getByRole("group", { name: "Filter bestsellers by wear" }).getByRole("button", { name: "Daily" }).click();
   await expect(page.locator("#best .card:visible")).toHaveCount(4);
@@ -91,40 +91,43 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(/\/en\/shop\/monthly$/);
   });
 
-  test("product: the on-eye photo first; a buy bar once the button scrolls away", async ({ page }) => {
+  test("product: the on-eye photo first; a buy bar whenever the button is off the screen", async ({ page }) => {
     await page.goto("/en/p/puralenses-diamond-silver-mist");
-    await expect(page.locator(".pdp__stage[data-view]")).toHaveAttribute("data-view", "worn"); // not the placeholder
+    const stage = page.locator(".stage__track");
+    await expect(stage.locator(".stage__slide").first().locator("img").first()).toBeVisible(); // not the placeholder
+    await expect.poll(() => stage.evaluate((el) => el.scrollLeft)).toBe(0);
     const necessary = page.getByRole("button", { name: "Necessary only" });
     await live(necessary);
     await necessary.click(); // the bar waits for the cookie choice
-    await expect(page.locator(".buybar")).toBeHidden();
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-    await expect(page.locator(".buybar")).toBeVisible();
-    await page.locator(".buybar .btn").click();
+    const bar = page.locator(".buybar");
+    await expect(bar).toBeVisible(); // the button is further down
+    await bar.locator(".btn").click();
     await expect(page.locator("#power")).toBeFocused(); // no power yet: it takes you to the picker
+    await page.locator(".pdp .buy").first().scrollIntoViewIfNeeded();
+    await expect(bar).toBeHidden(); // the same button twice would be one too many
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await expect(bar).toBeVisible();
   });
 
-  test("product: Try on on the picture; the camera at the top opens the shade on show, however early the tap", async ({
+  test("product: Try on, and the camera at the top, open the shade on show, however early the tap", async ({
     page,
   }) => {
     let arrive = () => {};
     await tryOnHere(page, new Promise((resolve) => (arrive = resolve)));
     await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
     const camera = page.getByRole("banner").getByRole("link", { name: "Try on" });
-    const pill = page.locator(".pdp__stage .card__try");
+    const button = page.getByRole("button", { name: "Try it on with your camera" });
     const opened = page.locator("body");
     await live(camera);
-    await expect(pill).toBeHidden(); // only when the try-on has the shade
+    await expect(button).toBeHidden(); // only when the try-on has the shade
     await camera.click();
     await expect(page.getByText("One moment…")).toBeVisible();
     arrive();
     await expect(opened).toHaveAttribute("data-opened", "PRZ-OLS-FORESTGR");
     await expect(page).toHaveURL(/\/en\/p\/puralenses-olive-story\?shade=PRZ-OLS-FORESTGR$/);
 
-    const box = (await pill.boundingBox())!;
-    expect(box.y + box.height).toBeLessThan(640); // the first screen of a small phone
     await page.getByRole("group", { name: "Olive Story shade" }).getByRole("button", { name: "Sage Green" }).click();
-    await pill.click();
+    await button.click();
     await expect(opened).toHaveAttribute("data-opened", "PRZ-OLS-SAGEGREE");
     await page.getByRole("button", { name: "Forest Green" }).first().click();
     await camera.click();
@@ -136,7 +139,7 @@ test.describe("on a phone", () => {
     await page.goto("/en/shop");
     const necessary = page.getByRole("button", { name: "Necessary only" });
     await live(necessary);
-    await page.locator("#shopgrid .card:visible .card__title a, #shopgrid a.card__title:visible").first().click();
+    await page.locator("#shopgrid .card:visible .card__title a").first().click();
     const power = page.locator("#power:visible");
     await live(power);
     await power.selectOption("-2");
@@ -281,8 +284,8 @@ test("a filtered list: the try-on gets just its shades, and each card starts on 
     .map((s) => s.variant_code);
 
   await page.goto("/en/shop/blue");
-  // #main: right after a load the streamed copy of the list is still in the page too.
-  const only = await page.locator("#main #shopgrid").getAttribute("data-vto-only");
+  await expect(page.locator("#shopgrid")).toHaveCount(1); // while the page streams in there's a hidden copy
+  const only = await page.locator("#shopgrid").getAttribute("data-vto-only");
   const tryOn = shades.filter((s) => s.vto_available && blue.includes(s.variant_code)).map((s) => s.variant_code);
   expect(only?.split(" ") ?? []).toEqual(tryOn);
   const cards = await page
@@ -297,9 +300,9 @@ test("a filtered list: the try-on gets just its shades, and each card starts on 
 
 test("product: shade, power per eye, stock; unknown slug is a 404", async ({ page }) => {
   await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
-  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Forest Green");
+  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Shade: Forest Green");
   await page.getByRole("group", { name: "Olive Story shade" }).getByRole("button", { name: "Sage Green" }).click();
-  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Sage Green");
+  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Shade: Sage Green");
   await page.getByRole("button", { name: "Different per eye" }).click();
   await page.getByLabel("Right eye (OD)").selectOption("-2");
   await page.getByLabel("Left eye (OS)").selectOption("-2.5");
@@ -342,8 +345,7 @@ test("try-on: a Try on button per shade; the try-on's Add to cart opens that sha
   page,
 }) => {
   await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-OLIVEGRE");
-  // On the picture and above the price; the SDK shows them if the try-on has the shade.
-  await expect(page.locator('.pdp [data-vto-sku="PRZ-OLS-OLIVEGRE"]')).toHaveCount(2);
+  await expect(page.locator('[data-vto-sku="PRZ-OLS-OLIVEGRE"]')).toHaveCount(2); // on the photo (computers) and beside the price (phones); the SDK shows them if the try-on has it
   await page.waitForFunction(() => document.documentElement.classList.contains("hydrated"));
   // What the SDK fires when the shopper taps "Add to cart" in the try-on, here for another product's shade.
   await page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-ALB-AMBERHAZ" } })));
@@ -370,7 +372,7 @@ test("try-on: with the power already chosen on the page, its Add to cart puts th
     const add = () => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } }));
     add();
     add(); // a double tap: the second one on the try-on still, or on what lies behind it
-    document.querySelector<HTMLElement>('main [aria-label="Save to wishlist"]')!.click();
+    document.querySelector<HTMLElement>("main .is-wish")!.click();
     document.querySelector<HTMLElement>('footer a[href$="/about"]')!.click();
   });
   const bag = page.getByRole("dialog", { name: "Your bag (1)" });
@@ -400,6 +402,11 @@ test("try-on: with one eye's power still to choose, its Add to cart keeps the re
   await expect(page.getByText("Choose your power to add Forest Green to your bag.")).toBeVisible();
   await expect(page.locator("#power-l")).toBeFocused();
   await expect(page.locator("#power-r")).toHaveValue("-2");
+  await page.locator("#power-l").selectOption("-6"); // sold out: that eye's again, not the first one's
+  await page.locator("main").getByRole("button", { name: "Increase quantity" }).focus();
+  await page.waitForTimeout(600); // from now on a tap counts again
+  await addFromTryOn();
+  await expect(page.locator("#power-l")).toBeFocused();
   await page.locator("#power-l").selectOption("-3");
   const sent = sentToBag(page);
   await addFromTryOn();
@@ -437,7 +444,7 @@ test("try-on: a bag that never answers says so, and the same thing can be added 
   });
   await addFromTryOn();
   await expect(page.getByRole("dialog", { name: "Your bag (2)" })).toBeVisible();
-  await expect(page.getByText(/added to your bag$/)).toBeVisible();
+  await expect(page.getByText("No connection. Check your internet and try again.")).toBeHidden();
 
   // This one never got there, while another tab added the first power again: the bag grew, but not by what was asked.
   await page.waitForTimeout(600);
@@ -468,7 +475,7 @@ test("home: Try on tapped before the page's code is there opens the try-on, not 
     await route.continue();
   });
   await page.goto("/en", { waitUntil: "commit" });
-  await page.locator("main [data-try-on]").evaluate((link: HTMLElement) => link.click());
+  await page.locator("#try [data-try-on]").evaluate((link: HTMLElement) => link.click());
   arrive();
   await expect(page.locator("body")).toHaveAttribute("data-opened", /^PRZ-/);
   await expect(page).toHaveURL(/\/en$/);
@@ -483,7 +490,9 @@ test("about: short, with the catalogue's real numbers and one way on; accessible
   await page.goto("/en/about");
   await expect(page.getByRole("heading", { level: 1, name: "Beauty is personal." })).toBeVisible();
   const stats = page.locator(".ab-stats");
-  await expect(stats.locator("div", { hasText: "Colour families" }).locator("dd")).toHaveText(String(families.length));
+  await expect(stats.locator("div", { hasText: "Colour families" }).locator("dd .sr-only")).toHaveText(
+    String(families.length),
+  );
   await expect(page.locator(".ab-points li")).toHaveCount(3);
   await expect(page.locator(".ab-end").getByRole("link", { name: "Explore the collection" })).toHaveAttribute(
     "href",

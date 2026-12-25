@@ -7,7 +7,7 @@ import { getDictionary, getLocale } from "./dictionaries";
 export default async function NotFound() {
   const [d, lang] = await Promise.all([getDictionary(), getLocale()]);
   return (
-    <div className="wrap section-sm">
+    <div className="wrap section-sm section-top">
       <EmptyState
         as="h1"
         eyebrow={d.notFound.eyebrow}

@@ -10,7 +10,7 @@ _SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 def request_context(get_response):
     """Tag every request with a request_id (echoed back) and the X-Client app/version, for logs and errors; refuse
-    a NUL in the address or query."""
+    a NUL in the address or query. An answer no view calls public is kept by no cache."""
 
     from core.errors import _envelope  # core.errors imports this module
     from core.parsers import UNREADABLE
@@ -26,6 +26,9 @@ def request_context(get_response):
         else:
             response = get_response(request)
         response["X-Request-ID"] = rid
+        # Signed out, the browser's Back showed the last person's order again, from its cache.
+        if request.path.startswith("/api/") and not response.has_header("Cache-Control"):
+            response["Cache-Control"] = "private, no-store"
         return response
 
     return middleware

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   createContext,
   use,
@@ -33,11 +34,13 @@ type Strings = {
   trayClear: string;
 };
 
+type ToastAction = { label: string; run: () => void } | "error";
 type Shop = {
   lang: Locale;
-  /** A short note; with `action`, a button on it (Undo) and a little longer to reach it. */
-  toast: (message: string, action?: { label: string; run: () => void }) => void;
-  /** "One moment…" and a spinner until the next toast (`toast("")`: nothing more to say), 20 s at most. */
+  /** A short note with a tick; with `action`, a button on it (Undo) and a little longer to reach it. "error": no tick,
+   *  and longer to read. */
+  toast: (message: string, action?: ToastAction) => void;
+  /** "One moment…" until the next toast (`toast("")`: nothing more to say), 20 s at most. */
   wait: () => void;
   wished: (variantCode: string) => boolean;
   toggleWish: (variantCode: string) => void;
@@ -118,29 +121,72 @@ function useStored<T>(key: string, fallback: T): [T, (value: T) => void] {
 
 const NONE: never[] = [];
 
+/** What she is comparing, at the foot of the screen. Not on the Compare page: that shows the same two. */
+function Tray({
+  lang,
+  strings,
+  compare,
+  onClear,
+}: {
+  lang: Locale;
+  strings: Strings;
+  compare: CompareItem[];
+  onClear: () => void;
+}) {
+  const shown = !usePathname().endsWith("/compare");
+  useEffect(() => {
+    document.body.classList.toggle("has-tray", shown); // the page, the buy bar and the messages make room for it
+    return () => document.body.classList.remove("has-tray");
+  }, [shown]);
+  const both = compare.length === 2;
+
+  return (
+    shown && (
+      <div className="tray" id="tray" role="region" aria-label={strings.tray}>
+        <div className="tray__thumbs">
+          {compare.map((c) => (
+            <span className="tray__lens" key={c.slug}>
+              <ItemPic {...c} />
+            </span>
+          ))}
+          {!both && <span className="tray__slot" aria-hidden="true" />}
+        </div>
+        <p className="tray__txt">
+          {!both && <b>{strings.trayTitle}</b>}
+          {t(strings.traySelected, { n: compare.length })}
+        </p>
+        <button type="button" className="textbtn" onClick={onClear}>
+          {strings.trayClear}
+        </button>
+        {both && (
+          <Link className="btn" href={`/${lang}/compare?p=${compare.map((c) => c.slug).join(",")}`}>
+            {strings.trayTitle}
+          </Link>
+        )}
+      </div>
+    )
+  );
+}
+
 export function ShopProvider({ lang, strings, children }: { lang: Locale; strings: Strings; children: ReactNode }) {
   const [wish, setWish] = useStored<string[]>("primzee-wish", NONE);
   const [compare, setCompare] = useStored<CompareItem[]>("primzee-compare", NONE);
   const [recent, setRecent] = useStored<string[]>("primzee-recent", NONE); // product slugs, newest first
   const [message, setMessage] = useState("");
-  const [action, setAction] = useState<{ label: string; run: () => void } | "wait" | null>(null);
+  const [action, setAction] = useState<ToastAction | "wait" | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  useEffect(() => {
-    document.body.classList.toggle("has-tray", compare.length > 0);
-  }, [compare.length]);
 
   useEffect(() => {
     const ref = new URLSearchParams(location.search).get("ref"); // a friend's shared link
     if (ref && /^[A-Za-z0-9]{4,30}$/.test(ref)) referral.keep(ref);
   }, []);
 
-  const toast = useCallback((text: string, act?: { label: string; run: () => void }) => {
+  const toast = useCallback((text: string, act?: ToastAction) => {
     setMessage(text);
     setAction(act ?? null);
     clearTimeout(timer.current);
     // Two sentences need longer than two words: some 14 letters a second.
-    timer.current = setTimeout(() => setMessage(""), act ? 6000 : Math.max(3500, text.length * 70));
+    timer.current = setTimeout(() => setMessage(""), act ? 5000 : Math.max(2800, text.length * 70));
   }, []);
 
   const wait = useCallback(() => {
@@ -165,8 +211,9 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
   const toggleCompare = useCallback(
     (item: CompareItem) => {
       const had = compare.some((c) => c.slug === item.slug);
-      if (!had && compare.length >= 2) return toast(strings.limit);
-      if (!had && compare.some((c) => (c.kind ?? "lenses") !== (item.kind ?? "lenses"))) return toast(strings.sameKind);
+      if (!had && compare.length >= 2) return toast(strings.limit, "error");
+      if (!had && compare.some((c) => (c.kind ?? "lenses") !== (item.kind ?? "lenses")))
+        return toast(strings.sameKind, "error");
       const next = had ? compare.filter((c) => c.slug !== item.slug) : [...compare, item];
       setCompare(next);
     },
@@ -202,40 +249,17 @@ export function ShopProvider({ lang, strings, children }: { lang: Locale; string
   return (
     <ShopContext value={value}>
       {children}
-      {compare.length > 0 && (
-        <div className="tray" id="tray" role="region" aria-label={strings.tray}>
-          <div className="tray__thumbs">
-            {compare.map((c) => (
-              <span className="tray__lens" key={c.slug}>
-                <ItemPic {...c} />
-              </span>
-            ))}
-            {compare.length < 2 && <span className="tray__slot" aria-hidden="true" />}
-          </div>
-          <p className="tray__txt">
-            <b>{strings.trayTitle}</b>
-            {t(strings.traySelected, { n: compare.length })}
-          </p>
-          <button type="button" className="textbtn" onClick={() => setCompare([])}>
-            {strings.trayClear}
-          </button>
-          {compare.length === 2 ? (
-            <Link className="btn" href={`/${lang}/compare?p=${compare.map((c) => c.slug).join(",")}`}>
-              {strings.trayTitle}
-            </Link>
-          ) : (
-            <button type="button" className="btn" disabled>
-              {strings.trayTitle}
-            </button>
-          )}
-        </div>
-      )}
-      <div className={`toast${message ? " show" : ""}`} role="status" aria-live="polite">
+      {compare.length > 0 && <Tray lang={lang} strings={strings} compare={compare} onClear={() => setCompare([])} />}
+      <div
+        className={`toast${message ? " show" : ""}${action === "wait" ? " is-wait" : ""}`}
+        role="status"
+        aria-live="polite"
+      >
         {message && (
           <>
-            {action === "wait" ? <i className="toast__wait" aria-hidden="true" /> : <Icon name="check" size={16} />}
+            {typeof action !== "string" && <Icon name="check" size={16} />}
             <span>{message}</span>
-            {action && action !== "wait" && (
+            {action && typeof action !== "string" && (
               <button
                 type="button"
                 className="toast__act"

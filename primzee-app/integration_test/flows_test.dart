@@ -94,8 +94,8 @@ void main() {
     final nav = MainNavigationController.to, shop = Get.find<ShopController>(tag: ShopController.tabTag);
 
     // ---- Home and Shop (signed out) ----
-    await step('Home: the hero offers Shop all shades, which opens the Shop tab', () async {
-      await tap(text('SHOP ALL SHADES'));
+    await step('Home: the hero offers Shop all lenses, which opens the Shop tab', () async {
+      await tap(text('SHOP ALL LENSES'));
       expect(nav.tab.value, MainNavigationController.shop);
     });
     final all = shop.results.length;
@@ -283,7 +283,7 @@ void main() {
       await shot('r2-wishlist');
       await tap(find.byTooltip('Remove $name from wishlist'));
       await settle(1);
-      see('Keep the shades you');
+      see('Keep what you');
       await back();
     });
     await step('Offers and Bestsellers open as shop pages', () async {

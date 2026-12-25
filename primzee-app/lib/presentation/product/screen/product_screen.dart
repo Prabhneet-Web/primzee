@@ -242,16 +242,13 @@ class ProductScreen extends GetView<ProductController> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        p.ratingCount > 0
-                            ? t('pdp.rating', {
-                                'avg': (p.ratingAverage ?? 0).toStringAsFixed(1),
-                                'count': p.ratingCount,
-                              })
-                            : t('pdp.noRating'),
-                        style: context.text.bodySmall.copyWith(color: c.muted),
-                      ),
+                      if (p.ratingCount > 0) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          t('pdp.rating', {'avg': (p.ratingAverage ?? 0).toStringAsFixed(1), 'count': p.ratingCount}),
+                          style: context.text.bodySmall.copyWith(color: c.muted),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       Text(
                         p.shortDescription,
@@ -392,9 +389,11 @@ class ProductScreen extends GetView<ProductController> {
                             : (controller.eachEye.value ? t('pdp.boxesPerEye') : t('pdp.boxes')) +
                                   (perBox == null
                                       ? ''
-                                      // A daily box lasts half as many days as it has lenses (two eyes), as the website.
+                                      // How many days a daily box lasts, for both eyes or for the one it's for, as the website.
                                       : p.attr('replacement_schedule')?.value == 'daily'
-                                      ? ' · ${t('pdp.lensesDaily', {'n': perBox, 'days': (num.tryParse(perBox) ?? 0) ~/ 2})}'
+                                      ? controller.eachEye.value
+                                            ? ' · ${t('pdp.lensesDailyEye', {'n': perBox})}'
+                                            : ' · ${t('pdp.lensesDaily', {'n': perBox, 'days': (num.tryParse(perBox) ?? 0) ~/ 2})}'
                                       : ' · ${t('pdp.lensesPerBox', {'n': perBox})}'),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
@@ -488,7 +487,7 @@ class ProductScreen extends GetView<ProductController> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: AppSpace.xxl,
                       children: [
-                        SectionHead(eyebrow: t('pdp.moreEyebrow'), title: t(lens ? 'pdp.moreTitle' : 'pdp.moreLike')),
+                        SectionHead(title: t(lens ? 'pdp.moreTitle' : 'pdp.moreLike')),
                         ProductGrid(related),
                       ],
                     ),

@@ -17,7 +17,7 @@ import { Rewards } from "@/components/account/Rewards";
 import { Wallet } from "@/components/account/Wallet";
 import { Reorders } from "@/components/account/Reorders";
 import { appleToken, googleButton, PhoneCode, SignIn, useSignInWays } from "@/components/SignIn";
-import { Crumbs, Icon, Perks, Rich, type IconName } from "@/components/ui";
+import { Icon, LoadFailed, Perks, Rich, type IconName } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { client, messageOf } from "@/lib/client";
@@ -67,11 +67,6 @@ export function AccountHead({ lang, d, children }: { lang: Locale; d: Strings; c
     <section className="accthead on-dark">
       <div className="wrap accthead__in">
         <div>
-          <Crumbs
-            label={d.nav.account}
-            items={[{ label: d.common.home, href: `/${lang}` }, { label: d.nav.account }]}
-          />
-          <p className="eyebrow">{a.eyebrow}</p>
           <h1 className="title title--xl">
             {me ? (
               a.welcome.replace("{name}", me.first_name ? `${lang === "ar" ? "،" : ","} ${me.first_name}` : "")
@@ -79,11 +74,6 @@ export function AccountHead({ lang, d, children }: { lang: Locale; d: Strings; c
               <Rich text={a.title} />
             )}
           </h1>
-          {me && (
-            <p className="accthead__who">
-              <bdi>{me.phone_number ?? me.email}</bdi>
-            </p>
-          )}
         </div>
         {children}
       </div>
@@ -137,7 +127,7 @@ function Glance({ lang, d, rewards, link }: { lang: Locale; d: Strings; rewards:
 type Linked = (tab: string) => { href: string; "aria-current": "page" | undefined; onClick: (e: MouseEvent) => void };
 
 export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
-  const { me, signOut } = useCommerce();
+  const { me, lost, refreshMe, signOut } = useCommerce();
   const ways = useSignInWays(d.account, lang);
   const a = d.account;
   const groups = GROUPS(a);
@@ -190,6 +180,15 @@ export function AccountView({ lang, d }: { lang: Locale; d: Strings }) {
       <>
         <AccountHead lang={lang} d={d} />
         <Skeleton shape="account" lang={lang} />
+      </>
+    );
+  if (me === null && lost.me)
+    return (
+      <>
+        <AccountHead lang={lang} d={d} />
+        <div className="wrap section-sm">
+          <LoadFailed d={d.error} onRetry={() => void refreshMe()} />
+        </div>
       </>
     );
   if (me === null)
@@ -303,7 +302,7 @@ function Profile({ lang, d }: { lang: Locale; d: Strings }) {
               whatsapp_offers: f.get("whatsapp_offers") === "on",
             },
           });
-          if (error) return toast(messageOf(error, d.bag.failed));
+          if (error) return toast(messageOf(error, d.bag.failed), "error");
           await refreshMe();
           toast(a.saved);
         }}
@@ -455,7 +454,7 @@ function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
           className="btn btn--ghost"
           onClick={async () => {
             const { data, error } = await client.POST("/api/v1/store/me/data-export");
-            if (!data) return toast(messageOf(error, d.bag.failed));
+            if (!data) return toast(messageOf(error, d.bag.failed), "error");
             const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
             Object.assign(document.createElement("a"), { href: url, download: "primzee-my-data.json" }).click();
             URL.revokeObjectURL(url);
@@ -478,9 +477,9 @@ function Privacy({ lang, d }: { lang: Locale; d: Strings }) {
             if (!confirm(a.deleteConfirm + lost)) return;
             // Refused (money of hers still in the wallet): she stays signed in and reads why (round 4).
             const { error } = await client.DELETE("/api/v1/store/me");
-            if (error) return toast(messageOf(error, d.bag.failed));
+            if (error) return toast(messageOf(error, d.bag.failed), "error");
+            alert(a.deleted); // signing out loads the page again, which would drop a toast
             await signOut();
-            toast(a.deleted);
           }}
         >
           {a.delete}

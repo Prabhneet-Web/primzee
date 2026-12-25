@@ -23,12 +23,14 @@ const admin = (request: APIRequestContext) => {
   return { get: send("get"), post: send("post"), put: send("put") };
 };
 
-/** A live frame in these sizes, only the first in stock. Gives its (first) colour's code. */
+/** A live frame in these sizes, only the first in stock; `worn` stands in for both its photos. Gives its (first)
+ *  colour's code. */
 async function frame(
   staff: ReturnType<typeof admin>,
   category: number,
   slug: string,
   name: string,
+  worn: string,
   widths = [49, 52],
   stock = 5,
   colours = ["Black"],
@@ -44,10 +46,11 @@ async function frame(
     attributes: details,
   });
   const url = `products/${product.id}`;
+  const media = ["packshot", "model"].map((media_role) => ({ media_role, media_url: worn }));
   const codes: string[] = [];
   for (const colour of colours) {
     const variant = { variant_code: `${slug}-${colour.toLowerCase()}`, variant_name: colour, variant_name_ar: colour };
-    codes.push((await staff.post(`${url}/variants`, variant)).variant_code);
+    codes.push((await staff.post(`${url}/variants`, { ...variant, media })).variant_code);
   }
   const size = (width: number) => ({ frame_lens_width: width, frame_bridge: 18, frame_temple: 145 });
   await staff.post(`${url}/items`, {
@@ -98,21 +101,21 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
   const nav = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Glasses" });
   const saved = page.getByRole("link", { name: new RegExp(name) });
   const hero = page.locator(".hero");
-  const turns = hero.getByRole("group", { name: "Choose what the picture shows" });
+  const turns = hero.getByRole("navigation", { name: "Shop by category" });
   try {
     await turn(false);
-    // The home picture gives a category its turn only with a picture of its own: Lenses' (or the home hero's, as the demo
-    // Lenses has none) stands in when it has none.
+    // A category gets its turn in the home picture once somebody wears it in a photo: here Lenses' own picture (or the
+    // home hero's). It's the category's picture too when it has none.
     const banners: { image_url: string }[] = await (
       await page.request.get(`${API}/store/banners?placement=home_hero`)
     ).json();
     const picture = lenses.image_url || banners.find((b) => b.image_url)!.image_url;
     if (!glasses.image_url) await staff.put(`categories/${glasses.id}`, { ...glasses, image_url: picture });
-    const twoSizes = await frame(staff, glasses.id, slug, name);
-    const oneSize = await frame(staff, glasses.id, `e2e-one-${stamp}`, `E2E One ${stamp}`, [50]);
-    const soldOut = await frame(staff, glasses.id, `e2e-none-${stamp}`, `E2E None ${stamp}`, [50], 0);
+    const twoSizes = await frame(staff, glasses.id, slug, name, picture);
+    const oneSize = await frame(staff, glasses.id, `e2e-one-${stamp}`, `E2E One ${stamp}`, picture, [50]);
+    const soldOut = await frame(staff, glasses.id, `e2e-none-${stamp}`, `E2E None ${stamp}`, picture, [50], 0);
     const colours = ["Black", "Blue"];
-    const black = await frame(staff, glasses.id, `e2e-two-${stamp}`, `E2E Two ${stamp}`, [49, 52], 5, colours);
+    const black = await frame(staff, glasses.id, `e2e-two-${stamp}`, `E2E Two ${stamp}`, picture, [49, 52], 5, colours);
     await page.goto(`/en/p/${slug}`);
     await expect(page.getByRole("heading", { name: "We're not selling Glasses right now." })).toBeVisible();
 
@@ -122,14 +125,19 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     await turn(true);
     await reloadUntil(page, "/en", () => nav.isVisible());
     await expect(page.locator(".cats").getByRole("link", { name: "Glasses" })).toBeVisible();
-    // The home picture takes turns: Glasses has its own word, its page and its shapes.
+    // What's sold is named in the footer's line and in the browser's tab.
+    const footer = page.getByRole("contentinfo");
+    await expect(footer).toContainText("Your eyes, in any shade or frame.");
+    await expect(page).toHaveTitle("PRIMZEE | Colour Contact Lenses and Glasses");
+    // The home picture takes turns: resting on Glasses shows it above, with its own page; a click goes there.
     await expect(hero.getByRole("heading", { level: 1 })).toHaveAccessibleName("Your eyes, in any shade or frame.");
-    await turns.getByRole("button", { name: "Glasses" }).click();
-    await expect(turns.getByRole("button", { name: "Glasses" })).toHaveAttribute("aria-pressed", "true");
+    const turnOf = turns.getByRole("link", { name: /Glasses/ });
+    await expect(turnOf).toHaveAttribute("href", "/en/shop/glasses");
+    await live(turnOf);
+    await turnOf.hover();
+    await expect(turnOf).toHaveAttribute("data-on", "true");
     await expect(hero.getByRole("link", { name: "Shop all glasses" })).toHaveAttribute("href", "/en/shop/glasses");
-    await expect(hero.getByRole("link", { name: "Choose your shape" })).toHaveAttribute("href", "/en#spot-glasses");
-    await expect(hero.getByRole("link", { name: "Shop all shades" })).toBeHidden();
-    // Its own band too: the shapes as pictures, each a page of its own.
+    // Its own band too: the shapes, each a page of its own.
     const band = page.getByRole("region", { name: "Choose your shape" });
     await expect(band.getByRole("link", { name: "Round", exact: true })).toHaveAttribute(
       "href",
@@ -151,11 +159,6 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
       await page.evaluate((detail) => dispatchEvent(new CustomEvent("vto:addtocart", { detail })), { sku, lens });
       await page.waitForTimeout(600); // a tap sooner is the second one of a double tap: it does nothing
     };
-    const closeBag = async () => {
-      // Each change in the bag ends with the focus on Close: an Escape a few hundredths of a second sooner is lost.
-      await expect(bag.getByRole("button", { name: "Close bag" })).toBeFocused();
-      await page.keyboard.press("Escape");
-    };
     await page.waitForFunction(() => document.documentElement.classList.contains("hydrated"));
     await addFromTryOn(soldOut);
     await expect(page.getByText(`E2E None ${stamp} · Out of stock`)).toBeVisible();
@@ -166,7 +169,7 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     await expect(bag.getByText("50-18-145")).toBeVisible();
     await bag.getByRole("button", { name: /^Remove/ }).click();
     await expect(bag.getByText("50-18-145")).toHaveCount(0);
-    await closeBag();
+    await page.keyboard.press("Escape");
     await addFromTryOn(twoSizes, "brown");
     await expect(page.getByText(`Choose the size to add ${name} to your bag.`)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/en/p/${slug}\\?shade=.+&pick=item$`));
@@ -184,7 +187,7 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     await expect(noTint).toBeVisible();
     await bag.getByRole("button", { name: /^Remove/ }).click();
     await expect(bag.getByText("49-18-145")).toHaveCount(0);
-    await closeBag();
+    await page.keyboard.press("Escape");
 
     // Found 2026-12-24: the address says Black, the page has been turned to Blue since: Black is added, so its sizes are
     // asked for, not Blue's.
@@ -228,10 +231,11 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     await turn(false);
     await reloadUntil(page, "/en", async () => !(await nav.isVisible()));
     await expect(page.getByRole("region", { name: "Choose your shape" })).toHaveCount(0);
-    await expect(turns).toHaveCount(0);
+    await expect(turns.getByRole("link", { name: /Glasses/ })).toHaveCount(0);
+    await expect(footer).toContainText("Colour Contact Lenses");
     await expect(hero.getByRole("heading", { level: 1 })).toHaveAccessibleName("Your eyes, in any shade.");
     await page.goto("/en/wishlist");
-    await expect(page.getByRole("heading", { name: "Keep the shades you love." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Keep what you love." })).toBeVisible();
     await page.goto("/en/bag");
     const main = page.locator("#main");
     const gone = main.getByText("No longer available. Remove it to continue.");

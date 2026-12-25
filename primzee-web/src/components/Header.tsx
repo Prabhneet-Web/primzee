@@ -10,8 +10,12 @@ import type { Locale } from "@/lib/api";
 import { money, t } from "@/lib/format";
 
 import { useCommerce } from "./commerce";
+import { Ink } from "./ink";
 import { Logo } from "./Logo";
 import { useShop } from "./providers";
+import { Rounds } from "./Rounds";
+import { ShowCurrent } from "./ShowCurrent";
+import { VIEWS } from "./shop/state";
 import { TryOnLink } from "./TryOn";
 import { Icon } from "./ui";
 
@@ -37,16 +41,26 @@ const iris = (hex: string) => ({ "--c": hex }) as CSSProperties;
  * The URL is unknown while prerendering pages with runtime params (order numbers), so only these two small
  * links read it, each inside Suspense with a plain-link fallback; the rest of the header stays static.
  */
-function Current({ href, ...props }: ComponentProps<typeof Link> & { href: string }) {
+type NavLinkProps = ComponentProps<typeof Link> & { href: string; not?: string[] };
+function Current({ href, not = [], ...props }: NavLinkProps) {
   const path = usePathname();
-  // /shop/glasses/round is still Glasses; /shop is Lenses, not a page above the other categories.
-  const under = !/\/shop$/.test(href) && path.startsWith(`${href}/`);
-  return <Link href={href} aria-current={path === href ? "page" : under || undefined} {...props} />;
+  // /shop/glasses/round is still Glasses, and /shop/brown is Lenses (/shop), unless the address belongs to another link.
+  const under = path.startsWith(`${href}/`) && !not.some((other) => `${path}/`.startsWith(`${other}/`));
+  const [near, setNear] = useState(false); // the mouse is on it, or a finger: its page is fetched before the click
+  return (
+    <Link
+      href={href}
+      aria-current={path === href ? "page" : under || undefined}
+      prefetch={near || "auto"}
+      onPointerEnter={() => setNear(true)}
+      {...props}
+    />
+  );
 }
-function NavLink(props: ComponentProps<typeof Link> & { href: string }) {
+function NavLink({ not, ...props }: NavLinkProps) {
   return (
     <Suspense fallback={<Link {...props} />}>
-      <Current {...props} />
+      <Current not={not} {...props} />
     </Suspense>
   );
 }
@@ -84,12 +98,29 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
   // With several categories they come first, and "All shades" goes: it's the same page as Lenses.
   const own = [...links, ...linksEnd].filter((l) => !categories.some((c) => c.href === l.href));
   const items = [...categories, ...own];
-  const middle = Math.floor(items.length / 2); // All shades · Bestsellers · Try on · Offers · Gift cards · About
-  const progress = useRef<HTMLSpanElement>(null);
+  // Lenses · Glasses · Eyelashes · Try on · Bestsellers · Offers…; with only Lenses, Try on sits in the middle.
+  const middle = categories.length || Math.floor(items.length / 2);
+  const header = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const n = d.nav;
   const base = `/${lang}`;
   const other = lang === "en" ? "ar" : "en";
+  // /shop is Lenses: any address under it that isn't a view or another category (a colour, daily…). While only Lenses
+  // sell it's "All shades", which none of those pages is.
+  const shop = `${base}/shop`;
+  const notLenses = categories.length
+    ? [...categories.slice(1).map((c) => c.href), ...VIEWS.map((v) => `${shop}/${v}`)]
+    : [shop];
+  const menuLink = (l: NavItem) => (
+    <NavLink
+      key={l.href}
+      href={l.href}
+      not={l.href === shop ? notLenses : undefined}
+      className={categories.some((c) => c.href === l.href) ? "is-cat" : undefined}
+    >
+      {l.label}
+    </NavLink>
+  );
 
   // Following any header link (or opening the try-on) closes the menu and search.
   // ponytail: browser back/forward with the mobile menu open leaves it open; listen to popstate if it matters.
@@ -111,43 +142,51 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
       if (menu) {
         setMenu(false);
         menuButton.current?.focus();
-      } else setSearch(false);
+      } else if (search) {
+        setSearch(false);
+        header.current?.querySelector<HTMLElement>(".header__search")?.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [menu]);
+  }, [menu, search]);
 
-  // Hide on scroll down past the hero, show on scroll up (the mockup's header behaviour) + reading progress.
+  // It leaves as you read down and is back at the first move up. It stays at the top of the page, while the menu or
+  // search is open and while the keyboard is in it; always with reduced motion.
   useEffect(() => {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let last = scrollY,
-      ticking = false;
-    const update = () => {
-      ticking = false;
+      run = 0; // how far in one direction: a finger's small wobble doesn't count
+    const onScroll = () => {
       const y = scrollY,
         delta = y - last;
       last = y;
+      run = Math.sign(delta) === Math.sign(run) ? run + delta : delta;
+      const stay = still || y < 160 || run < -8 || header.current?.querySelector(":focus-visible,[aria-expanded=true]");
       setBar((b) => {
-        const hidden = matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? false
-          : y > 500 && delta > 2
-            ? true
-            : delta < -2 || y < 500
-              ? false
-              : b.hidden;
+        const hidden = stay ? false : run > 14 || b.hidden;
         const scrolled = y > 24;
         return hidden === b.hidden && scrolled === b.scrolled ? b : { hidden, scrolled };
       });
-      const max = document.documentElement.scrollHeight - innerHeight;
-      if (progress.current) progress.current.style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
-    };
-    const onScroll = () => {
-      if (!ticking) {
-        ticking = true;
-        requestAnimationFrame(update);
-      }
     };
     addEventListener("scroll", onScroll, { passive: true });
     return () => removeEventListener("scroll", onScroll);
+  }, []);
+
+  // The ink in every button opens from where the mouse comes in or the finger lands, and leaves where the mouse left.
+  useEffect(() => {
+    const at = (e: PointerEvent) => {
+      const btn = e.target instanceof Element && e.target.closest<HTMLElement>(".btn");
+      if (!btn || (e.type !== "pointerdown" && e.relatedTarget instanceof Node && btn.contains(e.relatedTarget)))
+        return;
+      const box = btn.getBoundingClientRect();
+      btn.style.setProperty("--px", `${e.clientX - box.left}px`);
+      btn.style.setProperty("--py", `${e.clientY - box.top}px`);
+    };
+    const when = ["pointerover", "pointerout", "pointerdown"] as const;
+    when.forEach((type) => document.addEventListener(type, at, { passive: true }));
+    document.ontouchstart = () => {}; // iPhones show :active only on a page that listens for touches
+    return () => when.forEach((type) => document.removeEventListener(type, at));
   }, []);
 
   useEffect(() => {
@@ -158,6 +197,7 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
     const q = String(new FormData(form).get("q") ?? "").trim();
     // A search looks through everything the shop sells.
     router.push(`${base}/shop${q ? `${categories.length ? "/search" : ""}?q=${encodeURIComponent(q)}` : ""}`);
+    document.getElementById("main")?.focus({ preventScroll: true }); // the search closes (onBlur): it lies over the results
   };
 
   return (
@@ -177,7 +217,10 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
         </div>
       )}
       <header
+        ref={header}
         onClick={closeOnLink}
+        onFocus={(e) => e.target.matches(":focus-visible") && setBar((b) => ({ ...b, hidden: false }))}
+        onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && setSearch(false)}
         className={`header on-dark${bar.hidden ? " is-hidden" : ""}${bar.scrolled ? " is-scrolled" : ""}`}
       >
         <div className="header__in">
@@ -196,23 +239,16 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
               <Logo bar />
             </Link>
           </div>
-          {/* Try on always sits in the middle of the menu, whatever links staff set (owner, 2026-11-22). */}
+          {/* Try on follows the categories; with only Lenses it sits in the middle of the menu (owner, 2026-11-22). */}
           <nav className="nav" aria-label={n.primary}>
-            {items.slice(0, middle).map((l) => (
-              <NavLink key={l.href} href={l.href}>
-                {l.label}
-              </NavLink>
-            ))}
+            {items.slice(0, middle).map(menuLink)}
             {tryOn && (
               <TryOnLink sku={tryOn.sku} href={tryOn.href} className="nav__try">
                 <span className="nav__try-t">{n.tryOn}</span>
               </TryOnLink>
             )}
-            {items.slice(middle).map((l) => (
-              <NavLink key={l.href} href={l.href}>
-                {l.label}
-              </NavLink>
-            ))}
+            {items.slice(middle).map(menuLink)}
+            <Ink />
           </nav>
           <div className="header__right">
             <span className="header__secure">
@@ -229,7 +265,7 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
             </LanguageLink>
             <button
               type="button"
-              className="iconbtn"
+              className="iconbtn header__search"
               aria-label={search ? n.closeSearch : n.search}
               aria-expanded={search}
               onClick={() => setSearch((s) => !s)}
@@ -294,7 +330,8 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
                 {n.search} <Icon name="arrow" size={16} />
               </button>
             </form>
-            <div className="search__hints">
+            {/* On phones the same words stand in the row right under it. */}
+            <div className={`search__hints${categories.length ? " hide-md" : ""}`}>
               <span className="eyebrow">{n.explore}</span>
               {categories.map((c) => (
                 <Link key={c.href} className="chip" href={c.href}>
@@ -311,8 +348,19 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
             </div>
           </div>
         )}
-        <span className="progress" ref={progress} aria-hidden="true" />
       </header>
+      {categories.length > 0 && (
+        // Where the menu row folds away (phones, tablets, small laptops): the same links, one tap away.
+        <nav className="catrow on-dark" aria-label={n.primary}>
+          <div className="catrow__in">
+            {items.map(menuLink)}
+            <Suspense>
+              <ShowCurrent />
+            </Suspense>
+            <Ink />
+          </div>
+        </nav>
+      )}
       {menu && (
         <div
           className="mmenu"
@@ -337,80 +385,68 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
               <Icon name="close" size={22} />
             </button>
           </div>
-          <nav aria-label={n.mobile}>
-            {categories.length > 0 && (
-              <>
-                <p className="eyebrow mmenu__label">{n.byCategory}</p>
-                <div className="mcats">
-                  {categories.map((c) => (
-                    <Link key={c.href} className="mcat" href={c.href}>
-                      <span className="mcat__img" aria-hidden="true">
-                        {c.image && <Image src={c.image} alt="" width={160} height={160} sizes="72px" />}
-                      </span>
-                      {c.label} <Icon name="arrow" size={16} />
-                    </Link>
-                  ))}
-                </div>
-              </>
-            )}
-            <p className="eyebrow mmenu__label">{n.byColour}</p>
-            <div className="mtiles">
-              {families.map((f) => (
-                <Link key={f.value} className="mtile" href={`${base}/shop/${f.value}`}>
-                  <span className="mtile__img" style={iris(f.hex)} aria-hidden="true">
-                    {f.image && <Image src={f.image} alt="" width={204} height={188} sizes="45vw" />}
-                  </span>
-                  {f.label}
-                </Link>
-              ))}
-              <Link className="mtile mtile--all" href={`${base}/shop`}>
-                {n.allShades} <Icon name="arrow" size={16} />
-              </Link>
-            </div>
-            <div className="mmenu__links">
-              {own
-                .filter((l) => l.href !== `${base}/shop`)
-                .map((l) => (
-                  <Link key={l.href} href={l.href}>
-                    {l.label} <Icon name="arrow" size={16} />
+          {categories.length > 0 ? (
+            <Rounds categories={categories} label={n.byCategory} />
+          ) : (
+            <>
+              <p className="eyebrow mmenu__label">{n.byColour}</p>
+              <div className="mtiles">
+                {families.map((f) => (
+                  <Link key={f.value} className="mtile" href={`${base}/shop/${f.value}`}>
+                    <span className="mtile__img" style={iris(f.hex)} aria-hidden="true">
+                      {f.image && <Image src={f.image} alt="" width={204} height={188} sizes="90px" />}
+                    </span>
+                    {f.label}
                   </Link>
                 ))}
-              {tryOn && (
-                <TryOnLink sku={tryOn.sku} href={tryOn.href} className="mmenu__try">
-                  {n.tryOn}
-                </TryOnLink>
-              )}
-            </div>
-          </nav>
-          <div className="mmenu__foot">
-            {credit && (
-              <Link href={`${base}/account?tab=wallet`}>
-                {n.wallet} <span className="price">{credit}</span> <Icon name="arrow" size={14} />
-              </Link>
+                <Link className="mtile mtile--all" href={`${base}/shop`}>
+                  {n.allShades} <Icon name="arrow" size={16} />
+                </Link>
+              </div>
+            </>
+          )}
+          <nav className="mmenu__links" aria-label={n.mobile}>
+            {own
+              .filter((l) => l.href !== `${base}/shop`)
+              .map((l) => (
+                <Link key={l.href} href={l.href}>
+                  {l.label}
+                </Link>
+              ))}
+            {tryOn && (
+              <TryOnLink sku={tryOn.sku} href={tryOn.href} className="mmenu__try">
+                {n.tryOn}
+              </TryOnLink>
             )}
-            <Link href={`${base}/account`}>
-              {n.account} <Icon name="arrow" size={14} />
+          </nav>
+          <div className="mmenu__quick">
+            <Link
+              href={credit ? `${base}/account?tab=wallet` : `${base}/account`}
+              aria-label={credit ? t(n.accountWallet, { amount: credit }) : undefined}
+            >
+              <Icon name="user" size={20} />
+              <span>
+                {n.account}
+                {credit && <small className="price">{credit}</small>}
+              </span>
             </Link>
-            <Link href={`${base}/wishlist`}>
-              {n.wishlist} ({wishCount}) <Icon name="arrow" size={14} />
+            <Link href={`${base}/wishlist`} aria-label={t(n.wishlistCount, { n: wishCount })}>
+              <Icon name="heart" size={20} /> {n.wishlist}
+              {wishCount > 0 && <span className="count">{wishCount}</span>}
             </Link>
-            <Link href={`${base}/account/orders`}>
-              {n.orders} <Icon name="arrow" size={14} />
-            </Link>
-            <Link href={`${base}/track`}>
-              {n.track} <Icon name="arrow" size={14} />
-            </Link>
-            <Link href={`${base}/help`}>
-              {n.help} <Icon name="arrow" size={14} />
-            </Link>
+            <LanguageLink lang={other} hrefLang={other} aria-label={n.languageLabel}>
+              <Icon name="globe" size={20} /> {n.language}
+            </LanguageLink>
+          </div>
+          <div className="mmenu__foot">
+            <Link href={`${base}/account?tab=orders`}>{n.orders}</Link>
+            <Link href={`${base}/track`}>{n.track}</Link>
+            <Link href={`${base}/help`}>{n.help}</Link>
             {whatsapp && (
               <a href={whatsapp} target="_blank" rel="noopener noreferrer">
-                {d.info.whatsapp} <Icon name="chat" size={14} />
+                {d.info.whatsapp}
               </a>
             )}
-            <LanguageLink lang={other} hrefLang={other}>
-              {n.language} <Icon name="globe" size={14} />
-            </LanguageLink>
           </div>
         </div>
       )}

@@ -43,11 +43,12 @@ let adding = ""; // the version on its way to the bag: a second tap doesn't add 
 let closedAt = -Infinity; // when "Add to cart" last took the try-on away
 let tinted = ""; // the version last added with the try-on's tinted lenses on
 
-/** Said instead of "added", if so: the try-on shows optical frames with tinted lenses too; the shop sells them as they come. */
-export const addedNoTint = (product: ProductCard | ProductDetail, sku: string, text: string) =>
-  sku === tinted && attr(product.attributes, "glasses_type")?.value === "optical"
-    ? t(text, { name: product.product_name })
-    : "";
+/** Said when a frame is added, if so: the try-on shows optical frames with tinted lenses too; the shop sells them as they
+ *  come. Over the open bag: opening it clears the message before. */
+export function sayNoTint(product: ProductCard | ProductDetail, sku: string, text: string, toast: (s: string) => void) {
+  if (sku !== tinted || attr(product.attributes, "glasses_type")?.value !== "optical") return;
+  setTimeout(() => toast(t(text, { name: product.product_name })), 500);
+}
 
 /**
  * Loads the virtual try-on (our VTO app). Its SDK shows each [data-vto-sku] button only when the try-on has that
@@ -76,19 +77,21 @@ export function TryOn({
         signal: inTime(),
       });
       const product = data?.results[0];
-      if (!product) return toast(messageOf(error, d.tryOn.unavailable));
+      if (!product) return toast(messageOf(error, d.tryOn.unavailable), "error");
       wait(); // again: 20 s for each step
       const lenses = product.product_kind === "lenses"; // the power is always the shopper's to choose
-      const { item, inStock, error: lost } = lenses ? { inStock: true } : await itemToAdd(product.product_slug, sku);
-      if (!item && inStock) {
+      const { skus, item, error: lost } = lenses ? { skus: [] } : await itemToAdd(product.product_slug, sku);
+      if (!skus) return toast(messageOf(lost, d.bag.failed), "error");
+      if (lenses || (!item && skus.some((s) => s.quantity_available > 0))) {
         const page = `/${lang}/p/${product.product_slug}?shade=${encodeURIComponent(sku)}&pick=${lenses ? "power" : "item"}`;
         // Says why there. Already at that address, with another version chosen since: from the start.
         return router.push(location.href.endsWith(page) ? `${page}&again` : page);
       }
-      if (!item) return toast(lost ? messageOf(lost, d.bag.failed) : `${product.product_name} · ${d.pdp.outOfStock}`);
+      if (!item) return toast(`${product.product_name} · ${d.pdp.outOfStock}`, "error");
       wait();
-      if (await add([{ sku_code: item, quantity: 1 }], null, undefined, true))
-        toast(addedNoTint(product, sku, d.tryOn.addedNoTint) || t(d.bag.addedItem, { name: product.product_name }));
+      if (!(await add([{ sku_code: item, quantity: 1 }], null, undefined, true))) return;
+      toast(t(d.bag.addedItem, { name: product.product_name })); // on the bag page: anywhere else the bag opens over it
+      sayNoTint(product, sku, d.tryOn.addedNoTint, toast);
     };
     const onAdd = async (event: Event) => {
       const { sku, lens } = (event as CustomEvent<{ sku?: unknown; lens?: unknown }>).detail ?? {};
@@ -98,7 +101,9 @@ export function TryOn({
       adding = sku;
       tinted = lens && lens !== "clear" ? sku : "";
       await new Promise((r) => setTimeout(r, 50)); // that step puts the page's scroll back: only then to the choice
-      await addToBag(sku).finally(() => (adding = ""));
+      await addToBag(sku)
+        .catch(() => toast(d.bag.failed, "error")) // the answer stopped half way
+        .finally(() => (adding = ""));
     };
     // The try-on goes on the first tap of a double tap, and the second one falls on the page behind: on another frame's
     // quick add, or a link. Judged by the tap's own time: on a busy phone it can arrive late (3 s at most here: should a
@@ -111,13 +116,13 @@ export function TryOn({
     const onReady = () => count("tryon_open"); // it opened on a device that can run it (not just a click)
     addEventListener("vto:addtocart", onAdd);
     addEventListener("vto:ready", onReady);
-    addEventListener("mousedown", onTap, true); // takes the focus, opens a list
-    addEventListener("click", onTap, true);
+    // mousedown takes the focus, or opens a list; a finger's mouseover picks a card's shade.
+    const taps = ["mouseover", "mousedown", "click"];
+    taps.forEach((type) => addEventListener(type, onTap, true));
     return () => {
       removeEventListener("vto:addtocart", onAdd);
       removeEventListener("vto:ready", onReady);
-      removeEventListener("mousedown", onTap, true);
-      removeEventListener("click", onTap, true);
+      taps.forEach((type) => removeEventListener(type, onTap, true));
     };
   }, [lang, router, toast, wait, add, d]);
   return (
@@ -161,8 +166,8 @@ export function TryOnButton({
 /**
  * Always visible (the header, the home band): opens the try-on on the product in view (on its page), or on this shade;
  * without a try-on it goes to `href` (the shade's page with its preview). A tap before the try-on is here waits for it.
- * A hidden probe asks the SDK; the link itself carries no data-vto-sku, so a try-on that can't load never opens a
- * blank overlay.
+ * A hidden probe asks the SDK (keyed as above: the home opening's shade changes); the link itself carries no
+ * data-vto-sku, so a try-on that can't load never opens a blank overlay.
  */
 export function TryOnLink({
   sku,
@@ -219,7 +224,7 @@ export function TryOnLink({
         <Icon name="camera" size={18} />
         {children}
       </a>
-      <button type="button" className="vto-probe" data-vto-sku={sku} hidden tabIndex={-1} aria-hidden />
+      <button key={sku} type="button" className="vto-probe" data-vto-sku={sku} hidden tabIndex={-1} aria-hidden />
     </>
   );
 }

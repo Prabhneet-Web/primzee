@@ -35,7 +35,7 @@ export function NewsletterForm({ lang, d }: { lang: Locale; d: Dictionary["foote
           form.reset();
           toast(d.subscribed);
         } catch {
-          toast(d.subscribeFailed);
+          toast(d.subscribeFailed, "error");
         } finally {
           setBusy(false);
         }

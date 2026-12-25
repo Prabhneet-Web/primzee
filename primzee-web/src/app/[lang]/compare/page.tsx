@@ -86,6 +86,11 @@ export default async function Compare({ searchParams }: PageProps<"/[lang]/compa
             const ps = products[i].variants[0]?.skus.map((s) => Number(s.attributes.lens_power)) ?? [];
             return ps.length ? `${power(String(Math.max(...ps)))} … ${power(String(Math.min(...ps)))}` : "";
           };
+          // The thing itself; a lens is drawn in its shade.
+          const photo = (p: (typeof products)[number]) => {
+            const photos = photosOf(p, p.variants[0]?.variant_code);
+            return (photos.find((m) => m.media_role === "packshot") ?? photos[0])?.media_url;
+          };
           return (
             <div className="wrap section-sm">
               <div className="cmp">
@@ -100,12 +105,14 @@ export default async function Compare({ searchParams }: PageProps<"/[lang]/compa
                       <ItemPic
                         kind={kind}
                         hex={product.variants[0]?.color_hex || "#888888"}
-                        image={photosOf(product, product.variants[0]?.variant_code)[0]?.media_url}
-                        size={240}
+                        image={photo(product)}
+                        size={360}
                       />
                     </Link>
                     <h2>
-                      <span className="brandtag">{product.brand_name}</span>
+                      {products[0].brand_name !== products[1].brand_name && (
+                        <span className="brandtag">{product.brand_name}</span>
+                      )}
                       {product.product_name}
                     </h2>
                     <span className="price">{money(product.price_from, lang)}</span>

@@ -1212,7 +1212,7 @@ export const AR: Record<string, string> = {
   "Goes to": "يذهب إلى",
   "Add a line": "إضافة سطر",
   "Big picture at the top": "الصورة الكبيرة في الأعلى",
-  "Moving strip of shades": "شريط الألوان المتحرك",
+  "Moving strip of shades and styles": "شريط الألوان والتصاميم المتحرك",
   Bestsellers: "الأكثر مبيعاً",
   "Shop by colour family": "تسوّق حسب عائلة اللون",
   "Recently viewed": "شوهد مؤخراً",
@@ -1296,7 +1296,7 @@ export const AR: Record<string, string> = {
   "Edit promotions, coupons and banners": "تعديل العروض والرموز واللافتات",
   "Approve or reject reviews": "الموافقة على التقييمات أو رفضها",
   "Edit website text, pages and images": "تعديل نصوص الموقع وصفحاته وصوره",
-  "Manage try-on lens images and publish the try-on": "إدارة صور العدسات للتجربة الافتراضية ونشرها",
+  "Manage try-on pictures and publish the try-on": "إدارة صور التجربة الافتراضية ونشرها",
   "Sales and stock reports": "تقارير المبيعات والمخزون",
   "Revenue, payments, refunds and cash-on-delivery checks":
     "الإيرادات والمدفوعات والمبالغ المستردة ومطابقة الدفع عند الاستلام",
@@ -2002,8 +2002,8 @@ export const AR: Record<string, string> = {
   "Checkouts opened": "مرات فتح الدفع",
   "Orders taken": "الطلبات المستلمة",
   "Try-ons opened": "مرات فتح التجربة",
-  "Shades added from the try-on": "ظلال أُضيفت من التجربة",
-  "Orders with a try-on shade": "طلبات فيها ظل من التجربة",
+  "Products added from the try-on": "منتجات أُضيفت من التجربة",
+  "Orders with a try-on product": "طلبات فيها منتج من التجربة",
   App: "التطبيق",
   "Not known": "غير معروف",
   Other: "أخرى",
@@ -2020,8 +2020,8 @@ export const AR: Record<string, string> = {
   "Sales chosen in the try-on": "مبيعات اختيرت في التجربة",
   "From a visit to an order": "من الزيارة إلى الطلب",
   "Virtual try-on": "التجربة الافتراضية",
-  "A try-on counts when it opens on a device that can run it. An add is a shade sent from the try-on to the bag; an order counts once if any of its shades came from the try-on.":
-    "تُحتسب التجربة عند فتحها على جهاز يدعمها. الإضافة ظل أُرسل من التجربة إلى الحقيبة، ويُحتسب الطلب مرة واحدة إذا جاء أي من ظلاله من التجربة.",
+  "A try-on counts when it opens on a device that can run it. An add is a product sent from the try-on to the bag; an order counts once if any of its products came from the try-on.":
+    "تُحتسب التجربة عند فتحها على جهاز يدعمها. الإضافة منتج أُرسل من التجربة إلى الحقيبة، ويُحتسب الطلب مرة واحدة إذا جاء أي من منتجاته من التجربة.",
   "Website or app": "الموقع أو التطبيق",
   "{n} orders · {new} new customers": "{n} طلب · {new} عميل جديد",
   "No orders taken in this period.": "لا طلبات مستلمة في هذه الفترة.",
@@ -2919,8 +2919,6 @@ export const AR: Record<string, string> = {
   "Show {name} to shoppers?": "إظهار {name} للمتسوقين؟",
   "Hide {name} from shoppers?": "إخفاء {name} عن المتسوقين؟",
   "Hide {name}": "إخفاء {name}",
-  "The website's title and tagline may still speak only of lenses.": "قد يتحدث عنوان الموقع وشعاره عن العدسات فقط.",
-  "Change them": "تغييرهما",
   "Live products that disappear from the website, app and try-on: {n}":
     "المنتجات المتاحة التي ستختفي من الموقع والتطبيق والتجربة الافتراضية: {n}",
   "Bags holding one: {n}. Those shoppers are asked to remove it before they pay.":

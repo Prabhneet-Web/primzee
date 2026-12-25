@@ -19,6 +19,7 @@ from content.services import MAX_UPLOAD_BYTES
 from core.errors import ApiError
 from identity import services
 from identity.models import RX_FIELDS, IdentityProvider, OtpChallenge, Prescription, PrescriptionFile, User, UserAddress
+from shipping.delivery import one_doha, shown_city
 
 
 class MeSerializer(serializers.ModelSerializer):
@@ -331,6 +332,12 @@ class SavedAddressSerializer(serializers.ModelSerializer):
 
     def validate_phone_number(self, value):
         return services.normalize_phone(value)
+
+    def validate_city(self, value):
+        return one_doha(value)
+
+    def to_representation(self, address):
+        return {**super().to_representation(address), "city": shown_city(address.city)}
 
 
 class AddressesView(APIView):

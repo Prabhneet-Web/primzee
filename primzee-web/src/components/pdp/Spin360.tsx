@@ -1,29 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 type Frame = { media_url: string; alt_text: string };
 
 /**
- * A 360° turn from staff-uploaded frames (PRIMZEE Admin › shade › 360° view). Drag across the photo (one width =
- * one full turn) or use the slider; arrow keys work on the slider. Vertical swipes still scroll the page.
- * Frames load only once this view is opened.
+ * A 360° turn from staff-uploaded frames (PRIMZEE Admin › shade › 360° view). The slider turns it, by finger or arrow
+ * keys; a mouse can also drag across the photo (one width = one full turn). A finger on the photo itself slides the
+ * stage on to the next picture. The other frames load once she reaches for it.
  */
 export function Spin360({ frames, label }: { frames: Frame[]; label: string }) {
   const [i, setI] = useState(0);
   const drag = useRef<{ x: number; from: number } | null>(null);
   const n = frames.length;
 
-  useEffect(() => {
-    for (const f of frames) new Image().src = f.media_url; // warm the cache so dragging doesn't flicker
-  }, [frames]);
+  const warmed = useRef(false);
+  const warm = () => {
+    if (warmed.current) return;
+    warmed.current = true;
+    for (const f of frames) new Image().src = f.media_url; // so turning doesn't flicker
+  };
 
   const frame = frames[i] ?? frames[0];
   if (!frame) return null;
   return (
     <div
       className="spin360"
+      onPointerEnter={warm}
+      onFocus={warm}
       onPointerDown={(e) => {
+        if (e.pointerType !== "mouse") return;
         e.currentTarget.setPointerCapture(e.pointerId);
         drag.current = { x: e.clientX, from: i };
       }}

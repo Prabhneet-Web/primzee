@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
+import { Reveals } from "@/components/Motion";
 import { Crumbs, Icon } from "@/components/ui";
 import { getPage, getPages } from "@/lib/catalog";
 import { Skeleton } from "@/components/Skeleton";
@@ -79,6 +80,7 @@ export default async function ContentPage({ params }: PageProps<"/[lang]/[page]"
                 </Link>
               </p>
             </div>
+            <Reveals />
           </>
         );
       })}
