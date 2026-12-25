@@ -139,9 +139,12 @@ const session: Middleware = {
     if (token) cartToken.set(token);
     // Access tokens live 15 minutes: refresh once, then replay the request.
     const copy = replays.get(request);
-    if (response.status === 401 && copy && !request.url.includes("/auth/") && hasSession() && (await refreshSession()))
-      return fetch(copy).catch(noConnection);
-    return response;
+    if (response.status !== 401 || !copy || request.url.includes("/auth/") || !hasSession()) return response;
+    // A request's time limit (inTime) counts for this wait too. The renewal itself goes on: stopped half way and sent
+    // again, it would look like a stolen token.
+    const late = new Promise<false>((stop) => request.signal.addEventListener("abort", () => stop(false)));
+    if (await Promise.race([refreshSession(), late])) return fetch(copy).catch(noConnection);
+    return request.signal.aborted ? noConnection() : response;
   },
   // No connection (a phone losing signal for a moment): an error reply like any other, so every caller shows a
   // message and frees its button instead of the fetch throwing past it.

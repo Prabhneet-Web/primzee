@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { expectAccessible } from "./a11y";
 import { live } from "./live";
-import { API } from "./shopper";
+import { API, shopper, signIn } from "./shopper";
 
 test.use({ reducedMotion: "reduce" });
 
@@ -32,6 +32,18 @@ const sentToBag = (page: Page) => {
     if (r.method() === "POST" && r.url().endsWith("/cart/items")) sent.push(r.postDataJSON());
   });
   return sent;
+};
+
+/** What a shopper waits 15 s for, 1.5 s from here on, until the function it gives is called. */
+const shortWaits = async (page: Page) => {
+  const timeout = await page.evaluateHandle(() => AbortSignal.timeout);
+  await page.evaluate((whole) => {
+    AbortSignal.timeout = (ms) => whole.call(AbortSignal, ms / 10);
+  }, timeout);
+  return () =>
+    page.evaluate((whole) => {
+      AbortSignal.timeout = whole;
+    }, timeout);
 };
 
 test("home: hero, bestsellers, try-on band, offer; accessible", async ({ page }) => {
@@ -431,19 +443,14 @@ test("try-on: a bag that never answers says so, and the same thing can be added 
   const power = page.locator("#power:visible");
   await live(power);
   await power.selectOption("-2");
-  const timeout = await page.evaluateHandle(() => AbortSignal.timeout);
-  await page.evaluate((whole) => {
-    AbortSignal.timeout = (ms) => whole.call(AbortSignal, ms / 10); // not 15 s here
-  }, timeout);
+  const wholeWaits = await shortWaits(page);
   const addFromTryOn = () =>
     page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } })));
   await page.route("**/cart/items", () => {}); // no answer
   await addFromTryOn();
   await expect(page.getByText("No connection. Check your internet and try again.")).toBeVisible();
   await page.unroute("**/cart/items");
-  await page.evaluate((whole) => {
-    AbortSignal.timeout = whole; // a slow machine's answers have their time again
-  }, timeout);
+  await wholeWaits(); // a slow machine's answers have their time again
   await addFromTryOn();
   await expect(page.getByRole("dialog", { name: "Your bag (1)" })).toBeVisible();
 
@@ -472,6 +479,34 @@ test("try-on: a bag that never answers says so, and the same thing can be added 
   await addFromTryOn();
   await expect(page.getByText("No connection. Check your internet and try again.")).toBeVisible();
   await expect(page.getByRole("dialog", { name: /Your bag/ })).toBeHidden();
+});
+
+// Found 2026-12-25: her pass had run out, and the 15 s didn't count for its renewal: no word, and that product's button
+// was dead until the browser gave up.
+test("try-on: signed in, a renewal that never answers says so too, and it isn't stopped half way", async ({ page }) => {
+  let answer = () => {},
+    renewals = 0;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/auth/token/refresh", async (route) => {
+    renewals++;
+    await held;
+    await route.continue();
+  });
+  await signIn(page, { ...shopper(), access: "run-out" });
+  await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
+  const power = page.locator("#power:visible");
+  await live(power);
+  await power.selectOption("-2");
+  const wholeWaits = await shortWaits(page);
+  const add = page.getByRole("button", { name: /^Add to bag/ }).first();
+  await add.click();
+  await expect(page.getByText("No connection. Check your internet and try again.")).toBeVisible();
+  await expect(add).toHaveAttribute("aria-busy", "false");
+  await wholeWaits();
+  answer();
+  await page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-OLS-FORESTGR" } })));
+  await expect(page.getByRole("dialog", { name: "Your bag (1)" })).toBeVisible();
+  expect(renewals).toBe(1); // a second one with the old pass would sign her out
 });
 
 // Found 2026-12-24: the tap was handed over when the header worked, while React had not yet taken over the home band.
