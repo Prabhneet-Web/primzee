@@ -165,7 +165,7 @@ class ShopScreen extends GetView<ShopController> {
                   children: [
                     ChoiceChip(
                       label: Text(t('shop.all')),
-                      tooltip: t('shop.byFamily'),
+                      tooltip: t('shop.filterBy', {'name': shop.filterName('color_family') ?? ''}),
                       selected: controller.family.value == null,
                       onSelected: (_) => controller.family.value = null,
                     ),
@@ -189,7 +189,7 @@ class ShopScreen extends GetView<ShopController> {
                   child: Semantics(
                     liveRegion: true,
                     child: Text(
-                      count == 1 ? t('common.style') : t('common.styles', {'n': count}),
+                      plural('common.styles', count),
                       style: context.text.bodyMedium.copyWith(color: c.muted, fontWeight: FontWeight.w600),
                     ),
                   ),

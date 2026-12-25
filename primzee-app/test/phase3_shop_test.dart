@@ -9,7 +9,9 @@ import 'package:http/testing.dart';
 import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
+import 'package:primzee/widgets/band_tabs.dart';
 import 'package:primzee/widgets/bestsellers.dart';
+import 'package:primzee/widgets/lens_art.dart';
 import 'package:primzee/widgets/looks_row.dart';
 import 'package:primzee/widgets/net_image.dart';
 import 'package:primzee/widgets/product_card.dart';
@@ -173,6 +175,39 @@ void main() {
     expect(find.text('Glasses'), findsNothing);
     expect(find.byType(LooksRow), findsNothing);
     expect(find.widgetWithText(ChoiceChip, 'Gray'), findsOneWidget);
+    MainNavigationController.to.tab.value = MainNavigationController.tryOn;
+    await tester.pumpAndSettle();
+    expect(find.text(plain(t('home.tryTitle')), findRichText: true), findsOneWidget);
+    expect(find.byType(BandTabs), findsNothing);
+  });
+
+  testWidgets('Try on tab, several: words for everything, one category at a time, a frame by its own photo', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400); // tall, so the whole tab is built
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final several = routes();
+    for (final p in (several['/api/v1/store/products']! as Map)['results'] as List<Map<String, Object?>>) {
+      (p['variants']! as List<Map<String, Object>>).first['vto_available'] = true;
+    }
+    await start(tester, several);
+    MainNavigationController.to.tab.value = MainNavigationController.tryOn;
+    await tester.pumpAndSettle();
+    expect(find.text(plain(t('home.tryTitleAny')), findRichText: true), findsOneWidget);
+    expect(find.byType(LensArt), findsOneWidget); // opens on the lens, as the camera does
+    expect(find.text('Silver Gray'), findsOneWidget);
+    final photos = find.byWidgetPredicate((w) => w is NetImage && w.url.endsWith('-pack.jpg'));
+    expect(photos, findsNothing);
+
+    await tester.tap(find.descendant(of: find.byType(BandTabs), matching: find.text('Glasses')));
+    await tester.pumpAndSettle();
+    expect(find.byType(LensArt), findsNothing);
+    expect(find.text('Doha Round'), findsOneWidget);
+    expect(photos, findsNWidgets(3)); // the chosen frame large, and both to pick from
+    await tester.tap(find.bySemanticsLabel('Luna Cat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Luna Cat'), findsOneWidget);
   });
 
   testWidgets('Several: pills, the glasses lead row filters by its attribute, Filters come from the API', (

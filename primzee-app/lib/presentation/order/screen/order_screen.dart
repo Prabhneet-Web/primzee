@@ -112,9 +112,12 @@ class OrderScreen extends GetView<OrderController> {
               ? [pickup['point_name'], pickup['address_text'], pickup['opening_hours']]
               : [address?['recipient_name'], plateText(address), address?['address_line'], address?['city']];
           return [
-            // The day it should arrive, promised at checkout: so the shopper can tell whether it's late.
+            // The day it should arrive, promised at checkout: so the shopper can tell whether it's late. Not paid yet:
+            // no day is promised.
             if (o['promised_by'] case final String by
-                when const ['pending_payment', 'processing', 'packed', 'shipped'].contains(status)) ...[
+                when const ['processing', 'packed', 'shipped'].contains(status) &&
+                    (!const ['unpaid', 'authorized'].contains(o['payment_status']) ||
+                        o['payment_method'] == 'cash_on_delivery')) ...[
               NoticeBox(t('order.arrivesBy', {'date': day(by)}), icon: AppIcons.truck),
               const SizedBox(height: 12),
             ],
@@ -149,15 +152,15 @@ class OrderScreen extends GetView<OrderController> {
                 const SizedBox(height: 12),
               ],
               FilledButton(
-                // A failed payment ends the order (its boxes go back on sale), so trying again is a new order: the
-                // same boxes back in the bag, then checkout.
-                onPressed: controller.busy.value || CartService.to.busy.value ? null : controller.buyAgain,
+                onPressed: controller.busy.value || CartService.to.busy.value ? null : controller.payAgain,
                 child: Text(caps(t('order.retry'))),
               ),
               if (controller.canPayCash) ...[
                 const SizedBox(height: 10),
                 OutlinedButton(
-                  onPressed: controller.busy.value || CartService.to.busy.value ? null : controller.payCashInstead,
+                  onPressed: controller.busy.value || CartService.to.busy.value
+                      ? null
+                      : () => controller.payAgain('cash_on_delivery'),
                   child: Text(caps(t('order.payOnDelivery'))),
                 ),
               ],

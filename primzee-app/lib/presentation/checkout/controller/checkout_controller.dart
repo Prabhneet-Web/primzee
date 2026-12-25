@@ -42,6 +42,20 @@ class CheckoutController extends GetxController {
   /// returning no longer empties the form (as the website keeps them for the tab). Signed in, the account fills it;
   /// gone once an order is placed. Memory only, never written to the phone.
   static Map<String, String> _draft = const {};
+
+  /// A refused card's order, tried again: its contact and address are filled in, as on the website (not a collection
+  /// point's address: that isn't hers).
+  static void refill(Map<String, dynamic> order) {
+    final to = order['shipping_address'] as Map? ?? const {};
+    _draft = {
+      for (final e in to.entries)
+        if (order['pickup_point'] == null || e.key == 'recipient_name') '${e.key}': '${e.value ?? ''}',
+      'phone_number': '${order['customer_phone'] ?? ''}',
+      'recipient_phone': to['phone_number'] == order['customer_phone'] ? '' : '${to['phone_number'] ?? ''}',
+      'email': '${order['customer_email'] ?? ''}',
+    };
+  }
+
   var _placed = false;
   final quote = Rxn<Cart>();
   final failed = false.obs;
@@ -84,9 +98,12 @@ class CheckoutController extends GetxController {
       fields['phone_number']!.text = '${me['phone_number'] ?? ''}';
       fields['email']!.text = '${me['email'] ?? ''}';
       fields['recipient_name']!.text = '${me['first_name'] ?? ''} ${me['last_name'] ?? ''}'.trim();
-    } else {
-      _draft.forEach((name, text) => fields[name]?.text = text);
     }
+    // What was typed before, or the refused order's, over the account's own. Another mobile only once it's confirmed.
+    _draft.forEach((name, text) {
+      if (text.isNotEmpty) fields[name]?.text = text;
+    });
+    if (me?['phone_verified'] == true && !verified) fields['phone_number']!.text = '${me!['phone_number']}';
     if (AuthService.to.signedIn) unawaited(_loadAddresses());
     if (Get.arguments == 'cash_on_delivery') payment.value = 'cash_on_delivery'; // "Pay on delivery instead"
     count('checkout');
@@ -99,7 +116,8 @@ class CheckoutController extends GetxController {
     requote();
   }
 
-  /// The shopper's saved addresses: the default fills the form, and with more than one they can pick another.
+  /// The shopper's saved addresses: the default fills the form (unless an address was typed before), and with more than
+  /// one they can pick another.
   final addresses = <Map<String, dynamic>>[].obs;
 
   Future<void> _loadAddresses() async {
@@ -108,7 +126,8 @@ class CheckoutController extends GetxController {
       addresses.value = [
         for (final r in (rows is Map ? rows['results'] : rows) as List) Map<String, dynamic>.from(r as Map),
       ];
-      if (addresses.isNotEmpty) {
+      final typed = [..._pinFields.skip(1), 'address_line'].any((name) => (_draft[name] ?? '').isNotEmpty);
+      if (addresses.isNotEmpty && !typed) {
         useAddress(addresses.firstWhereOrNull((a) => a['is_default_shipping'] == true) ?? addresses.first);
       }
     } catch (_) {
@@ -253,19 +272,24 @@ class CheckoutController extends GetxController {
   }
 
   Future<void> requote() async {
-    final mine = ++_quotes;
+    final mine = ++_quotes, wallet = walletToUse;
     try {
       final data = await ApiService.to.post('/api/v1/store/checkout/quote', {
         'shipping_method_code': ?method.value,
         'payment_method': payment.value,
         'use_points': usePoints.value ? pointsToUse : 0,
         'gift_card_code': giftCode.value,
-        'use_wallet': walletToUse,
+        'use_wallet': wallet,
       });
       if (mine != _quotes) return; // a newer choice's quote is on its way: this answer is out of date
       final fresh = Cart.fromJson(Map<String, dynamic>.from(data as Map));
       quote.value = fresh;
       failed.value = false;
+      // A gift card that's refused is let go, as on the website: kept, it would refuse the order too.
+      if (fresh.giftCardError.isNotEmpty) {
+        giftError.value = fresh.giftCardError;
+        giftCode.value = '';
+      }
       // The quote may move a choice that's no longer offered (same day closed meanwhile, a method switched off).
       if (fresh.shippingMethod != null && fresh.shippingMethod != method.value) method.value = fresh.shippingMethod;
       if (fresh.paymentMethods.isNotEmpty && !fresh.paymentMethods.contains(payment.value)) {
@@ -278,6 +302,8 @@ class CheckoutController extends GetxController {
       if (slot.value != null && !days.any((d) => d.slots.any((s) => s.id == slot.value && s.available))) {
         slot.value = null;
       }
+      // The first quote with a balance (a gift card just added, signed in here) asks once more, using it.
+      if (mine == _quotes && walletToUse != wallet) await requote();
     } catch (_) {
       failed.value = quote.value == null;
     }
@@ -409,15 +435,18 @@ class CheckoutController extends GetxController {
     await requote();
   }
 
+  var _redeeming = false; // a double tap would send the card twice and say it was used up
+
   /// Signed in: the gift card goes into the wallet and is used at once. A guest's code pays this order.
   Future<void> applyGift() async {
     final code = giftInput.text.trim();
-    if (code.isEmpty) return;
+    if (code.isEmpty || _redeeming) return;
     giftError.value = '';
     if (!AuthService.to.signedIn) {
       giftCode.value = code;
       return;
     }
+    _redeeming = true;
     try {
       await ApiService.to.post('/api/v1/store/me/wallet/redeem', {'code': code});
       giftInput.clear();
@@ -427,6 +456,8 @@ class CheckoutController extends GetxController {
       giftError.value = e.message.isEmpty ? t('bag.failed') : e.message;
     } catch (_) {
       giftError.value = t('bag.failed');
+    } finally {
+      _redeeming = false;
     }
   }
 }

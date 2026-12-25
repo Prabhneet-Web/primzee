@@ -9,7 +9,7 @@
 	<key>NSContactsUsageDescription</key>
 	<string>Only Apple's calendar screen uses this, if you add people or a place to a lens reminder. PRIMZEE never reads your contacts.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>PRIMZEE uses the camera only for the try-on, to show lens shades on your eyes. Nothing is recorded or sent.</string>
+	<string>PRIMZEE uses the camera only for the try-on, to show what you choose on your own face. Nothing is recorded or sent.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Only when you attach a photo of your prescription, so our optician can check it. PRIMZEE sees only the photo you pick.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

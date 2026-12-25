@@ -121,7 +121,7 @@ class ShopFiltersSheet extends GetView<ShopController> {
                 ),
               if (lenses && powers.isNotEmpty)
                 LabeledField(
-                  label: t('shop.myPower'),
+                  label: shop.filterName('lens_power') ?? '',
                   help: t('shop.powerHelp'),
                   child: DropdownButtonFormField<String?>(
                     initialValue: controller.power.value,
