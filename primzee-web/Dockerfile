@@ -27,7 +27,8 @@ FROM node:24-slim
 WORKDIR /app
 # The same release id as the build: a mismatch turns every click into a full reload.
 ARG DEPLOYMENT_VERSION
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 DEPLOYMENT_VERSION=$DEPLOYMENT_VERSION
+# MALLOC_ARENA_MAX: resizing photos otherwise keeps ever more memory, up to the server's limit and a restart.
+ENV MALLOC_ARENA_MAX=2 NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 DEPLOYMENT_VERSION=$DEPLOYMENT_VERSION
 RUN useradd --create-home --uid 10001 app
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
