@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:primzee/widgets/form_sheet.dart';
 import 'package:primzee/presentation/account/controller/prescriptions_controller.dart';
+import 'package:primzee/presentation/checkout/controller/checkout_controller.dart';
 import 'package:primzee/presentation/order/controller/order_controller.dart';
 import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/shop_service.dart';
@@ -119,4 +120,52 @@ void main() {
       },
     ]);
   });
+
+  testWidgets(
+    'a refused card tried again: the order\'s own address, its boxes only once, never a pickup point\'s address',
+    (tester) async {
+      fakePlatform();
+      FlutterSecureStorage.setMockInitialValues({'access': 'a', 'refresh': 'r'});
+      final seen = <http.Request>[];
+      Map<String, Object> refused([Map<String, Object> extra = const {}]) => {
+        'order_status': 'payment_failed',
+        'customer_phone': '+97455551234',
+        'shipping_address': {
+          'recipient_name': 'Noor',
+          'phone_number': '+97455577002',
+          'city': 'Doha',
+          'zone_number': '66',
+        },
+        'items': [
+          {'sku_code': 'PRZ-DSM-0', 'quantity': 1}, // in the bag after the first try
+        ],
+        ...extra,
+      };
+      await boot(tester, {
+        ...shop(),
+        ...catalogue(),
+        '/api/v1/store/me': {'phone_number': '+97455551234', 'phone_verified': true, 'first_name': 'Sara'},
+        '/api/v1/store/me/addresses': [
+          {'recipient_name': 'Sara', 'city': 'Doha', 'zone_number': '1', 'is_default_shipping': true},
+        ],
+        '/api/v1/store/orders/PZ-1': refused(),
+        '/api/v1/store/orders/PZ-2': refused({
+          'pickup_point': {'point_name': 'Villaggio'},
+        }),
+      }, seen);
+      for (final (number, recipient, zone) in [('PZ-1', 'Noor', '66'), ('PZ-2', 'Sara', '1')]) {
+        final order = Get.put(OrderController(number), tag: number);
+        await tester.runAsync(order.load);
+        await tester.runAsync(order.payAgain);
+        await tester.pumpAndSettle();
+        final fields = Get.find<CheckoutController>().fields;
+        expect(fields['zone_number']!.text, zone);
+        expect(fields['recipient_name']!.text, recipient);
+        expect(fields['phone_number']!.text, '+97455551234');
+        Get.back();
+        await tester.pumpAndSettle();
+      }
+      expect(seen.where((r) => r.url.path == '/api/v1/store/cart/items'), hasLength(1));
+    },
+  );
 }

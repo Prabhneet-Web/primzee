@@ -9,7 +9,7 @@ test.use({ reducedMotion: "reduce" });
 test("home: hero, bestsellers, try-on band, offer; accessible", async ({ page }) => {
   await page.goto("/en");
   await expect(page.getByRole("heading", { level: 1, name: "Your eyes, in any shade." })).toBeVisible();
-  await expect(page.locator("#best .card:visible")).toHaveCount(8);
+  await expect(page.locator("#best .card:visible")).toHaveCount(4);
   await page.locator("#best-t").scrollIntoViewIfNeeded();
   await page.getByRole("group", { name: "Filter bestsellers by wear" }).getByRole("button", { name: "Daily" }).click();
   await expect(page.locator("#best .card:visible")).toHaveCount(4);
@@ -63,17 +63,22 @@ test.describe("on a phone", () => {
     await expect(page).toHaveURL(/\/en\/shop\/monthly$/);
   });
 
-  test("product: the on-eye photo first; a buy bar once the button scrolls away", async ({ page }) => {
+  test("product: the on-eye photo first; a buy bar whenever the button is off the screen", async ({ page }) => {
     await page.goto("/en/p/puralenses-diamond-silver-mist");
-    await expect(page.locator(".pdp__stage[data-view]")).toHaveAttribute("data-view", "worn"); // not the placeholder
+    const stage = page.locator(".stage__track");
+    await expect(stage.locator(".stage__slide").first().locator("img").first()).toBeVisible(); // not the placeholder
+    await expect.poll(() => stage.evaluate((el) => el.scrollLeft)).toBe(0);
     const necessary = page.getByRole("button", { name: "Necessary only" });
     await live(necessary);
     await necessary.click(); // the bar waits for the cookie choice
-    await expect(page.locator(".buybar")).toBeHidden();
-    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-    await expect(page.locator(".buybar")).toBeVisible();
-    await page.locator(".buybar .btn").click();
+    const bar = page.locator(".buybar");
+    await expect(bar).toBeVisible(); // the button is further down
+    await bar.locator(".btn").click();
     await expect(page.locator("#power")).toBeFocused(); // no power yet: it takes you to the picker
+    await page.locator(".pdp .buy").first().scrollIntoViewIfNeeded();
+    await expect(bar).toBeHidden(); // the same button twice would be one too many
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await expect(bar).toBeVisible();
   });
 
   // Found 2026-11-22: the menu closed before its links handled the tap, so every menu link reloaded the whole page
@@ -204,6 +209,7 @@ test("a filtered list: the try-on gets just its shades, and each card starts on 
     .map((s) => s.variant_code);
 
   await page.goto("/en/shop/blue");
+  await expect(page.locator("#shopgrid")).toHaveCount(1); // while the page streams in there's a hidden copy
   const only = await page.locator("#shopgrid").getAttribute("data-vto-only");
   const tryOn = shades.filter((s) => s.vto_available && blue.includes(s.variant_code)).map((s) => s.variant_code);
   expect(only?.split(" ") ?? []).toEqual(tryOn);
@@ -219,9 +225,9 @@ test("a filtered list: the try-on gets just its shades, and each card starts on 
 
 test("product: shade, power per eye, stock; unknown slug is a 404", async ({ page }) => {
   await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-FORESTGR");
-  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Forest Green");
+  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Shade: Forest Green");
   await page.getByRole("group", { name: "Olive Story shade" }).getByRole("button", { name: "Sage Green" }).click();
-  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Sage Green");
+  await expect(page.locator(".pdp .opt__value").first()).toHaveText("Shade: Sage Green");
   await page.getByRole("button", { name: "Different per eye" }).click();
   await page.getByLabel("Right eye (OD)").selectOption("-2");
   await page.getByLabel("Left eye (OS)").selectOption("-2.5");
@@ -264,7 +270,7 @@ test("try-on: a Try on button per shade; the try-on's Add to cart opens that sha
   page,
 }) => {
   await page.goto("/en/p/puralenses-olive-story?shade=PRZ-OLS-OLIVEGRE");
-  await expect(page.locator('[data-vto-sku="PRZ-OLS-OLIVEGRE"]')).toHaveCount(1); // the SDK shows it if the try-on has it
+  await expect(page.locator('[data-vto-sku="PRZ-OLS-OLIVEGRE"]')).toHaveCount(2); // on the photo (computers) and beside the price (phones); the SDK shows them if the try-on has it
   await page.waitForFunction(() => document.documentElement.classList.contains("hydrated"));
   // What the SDK fires when the shopper taps "Add to cart" in the try-on, here for another product's shade.
   await page.evaluate(() => dispatchEvent(new CustomEvent("vto:addtocart", { detail: { sku: "PRZ-ALB-AMBERHAZ" } })));
@@ -287,7 +293,9 @@ test("about: short, with the catalogue's real numbers and one way on; accessible
   await page.goto("/en/about");
   await expect(page.getByRole("heading", { level: 1, name: "Beauty is personal." })).toBeVisible();
   const stats = page.locator(".ab-stats");
-  await expect(stats.locator("div", { hasText: "Colour families" }).locator("dd")).toHaveText(String(families.length));
+  await expect(stats.locator("div", { hasText: "Colour families" }).locator("dd .sr-only")).toHaveText(
+    String(families.length),
+  );
   await expect(page.locator(".ab-points li")).toHaveCount(3);
   await expect(page.locator(".ab-end").getByRole("link", { name: "Explore the collection" })).toHaveAttribute(
     "href",

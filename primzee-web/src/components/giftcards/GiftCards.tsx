@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
-import { useCommerce } from "@/components/commerce";
+import { useCommerce, useReturned } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { CopyCode } from "@/components/home/CopyCode";
 import { Logo } from "@/components/Logo";
@@ -98,6 +98,7 @@ export function GiftCardShop({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState("");
   const [busy, setBusy] = useState(false);
+  useReturned(() => setBusy(false));
   const [to, setTo] = useState(""); // shown on the card preview as it's typed
   const form = useRef<HTMLFormElement>(null);
   // Today's date only exists in the browser (the page is prerendered): fill the date limits once it's there.

@@ -34,6 +34,7 @@ services:
     image: ${REGISTRY}/primzee-${ENV}-web:${WEB_TAG}
     env_file: /etc/primzee/web.env
     restart: unless-stopped
+    volumes: ["photos:/app/.next/cache/images"] # resized photos, kept across releases: the first visitor after one doesn't wait
     mem_limit: 768m
     logging: *logs
 
@@ -79,4 +80,4 @@ networks:
     # Fixed addresses .10 and .11 sit outside the range handed out to the other containers.
     ipam: { config: [{ subnet: 172.30.0.0/24, ip_range: 172.30.0.128/25 }] }
 
-volumes: { caddy_data: {}, caddy_config: {}, beat: {}, redis: {} }
+volumes: { caddy_data: {}, caddy_config: {}, beat: {}, redis: {}, photos: {} }

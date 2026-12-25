@@ -103,6 +103,19 @@ export async function getShelves(lang: Locale) {
       }));
 }
 
+/** What the shop sells, from the categories switched on in Admin: a line under the logo ("Lenses · Glasses") and a list
+ *  for search engines ("Colour Contact Lenses, Glasses and Eyelashes": "Lenses" alone is also a camera's).
+ *  `onlyLenses` while it's Lenses alone. */
+export async function getThings(lang: Locale, onlyLenses: string) {
+  const shelves = await getShelves(lang);
+  if (!shelves.length) return { line: onlyLenses, list: onlyLenses };
+  const list = shelves.map((c) => (c.slug === CATEGORY ? onlyLenses : c.label));
+  return {
+    line: shelves.map((c) => c.label).join(" · "),
+    list: new Intl.ListFormat(lang === "ar" ? "ar" : "en-GB").format(list),
+  };
+}
+
 /** Why an address has nothing: the API's words when its category is switched off, or "" when there's no such page. */
 export async function getOffMessage(lang: Locale, where: { category: string } | { product: string }) {
   "use cache";

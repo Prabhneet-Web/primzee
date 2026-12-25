@@ -5,13 +5,22 @@ import { CommerceProvider } from "@/components/commerce";
 import { CookieBanner } from "@/components/CookieBanner";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
-import { Logo } from "@/components/Logo";
 import { Motion } from "@/components/Motion";
 import { ShopProvider } from "@/components/providers";
+import { PLAY, Splash } from "@/components/Splash";
 import { Visit } from "@/components/Track";
 import { TryOn } from "@/components/TryOn";
 import { tryOnTarget } from "@/lib/attributes";
-import { getAppConfig, getBanners, getFilters, getPages, getProducts, getShelves, getYear } from "@/lib/catalog";
+import {
+  getAppConfig,
+  getBanners,
+  getFilters,
+  getPages,
+  getProducts,
+  getShelves,
+  getThings,
+  getYear,
+} from "@/lib/catalog";
 import { t, whatsappLink } from "@/lib/format";
 import { siteLinks } from "@/lib/links";
 
@@ -49,19 +58,28 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 export async function generateMetadata(): Promise<Metadata> {
   const d = await getDictionary();
   const lang = await getLocale();
+  const things = (await getThings(lang, d.common.onlyLenses)).list;
   return {
     metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://primzee.com"),
-    title: { default: d.meta.title, template: "%s | PRIMZEE" },
-    description: d.meta.description,
+    title: { default: t(d.meta.title, { things }), template: "%s | PRIMZEE" },
+    description: t(d.meta.description, { things }),
     openGraph: { siteName: "PRIMZEE", locale: lang === "ar" ? "ar_QA" : "en_QA", type: "website" },
   };
 }
 
-// Runs before first paint: reveal styles only apply when JS is on, and the intro plays once per session.
+// Runs before first paint: reveal styles only apply when JS is on, and the splash plays once per visit (never with reduced
+// motion). It's skipped when its pictures aren't there 0.4s after it's first seen (PLAY in Splash.tsx starts it). A click, a
+// key or a scroll ends it; a click and not its press, or it would also open what's underneath.
 // Failsafe: if the app hasn't hydrated within 3s (blocked or failed JS), drop .js so every reveal shows.
-const PRE_PAINT = `(function(d){var h=d.documentElement;h.classList.add('js');if(!d.startViewTransition)h.classList.add('no-vt');
+const PRE_PAINT = `(function(d){var h=d.documentElement;h.classList.add('js');
 setTimeout(function(){if(!h.classList.contains('hydrated'))h.classList.remove('js')},3000);
-try{if(sessionStorage.getItem('primzee-intro')||matchMedia('(prefers-reduced-motion: reduce)').matches)h.classList.add('intro-seen')}catch(e){h.classList.add('intro-seen')}})(document)`;
+try{if(sessionStorage.getItem('primzee-intro')||matchMedia('(prefers-reduced-motion: reduce)').matches)throw 0;sessionStorage.setItem('primzee-intro','1');
+h.classList.add('intro-on');requestAnimationFrame(function(){setTimeout(function(){if(!h.classList.contains('intro-go'))h.classList.add('intro-out')},400)});
+['click','keydown','wheel','touchmove'].forEach(function(e){addEventListener(e,function(){h.classList.add('intro-out')},{once:true,passive:true})})
+}catch(e){h.classList.add('intro-seen')}})(document)`;
+
+// Without JavaScript nothing puts streamed content in its place: it's shown where it lies, at the end of the page.
+const NO_SCRIPT = `<style>body>[hidden][id^="S:"]{display:block!important}.sk-wait,.grid--wait{display:none!important}</style>`;
 
 export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
   const lang = await getLocale();
@@ -75,6 +93,8 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
     getYear(),
     getShelves(lang),
   ]);
+  const { line } = await getThings(lang, d.common.onlyLenses);
+  const tagline = t(d.common.brandTagline, { things: line });
   const options = (code: string) => filters.attributes.find((a) => a.attribute_code === code)?.options ?? [];
   const families = options("color_family").map((o) => ({
     value: o.value,
@@ -89,12 +109,13 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
     <html
       lang={lang}
       dir={lang === "ar" ? "rtl" : "ltr"}
-      data-scroll-behavior="smooth" // Next turns the CSS smooth scroll off while it moves a new page to the top
       suppressHydrationWarning
       className={`${playfair.variable} ${manrope.variable} ${amiri.variable} ${almarai.variable}`}
     >
-      <body>
+      <body suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT }} />
+        <noscript dangerouslySetInnerHTML={{ __html: NO_SCRIPT }} />
+        <Splash lang={lang} line={line} />
         <ShopProvider lang={lang} strings={{ ...d.toast, ...d.compare }}>
           <CommerceProvider
             lang={lang}
@@ -126,6 +147,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
               <Footer
                 lang={lang}
                 d={d}
+                tagline={tagline}
                 categories={shelves}
                 families={families}
                 wears={wears}
@@ -137,28 +159,13 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
                 year={year}
               />
             </div>
-            <CookieBanner d={d.cookies} privacyHref={`/${lang}/privacy#cookies`} />
+            <CookieBanner d={d.cookies} privacy={{ label: d.account.privacyLink, href: `/${lang}/privacy#cookies` }} />
             <TryOn lang={lang} clientCode={config.vto.client_code} d={d.tryOn} />
             <Visit />
           </CommerceProvider>
         </ShopProvider>
-        <div id="intro" className="intro on-dark" aria-hidden="true">
-          <div>
-            <div className="intro__word">
-              <span>
-                <Logo />
-              </span>
-            </div>
-            <span className="intro__bar">
-              <i />
-            </span>
-            <p className="intro__sub">{d.common.brandTagline}</p>
-          </div>
-        </div>
-        <div id="cursor" className="cursor" aria-hidden="true">
-          <span>{d.common.view}</span>
-        </div>
-        <Motion viewLabel={d.common.view} />
+        <script dangerouslySetInnerHTML={{ __html: PLAY }} />
+        <Motion />
       </body>
     </html>
   );

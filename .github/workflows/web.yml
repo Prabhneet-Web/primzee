@@ -31,6 +31,7 @@ jobs:
       CELERY_TASK_ALWAYS_EAGER: "1" # no worker in CI: without it that refresh is only queued, and pages wait out their cache
       API_URL: http://127.0.0.1:8000
       NEXT_PUBLIC_API_URL: http://127.0.0.1:8000
+      API_PUBLIC_URL: http://127.0.0.1:8000 # the demo pictures' address: the site shows only those of its own API host
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4

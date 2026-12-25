@@ -19,6 +19,9 @@ function Card() {
         <Line w="70%" h={14} />
         <Line w="40%" />
       </div>
+      <div className="card__price">
+        <Line w="30%" h={14} />
+      </div>
     </div>
   );
 }
@@ -51,24 +54,6 @@ const Head = () => (
 );
 
 const SHAPES = {
-  /** The shop listing: its black header with the filter's pictures, the toolbar, product cards. */
-  shop: () => (
-    <>
-      <div className="shophead on-dark">
-        <div className="wrap shophead__in">
-          <Head />
-          <div className="looks">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <span key={i} className="sk looks__pic" />
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="wrap section-sm" style={{ paddingTop: 64 }}>
-        <Grid />
-      </div>
-    </>
-  ),
   /** Just the cards (the shop page refiltering). */
   grid: () => <Grid />,
   /** A product: the big picture with its views, then the buying column. */

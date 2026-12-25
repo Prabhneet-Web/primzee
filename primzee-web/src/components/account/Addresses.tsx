@@ -111,10 +111,11 @@ export function Addresses({ lang, d }: { lang: Locale; d: Strings }) {
                       type="button"
                       className="textbtn"
                       onClick={async () => {
-                        await client.PATCH("/api/v1/store/me/addresses/{address_id}", {
+                        const { error: err } = await client.PATCH("/api/v1/store/me/addresses/{address_id}", {
                           params: { path: { address_id: ad.id } },
                           body: { is_default_shipping: true },
                         });
+                        if (err) return toast(messageOf(err, d.bag.failed), "error");
                         void load();
                       }}
                     >
@@ -126,9 +127,10 @@ export function Addresses({ lang, d }: { lang: Locale; d: Strings }) {
                     className="textbtn textbtn--danger"
                     onClick={async () => {
                       if (!confirm(a.removeAddressConfirm)) return;
-                      await client.DELETE("/api/v1/store/me/addresses/{address_id}", {
+                      const { error: err } = await client.DELETE("/api/v1/store/me/addresses/{address_id}", {
                         params: { path: { address_id: ad.id } },
                       });
+                      if (err) return toast(messageOf(err, d.bag.failed), "error");
                       void load();
                     }}
                   >
@@ -194,7 +196,13 @@ export function Addresses({ lang, d }: { lang: Locale; d: Strings }) {
               <Field id="building_number" label={c.building} inputMode="numeric" defaultValue={now?.building_number} />
               <Field id="unit_number" label={c.unit} defaultValue={now?.unit_number} />
             </div>
-            <Field id="city" label={c.city} required defaultValue={now?.city ?? "Doha"} autoComplete="address-level2" />
+            <Field
+              id="city"
+              label={c.city}
+              required
+              defaultValue={now?.city ?? c.cityStart}
+              autoComplete="address-level2"
+            />
             <Field
               id="address_line"
               label={c.addressLine}

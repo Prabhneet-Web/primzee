@@ -157,7 +157,7 @@ function TextDrawer({ row, onClose }: { row: Row; onClose: () => void }) {
   };
   const save = useMutation({
     // A language left as the original is stored blank, so it keeps following the website's own copy.
-    mutationFn: ({ en, ar }: { en: string; ar: string }) =>
+    mutationFn: ({ en = row.en, ar = row.ar }: { en?: string; ar?: string }) =>
       en === row.en && ar === row.ar
         ? row.edit
           ? unwrap(client.DELETE("/api/v1/admin/site-text/{text_key}", { params: { path: { text_key: row.key } } }))
@@ -234,28 +234,35 @@ function TextDrawer({ row, onClose }: { row: Row; onClose: () => void }) {
         initialValues={{ en: row.edit?.value || row.en, ar: row.edit?.value_ar || row.ar }}
         onFinish={(values) => save.mutate(values)}
       >
-        {(["en", "ar"] as const).map((lang) => (
-          <Form.Item
-            key={lang}
-            name={lang}
-            label={lang === "en" ? t("English") : t("Arabic")}
-            rules={[
-              { required: true, message: t("Can't be empty. Use Reset to go back to the original.") },
-              check(row[lang]),
-            ]}
-            extra={
-              <span>
-                Original: <span dir={lang === "ar" ? "rtl" : undefined}>{row[lang] || "—"}</span>
-              </span>
-            }
-          >
-            {image ? (
-              <Input dir="ltr" placeholder={t("Image address")} />
-            ) : (
-              <Input.TextArea autoSize={{ minRows: 2, maxRows: 10 }} dir={lang === "ar" ? "rtl" : "ltr"} lang={lang} />
-            )}
-          </Form.Item>
-        ))}
+        {/* A number form only Arabic has ("common.styles.few") has no English to write. */}
+        {(["en", "ar"] as const)
+          .filter((lang) => image || row[lang])
+          .map((lang) => (
+            <Form.Item
+              key={lang}
+              name={lang}
+              label={lang === "en" ? t("English") : t("Arabic")}
+              rules={[
+                { required: true, message: t("Can't be empty. Use Reset to go back to the original.") },
+                check(row[lang]),
+              ]}
+              extra={
+                <span>
+                  Original: <span dir={lang === "ar" ? "rtl" : undefined}>{row[lang] || "—"}</span>
+                </span>
+              }
+            >
+              {image ? (
+                <Input dir="ltr" placeholder={t("Image address")} />
+              ) : (
+                <Input.TextArea
+                  autoSize={{ minRows: 2, maxRows: 10 }}
+                  dir={lang === "ar" ? "rtl" : "ltr"}
+                  lang={lang}
+                />
+              )}
+            </Form.Item>
+          ))}
         {image && (
           <Form.Item noStyle shouldUpdate>
             {() => (

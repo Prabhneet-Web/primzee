@@ -2,15 +2,19 @@ import Link from "next/link";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
+import { getCategories } from "@/lib/catalog";
 import { t } from "@/lib/format";
 
 import type { Family, Shelf } from "./Header";
 import { Logo } from "./Logo";
 import { NewsletterForm } from "./NewsletterForm";
+import { Rounds } from "./Rounds";
+import { Rich } from "./ui";
 
-export function Footer({
+export async function Footer({
   lang,
   d,
+  tagline,
   categories,
   families,
   wears,
@@ -23,6 +27,7 @@ export function Footer({
 }: {
   lang: Locale;
   d: Dictionary;
+  tagline: string; // what the shop sells
   categories: Shelf[]; // empty while the shop sells only Lenses
   families: Family[];
   wears: { value: string; label: string }[];
@@ -38,12 +43,18 @@ export function Footer({
   // Help and legal links are the pages staff publish in PRIMZEE Admin, in their chosen order.
   const group = (name: string) =>
     pages.filter((p) => p.footer_group === name).map((p): [string, string] => [p.title, `${base}/${p.slug}`]);
-  const column = (title: string, links: [string, string][]) => (
+  // "Your eyes, in any shade, frame or curl.": the hero's words, one for each kind of thing sold now.
+  const words = categories.length
+    ? new Set((await getCategories(lang)).map((c) => d.home.heroWord[c.product_kind]))
+    : [];
+  const any = new Intl.ListFormat(lang === "ar" ? "ar" : "en-GB", { type: "disjunction" }).format(words);
+  // `wide`: only where there's room. Phones have the categories as pictures above, and the colours in the shop itself.
+  const column = (title: string, links: [label: string, href: string, wide?: boolean][]) => (
     <div>
       <h3>{title}</h3>
       <ul>
-        {links.map(([label, href]) => (
-          <li key={href}>
+        {links.map(([label, href, wide]) => (
+          <li key={href} className={wide ? "hide-sm" : undefined}>
             <Link href={href}>{label}</Link>
           </li>
         ))}
@@ -56,16 +67,30 @@ export function Footer({
         <div className="footer__grid">
           <div>
             <Logo />
-            <p className="footer__tag">{d.common.brandTagline}</p>
+            {any ? (
+              <p className="footer__line">
+                <Rich text={t(d.home.heroTitleAny, { word: any })} />
+              </p>
+            ) : (
+              <p className="footer__tag">{tagline}</p>
+            )}
+            {any && <Rounds categories={categories} label={d.nav.byCategory} />}
             <p className="footer__blurb">{f.blurb}</p>
             {newsletter && <NewsletterForm lang={lang} d={f} />}
           </div>
           {column(f.shop, [
             ...(categories.length
-              ? categories.map((c): [string, string] => [c.label, c.href])
+              ? categories.map((c): [string, string, boolean] => [c.label, c.href, true])
               : [[d.nav.allShades, `${base}/shop`] as [string, string]]),
-            ...wears.map((w): [string, string] => [w.label, `${base}/shop/${w.value}`]),
-            ...families.map((fam): [string, string] => [fam.label, `${base}/shop/${fam.value}`]),
+            ...wears.map((w): [string, string] => [
+              t(d.shop.wearColours, { wear: w.label }),
+              `${base}/shop/${w.value}`,
+            ]),
+            ...families.map((fam): [string, string, boolean] => [
+              t(d.shop.familyShades, { family: fam.label }),
+              `${base}/shop/${fam.value}`,
+              true,
+            ]),
           ])}
           {column(f.help, [[f.trackOrder, `${base}/track`], ...group("help"), [f.contact, `${base}/contact`]])}
           {column(
@@ -83,7 +108,12 @@ export function Footer({
           <span>
             {t(f.rights, { year })}
             {licence ? ` · ${t(f.licence, { n: licence })}` : ""}
-            {[company.name, company.cr && t(f.cr, { n: company.cr }), company.address, company.phone]
+            {[
+              company.name.toUpperCase() === "PRIMZEE" ? "" : company.name, // the line above already says it
+              company.cr && t(f.cr, { n: company.cr }),
+              company.address,
+              company.phone,
+            ]
               .filter(Boolean)
               .map((part) => (
                 <span key={part}>

@@ -24,7 +24,7 @@ PERMISSIONS = {
     "marketing.update": "Edit promotions, coupons and banners",
     "reviews.moderate": "Approve or reject reviews",
     "content.update": "Edit website text, pages and images",
-    "tryon.publish": "Manage try-on lens images and publish the try-on",
+    "tryon.publish": "Manage try-on pictures and publish the try-on",
     "reports.view": "Sales and stock reports",
     "reports.finance": "Revenue, payments, refunds and cash-on-delivery checks",
     "accounts.manage": "Record business expenses and cash paid over by couriers",

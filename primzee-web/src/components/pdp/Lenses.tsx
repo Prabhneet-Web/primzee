@@ -98,7 +98,11 @@ export function LensPicker({ lang, d, lens }: { lang: Locale; d: LensStrings; le
     <div className="opt lenspick" id="lenses">
       <div className="opt__head">
         <span className="opt__label">{g.title}</span>
-        {lens.price > 0 && <span className="opt__value">+{money(lens.price, lang)}</span>}
+        {lens.price > 0 && (
+          <span className="opt__value turn" key={lens.price}>
+            +{money(lens.price, lang)}
+          </span>
+        )}
       </div>
       <div className="seg" role="group" aria-label={g.title}>
         <button type="button" aria-pressed={!lens.on} onClick={() => lens.setOn(false)}>
@@ -113,20 +117,26 @@ export function LensPicker({ lang, d, lens }: { lang: Locale; d: LensStrings; le
         <>
           <fieldset className="lenspick__step">
             <legend className="opt__label">{g.useTitle}</legend>
-            <div className="ship ship--list">
+            <div className="chips">
               {options.uses.map((u) => (
-                <label key={u}>
-                  <input type="radio" name="lens-use" checked={lens.use === u} onChange={() => lens.setUse(u)} />
-                  <span>
-                    <b>{g.uses[u]}</b>
-                    <small>{g.useHelp[u]}</small>
-                  </span>
+                <label key={u} className="chip">
+                  <input
+                    type="radio"
+                    name="lens-use"
+                    className="sr-only"
+                    checked={lens.use === u}
+                    onChange={() => lens.setUse(u)}
+                  />
+                  {g.uses[u]}
                 </label>
               ))}
             </div>
+            <p className="note" aria-live="polite">
+              {g.useHelp[lens.use]}
+            </p>
           </fieldset>
 
-          <fieldset className="lenspick__step">
+          <fieldset className="lenspick__step" data-missing={lens.missing === g.chooseRx || undefined}>
             <legend className="opt__label">{g.rxTitle}</legend>
             {!me ? (
               <>
@@ -188,7 +198,7 @@ export function LensPicker({ lang, d, lens }: { lang: Locale; d: LensStrings; le
             )}
           </fieldset>
 
-          <fieldset className="lenspick__step">
+          <fieldset className="lenspick__step" data-missing={lens.missing === g.chooseLenses || undefined}>
             <legend className="opt__label">{g.lensTitle}</legend>
             <div className="ship ship--list">
               {options.packages.map((p) => (

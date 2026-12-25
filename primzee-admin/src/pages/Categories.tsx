@@ -246,10 +246,6 @@ function SwitchDialog({
               </li>
             ))}
           </ul>
-          <Typography.Paragraph type="secondary" style={{ margin: "16px 0 0" }}>
-            {t("The website's title and tagline may still speak only of lenses.")}{" "}
-            {open("/content/text?q=tagline", t("Change them"))}
-          </Typography.Paragraph>
         </>
       ) : impact.error ? (
         <ErrorState error={impact.error} retry={() => impact.refetch()} />

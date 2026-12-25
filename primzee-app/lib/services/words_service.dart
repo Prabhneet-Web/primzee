@@ -5,6 +5,7 @@ import 'dart:ui' show Locale;
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:intl/intl.dart' show Intl;
 
 import 'package:primzee/services/api_service.dart';
 
@@ -70,6 +71,22 @@ class WordsService extends GetxService {
 
 /// Shorthand used by every screen.
 String t(String key, [Map<String, Object> vars = const {}]) => WordsService.to.t(key, vars);
+
+/// "45 styles": the words for a number, in the form it takes, as the website's plural(). Arabic has its own for 1, 2,
+/// 3 to 10 and 11 to 99.
+String plural(String key, int n) {
+  final form = Intl.pluralLogic(
+    n,
+    locale: WordsService.to.locale.value.languageCode,
+    one: 'one',
+    two: 'two',
+    few: 'few',
+    many: 'many',
+    other: 'other',
+  );
+  final words = t('$key.$form', {'n': n});
+  return words == '$key.$form' ? t('$key.other', {'n': n}) : words;
+}
 
 /// `{"a": {"b": "x"}}` → `{"a.b": "x"}`: the dotted keys Admin › Site text uses. Only words; lists are skipped.
 Map<String, String> flatten(Map<String, dynamic> tree, [String prefix = '']) => {

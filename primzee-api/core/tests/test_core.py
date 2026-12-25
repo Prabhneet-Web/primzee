@@ -108,3 +108,10 @@ def test_dev_shopper_makes_a_signed_in_shopper_only_in_development(settings):
     me = APIClient(HTTP_AUTHORIZATION=f"Bearer {made['access']}").get("/api/v1/store/me/wallet").json()
     assert me["balance"] == "70.000" and me["expiring_amount"] == "20.000"
     assert wallet.balance(User.objects.get(pk=made["user_id"])) == 70
+
+
+def test_only_public_answers_may_be_kept_by_a_cache(api):
+    """2026-12-25: signed out, the browser's Back showed the last person's order again, from its cache."""
+    assert api.get("/api/v1/store/cart")["Cache-Control"] == "private, no-store"
+    assert api.get("/api/v1/store/me")["Cache-Control"] == "private, no-store"
+    assert "public" in api.get("/api/v1/store/app-config")["Cache-Control"]

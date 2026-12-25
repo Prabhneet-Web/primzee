@@ -6,9 +6,10 @@ import type { CSSProperties } from "react";
 import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
 import { Reveals } from "@/components/Motion";
 import { TryOnLink } from "@/components/TryOn";
-import { Crumbs, Icon, Reveal, Rich } from "@/components/ui";
-import { tryOnTarget } from "@/lib/attributes";
-import { getFilters, getProducts } from "@/lib/catalog";
+import { Crumbs, Icon, plain, Reveal } from "@/components/ui";
+import { familyOf, photosOf, tryOnTarget } from "@/lib/attributes";
+import { CATEGORY, getCategories, getFilters, getProducts } from "@/lib/catalog";
+import { irisOf } from "@/lib/eyes";
 import { money, power, t } from "@/lib/format";
 import { alternates } from "@/lib/seo";
 
@@ -17,7 +18,36 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: d.meta.about, alternates: alternates(lang, "/about") };
 }
 
-const delay = (s: string) => ({ "--d": s }) as CSSProperties;
+/** A number whose digits turn into place once, like a counter's (globals.css, .roll). Read out as one number. */
+const Turning = ({ value }: { value: string }) => (
+  <>
+    <span className="sr-only">{value}</span>
+    <span aria-hidden="true">
+      {value.split(/(\d[\d.,]*)/).map((part, i) =>
+        i % 2 ? (
+          <span key={i} className="rolls" dir="ltr">
+            {part.split("").map((n, j) =>
+              /\d/.test(n) ? (
+                <span key={j} className="roll" style={{ "--n": n, "--i": j } as CSSProperties}>
+                  {n}
+                </span>
+              ) : (
+                n
+              ),
+            )}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </span>
+  </>
+);
+
+/** Words that light up one after the other as they scroll towards the middle of the screen. */
+const Lit = ({ text }: { text: string }) => (
+  <Reveal as="p" className="lit" text={text} style={{ "--of": plain(text).split(/\s+/).length } as CSSProperties} />
+);
 
 /**
  * Short on purpose: who we are beside the photo, the catalogue in four numbers, why it looks natural, one closing
@@ -25,9 +55,10 @@ const delay = (s: string) => ({ "--d": s }) as CSSProperties;
  */
 export default async function About() {
   const [lang, d] = await Promise.all([getLocale(), getDictionary()]);
-  const [{ results: products }, filters] = await Promise.all([
+  const [{ results: products }, filters, categories] = await Promise.all([
     getProducts(lang, { sort: "bestselling" }),
     getFilters(lang),
+    getCategories(lang),
   ]);
   const a = d.about;
   const options = (code: string) => filters.attributes.find((x) => x.attribute_code === code)?.options ?? [];
@@ -38,34 +69,52 @@ export default async function About() {
   const tryOn = tryOnTarget(lang, products);
 
   // Only what the catalogue can back up right now.
-  const stats: [string, string][] = [
-    [a.statShades, String(products.reduce((n, p) => n + p.variants.length, 0))],
-    [a.statFamilies, String(families.length)],
-  ];
-  if (powers.length) {
+  const shades = products.reduce((n, p) => n + p.variants.length, 0);
+  const several = categories.length > 1;
+  const stats: [string, string][] = several
+    ? categories.map((c) => [c.category_name, String(c.category_slug === CATEGORY ? shades : c.product_count)])
+    : [
+        [a.statShades, String(shades)],
+        [a.statFamilies, String(families.length)],
+      ];
+  if (powers.length && !several) {
     const range = { from: power(String(Math.max(...powers))), to: power(String(Math.min(...powers))) };
     stats.push([a.statPowers, t(a.powerRange, range)]);
   }
-  if (filters.price_min) stats.push([a.statFrom, money(filters.price_min, lang)]);
-  const principles: [string, string][] = [
-    [a.craft1, a.craft1Text],
-    [a.craft2, a.craft2Text],
-    [a.craft3, a.craft3Text],
-  ];
+  const lowest = several
+    ? (await Promise.all(categories.map((c) => getFilters(lang, c.category_slug)))).flatMap((f) => f.price_min ?? [])
+    : [filters.price_min ?? []].flat();
+  if (lowest.length) stats.push([a.statFrom, money(String(Math.min(...lowest.map(Number))), lang)]);
+  // The closing eye: one real close-up per colour family, all of the same eye side, so each opens on the one before it.
+  const eyes = [
+    ...new Map(
+      products
+        .flatMap((p) =>
+          p.variants.map((v) => ({
+            name: v.variant_name,
+            family: familyOf(v)?.value,
+            src: photosOf(p, v.variant_code).find((m) => m.media_role === "eye_closeup")?.media_url ?? "",
+          })),
+        )
+        .filter((e) => e.src && e.family && !irisOf(e.src).flip)
+        .map((e) => [e.family, e]),
+    ).values(),
+  ].slice(0, 5);
+  const principles = [
+    [a.craft1, a.craft1Text, "camera"],
+    [a.craft2, a.craft2Text, "check"],
+    [a.craft3, a.craft3Text, "shield"],
+  ] as const;
 
   return (
     <>
       <section className="wrap ab-top">
         <Crumbs label={d.common.shop} items={[{ label: d.common.home, href: `/${lang}` }, { label: d.meta.about }]} />
         <div className="ab-top__copy">
-          <p className="eyebrow" data-reveal>
-            {a.eyebrow}
-          </p>
+          <p className="eyebrow">{a.eyebrow}</p>
           <Reveal as="h1" className="title title--xl" text={a.title} />
-          <p className="lede" data-reveal style={delay(".1s")}>
-            {a.lede}
-          </p>
-          <div className="ab-top__btns" data-reveal style={delay(".2s")}>
+          <p className="lede">{a.lede}</p>
+          <div className="ab-top__btns">
             <Link className="btn" href={`/${lang}/shop`}>
               {a.explore} <Icon name="arrow" size={16} />
             </Link>
@@ -77,7 +126,7 @@ export default async function About() {
           </div>
         </div>
         {d.media.aboutStory && (
-          <figure className="ab-top__photo" data-reveal>
+          <figure className="ab-top__photo">
             <Image
               src={d.media.aboutStory}
               alt={a.alt}
@@ -88,11 +137,13 @@ export default async function About() {
             />
           </figure>
         )}
-        <dl className="ab-stats">
-          {stats.map(([label, value], i) => (
-            <div key={label} data-reveal style={delay(`${i * 0.06}s`)}>
+        <dl className="ab-stats" data-reveal>
+          {stats.map(([label, value]) => (
+            <div key={label}>
               <dt>{label}</dt>
-              <dd>{value}</dd>
+              <dd>
+                <Turning value={value} />
+              </dd>
             </div>
           ))}
         </dl>
@@ -100,22 +151,15 @@ export default async function About() {
 
       <section className="section wrap ab-why" aria-labelledby="ab-why">
         <div className="ab-why__copy">
-          <p className="eyebrow" data-reveal>
-            {a.philosophy}
-          </p>
+          <p className="eyebrow">{a.philosophy}</p>
           <Reveal className="h2" id="ab-why" text={a.heading} />
-          <p data-reveal>{a.p1}</p>
-          <p data-reveal>{a.p2}</p>
+          <Lit text={a.p1} />
+          <Lit text={a.p2} />
         </div>
-        <ul className="ab-points">
-          {principles.map(([title, text], i) => (
-            <li key={title} data-reveal style={delay(`${i * 0.08}s`)}>
-              {/* each in one of the catalogue's own colour families */}
-              <i
-                className="iris iris--lg"
-                aria-hidden="true"
-                style={{ "--c": families[i % Math.max(families.length, 1)]?.color_hex || "#5A2D4E" } as CSSProperties}
-              />
+        <ul className="ab-points cares">
+          {principles.map(([title, text, icon], i) => (
+            <li key={title} data-reveal style={{ "--d": `${i * 0.12}s` } as CSSProperties}>
+              <Icon name={icon} size={24} />
               <div>
                 <h3>{title}</h3>
                 <p>{text}</p>
@@ -125,12 +169,36 @@ export default async function About() {
         </ul>
       </section>
 
-      <section className="wrap ab-end" aria-label={a.signature}>
-        <figure className="ab-end__in on-dark" data-reveal>
+      <section
+        className={`ab-end on-dark${eyes.length > 1 ? " ab-end--eyes" : ""}`}
+        style={{ "--of": eyes.length } as CSSProperties}
+        aria-label={a.signature}
+      >
+        <figure className="ab-end__in">
+          {eyes.length > 1 && (
+            <div className="ab-eyes" aria-hidden="true">
+              {eyes.map(({ name, src }, i) => {
+                const { x, y } = irisOf(src);
+                return (
+                  <span className="ab-eye" key={src} style={{ "--i": i } as CSSProperties}>
+                    <Image
+                      src={src}
+                      alt=""
+                      width={1200}
+                      height={1200}
+                      sizes="(max-width: 760px) 110vw, 1000px"
+                      loading="eager"
+                      fetchPriority="low"
+                      style={{ "--w": Math.max(0.5 / x, 0.5 / (1 - x)), "--x": x, "--y": y } as CSSProperties}
+                    />
+                    <em>{name}</em>
+                  </span>
+                );
+              })}
+            </div>
+          )}
           <blockquote>
-            <p>
-              <Rich text={a.quote} />
-            </p>
+            <Lit text={a.quote} />
           </blockquote>
           <figcaption>{a.signature}</figcaption>
           <Link className="btn" href={`/${lang}/shop`}>

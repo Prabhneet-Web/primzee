@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
-import { useCommerce } from "@/components/commerce";
+import { useCommerce, useReturned } from "@/components/commerce";
 import { Field } from "@/components/Field";
 import { SuccessMark } from "@/components/SuccessMark";
 import { useShop } from "@/components/providers";
@@ -78,7 +78,7 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
         return;
       }
       if (data?.lot_status === "active") setLanded(data.amount);
-      else toast(w.topUpFailed);
+      else toast(w.topUpFailed, "error");
       setVersion((v) => v + 1);
       void reloadWallet();
     };
@@ -136,7 +136,8 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
     setBusy(true);
     const { data, error } = await client.POST("/api/v1/store/me/wallet/pay-back");
     setBusy(false);
-    toast(data ? t(w.payBackAsked, { amount: money(data.amount, lang) }) : messageOf(error, d.bag.failed));
+    if (!data) return toast(messageOf(error, d.bag.failed), "error");
+    toast(t(w.payBackAsked, { amount: money(data.amount, lang) }));
   };
   const kinds: [Kind, string][] = [
     ["", w.walletAll],
@@ -231,7 +232,7 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
             className="textbtn"
             onClick={async () => {
               const { data } = await client.GET("/api/v1/store/me/wallet/statement.csv", { parseAs: "blob" });
-              if (!data) return toast(d.bag.failed);
+              if (!data) return toast(d.bag.failed, "error");
               const url = URL.createObjectURL(data as Blob);
               Object.assign(document.createElement("a"), {
                 href: url,
@@ -262,13 +263,14 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
               <li key={r.reference}>
                 <span>
                   <b>{w.walletEntries[r.entry_type as keyof typeof w.walletEntries] ?? r.entry_type}</b>
-                  <small className="muted">
-                    {r.reference} · {date(r.created_at)}
-                    {r.order_number ? ` · ${r.order_number}` : ""}
-                    {r.note ? ` · ${r.note}` : ""}
-                    {r.expires_on && Number(r.amount) > 0
-                      ? ` · ${t(w.walletExpires, { date: date(r.expires_on) })}`
-                      : ""}
+                  <small className="muted dots">
+                    <bdi>{r.reference}</bdi>
+                    <bdi>{date(r.created_at)}</bdi>
+                    {r.order_number && <span className="nowrap">{r.order_number}</span>}
+                    {r.note && <span>{r.note}</span>}
+                    {r.expires_on && Number(r.amount) > 0 && (
+                      <span>{t(w.walletExpires, { date: date(r.expires_on) })}</span>
+                    )}
                   </small>
                 </span>
                 <span className={`price${Number(r.amount) < 0 ? " is-minus" : ""}`}>
@@ -292,6 +294,7 @@ function TopUp({ lang, d, summary }: { lang: Locale; d: Strings; summary: Summar
   const [amount, setAmount] = useState(summary.top_up_amounts[0] ?? Number(summary.top_up_min));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useReturned(() => setBusy(false));
   return (
     <form
       className="panel"

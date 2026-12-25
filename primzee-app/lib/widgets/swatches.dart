@@ -18,6 +18,7 @@ class Swatches extends StatelessWidget {
     this.large = false,
     this.dark = false,
     this.photo,
+    this.nameOf,
   });
 
   final List<Variant> variants;
@@ -32,6 +33,9 @@ class Swatches extends StatelessWidget {
   /// A version's picture by its code ('' or null: the colour dot).
   final String? Function(String code)? photo;
 
+  /// A version's name for screen readers when each belongs to another product (null: its own, "Black").
+  final String? Function(String code)? nameOf;
+
   @override
   Widget build(BuildContext context) {
     final ring = large ? 48.0 : 28.0, dot = large ? 34.0 : 16.0;
@@ -45,7 +49,7 @@ class Swatches extends StatelessWidget {
             Semantics(
               button: true,
               selected: i == selected,
-              label: v.name,
+              label: nameOf?.call(v.code) ?? v.name,
               excludeSemantics: true,
               child: InkResponse(
                 onTap: () => onSelect(i),
@@ -76,7 +80,7 @@ class Swatches extends StatelessWidget {
                             color: context.colors.raised,
                             child: SizedBox.square(
                               dimension: ring - 4,
-                              child: NetImage(url, fit: BoxFit.contain),
+                              child: NetImage(url, fit: BoxFit.contain, width: ring - 4),
                             ),
                           ),
                         ),

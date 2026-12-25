@@ -36,7 +36,7 @@ export function TryOn({ lang, clientCode, d }: { lang: Locale; clientCode: strin
       const { data } = await api.GET("/api/v1/store/products", { params: { query: { variant: sku } } });
       const product = data?.results[0];
       const shade = product?.variants.find((v) => v.variant_code === sku);
-      if (!product || !shade) return toast(d.unavailable);
+      if (!product || !shade) return toast(d.unavailable, "error");
       router.push(`/${lang}/p/${product.product_slug}?shade=${encodeURIComponent(sku)}&pick=power`); // says why there
     };
     const onReady = () => count("tryon_open"); // it opened on a device that can run it (not just a click)

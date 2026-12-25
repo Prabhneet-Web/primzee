@@ -17,7 +17,6 @@ export function TrackForm({ lang, d }: { lang: Locale; d: Dictionary["track"] })
   return (
     <form
       className="panel"
-      style={{ maxWidth: 520 }}
       onSubmit={async (e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
@@ -26,13 +25,18 @@ export function TrackForm({ lang, d }: { lang: Locale; d: Dictionary["track"] })
           body: { order_number: String(f.get("order_number")), phone_number: String(f.get("phone_number")) },
         });
         setBusy(false);
-        if (!data) return setError(messageOf(err, d.notFound));
+        if (!data) {
+          setError(messageOf(err, d.notFound));
+          return document.getElementById("order_number")?.focus();
+        }
         orderTokens.set(data.order_number, data.order_token);
         router.push(`/${lang}/account/orders/${data.order_number}`);
       }}
     >
-      <Field id="order_number" label={d.number} required autoComplete="off" placeholder="PRZ-26-XXXXXX" />
-      <Field id="phone_number" label={d.phone} type="tel" required inputMode="tel" autoComplete="tel" error={error} />
+      <div className="grid2">
+        <Field id="order_number" label={d.number} required autoComplete="off" placeholder="PRZ-26-XXXXXX" />
+        <Field id="phone_number" label={d.phone} type="tel" required inputMode="tel" autoComplete="tel" error={error} />
+      </div>
       <button className="btn btn--block" type="submit" disabled={busy} aria-busy={busy}>
         {d.submit}
       </button>

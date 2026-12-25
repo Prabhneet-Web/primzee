@@ -419,9 +419,10 @@ export function Prescriptions({ lang, d }: { lang: Locale; d: RxStrings }) {
                     aria-label={t(a.rxDeleteOf, { name: p.profile_name })}
                     onClick={async () => {
                       if (!confirm(t(a.rxDeleteConfirm, { name: p.profile_name }))) return;
-                      await client.DELETE("/api/v1/store/me/prescriptions/{prescription_id}", {
+                      const { error } = await client.DELETE("/api/v1/store/me/prescriptions/{prescription_id}", {
                         params: { path: { prescription_id: p.id } },
                       });
+                      if (error) return toast(messageOf(error, d.bag.failed), "error");
                       void load();
                     }}
                   >

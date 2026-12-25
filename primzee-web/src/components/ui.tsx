@@ -1,7 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Fragment, type CSSProperties, type JSX, type ReactNode } from "react";
+import { Fragment, type ComponentProps, type CSSProperties, type JSX, type ReactNode } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
+import { pupilsOf } from "@/lib/eyes";
 
 /** The mockup's icon set (24 grid, 1.4 stroke). New icons follow the same style. */
 const ICONS = {
@@ -63,11 +65,9 @@ const ICONS = {
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
+  // scales
   compare: (
-    <>
-      <rect x="3" y="4" width="7" height="16" rx="1" />
-      <rect x="14" y="4" width="7" height="16" rx="1" />
-    </>
+    <path d="M12 4v16M8 20h8M5 7.5h14M5 7.5 2.5 14a2.6 2.6 0 0 0 5 0L5 7.5ZM19 7.5 16.5 14a2.6 2.6 0 0 0 5 0L19 7.5Z" />
   ),
   arrow: <path d="M4 12h16m-6-6 6 6-6 6" />,
   truck: (
@@ -219,6 +219,30 @@ export function Reveal({
         ),
       )}
     </Tag>
+  );
+}
+
+/** Somebody's photo placed by their eyes (lib/eyes), so people who take turns, or stand side by side, share one eye
+ *  line. `span`: how far apart the pupils are, as a share of the box's width; the box sets how high (--eyes). A photo
+ *  whose eyes aren't known fills the box as usual. */
+export function Face({
+  span,
+  className = "",
+  ...props
+}: { src: string; span: number } & Omit<ComponentProps<typeof Image>, "src" | "alt" | "width" | "height" | "style">) {
+  const p = pupilsOf(props.src);
+  const x = p ? (p.left.x + p.right.x) / 2 : 0.5;
+  // Never narrower than the box, wherever in the photo she stands.
+  const width = p && Math.max(span / (p.right.x - p.left.x), 0.5 / x, 0.5 / (1 - x));
+  return (
+    <Image
+      {...props}
+      alt=""
+      width={640}
+      height={640}
+      className={`${p ? "face" : "face face--plain"} ${className}`}
+      style={p && ({ "--w": width, "--x": x, "--y": (p.left.y + p.right.y) / 2 } as CSSProperties)}
+    />
   );
 }
 

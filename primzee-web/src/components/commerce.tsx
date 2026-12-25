@@ -1,15 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, Suspense, use, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  Suspense,
+  use,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { cartToken, client, hasSession, messageOf, type Cart, type Me } from "@/lib/client";
+import { cartToken, client, hasSession, messageOf, type ApiError, type Cart, type Me } from "@/lib/client";
 import { itemLabel, money, power, t } from "@/lib/format";
 
 import { ItemPic } from "./illustrations";
+import { still } from "./open";
 import { useShop } from "./providers";
 import { Icon, Rich } from "./ui";
 
@@ -25,6 +38,8 @@ type Commerce = {
   reloadWallet: () => Promise<void>;
   signOut: (everywhere?: boolean) => Promise<void>;
   bag: Cart | null;
+  /** The shop didn't answer when asked for them (no connection): `me` and `bag` are then not known, not "none". */
+  lost: { me: boolean; bag: boolean };
   reloadBag: () => Promise<void>;
   bagOpen: boolean;
   openBag: () => void;
@@ -52,27 +67,51 @@ export function useCommerce(): Commerce {
   return value;
 }
 
-/** Shrinks a copy of the product visual into the bag icon (the mockup's flyToBag). */
-function flyToBag(from: Element | null | undefined) {
+/** What was picked, as a small circle (its shade's iris, the frame, the lash), goes from `from` to the bag, which gives
+ *  a little. A header that's scrolled away comes back for it. */
+function flyToBag(from: Element | null | undefined, landed = () => {}) {
   const bag = document.getElementById("bag-btn");
-  if (!from || !bag || matchMedia("(prefers-reduced-motion: reduce)").matches || !Element.prototype.animate) return;
+  const pic = from?.closest(".card,.pdp")?.querySelector(".swatch[aria-pressed=true] i,.is-pack");
+  if (!from || !bag || !pic || still()) return landed();
+  const header = bag.closest(".header")!;
+  const away = new DOMMatrix(getComputedStyle(header).transform).m42;
+  if (away)
+    header.animate(
+      [0.12, 0.7].map((offset) => ({ offset, transform: "none" })),
+      2200,
+    );
   const a = from.getBoundingClientRect(),
     b = bag.getBoundingClientRect();
-  const ghost = from.cloneNode(true) as HTMLElement;
-  ghost.removeAttribute("id");
-  ghost.className = "fly";
-  ghost.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
-  document.body.append(ghost);
-  const dx = b.left + b.width / 2 - a.left - a.width / 2,
-    dy = b.top + b.height / 2 - a.top - a.height / 2;
-  ghost.animate(
+  const fly = document.createElement("span"), // across, and the circle in it up or down: together they make an arc
+    disc = document.createElement("span");
+  fly.className = "fly";
+  disc.append(pic.cloneNode(true));
+  fly.append(disc);
+  document.body.append(fly);
+  const middle = (r: DOMRect) => [r.left + r.width / 2 - 20, r.top + r.height / 2 - 20];
+  const [ax, ay] = middle(a),
+    [bx, by] = middle(b);
+  const time = { duration: 580, fill: "forwards" } as const;
+  fly.animate(
+    { transform: [`translateX(${ax}px)`, `translateX(${bx}px)`] },
+    { ...time, easing: "cubic-bezier(.5,0,.6,1)" },
+  );
+  disc.animate(
     [
-      { transform: "translate(0,0) scale(1)", opacity: 1 },
-      { transform: `translate(${dx * 0.35}px,${dy * 0.35 - 140}px) scale(.5) rotate(-6deg)`, opacity: 1, offset: 0.45 },
-      { transform: `translate(${dx}px,${dy}px) scale(.05) rotate(-14deg)`, opacity: 0.3 },
+      { transform: `translateY(${ay}px) scale(.3)`, easing: "ease-out" },
+      { transform: `translateY(${ay - 24}px) scale(1)`, easing: "cubic-bezier(.5,0,.7,.9)", offset: 0.26 },
+      { transform: `translateY(${by - away}px) scale(.4)` },
     ],
-    { duration: 900, easing: "cubic-bezier(.55,0,.25,1)" },
-  ).onfinish = () => ghost.remove();
+    time,
+  ).onfinish = () => {
+    fly.remove();
+    flushSync(landed);
+    bag.firstElementChild?.animate(
+      { transform: ["none", "translateY(3px) scale(1.06,.9)", "none"] },
+      { duration: 320, easing: "ease-out" },
+    );
+    bag.querySelector(".count")?.animate({ transform: ["scale(.4)", "scale(1.25)", "none"] }, 420);
+  };
 }
 
 export function CommerceProvider({
@@ -96,12 +135,15 @@ export function CommerceProvider({
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [bag, setBag] = useState<Cart | null>(null);
-  const [bagOpen, setBagOpen] = useState(false);
+  const [lost, setLost] = useState({ me: false, bag: false }); // the shop didn't answer: not the same as "none"
+  const [bagOpen, setBagOpen] = useState<boolean | "late">(false); // late: once the tick and the flight to it are seen
+  const closeBag = useCallback(() => setBagOpen(false), []);
   const synced = useRef<string[] | null>(null);
 
   const reloadBag = useCallback(async () => {
     const { data } = await client.GET("/api/v1/store/cart");
-    setBag(data ?? null);
+    if (data) setBag(data);
+    setLost((l) => ({ ...l, bag: !data }));
   }, []);
 
   const reloadWallet = useCallback(async () => {
@@ -120,20 +162,31 @@ export function CommerceProvider({
   }, [me]);
 
   const refreshMe = useCallback(async () => {
-    const { data } = await client.GET("/api/v1/store/me");
+    const { data, response } = await client.GET("/api/v1/store/me");
     setMe(data ?? null);
+    setLost((l) => ({ ...l, me: response.status >= 500 }));
     return data ?? null;
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    const me = hasSession() ? client.GET("/api/v1/store/me").then(({ data }) => data ?? null) : Promise.resolve(null);
-    void me.then((data) => alive && setMe(data));
-    if (cartToken.get()) void client.GET("/api/v1/store/cart").then(({ data }) => alive && setBag(data ?? null));
-    return () => {
-      alive = false;
-    };
-  }, []);
+    void Promise.resolve().then(() => {
+      if (hasSession()) void refreshMe();
+      else setMe(null);
+      if (cartToken.get()) void reloadBag();
+    });
+  }, [refreshMe, reloadBag]);
+
+  // A page the browser kept, back on the screen: the drawer it was left with closes, the bag is asked for again, and
+  // it starts over when somebody else has signed in since, or nobody is.
+  useReturned(() => {
+    setBagOpen(false);
+    if (Boolean(me) !== hasSession()) return location.reload();
+    void reloadBag();
+    if (me)
+      void refreshMe().then((now) => {
+        if (now && (now.phone_number !== me.phone_number || now.email !== me.email)) location.reload();
+      });
+  });
 
   // Signed in: merge the guest's saved shades once, then keep server and browser in step.
   useEffect(() => {
@@ -165,13 +218,21 @@ export function CommerceProvider({
 
   const signOut = useCallback(
     async (everywhere = false) => {
-      await client.POST(everywhere ? "/api/v1/auth/logout-all" : "/api/v1/auth/logout");
+      const { error } = await client.POST(everywhere ? "/api/v1/auth/logout-all" : "/api/v1/auth/logout");
+      if ((error as ApiError | undefined)?.error?.code === "network") return toast(messageOf(error, d.failed), "error"); // still signed in, and the page couldn't load again
       cartToken.set(null);
       setMe(null);
       setBag(null);
       replaceWish([]);
+      try {
+        sessionStorage.clear(); // the typed address, the links to her orders: not for the next person in this tab
+        sessionStorage.setItem("primzee-intro", "1"); // seen (layout.tsx)
+      } catch {
+        /* private mode: nothing was kept */
+      }
+      location.replace(`/${lang}/account`); // a fresh page: Next keeps the last ones, with her details in them
     },
-    [replaceWish],
+    [replaceWish, toast, lang, d.failed],
   );
 
   const add = useCallback(
@@ -184,12 +245,16 @@ export function CommerceProvider({
         },
       });
       if (!data) {
-        toast(messageOf(error, d.failed));
+        toast(messageOf(error, d.failed), "error");
         return false;
       }
-      flyToBag(from);
-      setBag(data);
-      setBagOpen(true);
+      if (from?.closest(".card")) {
+        flyToBag(from, () => setBag(data)); // she stays in the list: the count opens when it lands, and the message leads to the bag
+      } else {
+        flyToBag(from);
+        setBag(data);
+        if (!document.getElementById("bag-title")?.offsetParent) setBagOpen(from ? "late" : true); // not over the bag page
+      }
       return true;
     },
     [toast, d.failed],
@@ -206,7 +271,7 @@ export function CommerceProvider({
         },
       });
       if (data) setBag(data);
-      else toast(messageOf(error, d.failed));
+      else toast(messageOf(error, d.failed), "error");
     },
     [toast, d.failed],
   );
@@ -240,7 +305,7 @@ export function CommerceProvider({
             setBag(data);
             done(n);
           } else {
-            toast(messageOf(error, d.failed)); // refused (the last boxes just sold…): the bag as the API holds it
+            toast(messageOf(error, d.failed), "error"); // refused (the last boxes just sold…): the bag as the API holds it
             done(wantedNow.current[sku]);
           }
         }
@@ -254,11 +319,13 @@ export function CommerceProvider({
   const remove = useCallback(
     async (key: string) => {
       const line = bag?.lines.find((l) => l.line_key === key);
-      const { data } = await client.DELETE("/api/v1/store/cart/items/{sku_code}", {
+      const { data, error } = await client.DELETE("/api/v1/store/cart/items/{sku_code}", {
         params: { path: { sku_code: key } },
       });
-      if (!data) return;
+      if (!data) return toast(messageOf(error, d.failed), "error");
       setBag(data);
+      // The button pressed is gone: a keyboard or screen reader goes on from the title, not the top of the page.
+      document.getElementById(bagOpen ? "drawer-title" : "bag-title")?.focus({ preventScroll: true });
       const lenses = line?.lenses;
       if (line)
         toast(t(d.removed, { name: line.product_name }), {
@@ -286,7 +353,7 @@ export function CommerceProvider({
             ),
         });
     },
-    [bag, add, toast, d.removed, d.undo],
+    [bag, bagOpen, add, toast, d.removed, d.undo, d.failed],
   );
 
   const setCoupon = useCallback(
@@ -311,8 +378,9 @@ export function CommerceProvider({
       reloadWallet,
       signOut,
       bag,
+      lost,
       reloadBag,
-      bagOpen,
+      bagOpen: Boolean(bagOpen),
       openBag: () => setBagOpen(true),
       add,
       update,
@@ -332,6 +400,7 @@ export function CommerceProvider({
       reloadWallet,
       signOut,
       bag,
+      lost,
       reloadBag,
       bagOpen,
       add,
@@ -354,8 +423,9 @@ export function CommerceProvider({
         lang={lang}
         d={d}
         bag={bag}
-        open={bagOpen}
-        onClose={() => setBagOpen(false)}
+        open={Boolean(bagOpen)}
+        late={bagOpen === "late"}
+        onClose={closeBag}
         update={update}
         remove={remove}
       />
@@ -363,19 +433,22 @@ export function CommerceProvider({
   );
 }
 
+/** Back from the card page, or another site: a browser that kept this page brings it back as it was left, its button
+ * still busy. */
+export function useReturned(run: () => void) {
+  const returned = useEffectEvent((e: PageTransitionEvent) => {
+    if (e.persisted) run();
+  });
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => returned(e);
+    addEventListener("pageshow", back);
+    return () => removeEventListener("pageshow", back);
+  }, []);
+}
+
 /** The bag's way to checkout. It waits while a line can't be bought (sold out, or its category switched off): the line
  *  says to remove it, and the order would be refused at the very last step. */
-export function ToCheckout({
-  lang,
-  d,
-  lines,
-  onClick,
-}: {
-  lang: Locale;
-  d: Dictionary["bag"];
-  lines: CartLine[];
-  onClick?: () => void;
-}) {
+export function ToCheckout({ lang, d, lines }: { lang: Locale; d: Dictionary["bag"]; lines: CartLine[] }) {
   const label = (
     <>
       <Icon name="lock" size={16} /> {d.checkout}
@@ -386,7 +459,7 @@ export function ToCheckout({
       {label}
     </button>
   ) : (
-    <Link className="btn btn--block" href={`/${lang}/checkout`} onClick={onClick}>
+    <Link className="btn btn--block" href={`/${lang}/checkout`}>
       {label}
     </Link>
   );
@@ -524,20 +597,29 @@ export function LineItem({
           <span className="price">{money(Number(line.unit_price) * line.quantity, lang)}</span>
         </div>
         <p className="line__meta">
-          {line.attributes.pack_quantity
-            ? `${t(d.lensesPerBox, { n: line.attributes.pack_quantity })} · `
-            : lenses
-              ? ""
-              : `${line.variant_name} · ${itemLabel(line)} · `}
-          {t(d.each, { price: money(line.unit_price, lang) })}
+          {[
+            line.attributes.pack_quantity
+              ? t(d.lensesPerBox, { n: line.attributes.pack_quantity })
+              : lenses
+                ? ""
+                : `${line.variant_name} · ${itemLabel(line)}`,
+            line.quantity > 1 && t(d.each, { price: money(line.unit_price, lang) }), // one: the price beside the name
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
         {line.lenses && (
-          <p className="line__meta">
-            {t(d.withLenses, {
-              lenses: [line.lenses.package_name, line.lenses.lens_index, ...line.lenses.extras].join(" · "),
-            })}
-            {line.lenses.prescription_name &&
-              ` · ${t(d.lensesFor, { name: `\u2068${line.lenses.prescription_name}\u2069` })}`}
+          <p className="line__meta dots">
+            {[
+              t(d.withLenses, { lenses: line.lenses.package_name }),
+              line.lenses.lens_index,
+              ...line.lenses.extras,
+              line.lenses.prescription_name && t(d.lensesFor, { name: `\u2068${line.lenses.prescription_name}\u2069` }),
+            ]
+              .filter(Boolean)
+              .map((part) => (
+                <span key={part}>{part}</span>
+              ))}
           </p>
         )}
         {line.lenses?.problem && (
@@ -617,6 +699,7 @@ function BagDrawer({
   d,
   bag,
   open,
+  late,
   onClose,
   update,
   remove,
@@ -625,57 +708,68 @@ function BagDrawer({
   d: Dictionary["bag"];
   bag: Cart | null;
   open: boolean;
+  late: boolean;
   onClose: () => void;
   update: Commerce["update"];
   remove: Commerce["remove"];
 }) {
+  const { toast } = useShop();
   const closeButton = useRef<HTMLButtonElement>(null);
   const count = bag?.item_count ?? 0;
+  const state = open ? (late ? " open is-late" : " open") : "";
 
   useEffect(() => {
     document.body.classList.toggle("locked", open);
     if (!open) return;
-    closeButton.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        document.getElementById("bag-btn")?.focus();
-      }
-    };
+    toast(""); // "Added", with its "View bag": she's looking at it
+    // The page behind can't be reached until the bag closes, however it closes; then the focus is back where it was.
+    // Not a <dialog>, which would shut out the message with "Undo" too.
+    const from = document.activeElement;
+    const site = document.getElementById("site")!;
+    site.inert = true;
+    closeButton.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      site.inert = false;
+      const back = from !== document.body && from?.isConnected ? from : document.getElementById("bag-btn");
+      (back as HTMLElement | null)?.focus({ preventScroll: true });
+    };
+  }, [open, onClose, toast]);
 
   return (
     <>
-      <div className={`overlay${open ? " open" : ""}`} onClick={onClose} aria-hidden="true" />
+      <div className={`overlay${state}`} onClick={onClose} aria-hidden="true" data-lenis-prevent />
       <aside
-        className={`drawer${open ? " open" : ""}`}
+        className={`drawer${state}`}
+        data-lenis-prevent
         role="dialog"
         aria-modal="true"
         aria-labelledby="drawer-title"
         inert={!open}
+        onClick={(e) => (e.target as Element).closest("a[href]") && onClose()} // on to another page
       >
         <div className="drawer__head">
-          <h2 id="drawer-title">
+          <h2 id="drawer-title" tabIndex={-1}>
             {d.title} <span className="muted">({count})</span>
           </h2>
           <button ref={closeButton} type="button" className="iconbtn" aria-label={d.close} onClick={onClose}>
             <Icon name="close" size={20} />
           </button>
         </div>
-        <div className="drawer__body" data-lenis-prevent>
+        <div className="drawer__body">
           {bag && bag.lines.length ? (
             bag.lines.map((line) => (
               <LineItem key={line.line_key} lang={lang} d={d} line={line} update={update} remove={remove} compact />
             ))
           ) : (
             <div className="drawer__empty">
-              <p className="h-md">
+              <h3 className="h-md">
                 <Rich text={d.empty} />
-              </p>
+              </h3>
               <p className="muted">{d.emptyText}</p>
-              <Link className="btn btn--ghost" href={`/${lang}/shop`} onClick={onClose}>
+              <Link className="btn btn--ghost" href={`/${lang}/shop`}>
                 {d.explore}
               </Link>
             </div>
@@ -689,8 +783,8 @@ function BagDrawer({
             </div>
             <p className="note">{d.note}</p>
             <WalletNote lang={lang} d={d} />
-            <ToCheckout lang={lang} d={d} lines={bag.lines} onClick={onClose} />
-            <Link className="link" href={`/${lang}/bag`} onClick={onClose}>
+            <ToCheckout lang={lang} d={d} lines={bag.lines} />
+            <Link className="link" href={`/${lang}/bag`}>
               {d.viewFull}
             </Link>
           </div>

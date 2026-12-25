@@ -6,11 +6,12 @@ import 'package:primzee/utils/scaling_utility.dart';
 import 'package:primzee/widgets/eyebrow.dart';
 import 'package:primzee/widgets/rich_words.dart';
 
-/// A section's plum eyebrow, its Playfair heading with italic emphasis, and an optional link under it.
+/// A section's plum eyebrow (when it has one), its Playfair heading with italic emphasis, and an optional link under it.
 class SectionHead extends StatelessWidget {
-  const SectionHead({super.key, required this.eyebrow, required this.title, this.action, this.dark = false});
+  const SectionHead({super.key, this.eyebrow, required this.title, this.action, this.dark = false});
 
-  final String eyebrow, title;
+  final String? eyebrow;
+  final String title;
   final Widget? action;
   final bool dark;
 
@@ -18,8 +19,7 @@ class SectionHead extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Eyebrow(eyebrow, dark: dark),
-      const SizedBox(height: AppSpace.md),
+      if (eyebrow case final words?) ...[Eyebrow(words, dark: dark), const SizedBox(height: AppSpace.md)],
       Semantics(
         header: true,
         child: RichWords(

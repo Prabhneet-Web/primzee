@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
@@ -33,7 +34,8 @@ export const stockNote = (sku: Sku | undefined, d: PdpStrings["pdp"], onlyLeft =
         : d.inStock;
 
 /** The end of every product page's choices: quantity, reminder, Add to bag, what we promise, details, and the phone
- *  buy bar. `chosen` is what the pickers above settled on (two boxes for two eyes); undefined: still to choose. */
+ *  buy bar. `chosen` is what the pickers above settled on (two boxes for two eyes); undefined: still to choose. The
+ *  button is never dead: until everything is chosen it says what's missing and goes there. */
 export function BuyPanel({
   lang,
   d,
@@ -43,6 +45,7 @@ export function BuyPanel({
   details,
   chosen,
   quantityLabel,
+  quantityNote,
   choose,
   onChoose,
   added,
@@ -55,70 +58,102 @@ export function BuyPanel({
   variant: ProductDetail["variants"][number];
   chosen: (Sku | undefined)[];
   quantityLabel: string;
+  quantityNote?: string; // what's in one: "10 lenses"
   choose: string; // the button until everything is chosen: "Choose your power"
-  onChoose: () => void; // takes the shopper to what's left to choose
-  added: string;
+  onChoose?: () => void; // takes the shopper to what's left to choose; none: it's sold out and there's no other
+  added: string; // read out: the tick and the bag show it
   flyFrom: string; // selector of the picture that flies to the bag
-  image?: string; // for the compare tray (lenses are drawn there)
+  image?: string; // for the compare tray (lenses are drawn there) and the phone buy bar
   fromTryOn?: boolean;
   lenses?: components["schemas"]["LensesInputRequest"] | null; // a frame made up with prescription lenses
   lensPrice?: number; // theirs, per pair
 }) {
-  const { wished, toggleWish, compare, toggleCompare, toast } = useShop();
-  const { add, me, reorderDays, channels } = useCommerce();
+  const { wished, toggleWish, compare, toggleCompare } = useShop();
+  const { add, me, reorderDays, channels, bagOpen } = useCommerce();
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);
   const [reorder, setReorder] = useState<Reorder | null>(null);
   const buyRef = useRef<HTMLDivElement>(null);
-  const [buyGone, setBuyGone] = useState(false); // the main buy button has scrolled up out of view (phones)
+  const [done, setDone] = useState(false); // it's in the bag: a tick for a moment
+  const [buyGone, setBuyGone] = useState(false); // the main button isn't on the screen (phones)
   useEffect(() => {
     // A scroll check, not an IntersectionObserver: a jump (End key, restored scroll) passes the button between
     // frames, and the observer never reports it.
-    const update = () => setBuyGone((buyRef.current?.getBoundingClientRect().bottom ?? 1) < 0);
+    const update = () => {
+      const box = buyRef.current?.getBoundingClientRect();
+      if (!box) return; // she's leaving the page
+      const foot = innerHeight - (document.getElementById("tray")?.offsetHeight ?? 0); // under the compare tray it's gone too
+      setBuyGone(matchMedia("(max-width: 760px)").matches && (box.bottom < 0 || box.top > foot));
+    };
     update();
     addEventListener("scroll", update, { passive: true });
-    return () => removeEventListener("scroll", update);
-  }, []);
-  const ready = chosen.every((s) => s && s.quantity_available >= qty);
+    addEventListener("resize", update);
+    return () => {
+      removeEventListener("scroll", update);
+      removeEventListener("resize", update);
+    };
+  }, [compare.length]);
+  useEffect(() => {
+    if (!buyGone) return;
+    document.body.classList.add("has-buybar"); // what else sits at the foot of the screen makes room (globals.css)
+    return () => document.body.classList.remove("has-buybar");
+  }, [buyGone]);
+  useEffect(() => {
+    if (!done || bagOpen) return; // still there when the bag closes
+    const timer = setTimeout(() => setDone(false), 2000);
+    return () => clearTimeout(timer);
+  }, [done, bagOpen]);
+  // No more than there are: of two boxes for two eyes, the scarcer power decides.
+  const most = Math.min(10, ...chosen.map((s) => s?.quantity_available || 10));
+  const boxes = Math.min(qty, most);
+  const ready = chosen.every((s) => s && s.quantity_available > 0);
   const unit = Number(chosen[0]?.price_amount ?? product.price_from ?? 0) + lensPrice;
-  const total = unit * qty * chosen.length;
+  const total = unit * boxes * chosen.length;
+  const gone = !ready && !onChoose;
+  const pic =
+    image ??
+    product.media.find((m) => m.media_role === "eye_closeup" && m.variant_code === variant.variant_code)?.media_url;
   const isWished = wished(variant.variant_code);
   const comparing = compare.some((c) => c.slug === product.product_slug);
 
   const addToBag = async () => {
     setBusy(true);
     const lines = chosen.flatMap((s) =>
-      s ? [{ sku_code: s.sku_code, quantity: qty, ...(lenses ? { lenses } : {}) }] : [],
+      s ? [{ sku_code: s.sku_code, quantity: boxes, ...(lenses ? { lenses } : {}) }] : [],
     );
-    if (await add(lines, document.querySelector(flyFrom), reorder ?? undefined, fromTryOn)) toast(added);
+    // Then one thing after another (globals.css): the tick, her shade on its way to the bag, the bag.
+    if (await add(lines, document.querySelector(flyFrom), reorder ?? undefined, fromTryOn)) setDone(true);
     setBusy(false);
   };
+  const answer = done && ready;
+  /** The same button here and in the phone bar. */
+  const buy = (words: string) => (
+    <button
+      type="button"
+      className="btn buy"
+      data-state={busy ? "busy" : answer ? "done" : undefined}
+      aria-busy={busy}
+      disabled={gone}
+      onClick={() => {
+        if (busy) return;
+        if (ready) void addToBag();
+        else onChoose?.();
+      }}
+    >
+      {answer && !busy ? (
+        <>
+          <Icon name="check" size={20} /> {d.pdp.added}
+        </>
+      ) : ready ? (
+        words
+      ) : (
+        choose
+      )}
+    </button>
+  );
 
   return (
     <>
-      <div className="opt opt--row">
-        <span className="opt__label">{quantityLabel}</span>
-        <div className="stepper">
-          <button
-            type="button"
-            aria-label={d.pdp.decrease}
-            disabled={qty <= 1}
-            onClick={() => setQty((q) => Math.max(1, q - 1))}
-          >
-            <Icon name="minus" size={14} />
-          </button>
-          <output aria-live="polite">{qty}</output>
-          <button
-            type="button"
-            aria-label={d.pdp.increase}
-            disabled={qty >= 10}
-            onClick={() => setQty((q) => Math.min(10, q + 1))}
-          >
-            <Icon name="plus" size={14} />
-          </button>
-        </div>
-      </div>
-
       {/* A reorder reminder is a message: offered only once one can be sent (round 4). */}
       {channels.length > 0 && product.category.can_reorder && (
         <div className="opt">
@@ -157,22 +192,48 @@ export function BuyPanel({
         </div>
       )}
 
-      <div className="pdp__buy" ref={buyRef}>
-        <button type="button" className="btn" disabled={!ready || busy} aria-busy={busy} onClick={addToBag}>
-          {ready ? t(d.pdp.addToBag, { price: money(total, lang) }) : choose}
-        </button>
+      <div className="buyrow">
+        {!gone && (
+          <div className="opt opt--row">
+            <span>
+              <span className="opt__label">{quantityLabel}</span>{" "}
+              {quantityNote && <span className="note">{quantityNote}</span>}
+            </span>
+            <div className="stepper">
+              <button type="button" aria-label={d.pdp.decrease} disabled={boxes <= 1} onClick={() => setQty(boxes - 1)}>
+                <Icon name="minus" size={14} />
+              </button>
+              <output aria-live="polite">{boxes}</output>
+              <button
+                type="button"
+                aria-label={d.pdp.increase}
+                disabled={boxes >= most}
+                onClick={() => setQty(boxes + 1)}
+              >
+                <Icon name="plus" size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="pdp__buy" ref={buyRef}>
+          {buy(t(d.pdp.addToBag, { price: money(total, lang) }))}
+          <p className="sr-only" role="status">
+            {answer && added}
+          </p>
+        </div>
+      </div>
+      <div className="pdp__more">
         <button
           type="button"
-          className="iconbtn iconbtn--box is-wish"
+          className="textbtn is-wish"
           aria-pressed={isWished}
-          aria-label={isWished ? d.pdp.removeWish : d.pdp.saveWish}
           onClick={() => toggleWish(variant.variant_code)}
         >
-          <Icon name="heart" size={20} />
+          <Icon name="heart" /> {isWished ? d.pdp.removeWish : d.pdp.saveWish}
         </button>
         <button
           type="button"
-          className="iconbtn iconbtn--box"
+          className="textbtn"
           aria-pressed={comparing}
           aria-label={comparing ? d.pdp.removeCompare : d.pdp.addCompare}
           onClick={() =>
@@ -184,7 +245,7 @@ export function BuyPanel({
             })
           }
         >
-          <Icon name="compare" size={20} />
+          <Icon name={comparing ? "check" : "compare"} /> {comparing ? d.card.comparing : d.card.compare}
         </button>
       </div>
       <ul className="assure">
@@ -202,21 +263,23 @@ export function BuyPanel({
         ))}
       </ul>
       {details}
-      {/* Phones: once the main button has scrolled away, price and the same action stay in reach. */}
+      {/* Phones: while the main button is off the screen, the price and the same action stay in reach. */}
       <div className="buybar" hidden={!buyGone}>
-        <b className="price">{money(total || unit, lang)}</b>
-        <button
-          type="button"
-          className="btn"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={() => {
-            if (ready) return void addToBag();
-            onChoose();
-          }}
-        >
-          {ready ? d.pdp.addShort : choose}
-        </button>
+        {pic && (
+          <Image
+            className={`buybar__pic${image ? " is-whole" : ""}`}
+            src={pic}
+            alt=""
+            width={96}
+            height={96}
+            sizes="48px"
+          />
+        )}
+        <span className="buybar__txt">
+          <b className="price">{money(total || unit, lang)}</b>
+          {product.variants.length > 1 && <small>{variant.variant_name}</small>}
+        </span>
+        {buy(d.pdp.addShort)}
       </div>
     </>
   );

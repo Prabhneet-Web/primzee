@@ -1,90 +1,46 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense } from "react";
 
-import { getDictionary, getLocale, type Dictionary } from "@/app/[lang]/dictionaries";
+import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
+import { Reveals } from "@/components/Motion";
 import { ProductGrid } from "@/components/ProductGrid";
-import { OptionPic } from "@/components/shapes";
-import { CopyCode } from "@/components/home/CopyCode";
 import { CountOnce } from "@/components/Track";
-import { Crumbs, EmptyState, Icon, Rich } from "@/components/ui";
+import { EmptyState, Icon } from "@/components/ui";
 import type { Locale } from "@/lib/api";
-import {
-  CATEGORY,
-  getAppConfig,
-  getBanners,
-  getCategories,
-  getFilters,
-  getOffMessage,
-  getProducts,
-} from "@/lib/catalog";
-import { money, t } from "@/lib/format";
+import { CATEGORY, getBanners, getCategories, getFilters, getOffMessage, getProducts, getThings } from "@/lib/catalog";
+import { plural, t } from "@/lib/format";
 import { alternates } from "@/lib/seo";
 
 import { NotSold } from "./NotSold";
+import { PAGE } from "./rhythm";
 import { ShopBar } from "./ShopBar";
-import { fits, leadOf, parseShop, shopUrl, VIEWS, type ShopState } from "./state";
-import { Skeleton } from "@/components/Skeleton";
+import { ShopGrid } from "./ShopGrid";
+import { fits, leadOf, parseShop, placeOf, shopUrl, titleOf } from "./state";
 
 type Params = Promise<Record<string, string | string[] | undefined>>;
 
-const SIZE = 48; // products on screen before "Show more"
-
 type Categories = Awaited<ReturnType<typeof getCategories>>;
 
-/** What an address under /shop shows: a menu view, a category and the choice in its first filter row (state.ts).
- *  `missing` is the slug the shop isn't selling now, or doesn't know. */
-export async function shelfOf(lang: Locale, categories: Categories, facet?: string, sub?: string) {
-  const view = VIEWS.find((v) => v === facet);
-  const several = categories.length > 1;
-  const named = categories.find((c) => c.category_slug === (view ? sub : facet))?.category_slug;
-  // A view looks through everything the shop sells; while that's only Lenses, with the lens filters.
-  const slug = named ?? (view && several ? undefined : CATEGORY);
-  const ranges = await Promise.all(
-    (slug ? [slug] : categories.map((c) => c.category_slug)).map((c) => getFilters(lang, c)),
+/** What an address under /shop shows (state.ts), with every filter of its category and the prices to choose from. */
+async function shelfOf(lang: Locale, categories: Categories, facet?: string, sub?: string) {
+  const shelves = await Promise.all(
+    categories.map(async (c) => {
+      const { attributes, price_min, price_max } = await getFilters(lang, c.category_slug);
+      return { ...c, filters: attributes.filter((f) => f.filter_place), price_min, price_max };
+    }),
   );
-  const filters = slug ? ranges[0].attributes.filter((f) => f.filter_place) : [];
-  const rest = [facet, sub].filter((part) => part && part !== view && part !== named);
-  const picked =
-    view || rest.length !== 1
-      ? undefined
-      : filters
-          .filter((f) => f === leadOf(filters) || f.attribute_code === "replacement_schedule") // /shop/daily
-          .flatMap((f) => f.options.map((o) => ({ ...o, code: f.attribute_code })))
-          .find((o) => o.value === rest[0]);
-  const state: ShopState = {
-    view,
-    category: view || named !== CATEGORY ? named : undefined,
-    pick: picked ? { [picked.code]: picked.value } : {},
-  };
+  const place = placeOf(shelves, facet, sub);
+  const ranges = place.category ? [place.category] : shelves;
   const prices = (key: "price_min" | "price_max") => ranges.map((r) => Number(r[key] ?? 0));
   return {
-    state,
-    slug,
-    several,
-    category: categories.find((c) => c.category_slug === slug),
-    filters,
-    picked,
-    missing: picked ? undefined : rest[0],
+    ...place,
+    filters: place.category?.filters ?? [],
     price: {
       min: Math.floor(Math.min(...prices("price_min")) / 5) * 5,
       max: Math.ceil(Math.max(...prices("price_max")) / 5) * 5,
     },
   };
-}
-
-/** The page's name: the view, the category, or the choice in its first filter row. */
-export function shelfTitle(d: Dictionary["shop"], shelf: Awaited<ReturnType<typeof shelfOf>>): string {
-  const { state, picked, category, several } = shelf;
-  if (state.view) return { offers: d.offersTitle, bestsellers: d.bestTitle, search: d.searchTitle }[state.view];
-  if (state.category)
-    return picked
-      ? t(d.categoryOption, { category: category!.category_name, option: picked.value_label })
-      : category!.category_name;
-  if (picked?.code === "replacement_schedule") return t(d.wearColours, { wear: picked.value_label });
-  if (picked) return t(d.familyShades, { family: picked.value_label });
-  return several && category ? category.category_name : d.allShades;
 }
 
 /** The browser tab and search result of any page under /shop. */
@@ -94,248 +50,141 @@ export async function shopMetadata(facet?: string, sub?: string): Promise<Metada
   const { state, picked, category, several, filters, missing } = shelf;
   if (missing)
     return { title: (await getOffMessage(lang, { category: missing })) || d.meta.shop, robots: { index: false } };
-  const title = shelfTitle(d.shop, shelf);
-  const name = state.view ? title : picked?.value_label;
+  const title = titleOf(d.shop, shelf);
+  const name = state.view || picked ? title : undefined;
   return {
     title: state.category && !state.view ? title : name ? `${name} · ${d.meta.shop}` : several ? title : d.meta.shop,
     // Always one (an explicit undefined would drop the site's): the value's, its category's, else the site's.
-    description: (state.category && (picked?.description || category?.description)) || d.meta.description,
+    description:
+      (!state.view && (picked?.description || category?.description)) ||
+      t(d.meta.description, { things: (await getThings(lang, d.common.onlyLenses)).list }),
     alternates: alternates(lang, shopUrl(lang, state, leadOf(filters)?.attribute_code).slice(3)),
     robots: state.view === "search" ? { index: false } : undefined,
   };
 }
 
-/** Everything under /shop: the header prerenders; filters + results stream with the query string. */
+/** The products of any page under /shop, below the band (ShopBand): the toolbar and the list, streamed with the query
+ *  string. */
 export async function ShopPage({ facet, sub, searchParams }: { facet?: string; sub?: string; searchParams: Params }) {
-  const [lang, d] = await Promise.all([getLocale(), getDictionary()]);
-  const [config, categories, [banner]] = await Promise.all([
-    getAppConfig(lang),
+  const [lang, d, params] = await Promise.all([getLocale(), getDictionary(), searchParams]);
+  const [categories, [banner]] = await Promise.all([
     getCategories(lang),
-    getBanners(lang, "category_top"), // Admin › Banners › "Shop: header"
+    getBanners(lang, "category_top").catch(() => []), // Admin › Banners › "Shop: header"; the list is there without it
   ]);
   const shelf = await shelfOf(lang, categories, facet, sub);
-  const { slug, several, category, filters, picked, price } = shelf;
-  const { view } = shelf.state;
   if (shelf.missing) return <NotSold where={{ category: shelf.missing }} />;
 
-  const title = shelfTitle(d.shop, shelf);
-  const photo = view ? undefined : picked?.image_url || category?.image_url; // both from PRIMZEE Admin
+  const { slug, category, price } = shelf;
+  const { view } = shelf.state;
+  // Under a view's category words there's no second row of pictures (Band): that filter is in the panel there.
+  const filters =
+    view && shelf.several
+      ? shelf.filters.map((f) => (f.filter_place === "lead" ? { ...f, filter_place: "main" as const } : f))
+      : shelf.filters;
   const shades = slug === CATEGORY; // lenses keep their own words
-  const lede =
-    view === "offers"
-      ? d.shop[shades ? "offersLede" : "offersLedeAny"]
-      : view === "bestsellers"
-        ? d.shop[shades ? "bestLede" : "bestLedeAny"]
-        : view
-          ? undefined
-          : (picked ?? category)?.description; // edited in PRIMZEE Admin (colours and options, categories)
-  // The coupon chosen in Admin › Settings › Website, on the Offers page too.
-  const offer = view === "offers" ? (config.home_offer ?? null) : null;
-  const offerValue =
-    offer?.promotion_type === "percentage"
-      ? `${Number(offer.discount_value)}%`
-      : money(offer?.discount_value ?? 0, lang);
-  const lead = leadOf(filters);
-  // Where to go from here, in the header: the other categories (once the shop sells more than one; on wide screens the
-  // menu already has them, so only a view shows them there), then this one's main filter as pictures. Links, so each
-  // choice is a page of its own; they carry over what's in the address.
-  const ways = (state: ShopState) => (
-    <>
-      {several && (
-        <nav className={`shelves${view ? "" : " shelves--menu"}`} aria-label={d.shop.categories}>
-          {[...(view ? [undefined] : []), ...categories].map((c) => {
-            const to = c && (view || c.category_slug !== CATEGORY) ? c.category_slug : undefined;
-            return (
-              <Link
-                key={to ?? "all"}
-                href={shopUrl(lang, { view, category: to, pick: {}, sort: state.sort, q: view && state.q })}
-                aria-current={c?.category_slug === slug ? "page" : undefined}
-              >
-                {c ? c.category_name : d.shop.all}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
-      {lead && (
-        <nav className="looks" aria-label={t(d.shop.filterBy, { name: lead.attribute_name })}>
-          {[undefined, ...lead.options].map((o) => (
-            <Link
-              key={o?.value ?? "all"}
-              scroll={false}
-              href={shopUrl(
-                lang,
-                { ...state, page: undefined, pick: { ...state.pick, [lead.attribute_code]: o?.value } },
-                lead.attribute_code,
-              )}
-              aria-current={state.pick[lead.attribute_code] === o?.value ? "true" : undefined}
-            >
-              <span className="looks__pic">
-                {o ? <OptionPic of={lead.attribute_code} option={o} /> : <Icon name="grid" size={24} />}
-              </span>
-              {o ? o.value_label : d.shop.all}
-            </Link>
-          ))}
-        </nav>
-      )}
-    </>
+  const state = parseShop(shelf.state, params, filters);
+  const sort = (Object.keys(d.shop.sort).includes(state.sort ?? "") ? state.sort : "featured") as "featured";
+  const query = {
+    category: slug ?? null,
+    attributes: state.pick as Record<string, string>,
+    q: state.q,
+    sort,
+    price_max: state.max,
+    on_sale: view === "offers" || undefined,
+    page_size: PAGE,
+  };
+  const { results: start, count } = await getProducts(lang, query);
+  const pages = Math.min(state.page ?? 1, Math.ceil(count / PAGE));
+  const more = await Promise.all(
+    Array.from({ length: Math.max(0, pages - 1) }, (_, i) => getProducts(lang, { ...query, page: i + 2 })),
   );
-  // With several categories each is a top level of its own (/shop is Lenses, not a page above the others).
-  const base = shopUrl(lang, { category: shelf.state.category, pick: {} });
-  const crumbs = several
-    ? view
-      ? [{ label: title, href: slug && `/${lang}/shop/${view}` }, ...(slug ? [{ label: category!.category_name }] : [])]
-      : [{ label: category?.category_name ?? d.common.shop, href: picked && base }]
-    : [
-        { label: d.common.shop, href: view || picked ? `/${lang}/shop` : undefined },
-        ...(view ? [{ label: title }] : []),
-      ];
+  const results = [...start, ...more.flatMap((m) => m.results)];
+  // Filters, a search or a price narrowed the list: its Try on buttons open the try-on on just these (sdk.js).
+  const narrowed = Object.values(state.pick).some(Boolean) || state.max;
+  const tryOnly =
+    narrowed || state.q ? results.flatMap((p) => p.variants.filter((v) => v.vto_available && fits(state.pick, v))) : [];
+  // Nothing matched: what others buy, so the page isn't a dead end.
+  const instead = results.length
+    ? []
+    : (await getProducts(lang, { category: slug ?? null, sort: "bestselling", page_size: 4 })).results;
+  const grid = `grid${!category ? " grid--square" : shades ? "" : " grid--wide"}`;
 
   return (
     <>
-      <section className="shophead on-dark">
-        {photo && (
-          <Image
-            className="shophead__pic"
-            src={photo}
-            alt=""
-            width={1000}
-            height={640}
-            sizes="(max-width: 760px) 70vw, 48vw"
-            priority
-          />
-        )}
-        <div className="wrap shophead__in">
-          <Crumbs
-            label={d.common.shop}
-            items={[
-              { label: d.common.home, href: `/${lang}` },
-              ...crumbs,
-              ...(picked ? [{ label: picked.value_label }] : []),
-            ]}
-          />
-          <h1 className="title title--xl">{title}</h1>
-          {lede && <p className="lede">{lede}</p>}
-          {offer && (
-            <div className="offerstrip">
-              <p>
-                <b>
-                  {offer.promotion_type === "free_shipping"
-                    ? d.home.offerFreeDelivery
-                    : t(d.home.offerBig, { value: offerValue })}
-                </b>{" "}
-                <Rich text={t(d.home.offerText, { code: offer.code })} />
-              </p>
-              <CopyCode
-                code={offer.code}
-                label={d.home.copyCode}
-                copied={t(d.home.codeCopied, { code: offer.code })}
-                fallback={t(d.home.codeUse, { code: offer.code })}
-              />
-            </div>
-          )}
-          <Suspense fallback={ways(shelf.state)}>
-            {searchParams.then((params) => ways(parseShop(shelf.state, params, filters)))}
-          </Suspense>
-        </div>
-      </section>
       {banner && <ShopBanner lang={lang} banner={banner} />}
-      <Suspense
-        fallback={
-          // Same height as the toolbar and a screen of products: the footer never shows then jumps away (CLS).
-          <>
-            <div className="shopbar" aria-hidden="true">
-              <div className="wrap shopbar__in shopbar__in--wait" />
+      <div className="shoplist">
+        <ShopBar
+          lang={lang}
+          d={d.shop}
+          state={state}
+          count={count}
+          styles={plural(d.common.styles, count, lang)}
+          filters={filters}
+          price={price}
+          slug={slug}
+          turn={
+            !category || !results.length
+              ? undefined // a mix has no one word for its second photos
+              : shades
+                ? [d.shop.showFace, d.shop.showEye]
+                : [d.shop.showProduct, d.shop.showOn]
+          }
+        />
+        <div className="wrap section-sm">
+          {results.length ? (
+            <div
+              className={grid}
+              id="shopgrid"
+              data-vto-only={tryOnly.map((v) => v.variant_code).join(" ") || undefined}
+            >
+              <ShopGrid products={results} d={d} pick={state.pick} />
             </div>
-            <div className="wrap section-sm">
-              <p className="sr-only" role="status">
-                {d.shop.loading}
-              </p>
-              <div className="grid--wait" aria-hidden="true">
-                <Skeleton shape="grid" lang={lang} />
-              </div>
-            </div>
-          </>
-        }
-      >
-        {searchParams.then(async (params) => {
-          const state = parseShop(shelf.state, params, filters);
-          const sort = (Object.keys(d.shop.sort).includes(state.sort ?? "") ? state.sort : "featured") as "featured";
-          const query = {
-            category: slug ?? null,
-            attributes: state.pick as Record<string, string>,
-            q: state.q,
-            sort,
-            price_max: state.max,
-            on_sale: view === "offers" || undefined,
-            page_size: SIZE,
-          };
-          const { results: start, count } = await getProducts(lang, query);
-          const pages = Math.min(state.page ?? 1, Math.ceil(count / SIZE));
-          const more = await Promise.all(
-            Array.from({ length: Math.max(0, pages - 1) }, (_, i) => getProducts(lang, { ...query, page: i + 2 })),
-          );
-          const results = [...start, ...more.flatMap((m) => m.results)];
-          // Filters, a search or a price narrowed the list: its Try on buttons open the try-on on just these (sdk.js).
-          const narrowed = Object.values(state.pick).some(Boolean) || state.q || state.max;
-          const tryOnly = narrowed
-            ? results.flatMap((p) => p.variants.filter((v) => v.vto_available && fits(state.pick, v)))
-            : [];
-          return (
+          ) : (
             <>
-              <ShopBar
-                lang={lang}
-                d={d.shop}
-                state={state}
-                count={count}
-                styles={{ one: d.common.style, many: d.common.styles }}
-                filters={filters}
-                price={price}
-              />
-              <div className="wrap section-sm">
-                <div
-                  className={`grid${category && !shades ? " grid--wide" : ""}`}
-                  id="shopgrid"
-                  data-vto-only={tryOnly.map((v) => v.variant_code).join(" ") || undefined}
-                >
-                  {results.length ? (
-                    <ProductGrid products={results} d={d} pick={state.pick} />
-                  ) : (
-                    <>
-                      {/* A search that found nothing is demand the shop missed (Analytics); not filters alone. */}
-                      {state.q && <CountOnce event="search_empty" />}
-                      <EmptyState
-                        eyebrow={d.shop.emptyEyebrow}
-                        title={d.shop[shades ? "emptyTitle" : "emptyTitleAny"]}
-                        text={d.shop[shades ? "emptyText" : "emptyTextAny"]}
-                        action={
-                          <Link
-                            className="btn btn--ghost"
-                            href={shopUrl(lang, { view, category: shelf.state.category, pick: {} })}
-                          >
-                            {d.shop.clear} <Icon name="arrow" size={16} />
-                          </Link>
-                        }
-                      />
-                    </>
-                  )}
-                </div>
-                {results.length < count && (
-                  <p className="showmore">
-                    <Link
-                      className="btn btn--ghost"
-                      scroll={false}
-                      href={shopUrl(lang, { ...state, page: pages + 1 }, leadOf(filters)?.attribute_code)}
-                    >
-                      {d.shop.showMore}
+              {/* A search that found nothing is demand the shop missed (Analytics); not filters alone. */}
+              {state.q && <CountOnce event="search_empty" />}
+              <EmptyState
+                as="h2"
+                icon="search"
+                title={d.shop[shades && narrowed ? "emptyTitle" : "emptyTitleAny"]}
+                text={
+                  !narrowed && state.q
+                    ? t(d.shop.emptySearch, { q: `\u2068${state.q}\u2069` }) // her words keep their own direction
+                    : !narrowed && view === "offers"
+                      ? d.shop.emptyOffers
+                      : d.shop[shades ? "emptyText" : "emptyTextAny"]
+                }
+                action={
+                  narrowed && (
+                    <Link className="btn" href={shopUrl(lang, { view, category: shelf.state.category, pick: {} })}>
+                      {d.shop.clear}
                     </Link>
-                  </p>
-                )}
+                  )
+                }
+              />
+              <h2 className="shopinstead">{d.shop.bestTitle}</h2>
+              <div className={grid}>
+                <ProductGrid products={instead} d={d} />
               </div>
             </>
-          );
-        })}
-      </Suspense>
+          )}
+          {results.length < count && (
+            <p className="showmore">
+              <span className="showmore__n muted">{t(d.shop.shownOf, { n: results.length, total: count })}</span>
+              <Link
+                className="btn btn--ghost"
+                scroll={false}
+                replace // Back leaves the list, not its second page
+                // #p2: where a whole page load lands (no scripts, or the request failed), at the products it brings
+                href={`${shopUrl(lang, { ...state, page: pages + 1 }, leadOf(filters)?.attribute_code)}#p${pages + 1}`}
+              >
+                {d.shop.showMore}
+              </Link>
+            </p>
+          )}
+        </div>
+      </div>
+      <Reveals />
     </>
   );
 }

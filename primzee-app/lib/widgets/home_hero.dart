@@ -16,6 +16,7 @@ import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/aura.dart';
 import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/widgets/band_tabs.dart';
 import 'package:primzee/widgets/eyebrow.dart';
 import 'package:primzee/widgets/iris_dot.dart';
 import 'package:primzee/widgets/lens_art.dart';
@@ -171,7 +172,12 @@ class HomeHero extends StatelessWidget {
                     top: MediaQuery.paddingOf(context).top + kToolbarHeight + 8,
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: _tabs(context, acts, now, (i) => at.value = (act: i, item: 0)),
+                      child: BandTabs(
+                        [for (final a in acts) a.name],
+                        selected: now,
+                        onPick: (i) => at.value = (act: i, item: 0),
+                        label: t('home.heroActs'),
+                      ),
                     ),
                   ),
                 Positioned(
@@ -463,57 +469,6 @@ class HomeHero extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  /// The acts' names on a frosted pill over the photo: one picks what the hero shows.
-  Widget _tabs(BuildContext context, List<HeroAct> acts, int now, ValueChanged<int> onPick) {
-    final c = context.colors;
-    return Semantics(
-      label: t('home.heroActs'),
-      container: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: .32),
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(color: c.onBand.withValues(alpha: .16)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          // Long names on a narrow phone scroll rather than spill.
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final (i, a) in acts.indexed)
-                  Semantics(
-                    button: true,
-                    selected: i == now,
-                    child: InkWell(
-                      onTap: () => onPick(i),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        constraints: const BoxConstraints(minHeight: 40),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: i == now ? c.onBand : Colors.transparent,
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                        ),
-                        child: Text(
-                          a.name,
-                          style: context.text.labelLarge.copyWith(color: i == now ? c.band : c.onBand),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

@@ -10,8 +10,13 @@ import { deliveryLine, paymentList } from "@/lib/delivery";
 import { money, t } from "@/lib/format";
 
 import { LineItem, ToCheckout, useCommerce, WalletNote } from "./commerce";
-import { EmptyState, Icon, Rich } from "./ui";
+import { EmptyState, Icon, LoadFailed, Rich } from "./ui";
 import { Skeleton } from "@/components/Skeleton";
+
+const onPhoneBar = () => {
+  document.body.classList.add("has-bagbar");
+  return () => document.body.classList.remove("has-bagbar");
+};
 
 export function BagView({
   lang,
@@ -20,15 +25,15 @@ export function BagView({
   offerCode = "",
 }: {
   lang: Locale;
-  d: Pick<Dictionary, "bag" | "pdp" | "home" | "checkout">;
+  d: Pick<Dictionary, "bag" | "pdp" | "home" | "checkout" | "error">;
   crumbs: ReactNode;
   /** The home page's welcome-offer code (Settings), suggested while no code is on the bag. */
   offerCode?: string;
 }) {
-  const { me, bag, update, remove } = useCommerce();
+  const { me, bag, lost, refreshMe, reloadBag, update, remove } = useCommerce();
   const b = d.bag;
   // A guest without a cart token has no bag to load: that's empty, not loading.
-  const loading = bag === null && (me === undefined || Boolean(me) || Boolean(cartToken.get()));
+  const loading = bag === null && (me === undefined || lost.me || Boolean(me) || Boolean(cartToken.get()));
   const n = bag?.item_count ?? 0;
   const threshold = Number(bag?.free_shipping_from ?? 0);
   const left = threshold - Number(bag?.subtotal ?? 0) + Number(bag?.discount ?? 0);
@@ -39,18 +44,23 @@ export function BagView({
       <section className="pagehead wrap">
         {crumbs}
         <div className="pagehead__row">
-          <h1 className="h-lg">
+          <h1 className="h-lg" id="bag-title" tabIndex={-1}>
             <Rich text={b.heading} />
           </h1>
-          <p className="muted">{n === 1 ? b.piece : t(b.pieces, { n })}</p>
+          {n > 0 && <p className="muted">{n === 1 ? b.piece : t(b.pieces, { n })}</p>}
         </div>
       </section>
-      {loading ? (
+      {loading && (lost.me || lost.bag) ? (
+        <div className="wrap section-sm">
+          <LoadFailed d={d.error} onRetry={() => void (lost.me ? refreshMe() : reloadBag())} />
+        </div>
+      ) : loading ? (
         <Skeleton shape="bag" lang={lang} />
       ) : !bag?.lines.length ? (
         <div className="wrap section-sm">
           <EmptyState
-            eyebrow={b.title}
+            icon="bag"
+            as="h2"
             title={b.empty}
             text={b.emptyText}
             action={
@@ -61,7 +71,7 @@ export function BagView({
           />
         </div>
       ) : (
-        <div className="wrap split section-sm">
+        <div className="wrap split bagpage section-sm">
           <div>
             <div className="lines">
               {bag.lines.map((line) => (
@@ -101,7 +111,10 @@ export function BagView({
               <span className="price">{money(Number(bag.subtotal) - Number(bag.discount), lang)}</span>
             </div>
             <WalletNote lang={lang} d={b} />
-            <ToCheckout lang={lang} d={b} lines={bag.lines} />
+            {/* On a phone it stays at the thumb (globals.css); messages stand above it. */}
+            <div className="bagpage__go" ref={onPhoneBar}>
+              <ToCheckout lang={lang} d={b} lines={bag.lines} />
+            </div>
             <ul className="assure">
               {delivery && (
                 <li>

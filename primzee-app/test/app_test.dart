@@ -41,8 +41,16 @@ void main() {
     for (final label in ['Home', 'Shop', 'Try on', 'Bag', 'Account']) {
       expect(find.text(label), findsWidgets);
     }
+    expect([1, 2, 45].map((n) => plural('common.styles', n)), ['1 style', '2 styles', '45 styles']);
 
     await tester.runAsync(() => WordsService.to.use('ar'));
+    expect([1, 2, 3, 12, 100].map((n) => plural('common.styles', n)), [
+      'تصميم واحد',
+      'تصميمان',
+      '3 تصاميم',
+      '12 تصميماً',
+      '100 تصميم',
+    ]);
     // The catalogue reloads in Arabic in the background, so its spinner keeps turning: a few frames, not settle.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -554,7 +562,18 @@ void main() {
         'can_return': false,
       },
     }, seen);
+    // Opened from her orders: she can pay at once.
     Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-3', fresh: false, unpaid: false));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('PAY NOW'), findsOneWidget);
+    Get.back();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 200)); // the page slides away, its order let go
+    }
+    // Back from the payment page: its answer may still be on the way.
+    Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-3', fresh: true, unpaid: false));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 200)); // the page slides in (its spinner never settles)
     }
