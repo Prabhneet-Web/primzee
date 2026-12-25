@@ -485,7 +485,7 @@ function RowsEditor({
 
 const HOME_SECTIONS: Record<string, string> = {
   hero: t("Big picture at the top"),
-  ticker: t("Moving strip of shades"),
+  ticker: t("Moving strip of shades and styles"),
   categories: t("Shop by category (shows once two are on)"),
   families: t("Shop by colour family"),
   spotlights: t("A band for each other category, with its bestsellers (shows once two are on)"),

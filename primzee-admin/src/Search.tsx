@@ -309,7 +309,7 @@ export function Search({ onDone }: { onDone?: () => void }) {
             id: `text-${e.key}`,
             group: t("Website text"),
             icon: <FontSizeOutlined />,
-            title: lang === "ar" ? e.ar || e.en : e.en,
+            title: lang === "ar" ? e.ar || e.en : e.en || e.ar,
             subtitle: texts?.sections[e.section] ?? e.section, // where on the website, in words
             to: `/content/text?q=${encodeURIComponent(words)}`,
           })),
