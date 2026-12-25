@@ -137,7 +137,7 @@ export async function ShopPage({ facet, sub, searchParams }: { facet?: string; s
               id="shopgrid"
               data-vto-only={tryOnly.map((v) => v.variant_code).join(" ") || undefined}
             >
-              <ShopGrid products={results} d={d} pick={state.pick} />
+              <ShopGrid products={results} d={d} pick={state.pick} wide={Boolean(category) && !shades} />
             </div>
           ) : (
             <>

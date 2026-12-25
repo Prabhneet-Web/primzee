@@ -44,6 +44,9 @@ const nextConfig: NextConfig = {
         pathname: "/media/**",
       })),
     ],
+    formats: ["image/avif", "image/webp"], // AVIF at 65 looks like WebP at 75 and is half its size or less
+    qualities: [65],
+    deviceSizes: [640, 828, 1080, 1400], // our photos are 1000 to 1400 wide: a larger size is the same file again
     maximumDiskCacheSize: 1_000_000_000, // the server's disk is shared; the least used photos go first
     // Locally the API (and its uploads) is on localhost, which Next blocks by default; production uses the CDN.
     dangerouslyAllowLocalIP: media.some((m) => ["localhost", "127.0.0.1"].includes(m.hostname)),

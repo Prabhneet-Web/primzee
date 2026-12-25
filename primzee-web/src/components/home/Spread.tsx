@@ -21,7 +21,7 @@ export type Choice = {
 
 /** One product, as large as the page, of the frame shape or lash style that's chosen under it; the next opens over it
  *  like an eye. Frames stand before their shape's name; lashes grow along a ruler, from the lightest style to the
- *  fullest. Every photo is fetched when the band comes near, so a choice never waits. */
+ *  fullest. */
 export function Spread({
   ruler,
   choices,
@@ -62,7 +62,8 @@ export function Spread({
                   alt=""
                   width={1400}
                   height={650}
-                  sizes="(max-width: 800px) 100vw, 1100px"
+                  sizes={c.sizes(i, "(max-width: 800px) 100vw, 1100px")}
+                  decoding="sync"
                 />
               </span>
             )
@@ -84,7 +85,13 @@ export function Spread({
             // Also without a photo: it covers the one before it.
             <span className="spread__sheet" key={key} {...c.on(i)}>
               {item?.worn && (
-                <Image src={item.worn} alt="" fill sizes={ruler ? "(max-width: 800px) 45vw, 50vw" : "320px"} />
+                <Image
+                  src={item.worn}
+                  alt=""
+                  fill
+                  sizes={c.sizes(i, ruler ? "(max-width: 800px) 45vw, 50vw" : "320px")}
+                  decoding="sync"
+                />
               )}
             </span>
           ))}
