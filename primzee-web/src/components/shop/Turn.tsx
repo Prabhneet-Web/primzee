@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 import { Ink } from "@/components/ink";
+import { allInFull } from "@/components/ProductCard";
 
 import { markBusy } from "./state";
 
@@ -27,6 +28,7 @@ const gridOf = (el: HTMLElement) => el.closest(".shoplist")!.querySelector<HTMLE
  *  sight can be drawn. */
 function fetchSecond(grid: HTMLElement) {
   grid.dataset.both = "";
+  allInFull(grid);
   return Promise.allSettled(
     [...grid.querySelectorAll<HTMLImageElement>(".card__b img")]
       .filter((img) => {

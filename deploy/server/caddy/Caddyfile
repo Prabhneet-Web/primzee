@@ -3,7 +3,12 @@
 
 {$SITE_HOST} {
 	respond /api/revalidate* 404 # the API calls it inside the server, at http://web:3000
-	reverse_proxy web:3000
+	reverse_proxy web:3000 {
+		lb_try_duration 30s # hold requests while the website restarts on a release
+		transport http {
+			keepalive 4s # Node closes a quiet connection after 5 s: never send a request down one that's closing
+		}
+	}
 }
 
 www.{$SITE_HOST} {

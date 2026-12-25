@@ -30,6 +30,32 @@ const mediaOf = (product: Product, role: string, shade: string) =>
 const CARD_SIZES = "(max-width: 760px) 50vw, 32vw"; // the photos are zoomed to the eyes: a little more than the card
 const BOX = { width: 640, height: 640 };
 
+/** A card's second photo is a small file (for a lens the one its circle has already) until somebody is about to see it.
+ *  This is the list's switch (Turn.tsx): every card's at once, those further down still when they come near. */
+const SMALL = "96px";
+export const allInFull = (grid: Element) =>
+  grid.querySelectorAll<HTMLImageElement>(".card__b img").forEach((img) => {
+    if (img.sizes.endsWith(SMALL)) img.sizes = img.sizes.replace(SMALL, CARD_SIZES);
+  });
+
+/** And one card, under a mouse or the keyboard: the small one stays until the large one can be drawn. */
+function inFull(card: Element) {
+  const img = card.querySelector<HTMLImageElement>(".card__b .card__photo:last-child img");
+  if (!img?.sizes.endsWith(SMALL)) return;
+  const sizes = img.sizes.replace(SMALL, CARD_SIZES);
+  fetched(img.src, img.srcset, sizes).then(
+    () => (img.sizes = sizes),
+    () => {}, // it doesn't come: the small one stays
+  );
+}
+
+/** A photo at that size, once it can be drawn. */
+function fetched(src: string, srcset = "", sizes: string) {
+  const img = new window.Image();
+  Object.assign(img, { sizes, srcset, src });
+  return img.decode();
+}
+
 type Media = Product["media"][number];
 
 /** A card's photos. Frames and lash strips are compared by the product itself, so it comes first and the face or eye
@@ -67,11 +93,7 @@ export async function photoReady(product: Product) {
   const [face] = viewsOf(product, product.variants[0]?.variant_code ?? "");
   if (!face) return;
   const { props } = getImageProps({ src: face.media_url, alt: "", ...BOX, sizes: CARD_SIZES });
-  const img = new window.Image();
-  img.sizes = CARD_SIZES;
-  img.srcset = props.srcSet ?? "";
-  img.src = props.src;
-  await img.decode().catch(() => {});
+  await fetched(props.src, props.srcSet, CARD_SIZES).catch(() => {});
 }
 
 /** The photo with a point of it on the card's eye line (globals.css puts that point there) and zoomed by `z`; down to
@@ -279,6 +301,7 @@ export function ProductCard({
   brand = false,
   flag,
   large = "",
+  worn = "",
   id,
 }: {
   product: Product;
@@ -288,6 +311,7 @@ export function ProductCard({
   brand?: boolean; // saysOf(), both
   flag?: string;
   large?: string; // a lens: the lists it's two columns wide in, by their number of columns (ShopGrid)
+  worn?: string; // a frame or lash: the start of its worn photo's `sizes`, for the lists it's large in (ShopGrid)
   id?: string;
 }) {
   const { lang, wished, toggleWish, compare, toggleCompare, toast } = useShop();
@@ -325,7 +349,16 @@ export function ProductCard({
       className={`card${lenses ? "" : " card--item"}`}
       data-reveal
       style={{ "--i": index % 4 } as CSSProperties}
-      onPointerEnter={(e) => e.pointerType === "mouse" && preloadPortraits(product)}
+      // Also when another shade comes, and for a hand that was here before the page's scripts.
+      ref={(card) => {
+        if (card?.matches(":hover, :focus-within")) inFull(card);
+      }}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        inFull(e.currentTarget);
+        preloadPortraits(product);
+      }}
+      onFocus={(e) => inFull(e.currentTarget)}
     >
       <div className="card__media" style={{ "--c": variant.color_hex } as CSSProperties}>
         <Link
@@ -351,11 +384,11 @@ export function ProductCard({
                 sizes={
                   large
                     ? `(max-width: 760px) ${large.includes("2") ? 100 : 50}vw, ${/[34]/.test(large) ? 50 : 32}vw`
-                    : CARD_SIZES
+                    : (second ? "" : worn) + CARD_SIZES
                 }
               />
             )}
-            {second && <Picture className="card__b" m={second} kind={kind} sizes={CARD_SIZES} />}
+            {second && <Picture className="card__b" m={second} kind={kind} sizes={worn + SMALL} />}
           </span>
         </Link>
         {flag && <span className={`card__flag${product.compare_at_from ? " is-sale" : ""}`}>{flag}</span>}

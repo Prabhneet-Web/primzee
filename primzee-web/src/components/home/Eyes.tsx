@@ -48,7 +48,14 @@ export function Eyes({ families, label }: { families: Family[]; label: string })
               {f.label} {f.count && <small>{f.count}</small>}
             </span>
             <span className="lid__eye">
-              <Image src={f.shade.eye} alt="" width={1000} height={1000} sizes="(max-width: 999px) 104vw, 760px" />
+              <Image
+                src={f.shade.eye}
+                alt=""
+                width={1000}
+                height={1000}
+                sizes={c.sizes(i, "(max-width: 999px) 104vw, 760px", "(max-width: 999px) 200px, 340px")}
+                decoding="sync"
+              />
             </span>
             <span className="lid__more">
               <span>
