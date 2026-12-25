@@ -67,7 +67,8 @@ function dayLabel(iso: string, lang: Locale, c: Strings["checkout"]): string {
 }
 
 /** The checkout is on the screen, loading or ready: the header is its own then (globals.css). Not while Next keeps the
- * page hidden after she left it by a link: the shop's header comes back. */
+ * page hidden after she left it by a link: the shop's header comes back. Never in the form's own markup: its totals can
+ * arrive just after she left, and a form drawn while hidden would take the shop's menu away. */
 const onScreen = (el: HTMLElement | null) => {
   if (el) el.dataset.on = "";
   return () => {
@@ -555,7 +556,6 @@ export function Checkout({
           off();
         };
       }}
-      data-on=""
       className="wrap split section-sm co"
       noValidate
       onSubmit={(e) => {
