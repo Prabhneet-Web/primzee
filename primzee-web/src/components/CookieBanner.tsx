@@ -18,8 +18,9 @@ function stored(): string | null {
   } // storage blocked: don't nag every page
 }
 
-/** PDPPL: necessary cookies only, until the shopper opts in. "Cookie settings" links reopen it (#cookies). */
-export function CookieBanner({ d, privacyHref }: { d: Dictionary["cookies"]; privacyHref: string }) {
+/** PDPPL: necessary cookies only, until the shopper opts in. "Cookie settings" links reopen it (#cookies). One line and
+ *  one row of buttons, so a small phone still shows the page's own; the rest is under "Settings". */
+export function CookieBanner({ d, privacy }: { d: Dictionary["cookies"]; privacy: { label: string; href: string } }) {
   const choice = useSyncExternalStore(
     (cb) => {
       addEventListener("storage", cb);
@@ -35,14 +36,23 @@ export function CookieBanner({ d, privacyHref }: { d: Dictionary["cookies"]; pri
 
   useEffect(() => {
     const reopen = () => {
-      if (location.hash === "#cookies") {
-        setOpen(true);
-        setSettings(true);
+      let was: Partial<Consent> | null = null;
+      try {
+        was = JSON.parse(stored() ?? "null") as Consent | null;
+      } catch {
+        /* storage blocked: nothing kept */
       }
+      setAnalytics(Boolean(was?.analytics));
+      setMarketing(Boolean(was?.marketing));
+      setOpen(true);
+      setSettings(true);
     };
-    reopen();
-    addEventListener("hashchange", reopen);
-    return () => removeEventListener("hashchange", reopen);
+    if (location.hash === "#cookies") reopen();
+    // Next's links change the address without a hashchange, and a second tap on one doesn't change it at all.
+    // Not the banner's own link: that would undo what she just ticked.
+    const tapped = (e: MouseEvent) => (e.target as Element).closest('a[href$="#cookies"]:not(.cookie a)') && reopen();
+    document.addEventListener("click", tapped);
+    return () => document.removeEventListener("click", tapped);
   }, []);
 
   if (choice === "ssr" || (choice !== null && !open)) return null;
@@ -62,9 +72,7 @@ export function CookieBanner({ d, privacyHref }: { d: Dictionary["cookies"]; pri
 
   return (
     <div className="cookie on-light" role="region" aria-label={d.title}>
-      <p className="cookie__text">
-        <b>{d.title}.</b> {d.text} <Link href={privacyHref}>{d.settings}</Link>
-      </p>
+      <p className="cookie__text">{d.text}</p>
       {settings && (
         <div className="cookie__settings">
           <label>
@@ -80,6 +88,7 @@ export function CookieBanner({ d, privacyHref }: { d: Dictionary["cookies"]; pri
             <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />{" "}
             <span>{d.marketing}</span>
           </label>
+          <Link href={privacy.href}>{privacy.label}</Link>
         </div>
       )}
       <div className="cookie__btns">

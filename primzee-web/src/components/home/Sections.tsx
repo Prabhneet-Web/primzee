@@ -4,16 +4,19 @@ import type { CSSProperties } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Shelf } from "@/components/Header";
-import { ProductCard } from "@/components/ProductCard";
 import { OptionPic } from "@/components/shapes";
 import { shopUrl, type Filter } from "@/components/shop/state";
 import { TryOnLink } from "@/components/TryOn";
-import { Icon, Reveal, Rich } from "@/components/ui";
-import type { Locale, ProductCard as Product, Schemas } from "@/lib/api";
-import type { Shade } from "@/lib/attributes";
+import { Icon, plain, Reveal, Rich } from "@/components/ui";
+import type { Locale, ProductCard, Schemas } from "@/lib/api";
+import { familyOf, type Shade } from "@/lib/attributes";
+import { pupilsOf } from "@/lib/eyes";
 import { money, t } from "@/lib/format";
 
 import { CopyCode } from "./CopyCode";
+import { Eyes } from "./Eyes";
+import { Scan, type ScanShade } from "./Scan";
+import { Spread, type Choice } from "./Spread";
 
 const tint = (hex: string) => ({ "--c": hex }) as CSSProperties;
 const delay = (d: string) => ({ "--d": d }) as CSSProperties;
@@ -59,9 +62,7 @@ export function Categories({ d, categories }: { d: Dictionary["home"]; categorie
       <div className="wrap">
         <div className="shead">
           <div>
-            <p className="eyebrow" data-reveal>
-              {d.catEyebrow}
-            </p>
+            <p className="eyebrow">{d.catEyebrow}</p>
             <Reveal className="h2" id="cat-t" text={d.catTitle} />
           </div>
         </div>
@@ -81,168 +82,223 @@ export function Categories({ d, categories }: { d: Dictionary["home"]; categorie
   );
 }
 
-/** A category besides Lenses, as the home page shows it: its own facts, main filter and bestsellers. */
-export type Spot = { category: Schemas["CategoryTree"]; lead?: Filter; from: string | null; products: Product[] };
+const has = (o: { attributes: Schemas["AttributeValue"][] }, code: string, value: string) =>
+  o.attributes.some((a) => a.attribute_code === code && a.value === value);
+const DENSITY = ["ultra_light", "light", "medium", "full", "extra_full", "mega"];
 
-/** Once Glasses or Eyelashes are on, a band each, as deep as Lenses get on this page. None while only Lenses sell. */
+/** A category besides Lenses, as the home page shows it: its picture, facts, main filter and products. */
+export type Spot = {
+  category: Schemas["CategoryTree"];
+  lead?: Filter;
+  from: string | null;
+  products: ProductCard[];
+};
+
+/** Once Glasses or Eyelashes are on, a band each: one of its products, large, for every frame shape or lash style.
+ *  None while only Lenses sell. */
 export function Spotlights({ lang, d, spots }: { lang: Locale; d: Dictionary; spots: Spot[] }) {
-  return spots.map(({ category: c, lead, from, products }, i) => {
-    const name = (s: string) => (lang === "ar" ? s : s.toLowerCase());
+  const lower = (s: string) => (lang === "ar" ? s : s.toLowerCase());
+  return spots.map(({ category: c, lead, from, products }) => {
+    const ruler = c.product_kind === "lashes";
+    // What Admin says is for women comes first: most of this shop's shoppers are.
+    const people = products.toSorted(
+      (a, b) => Number(has(b, "frame_for", "women")) - Number(has(a, "frame_for", "women")),
+    );
+    const choices = (lead?.options ?? []).map((o): Choice => {
+      const mine = people.filter((p) => has(p, lead!.attribute_code, o.value));
+      const photo = (p: ProductCard, role: string) => p.media.find((m) => m.media_role === role)?.media_url;
+      const p = mine.find((p) => photo(p, "packshot"));
+      const dense = mine[0]?.attributes.find((a) => a.attribute_code === "lash_density")?.value;
+      return {
+        key: o.value,
+        label: o.value_label,
+        href: shopUrl(
+          lang,
+          { category: c.category_slug, pick: { [lead!.attribute_code]: o.value } },
+          lead!.attribute_code,
+        ),
+        cta: t(d.home.spotShop, { choice: o.value_label, category: lower(c.category_name) }),
+        count: mine.length,
+        dense: Math.max(DENSITY.indexOf(dense ?? "medium"), 0) / (DENSITY.length - 1),
+        item: p && {
+          name: p.product_name,
+          price: money(p.price_from, lang),
+          href: `/${lang}/p/${p.product_slug}`,
+          photo: photo(p, "packshot")!,
+          worn: photo(p, ruler ? "eye_closeup" : "model"),
+        },
+      };
+    });
+    if (!choices.some((x) => x.item)) return null; // nothing to choose or no photo yet: its link is in the menu
+    const title = lead ? t(d.home.spotTitle, { filter: lower(lead.attribute_name) }) : c.category_name;
     return (
-      <section
-        key={c.category_slug}
-        className={`blk spot${i % 2 ? " spot--flip" : ""}`}
-        aria-labelledby={`spot-${c.category_slug}`}
-      >
-        <div className="wrap spot__in">
-          <div className="spot__panel on-dark" data-reveal>
-            <p className="eyebrow">{c.category_name}</p>
-            <Reveal
-              className="h2"
-              id={`spot-${c.category_slug}`}
-              text={lead ? t(d.home.spotTitle, { filter: name(lead.attribute_name) }) : c.category_name}
-            />
-            {c.description && <p className="lede">{c.description}</p>}
-            {lead && (
-              <nav className="looks" aria-label={t(d.shop.filterBy, { name: lead.attribute_name })}>
-                {lead.options.map((o) => (
-                  <Link
-                    key={o.value}
-                    href={shopUrl(
-                      lang,
-                      { category: c.category_slug, pick: { [lead.attribute_code]: o.value } },
-                      lead.attribute_code,
-                    )}
-                  >
-                    <span className="looks__pic">
-                      <OptionPic of={lead.attribute_code} option={o} />
-                    </span>
-                    {o.value_label}
-                  </Link>
-                ))}
-              </nav>
-            )}
-            <ul className="spot__facts">
-              <li>
-                <b>{c.product_count}</b>
-                {d.home.spotStyles}
-              </li>
-              {from && (
-                <li>
-                  <b>{money(from, lang)}</b>
-                  {d.home.factPrice}
-                </li>
-              )}
-            </ul>
-            <Link className="btn" href={`/${lang}/shop/${c.category_slug}`}>
-              {t(d.home.bestCtaCategory, { category: name(c.category_name) })} <Icon name="arrow" size={16} />
-            </Link>
-          </div>
-          <div className="spot__cards">
-            {products.slice(0, 3).map((p, j) => (
-              <ProductCard key={p.product_slug} product={p} index={j} d={d} />
-            ))}
-          </div>
-        </div>
+      <section key={c.category_slug} className={`spreads spreads--${c.product_kind}`} aria-label={plain(title)}>
+        <Spread
+          ruler={ruler}
+          label={t(d.shop.filterBy, { name: lead?.attribute_name ?? c.category_name })}
+          choices={ruler ? choices.toSorted((a, b) => a.dense - b.dense) : choices}
+          all={{
+            label: t(d.home.bestCtaCategory, { category: lower(c.category_name) }),
+            href: `/${lang}/shop/${c.category_slug}`,
+          }}
+        >
+          <Reveal className="h2" text={title} />
+          {from && (
+            <p>
+              {t(d.home.countFrom, {
+                n: c.product_count,
+                things: d.home.heroCount[c.product_kind],
+                price: money(from, lang),
+              })}
+            </p>
+          )}
+        </Spread>
       </section>
     );
   });
 }
 
+/** Lenses by colour: an eye for every colour family. */
 export function Families({
   lang,
   d,
   families,
+  products,
 }: {
   lang: Locale;
-  d: Dictionary["home"];
-  families: { value: string; label: string; image: string; products: number; tones: number }[];
+  d: Dictionary;
+  families: { value: string; label: string; image: string }[]; // Admin's picture of each
+  products: ProductCard[];
 }) {
+  const eyes = families.flatMap((f) => {
+    const shades = products.flatMap((p) =>
+      p.variants.filter((v) => familyOf(v)?.value === f.value).map((v) => [p, v] as const),
+    );
+    // The shade whose photo Admin chose for the family, or else its first in the catalogue's order. A colour without a
+    // photo of an eye isn't on the wall; it's still in the shop's filters.
+    const [shade] = shades
+      .flatMap(([p, v]) => {
+        const eye = p.media.find((m) => m.media_role === "eye_closeup" && m.variant_code === v.variant_code);
+        return eye ? { name: v.variant_name, price: money(p.price_from, lang), eye: eye.media_url } : [];
+      })
+      .toSorted((a, b) => Number(b.eye === f.image) - Number(a.eye === f.image));
+    if (!shade) return [];
+    const name = t(d.shop.familyShades, { family: f.label });
+    return {
+      key: f.value,
+      label: f.label,
+      count: shades.length > 2 ? t(d.home.famTones, { t: shades.length }) : undefined, // Arabic has its own words for one and two
+      href: `/${lang}/shop/${f.value}`,
+      cta: t(d.home.shopThis, { what: lang === "ar" ? name : name.toLowerCase() }),
+      shade,
+    };
+  });
+  if (!eyes.length) return null;
   return (
     <section className="blk fams" aria-labelledby="fam-t">
-      <div className="wrap">
-        <div className="shead">
-          <div>
-            <p className="eyebrow" data-reveal>
-              {d.famEyebrow}
-            </p>
-            <Reveal className="h2" id="fam-t" text={d.famTitle} />
-          </div>
-          <Link className="link" data-reveal href={`/${lang}/shop`}>
-            {d.famViewAll} <Icon name="arrow" size={14} />
-          </Link>
-        </div>
-        <div className="fams__grid">
-          {families.map((f, i) => (
-            <Link
-              key={f.value}
-              className="fam"
-              data-reveal
-              style={delay(`${i * 70}ms`)}
-              href={`/${lang}/shop/${f.value}`}
-            >
-              <span className="fam__disc" aria-hidden="true">
-                {f.image && <Image src={f.image} alt="" width={408} height={375} sizes="220px" />}
-              </span>
-              <b>{f.label}</b>
-              <small>
-                {f.products === 1 ? d.famStyle : t(d.famStyles, { n: f.products })} ·{" "}
-                {f.tones === 1 ? d.famTone : t(d.famTones, { t: f.tones })}
-              </small>
-            </Link>
-          ))}
-        </div>
+      <div className="wrap shead">
+        <Reveal className="h2" id="fam-t" text={d.home.famTitle} />
+        <Link className="link" href={`/${lang}/shop`}>
+          {d.home.famViewAll} <Icon name="arrow" size={16} />
+        </Link>
       </div>
+      <Eyes label={d.home.famEyebrow} families={eyes} />
     </section>
   );
 }
 
-/** The real camera try-on, opened on a bestseller shade; where it can't run, a link to the shades instead. */
+/** The shades for the try-on band: a product shown on one woman in one pose (the pupils stay within 3% of the photo from
+ *  shade to shade), the one with the most different colours. None: the band shows Admin's picture. */
+function samePortrait(lang: Locale, products: ProductCard[]): ScanShade[] {
+  const sets = products.flatMap((p) => {
+    const shades = p.variants.flatMap((v) => {
+      const photo = (role: string) =>
+        p.media.find((m) => m.media_role === role && m.variant_code === v.variant_code)?.media_url;
+      const face = photo("model"),
+        eyes = pupilsOf(face);
+      if (!face || !eyes || !v.vto_available) return [];
+      const sku = v.variant_code;
+      return {
+        spot: [eyes.left.x, eyes.left.y, eyes.right.x, eyes.right.y],
+        family: familyOf(v)?.value,
+        shade: {
+          sku,
+          href: `/${lang}/p/${p.product_slug}?shade=${encodeURIComponent(sku)}&view=preview`,
+          name: v.variant_name,
+          face,
+          price: money(p.price_from, lang),
+        },
+      };
+    });
+    const steady = [0, 1, 2, 3].every((i) => {
+      const at = shades.map((s) => s.spot[i]);
+      return Math.max(...at) - Math.min(...at) < 0.03;
+    });
+    return shades.length > 2 && steady
+      ? { colours: new Set(shades.map((s) => s.family)).size, shades: shades.map((s) => s.shade) }
+      : [];
+  });
+  return sets.toSorted((a, b) => b.colours - a.colours)[0]?.shades ?? [];
+}
+
+/** The real camera try-on. Above its button, one woman in the shades of one product; where the catalogue has no such
+ *  photos, Admin's picture. */
 export function TryBand({
   lang,
   d,
   media,
   tryOn,
+  products,
+  several,
 }: {
   lang: Locale;
   d: Dictionary["home"];
   media: Dictionary["media"];
   tryOn?: { sku: string; href: string };
+  products: ProductCard[];
+  several: boolean; // the shop sells more than Lenses: words for all of it
 }) {
+  const shades = samePortrait(lang, products);
+  const words = (
+    <>
+      <Reveal className="h2" id="try-t" text={several ? d.tryTitleAny : d.tryTitle} />
+      <p className="lede">{several ? d.tryTextAny : d.tryText}</p>
+    </>
+  );
   return (
-    <section className="blk tryband on-dark" id="try" aria-labelledby="try-t">
-      <div className="wrap tryband__in">
-        <div>
-          <p className="eyebrow" data-reveal>
-            {d.tryEyebrow}
-          </p>
-          <Reveal className="h2" id="try-t" text={d.tryTitle} />
-          <p className="lede" data-reveal>
-            {d.tryText}
-          </p>
-          <div className="tryband__btns" data-reveal>
-            {tryOn && (
+    <section className="tryband on-dark" id="try" aria-labelledby="try-t">
+      {shades.length ? (
+        <Scan shades={shades} d={d}>
+          {words}
+        </Scan>
+      ) : (
+        <div className="scan">
+          {media.tryImage && (
+            <figure className="scan__fig">
+              <Image
+                className="scan__still"
+                src={media.tryImage}
+                alt={d.tryImageAlt}
+                width={960}
+                height={540}
+                sizes="(max-width: 760px) 100vw, 60vw"
+              />
+            </figure>
+          )}
+          <div className="scan__words">
+            {words}
+            {tryOn ? (
               <TryOnLink sku={tryOn.sku} href={tryOn.href} className="btn">
                 {d.tryOpen}
               </TryOnLink>
+            ) : (
+              <Link className="btn" href={`/${lang}/shop`}>
+                {several ? d.tryBrowseAny : d.tryBrowse} <Icon name="arrow" size={16} />
+              </Link>
             )}
-            <Link className="link tryband__alt" href={`/${lang}/shop`}>
-              {d.tryBrowse} <Icon name="arrow" size={14} />
-            </Link>
           </div>
         </div>
-        {media.tryImage && (
-          <figure className="tryband__img" data-reveal>
-            <Image
-              src={media.tryImage}
-              alt={d.tryImageAlt}
-              width={960}
-              height={540}
-              sizes="(max-width: 760px) 100vw, 40vw"
-            />
-          </figure>
-        )}
-      </div>
+      )}
     </section>
   );
 }
@@ -251,11 +307,11 @@ type HomeOffer = { code: string; promotion_type: string; discount_value: string 
 
 /** The offer staff chose (its code and real discount) and why PRIMZEE, side by side. Menu links to /#offers land here. */
 export function Offer({ lang, d, offer }: { lang: Locale; d: Dictionary["home"]; offer: HomeOffer | null }) {
-  const care: [string, string, string][] = [
-    [d.care1, d.care1Text, "#628eac"],
-    [d.care2, d.care2Text, "#b99a62"],
-    [d.care3, d.care3Text, "#6d865f"],
-  ];
+  const care = [
+    [d.care1, d.care1Text, "check"],
+    [d.care2, d.care2Text, "truck"],
+    [d.care3, d.care3Text, "chat"],
+  ] as const;
   const value =
     offer?.promotion_type === "percentage"
       ? `${Number(offer.discount_value)}%`
@@ -264,7 +320,7 @@ export function Offer({ lang, d, offer }: { lang: Locale; d: Dictionary["home"];
     <section className="blk offer" id="offers" aria-label={d.offerEyebrow}>
       <div className={`wrap offer__grid${offer ? "" : " offer__grid--solo"}`}>
         {offer && (
-          <div className="bt bt--offer on-dark" data-reveal>
+          <div className="bt bt--offer on-dark">
             <span className="eyebrow">{d.offerEyebrow}</span>
             <p className="bt__big">
               {offer.promotion_type === "free_shipping" ? d.offerFreeDelivery : t(d.offerBig, { value })}
@@ -285,15 +341,17 @@ export function Offer({ lang, d, offer }: { lang: Locale; d: Dictionary["home"];
             </div>
           </div>
         )}
-        <div className="bt bt--care" data-reveal style={delay(".1s")}>
-          {care.map(([title, text, hex]) => (
-            <div className="care" key={title}>
-              <i className="iris iris--lg" style={tint(hex)} aria-hidden="true" />
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </div>
+        <ul className="cares">
+          {care.map(([title, text, icon]) => (
+            <li key={title}>
+              <Icon name={icon} size={24} />
+              <div>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   );

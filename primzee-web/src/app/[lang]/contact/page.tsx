@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 
 import { getDictionary, getLocale } from "@/app/[lang]/dictionaries";
 import { ContactForm } from "@/components/ContactForm";
-import { Crumbs, Perks, plain, Rich } from "@/components/ui";
+import { Crumbs, type IconName, Perks, plain, Rich } from "@/components/ui";
 import { getAppConfig, getPages } from "@/lib/catalog";
 import { alternates } from "@/lib/seo";
+
+const ICONS: Record<string, IconName> = { "lens-care": "eye", delivery: "box", returns: "refresh" };
 
 export async function generateMetadata(): Promise<Metadata> {
   const [d, lang] = await Promise.all([getDictionary(), getLocale()]);
@@ -63,7 +65,7 @@ export default async function Contact() {
               { icon: "truck", title: d.footer.trackOrder, href: `/${lang}/track` },
               ...pages
                 .filter((p) => p.footer_group === "help")
-                .map((p) => ({ icon: "info" as const, title: p.title, href: `/${lang}/${p.slug}` })),
+                .map((p) => ({ icon: ICONS[p.slug] ?? "info", title: p.title, href: `/${lang}/${p.slug}` })),
             ]}
           />
         </div>

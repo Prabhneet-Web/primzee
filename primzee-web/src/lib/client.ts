@@ -62,6 +62,27 @@ export const referral = {
   },
 };
 
+/** The typed contact and address for this tab: stepping back to the bag, or switching language, no longer empties the
+ * form, as in the app. Kept over the saved address once typed; removed once an order is placed. Storage can be off. */
+export const draft = {
+  key: "primzee_checkout_draft",
+  get(): Record<string, string> {
+    try {
+      return JSON.parse(sessionStorage.getItem(this.key) ?? "{}") as Record<string, string>;
+    } catch {
+      return {};
+    }
+  },
+  set(values: Record<string, string> | null) {
+    try {
+      if (values) sessionStorage.setItem(this.key, JSON.stringify(values));
+      else sessionStorage.removeItem(this.key);
+    } catch {
+      // private browsing: nothing kept
+    }
+  },
+};
+
 /** The API's readable "a session may exist" cookie (tokens stay httpOnly): signed-out visitors skip /me and refresh. */
 export const hasSession = () => /(?:^|; )primzee_session=/.test(document.cookie);
 

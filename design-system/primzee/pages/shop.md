@@ -1,23 +1,19 @@
 # Shop pages
 
-Overrides `MASTER.md` for everything under `/shop`: Lenses, Glasses, Eyelashes, Bestsellers, Offers, search and the filter pages (`/shop/brown`, `/shop/glasses/round`). Code: `components/shop/ShopPage.tsx`, `ShopBar.tsx`, `components/ProductCard.tsx`.
+Overrides `MASTER.md` for everything under `/shop`: Lenses, Glasses, Eyelashes, Bestsellers, Offers, search and the filter pages (`/shop/brown`, `/shop/glasses/round`). Code: `components/shop/` (`Band`, `ShopBar`, `ShopGrid`, `Turn`, `rhythm.ts`), `components/ProductCard.tsx`. The band lives in `shop/layout.tsx`, so it stays in place while the products change.
 
 ## Order of the page
-1. **Band (`.shophead`)**, black with a plum glow: breadcrumb, title, intro (written by staff), then the ways on.
-   - Photo: the chosen filter's picture, else the category's, both from Admin. It fades out towards the words, so text never sits on a face. Views (Bestsellers, Offers, search) have none.
-   - **Categories (`.shelves`)**: underlined words, only when the shop sells more than one. Hidden above 1240px on category pages, where the menu has them.
-   - **Main filter (`.looks`)**: round picture links. Lenses use eye photos, glasses and lashes use line drawings (`ShapeIcon`). "All" comes first. The chosen one has a ring and bold text, not colour alone. On phones the row scrolls sideways and the last one is cut off on purpose, to show there's more.
-   - Offers adds the code chosen in Admin, with Copy.
-2. **Toolbar (`.shopbar`)**, sticky, one row at every width: count, applied filters as removable chips, Filters (n), Sort.
-3. **Products**: 4 across for lenses and mixed pages. 3 across for one other category (`.grid--wide`), with a lower frame, because frames and lashes are wide. Phones always 2.
-
-## Product card
-- Brand, name, details, price. The heart sits beside the name, not on the photo.
-- Sale or New is a small pill at the bottom of the photo.
-- Glasses show the frame first and the face on hover. Lenses and lashes show the face or eye first.
-- Compare shows on hover or focus with a mouse, and always on touch screens.
+1. **Band (`.shophead`)**, black, straight on from the menu: title, intro (written by staff), then the main filter.
+   - **Photo:** somebody wearing the chosen filter, cropped to the eyes, in a frame with one wide curve. It is twice as wide as it is high, beside the title; from 1280px it takes the band's whole height (500px wide at most). So the glasses or lashes are always whole. On very wide screens its edge lines up with the page. Views (Bestsellers, Offers, search) have none.
+   - **Main filter (`.looks`):** round picture links. Lenses use eye photos; glasses and lashes use line drawings (`ShapeIcon`). "All" comes first. One ring travels to the chosen one, and its name is bold, not colour alone. The row ends before the photo and never runs over the face; what doesn't fit fades out and slides.
+   - **Categories (`.shelves`):** words, only where the menu doesn't show them.
+   - Offers shows only the categories that have something on sale, and adds the code chosen in Admin, with Copy.
+2. **Toolbar (`.shopbar`)**, sticky, one line: count, the photo switch, Filters (n), Sort. On phones Filters and Sort are icons. Once the band is out of sight, the chosen picture takes the count's place and goes back to it. Applied filters are a row of removable chips under it, Daily and Monthly included.
+3. **Products:** 4 across for lenses and mixed pages, 3 across for one other category (`.grid--wide`), 2 on phones. Now and then a card is two columns wide and shows somebody wearing it (`rhythm.ts`); a single product is an ordinary card. "Show more" adds the next ones.
 
 ## Rules
-- The band's pictures are links with real addresses; they keep the sort order.
-- Cards appear at once. No scroll-in animation on listing pages.
+- The first product starts at about 430px on a computer and 340px on a phone.
+- The photo switch: "Product / On the face" for glasses and lashes, "Face / Eye" for lenses. It turns every card and is remembered. On phones the second photos load only when it's used.
+- The band's pictures are links with real addresses; they keep the sort order. The choice answers at once, before its products arrive.
+- Words and prices are there at once. Only the photos open.
 - Loading keeps the band, toolbar and a screen of products in place.

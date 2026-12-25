@@ -35,9 +35,9 @@ export default async function Track() {
         <TrackForm lang={lang} d={d.track} />
         <Perks
           items={[
-            { icon: "chat", title: d.track.whereTitle, text: d.track.whereText },
+            { icon: "info", title: d.track.whereTitle, text: d.track.whereText },
             { icon: "user", title: d.track.accountTitle, text: d.track.accountText, href: `/${lang}/account` },
-            { icon: "truck", title: d.track.helpTitle, text: d.track.helpText, href: help },
+            { icon: "chat", title: d.track.helpTitle, text: d.track.helpText, href: help },
           ]}
         />
       </div>

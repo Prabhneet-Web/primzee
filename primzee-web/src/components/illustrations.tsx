@@ -27,8 +27,6 @@ export function irisVars(hex: string): CSSProperties {
   } as CSSProperties;
 }
 
-export const NATURAL_IRIS = "#4a3527";
-
 // Deterministic geometry from the mockup (same seed, so the iris looks identical).
 const FIBRES = (() => {
   let seed = 7;

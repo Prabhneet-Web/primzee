@@ -43,8 +43,16 @@ export function PhoneCode({
   const [busy, setBusy] = useState(false);
   if (!typed && phone !== defaultPhone) setPhone(defaultPhone); // adjusted during render
 
+  const refused = (message: string, field: string) => {
+    setError(message);
+    document.getElementById(`${id}-${field}`)?.focus();
+  };
+
+  // The buttons are never grey: pressed too early, they show what's missing (the API says what's wrong with a number).
+  // Busy, they keep the focus (a disabled button loses it).
   const send = async () => {
-    if (busy || phone.trim().length < 8) return;
+    if (busy) return;
+    if (!phone.trim()) return document.getElementById(`${id}-phone`)?.focus();
     setBusy(true);
     setError("");
     const { data, error: err } =
@@ -52,12 +60,13 @@ export function PhoneCode({
         ? await client.POST("/api/v1/auth/otp/request", { body: { phone_number: phone } })
         : await client.POST("/api/v1/store/me/phone/request", { body: { phone_number: phone } });
     setBusy(false);
-    if (err) return setError(messageOf(err, failed));
+    if (err) return refused(messageOf(err, failed), "phone");
     setSentTo((data as { phone_number?: string } | undefined)?.phone_number ?? phone);
   };
 
   const verify = async () => {
-    if (busy || code.length !== 6) return;
+    if (busy) return;
+    if (code.length !== 6) return document.getElementById(`${id}-otp`)?.focus();
     setBusy(true);
     setError("");
     const { error: err } =
@@ -68,7 +77,7 @@ export function PhoneCode({
           });
     if (err) {
       setBusy(false);
-      return setError(messageOf(err, failed));
+      return refused(messageOf(err, failed), "otp");
     }
     await refreshMe();
     setBusy(false);
@@ -101,13 +110,7 @@ export function PhoneCode({
         onKeyDown={onEnter(verify)}
         autoFocus
       />
-      <button
-        className="btn btn--block"
-        type="button"
-        disabled={busy || code.length !== 6}
-        aria-busy={busy}
-        onClick={() => void verify()}
-      >
+      <button className="btn btn--block" type="button" aria-busy={busy} onClick={() => void verify()}>
         {d.verify}
       </button>
       <button
@@ -139,13 +142,7 @@ export function PhoneCode({
         }}
         onKeyDown={onEnter(send)}
       />
-      <button
-        className="btn btn--block"
-        type="button"
-        disabled={busy || phone.trim().length < 8}
-        aria-busy={busy}
-        onClick={() => void send()}
-      >
+      <button className="btn btn--block" type="button" aria-busy={busy} onClick={() => void send()}>
         {d.sendCode}
       </button>
     </div>

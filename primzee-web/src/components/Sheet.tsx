@@ -30,6 +30,7 @@ export function Sheet({
   return (
     <dialog
       className="fsheet"
+      data-lenis-prevent=""
       ref={ref}
       aria-labelledby={id}
       onClose={onClose}

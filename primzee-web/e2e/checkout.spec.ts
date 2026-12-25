@@ -120,6 +120,29 @@ test("checkout: a guest confirms her mobile with a WhatsApp code and places a ca
   await page.getByRole("checkbox", { name: /I accept the terms/ }).check();
   await page.getByRole("button", { name: /^Place order/ }).click();
   await expect(page).toHaveURL(/\/en\/order\/PRZ-/);
+
+  // Her next order, without reloading: checkout was kept as she left it, "Placing…" for good (2026-12-25).
+  await page.getByRole("button", { name: "Buy again" }).click();
+  await page
+    .getByRole("dialog", { name: /Your bag/ })
+    .getByRole("link", { name: "Secure checkout" })
+    .click();
+  await expect(page.getByRole("button", { name: /^(Place order|Continue to payment)/ })).toBeEnabled();
+});
+
+test("signing out leaves nothing she typed at checkout for the next person", async ({ page }) => {
+  await signIn(page, shopper());
+  await addToBag(page);
+  await page.goto("/en/checkout");
+  await page.getByLabel("Recipient name").fill("Sara First");
+  await page.getByLabel("Zone").fill("66");
+  await page.goto("/en/account");
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Send code" })).toBeVisible();
+  await addToBag(page);
+  await page.goto("/en/checkout");
+  await expect(page.getByLabel("Recipient name")).toHaveValue("");
+  await expect(page.getByLabel("Zone")).toHaveValue("");
 });
 
 // QA 2026-12-01: closing the card page left the order "waiting for payment" with no way to pay until it expired.
@@ -141,9 +164,15 @@ test("order: a card order still unpaid after the wait offers Pay now, which open
   const { order_number } = (await (await placed).json()) as { order_number: string };
   await expect(page.getByRole("heading", { name: "Test payment" })).toBeVisible();
 
-  // The shopper closes the payment page and opens the order: it waits about 30 seconds (faster here), then offers to pay.
+  // Back at checkout the bag is empty, and it leads to the order that waits: opened to pay, Pay now is there at once.
+  await page.goto("/en/checkout");
+  await page.getByRole("link", { name: `Pay for order ${order_number}` }).click();
+  await expect(page.getByRole("button", { name: "Pay now" })).toBeVisible();
+
+  // At its plain address (back from the payment page) it waits about 30 seconds (faster here), then offers to pay.
   await page.clock.install();
   await page.goto(`/en/order/${order_number}`);
+  await expect(page.getByText("Waiting for payment confirmation…")).toBeVisible();
   await expect(page.getByRole("button", { name: "Pay now" })).toHaveCount(0);
   await expect(async () => {
     await page.clock.runFor(2_000);

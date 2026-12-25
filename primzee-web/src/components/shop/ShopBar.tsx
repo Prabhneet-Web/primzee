@@ -1,49 +1,101 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useTransition } from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
+import { OPEN, still } from "@/components/open";
+import { OptionPic } from "@/components/shapes";
 import { Sheet } from "@/components/Sheet";
 import { Icon } from "@/components/ui";
 import type { Locale } from "@/lib/api";
+import { client } from "@/lib/client";
 import { money, power, t } from "@/lib/format";
 
-import { leadOf, shopUrl, type Filter, type ShopState } from "./state";
+import { leadOf, markBusy, shopUrl, type Filter, type ShopState } from "./state";
+import { Turn } from "./Turn";
 
 type Props = {
   lang: Locale;
   d: Dictionary["shop"];
   state: ShopState;
   count: number;
-  styles: { one: string; many: string }; // "1 style" / "{n} styles"
+  styles: string; // the count in words: "45 styles"
   filters: Filter[]; // this category's, as set in Admin; none while looking through everything
   price: { min: number; max: number };
+  slug?: string; // the category looked through; none is everything
+  turn?: [string, string]; // the words for a card's first and second photo
 };
 
+let before: number | undefined; // the count last on screen, on any page of the shop
+
 /**
- * One slim row that stays in reach: the count, what's applied (removable chips), Filters and Sort. The filter most
- * shoppers use (colour, frame shape, lash style) is in the page's header as pictures (ShopPage); everything else waits
+ * One slim row that stays in reach: the count, what the photos show (Turn), Filters and Sort. What's applied is a row
+ * of chips under it. The filter most shoppers use (colour, frame shape, lash style) is in the band as pictures (Band);
+ * once that has scrolled away, the chosen picture takes the count's place and goes back to them. Everything else waits
  * in the Filters panel (a side panel on wide screens, a bottom sheet on phones). Which filter goes where is each
  * category's setting, from the API.
  */
 export function ShopBar(props: Props) {
-  const { lang, d, state, count, styles, filters, price } = props;
+  const { lang, d, state, count, styles, filters, price, slug, turn } = props;
   const lead = leadOf(filters);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [gone, drop] = useOptimistic<string | undefined>(undefined); // the chip just taken off
   const bar = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<ShopState | null>(null); // the panel's choices until "Show results"
 
-  // The grid below reads the same URL; mark it busy while new results load. Found relative to this bar, not by
-  // id: Next keeps previous routes mounted (hidden), so the document can hold another #shopgrid.
+  const [found, setFound] = useState<number>(); // how many the panel's choices give
+  const [folded, setFolded] = useState(false); // the band is out of sight
+  const counter = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => (pending ? markBusy() : undefined), [pending]);
+  // The number turns over when it changes, from whichever page of the shop.
+  useLayoutEffect(() => {
+    if (before !== undefined && before !== count && !still())
+      counter.current?.animate({ transform: ["translateY(60%)", "none"] }, { duration: 340, easing: OPEN });
+    before = count;
+  }, [count]);
   useEffect(() => {
-    bar.current?.nextElementSibling?.querySelector(".grid")?.setAttribute("aria-busy", String(pending));
-  }, [pending]);
-  const go = (next: Partial<ShopState>) =>
-    startTransition(() =>
-      router.push(shopUrl(lang, { ...state, page: undefined, ...next }, lead?.attribute_code), { scroll: false }),
-    );
+    const band = document.querySelector(".shophead .looks");
+    if (!band) return;
+    const io = new IntersectionObserver(([e]) => setFolded(!e.isIntersecting && e.boundingClientRect.top < 0));
+    io.observe(band);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!draft) return;
+    let stale = false;
+    const ask = setTimeout(async () => {
+      const { data } = await client.GET("/api/v1/store/products", {
+        params: {
+          query: {
+            category: slug,
+            attributes: Object.fromEntries(Object.entries(draft.pick).filter(([, v]) => v)) as Record<string, string>,
+            q: draft.q,
+            price_max: draft.max,
+            on_sale: draft.view === "offers" || undefined,
+            page_size: 1,
+          },
+        },
+      });
+      if (!stale) setFound(data?.count);
+    }, 200);
+    return () => {
+      stale = true;
+      clearTimeout(ask);
+    };
+  }, [draft, slug]);
+
+  const go = (next: Partial<ShopState>, chip?: string) => {
+    // From halfway down, the new list is read from its start: the bar stays where it is, its first products under it.
+    const list = bar.current!.parentElement!;
+    if (list.getBoundingClientRect().top < 0) list.scrollIntoView({ behavior: "instant" });
+    startTransition(() => {
+      drop(chip);
+      router.push(shopUrl(lang, { ...state, page: undefined, ...next }, lead?.attribute_code), { scroll: false });
+    });
+  };
   const picked = (s: ShopState, code: string, value?: string): Partial<ShopState> => ({
     pick: { ...s.pick, [code]: value },
   });
@@ -146,9 +198,9 @@ export function ShopBar(props: Props) {
       </>
     );
   };
-  // What's applied beyond the header's pictures, each removable in one tap.
-  const applied: [string, Partial<ShopState>][] = [
-    ...(state.q ? [[`“${state.q}”`, { q: undefined }] as [string, Partial<ShopState>]] : []),
+  // What's applied beyond the band's pictures and search field, each removable in one tap.
+  const every: [string, Partial<ShopState>][] = [
+    ...(state.q && state.view !== "search" ? [[`“${state.q}”`, { q: undefined }] as [string, Partial<ShopState>]] : []),
     ...filters
       .filter((f) => f !== lead && state.pick[f.attribute_code])
       .map((f): [string, Partial<ShopState>] => {
@@ -163,46 +215,81 @@ export function ShopBar(props: Props) {
       ? [[t(d.upTo, { price: money(state.max, lang) }), { max: undefined }] as [string, Partial<ShopState>]]
       : []),
   ];
+  const applied = every.filter(([label]) => label !== gone);
   const filtersApplied = applied.filter(([, clear]) => !("q" in clear)).length; // the search isn't in the panel
 
+  const chosen = lead?.options.find((o) => o.value === state.pick[lead.attribute_code]);
+
   return (
-    <div className="shopbar" ref={bar}>
-      <div className="wrap shopbar__in">
-        <p className="shopbar__count" aria-live="polite">
-          {count === 1 ? styles.one : t(styles.many, { n: count })}
-        </p>
-        {applied.length > 0 && (
-          <div className="chips shopbar__applied">
+    <>
+      <div className="shopbar" ref={bar} data-folded={(folded && Boolean(lead)) || undefined}>
+        <div className="wrap shopbar__in">
+          <div className="shopbar__at">
+            <p className="shopbar__count" aria-live="polite">
+              <span ref={counter}>{styles}</span>
+            </p>
+            {lead && (
+              <button
+                type="button"
+                className="shopbar__pic"
+                inert={!folded}
+                aria-label={t(d.filterBy, { name: lead.attribute_name })}
+                onClick={() => {
+                  scrollTo({ top: 0, behavior: still() ? "instant" : "smooth" });
+                  document.querySelector<HTMLElement>(".looks [aria-current]")?.focus({ preventScroll: true });
+                }}
+              >
+                <span className="looks__pic">
+                  {chosen ? <OptionPic of={lead.attribute_code} option={chosen} /> : <Icon name="grid" size={18} />}
+                </span>
+              </button>
+            )}
+          </div>
+          {turn && <Turn of={slug!} words={turn} label={d.showLabel} />}
+          <div className="shopbar__tools">
+            <button type="button" className="shopbar__tool" aria-haspopup="dialog" onClick={() => setDraft(state)}>
+              <Icon name="sliders" size={20} />
+              <span>{filtersApplied ? t(d.filtersCount, { n: filtersApplied }) : d.filters}</span>
+              {filtersApplied > 0 && <b aria-hidden="true">{filtersApplied}</b>}
+            </button>
+            <label className="shopbar__tool">
+              <SortIcon />
+              <span className="sr-only">{d.sortBy}</span>
+              <select value={state.sort ?? "featured"} onChange={(e) => go({ sort: e.target.value })}>
+                {Object.entries(d.sort).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>
+      {applied.length > 0 && (
+        <div className="wrap">
+          <div className="chips shopapplied">
             {applied.map(([label, clear]) => (
               <button
                 key={label}
                 type="button"
                 className="chip"
-                onClick={() => go(clear)}
+                onClick={(e) => {
+                  // This one goes: a keyboard carries on from the next, or from the filters.
+                  const { nextElementSibling: next, previousElementSibling: last } = e.currentTarget;
+                  const bar = e.currentTarget.closest(".wrap")?.previousElementSibling;
+                  const on = next ?? last ?? bar?.querySelector(".shopbar__tool");
+                  (on as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+                  go(clear, label);
+                }}
                 aria-label={t(d.remove, { name: label })}
               >
                 {label} <Icon name="close" size={14} />
               </button>
             ))}
           </div>
-        )}
-        <div className="shopbar__tools">
-          <button type="button" className="chip shopbar__more" aria-haspopup="dialog" onClick={() => setDraft(state)}>
-            <Icon name="sliders" size={18} />
-            {filtersApplied ? t(d.filtersCount, { n: filtersApplied }) : d.filters}
-          </button>
-          <label className="select select--inline">
-            <span className="sr-only">{d.sortBy}</span>
-            <select value={state.sort ?? "featured"} onChange={(e) => go({ sort: e.target.value })}>
-              {Object.entries(d.sort).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
-      </div>
+      )}
       <Sheet title={d.filters} close={d.closeFilters} open={Boolean(draft)} onClose={() => setDraft(null)}>
         {draft && (
           <>
@@ -229,12 +316,30 @@ export function ShopBar(props: Props) {
                   setDraft(null);
                 }}
               >
-                {d.showResults}
+                {d.showResults} {found !== undefined && <span className="tnum">({found})</span>}
               </button>
             </div>
           </>
         )}
       </Sheet>
-    </div>
+    </>
   );
 }
+
+/** Two arrows, up and down (the shop's icon set has none). */
+const SortIcon = () => (
+  <svg
+    className="i"
+    width={20}
+    height={20}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.4}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M8 19V5M4.5 8.5 8 5l3.5 3.5M16 5v14m-3.5-3.5L16 19l3.5-3.5" />
+  </svg>
+);

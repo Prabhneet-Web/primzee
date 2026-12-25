@@ -31,6 +31,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 DEP
 RUN useradd --create-home --uid 10001 app
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
+# The resized photos: a volume over this folder keeps them across releases (deploy/server/compose.yml).
+RUN install -d -o app -g app .next/cache .next/cache/images
 USER app
 EXPOSE 3000
 CMD ["node", "server.js"]

@@ -19,7 +19,11 @@ export default async function OrderPage({ params }: PageProps<"/[lang]/account/o
           d={d}
           number={number}
           whatsapp={config.support_whatsapp}
-          codUpTo={config.payment_methods.includes("cash_on_delivery") ? Number(config.cod_max_order_amount) : null}
+          codUpTo={
+            config.payment_methods.includes("cash_on_delivery")
+              ? Number(config.cod_max_order_amount) - Number(config.cod_fee_amount) // the limit counts the fee too
+              : null
+          }
         />
       ))}
     </Suspense>

@@ -17,7 +17,7 @@ export async function NotSold({ where }: { where: { category: string } | { produ
   const { results } = await getProducts(lang, { category: null, sort: "bestselling", page_size: 4 });
   return (
     <>
-      <div className="wrap section-sm">
+      <div className="wrap section-sm section-top">
         <CountOnce event="category_off" {...where} />
         <EmptyState
           as="h1"

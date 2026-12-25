@@ -4,6 +4,13 @@ import type { Locale } from "./api";
 export const t = (template: string, vars: Record<string, string | number> = {}) =>
   template.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? `{${key}}`));
 
+/** "45 styles": the words for a number, in the form it takes. Arabic has its own for 1, 2, 3 to 10 and 11 to 99. */
+export const plural = (
+  forms: { other: string } & Partial<Record<Intl.LDMLPluralRule, string>>,
+  n: number,
+  lang: Locale,
+) => t(forms[new Intl.PluralRules(lang).select(n)] ?? forms.other, { n });
+
 const moneyFormats = {
   en: new Intl.NumberFormat("en-QA", { style: "currency", currency: "QAR", maximumFractionDigits: 2 }),
   // Gulf retail uses Latin digits for prices; Arabic-Indic digits read as unusual there.

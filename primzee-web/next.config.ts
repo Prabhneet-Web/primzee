@@ -44,6 +44,7 @@ const nextConfig: NextConfig = {
         pathname: "/media/**",
       })),
     ],
+    maximumDiskCacheSize: 1_000_000_000, // the server's disk is shared; the least used photos go first
     // Locally the API (and its uploads) is on localhost, which Next blocks by default; production uses the CDN.
     dangerouslyAllowLocalIP: media.some((m) => ["localhost", "127.0.0.1"].includes(m.hostname)),
   },

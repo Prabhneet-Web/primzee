@@ -43,7 +43,7 @@ export function Reorders({ lang, d }: { lang: Locale; d: Strings }) {
       params: { path: { plan_id: plan.id } },
       body,
     });
-    if (error) return toast(messageOf(error, d.bag.failed));
+    if (error) return toast(messageOf(error, d.bag.failed), "error");
     toast(body.plan_status === "cancelled" ? a.reorderStopped : a.saved);
     void load();
   };
@@ -128,7 +128,7 @@ export function Reorders({ lang, d }: { lang: Locale; d: Strings }) {
                     params: { path: { plan_id: plan.id } },
                   });
                   setBusy(0);
-                  if (error) return toast(messageOf(error, d.bag.failed));
+                  if (error) return toast(messageOf(error, d.bag.failed), "error");
                   await reloadBag();
                   router.push(`/${lang}/checkout`);
                 }}
