@@ -611,8 +611,8 @@ class Command(BaseCommand):
                     )
                     for i, (family, title, title_ar) in enumerate(
                         [
-                            ("hazel", "Colour that looks like you", "لونٌ يشبهكِ"),
-                            ("green", "Try a shade on with your camera", "جرّبي اللون بكاميرا هاتفكِ"),
+                            ("hazel", "A look that feels like you", "إطلالة تشبهكِ"),
+                            ("green", "See it on you with your camera", "شاهديها عليكِ بكاميرا هاتفكِ"),
                             (
                                 "gray",
                                 "Genuine PuraLenses, delivered in Qatar",

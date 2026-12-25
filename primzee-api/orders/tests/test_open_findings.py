@@ -182,6 +182,10 @@ def test_r3_pm_05_no_same_day_on_a_holiday_and_only_where_it_reaches(api, monkey
     near = place(api, token, city="الدوحة", shipping_method_code="same_day")
     assert near.status_code == 201, near.json()
     assert near.json()["promised_by"] == str(today)
+    assert near.json()["shipping_address"]["city"] == "Doha"  # one city in staff's lists, whatever language
+    order = f"/api/v1/store/orders/{near.json()['order_number']}"
+    seen = api.get(order, HTTP_ACCEPT_LANGUAGE="ar", HTTP_X_ORDER_TOKEN=near.json()["order_token"]).json()
+    assert seen["shipping_address"]["city"] == "الدوحة"  # and hers in her language
 
 
 def test_r3_pm_18_the_promised_day_skips_holidays_and_days_off(monkeypatch):

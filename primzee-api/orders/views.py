@@ -18,6 +18,7 @@ from orders import services
 from orders.models import Order
 from orders.serializers import OrderSerializer, PlacedOrderSerializer, orders_with_details
 from payments import services as payments
+from shipping.delivery import one_doha
 from shipping.models import ReturnReason
 from shopping.views import StoreView
 
@@ -147,7 +148,7 @@ class OrdersView(StoreView):
                 "recipient_name": v["recipient_name"],
                 "phone_number": receiver,
                 "country_code": "QA",
-                "city": v.get("city", ""),
+                "city": one_doha(v.get("city", "")),
                 **{
                     k: v.get(k, "")
                     for k in ("zone_number", "street_number", "building_number", "unit_number", "address_line")

@@ -13,6 +13,7 @@ from core.i18n import localized
 from optical.models import JobStatus
 from orders.models import Order
 from orders.services import shopper_can_cancel
+from shipping.delivery import shown_city
 
 
 class OrderLensesSerializer(serializers.Serializer):
@@ -106,6 +107,9 @@ class OrderAddressSerializer(serializers.Serializer):
     building_number = serializers.CharField()
     unit_number = serializers.CharField()
     address_line = serializers.CharField()
+
+    def to_representation(self, address):
+        return {**super().to_representation(address), "city": shown_city(address.city)}
 
 
 class HistorySerializer(serializers.Serializer):
