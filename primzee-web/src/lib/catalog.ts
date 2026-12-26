@@ -100,6 +100,8 @@ export async function getShelves(lang: Locale) {
         label: c.category_name,
         href: `/${lang}/shop${c.category_slug === CATEGORY ? "" : `/${c.category_slug}`}`,
         image: c.image_url,
+        kind: c.product_kind,
+        count: c.product_count,
       }));
 }
 

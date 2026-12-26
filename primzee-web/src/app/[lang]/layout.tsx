@@ -91,7 +91,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
   const [strip, filters, featured, config, pages, year, shelves] = await Promise.all([
     getBanners(lang, "home_strip"),
     getFilters(lang),
-    getProducts(lang, { sort: "bestselling", page_size: 4 }),
+    getProducts(lang, { sort: "bestselling" }), // the home page's own list
     getAppConfig(lang),
     getPages(lang),
     getYear(),
@@ -105,6 +105,12 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
     label: o.value_label,
     hex: o.color_hex,
     image: o.image_url,
+  }));
+  // "38 shades", "45 frames": under each name in the phone menu.
+  const shades = featured.results.reduce((n, p) => n + p.variants.length, 0);
+  const menu = shelves.map((c) => ({
+    ...c,
+    note: `${c.kind === "lenses" ? shades : c.count} ${d.home.heroCount[c.kind]}`,
   }));
   // Daily, monthly…: the wear options staff keep in Admin › Colours and options.
   const wears = options("replacement_schedule").map((o) => ({ value: o.value, label: o.value_label }));
@@ -138,7 +144,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
                 lang={lang}
                 d={d}
                 strip={strip.map((b) => b.banner_title)}
-                categories={shelves}
+                categories={menu}
                 families={families}
                 links={siteLinks(lang, config.header_links)}
                 linksEnd={siteLinks(lang, config.header_links_end)}

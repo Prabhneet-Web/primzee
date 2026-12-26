@@ -177,15 +177,6 @@ label.chip{cursor:pointer}
 .search__form input:focus{outline:none;border-color:var(--gold)}
 .search__hints{max-width:1000px;margin:0 auto;padding:6px var(--gutter) 32px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .search__hints .eyebrow{margin-inline-end:10px}
-.mmenu{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;padding:12px var(--gutter) 32px;overflow:auto;animation:fade .35s var(--ease)}
-.mmenu__top{display:flex;justify-content:space-between;align-items:center;min-height:56px;margin-bottom:28px}
-
-.mmenu__links{border-top:1px solid var(--line-2)}
-.mmenu__links button,
-.mmenu__links a{display:flex;justify-content:space-between;align-items:center;width:100%;padding:20px 0;border-bottom:1px solid var(--line);font:var(--hw) 40px/1.05 var(--serif);letter-spacing:-.03em;animation:rise .8s var(--ease-out) both;animation-delay:calc(var(--i) * 70ms + .1s)}
-.mmenu__foot{margin-top:auto;padding-top:32px;display:grid}
-.mmenu__foot button,
-.mmenu__foot a{display:flex;justify-content:space-between;min-height:50px;align-items:center;font:500 12px var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--fg-2);border-bottom:1px solid var(--line)}
 
 /* ============ SHADE STUDIO ============ */
 
@@ -555,8 +546,6 @@ h1,h2{text-wrap:balance}
 .nav>button::after,
 .nav>a::after{bottom:3px;height:2px;border-radius:2px;background:var(--gold)}
 
-.mmenu__links button,
-.mmenu__links a{font:600 26px/1.15 var(--sans);letter-spacing:-.03em;padding:16px 0}
 .search__form input{font-size:clamp(28px,4vw,46px)}
 
 /* section scaffolding */
@@ -628,9 +617,6 @@ h1 em,h2 em,h3 em,p em{font-weight:400;letter-spacing:-.01em}
 .nav{justify-content:flex-start;gap:clamp(16px,1.8vw,28px)}
 .nav>button,
 .nav>a{font:600 12.5px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--fg-2)}
-
-.mmenu__links button,
-.mmenu__links a{font:500 30px/1.15 var(--serif);letter-spacing:-.01em}
 
 .ticker{background:var(--bg);border-color:var(--line)}
 .ticker span{font:italic 400 18px var(--serif);color:var(--fg-2)}
@@ -786,17 +772,6 @@ a{color:inherit;text-decoration:none}
 .nav>.nav__try:hover,.nav__try--bar:hover{background:radial-gradient(120% 160% at 100% 0%,#8C4C7C 0%,#5A2D4E 55%,#3A1C33 100%);filter:brightness(1.15);color:#fff}
 .nav>.nav__try::after{content:none} /* no link underline on the pill */ /* the camera sits in the menu row there */
 
-/* phone menu: colours as photo tiles first, then the links, then account and help */
-.mmenu__label{margin:0 0 12px}
-.mtiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.mtile{display:grid;gap:8px;align-content:start;font:600 15px/1.2 var(--sans);color:var(--fg)}
-.mtile__img{display:block;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:color-mix(in srgb,var(--c) 30%,#EFE6DF)}
-.mtile__img img{width:100%;height:100%;object-fit:cover;object-position:40% 50%;scale:1.12}
-.mtile--all{display:flex;align-items:center;justify-content:center;gap:8px;min-height:100%;border:1px solid var(--line-2);border-radius:16px}
-.mmenu__links{margin-top:20px}
-.mmenu__links a,.mmenu__links button{justify-content:space-between;font:600 17px/1.2 var(--sans);letter-spacing:0;padding:14px 0;animation:none}
-.mmenu__links .mmenu__try{justify-content:flex-start;gap:10px}
-
 /* home: try-on band and the offer band */
 .offer__grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(12px,1.4vw,20px)}
 .offer .bt{min-height:0}
@@ -811,7 +786,7 @@ a{color:inherit;text-decoration:none}
 
 .fsheet{width:100%;max-width:560px;max-height:85dvh;margin:auto auto 0;padding:0;border:0;border-radius:24px 24px 0 0;background:var(--bg);color:var(--fg)}
 .fsheet::backdrop{background:rgba(10,10,11,.5)}
-html:has(.fsheet[open]){overflow:hidden} /* the page waits where it is */
+body:has(:is(.fsheet,.mmenu)[open]){overflow:hidden} /* the page waits where it is, its header too */
 .fsheet[open]{display:flex;flex-direction:column;animation:sheetUp .3s var(--ease-out)}
 @keyframes sheetUp{from{transform:translateY(100%)}}
 /* The Filters panel: a bottom sheet on phones */
@@ -1318,16 +1293,6 @@ body.hdr-hidden .shopbar{top:0}
 }
 @media (max-width:1023px){.header+.catrow{display:flex}}
 #site:has(.co[data-on]) .catrow{display:none!important}
-/* The phone menu on one screen: your things first, then pictures in small tiles */
-.mmenu__top{margin-bottom:12px}
-.mmenu__quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:24px}
-.mmenu__quick a{position:relative;display:grid;justify-items:center;align-content:center;gap:6px;min-height:68px;border-radius:16px;background:var(--bg-2);font:600 13.5px/1.2 var(--sans);color:var(--fg)}
-.mmenu__quick .count{top:6px;inset-inline-end:8px}
-.mtiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 10px}
-.mtile{justify-items:center;gap:6px;font-size:13.5px;text-align:center}
-.mtile__img{width:64px;aspect-ratio:1;border-radius:50%}
-.mtile--all{grid-column:1/-1;min-height:48px;font-size:15px}
-.mmenu__links a,.mmenu__links button{padding:12px 0}
 /* Search: a slim row, not half the screen */
 .search__form{align-items:center;gap:12px;padding:14px var(--gutter) 8px}
 .search__form input{min-height:48px;font:500 20px/1.3 var(--sans)}
@@ -2092,32 +2057,76 @@ body:has(.drawer.open) .toast{top:calc(var(--header) + 12px);bottom:auto;transfo
 @keyframes ab-word{from{transform:translateY(105%)}}
 @keyframes lit{from{opacity:.26}}
 
-/* What the shop sells, as round pictures (Rounds.tsx): the phone menu and the footer */
+/* What the shop sells, as round pictures (Rounds.tsx), in the footer */
 .rounds{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:16px}
 .rounds a{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:10px;font:600 15px/1.3 var(--sans);text-align:center;color:var(--fg)}
 .rounds__pic{--eyes:35%;position:relative;display:block;width:100%;max-width:120px;aspect-ratio:1;border-radius:50%;overflow:hidden;background:#EFE6DF}
 @media (hover:hover){.rounds .face{transition:scale .5s var(--open)}.rounds a:hover .face{scale:1.05}}
 
-/* The menu on phones: it opens from its button, solid from the first moment; then the pictures, one after the other */
-@keyframes menu{from{clip-path:circle(0 at var(--from) 40px)}to{clip-path:circle(150% at var(--from) 40px)}}
+/* The phone menu: black, its X on the button that opened it, and one gaze a row. Each category's picture is an eye that
+   opens from its inner corner, beside the name, to the edge of the screen (--lid); the middle of what she wears stands
+   on one line down the page. Try on is the fourth eye, still unlit. The browser's own dialog: it lies over everything,
+   and its backdrop also covers what iPhones show above the page and under Safari's bar. */
 @keyframes lids{from{clip-path:ellipse(76% 0% at 50% 50%)}to{clip-path:ellipse(76% 76% at 50% 50%)}}
-.mmenu{--from:24px;gap:24px;padding-bottom:calc(24px + env(safe-area-inset-bottom));animation:none}
-[dir=rtl] .mmenu{--from:calc(100% - 24px)}
-.mmenu__top{margin:0}
-.mmenu__links{display:grid;margin:0;border:0}
-.mmenu__links a{justify-content:flex-start;min-height:48px;padding:4px 0;border:0;font:500 24px/1.3 var(--serif);letter-spacing:0;color:var(--fg)}
-.mmenu__links .mmenu__try{order:-1;color:var(--gold)}
-.mmenu__quick{margin:0;gap:8px}
-.mmenu__quick a{min-height:64px}
-.mmenu__quick [lang=ar]{font-family:"Manrope",var(--font-almarai),sans-serif}
-.mmenu__quick small{display:block;font-size:12px;font-weight:500;letter-spacing:0;color:var(--muted)}
-.mmenu__foot{display:flex;flex-wrap:wrap;gap:0 24px;margin-top:auto;padding-top:0}
-.mmenu__foot a{min-height:44px;border:0;font:500 15px/1.3 var(--sans);letter-spacing:0;text-transform:none;color:var(--fg-2)}
-@media (prefers-reduced-motion:no-preference){
-  .mmenu{animation:menu .36s var(--close)}
-  .mmenu .lids:not([data-in]){opacity:0}
-  .mmenu .lids[data-in]{animation:lids .46s var(--open) calc(.12s + var(--i)*.09s) both}
+.mmenu{--pad:16px;--lid:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 237 134' preserveAspectRatio='none'%3E%3Cpath d='M0 86C32 34 92 0 178 0h59v134h-70C104 134 40 118 0 86Z'/%3E%3C/svg%3E");
+  position:fixed;inset-block:0;inset-inline:0 auto;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;background:var(--bg);color:var(--fg);font:500 16px/1.3 var(--sans)}
+[dir=rtl] .mmenu{--lid:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 237 134' preserveAspectRatio='none'%3E%3Cpath d='M237 86C205 34 145 0 59 0H0v134h70C133 134 197 118 237 86Z'/%3E%3C/svg%3E")}
+.mmenu::backdrop{background:#0A0A0B}
+.mmenu__in{display:flex;flex-direction:column;gap:8px;height:100%;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+.mmenu__in:focus{outline:none}
+.mmenu__in>*{flex:none}
+.mmenu a{color:inherit}
+.mmenu :focus-visible{outline-offset:-3px;border-radius:12px}
+.mmenu__top{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:max(8px,var(--top)) 2px 0;background:var(--bg)}
+.mmenu__logo{position:absolute;left:50%;translate:-50%;display:grid;align-content:center;min-height:44px}
+@media (max-width:374px){.mmenu__logo .logo{width:auto;height:36px}} /* the symbol alone, as in the header */
+.mmenu__lang{display:grid;place-items:center;min-width:44px;min-height:44px;padding-inline:14px;font-size:14px}
+.mmenu__lang[lang=ar]{font-family:"Manrope",var(--font-almarai),sans-serif}
+
+.gazes{display:contents}
+.gaze{position:relative;isolation:isolate;flex:3 0 97px;min-height:min-content;max-height:200px;display:grid;align-content:center;gap:6px;padding-inline:var(--pad)}
+.gaze__name,.gaze__note{max-width:41%}
+.gaze__name{font:500 clamp(24px,7.46vw,30px)/1.06 var(--serif);letter-spacing:-.01em;overflow-wrap:normal}
+[lang=ar] .gaze__name{letter-spacing:0;line-height:1.3}
+.gaze__note{font-size:14px;color:var(--fg-2)}
+.gaze[aria-current] .gaze__name{text-decoration:underline 2px var(--gold);text-underline-offset:.22em}
+.gaze__pic{position:absolute;z-index:-1;inset-block:0;inset-inline-end:0;width:59%;container-type:size;background:var(--bg-2);-webkit-mask:var(--lid) 0 0/100% 100% no-repeat;mask:var(--lid) 0 0/100% 100% no-repeat}
+/* As wide as the row's height allows, and always up to every edge */
+.gaze .face:not(.face--plain){--eyes:50%;transform-origin:0 0;width:max(var(--w)*min(100cqw,178cqh),51cqw/var(--x),51cqw/(1 - var(--x)),51cqh/var(--y),51cqh/(1 - var(--y)))}
+.gaze--try{--i:3;flex:1 0 84px;max-height:120px}
+.gaze--try .gaze__name{font-style:italic;font-weight:400;color:var(--gold)}
+[lang=ar] .gaze--try .gaze__name{font-style:normal}
+.gaze--try .lids{background:radial-gradient(110% 170% at 50% 50%,#6E3462,var(--plum) 36%,#2A1426)}
+.gaze--try>.i{position:absolute;top:50%;inset-inline-end:calc(29.5% - 32px);translate:0 -50%;box-sizing:border-box;width:64px;height:64px;padding:17px;border:1.5px solid;border-radius:50%;background:rgb(226 195 217/.1);color:var(--gold)}
+
+/* The shop's colours instead, while it sells only Lenses */
+.mtiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px;padding:8px var(--pad)}
+.mtiles a{display:grid;justify-items:center;gap:6px;font-size:14px;text-align:center}
+.mtiles__pic{width:64px;aspect-ratio:1;border-radius:50%;overflow:hidden;background:color-mix(in srgb,var(--c) 30%,#EFE6DF)}
+.mtiles__pic img{width:100%;height:100%;object-fit:cover;transform-origin:50% 60.5%;scale:2.1} /* the iris alone */
+
+.mmenu__links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-inline:var(--pad)}
+.mmenu__links a{display:flex;align-items:center;gap:10px;min-height:44px}
+nav.mmenu__links{margin-top:auto}
+.mmenu__links [aria-current]{color:var(--gold)}
+.mmenu__you{margin-inline:var(--pad);padding:4px 0 0;border-top:1px solid var(--line)}
+.mmenu__you span{display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}
+.mmenu__you small{font-size:14px;color:var(--fg-2)}
+.mmenu__foot{display:flex;flex-wrap:wrap;gap:0 20px;padding-inline:var(--pad);font-size:14px;color:var(--muted)}
+.mmenu__foot a{display:flex;align-items:center;min-width:44px;min-height:44px}
+@media (min-width:600px){ /* tablets, phones on their side: a panel over the page */
+  .mmenu{width:420px}
+  .mmenu::backdrop{background:rgb(0 0 0/.62);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+  .gaze:not(.gaze--try){max-height:240px}
 }
+@media (hover:hover){.gaze .face{transition:scale .5s var(--open)}.gaze:hover .face{scale:1.05}.mmenu :is(.mmenu__links,.mmenu__foot,.mmenu__top) a:hover{color:var(--gold)}}
+@media (prefers-reduced-motion:no-preference){
+  .mmenu[open],.mmenu[open]::backdrop{animation:fade .12s linear}
+  .mmenu .lids:not([data-in]){opacity:0}
+  .mmenu .lids[data-in]{animation:lids .52s var(--open) calc(.06s + var(--i)*.07s) both}
+  .mmenu .lids[data-in]>*{animation:near .8s var(--open) calc(.06s + var(--i)*.07s) backwards}
+}
+@keyframes near{from{scale:1.14}}
 
 /* The footer: what the shop is, in the hero's words, and the way to each part of it */
 .footer__line{margin:clamp(20px,2vw,28px) 0 clamp(20px,2vw,28px);font:500 clamp(26px,2.4vw,34px)/1.2 var(--serif);letter-spacing:-.01em;color:var(--fg);text-wrap:balance}

@@ -173,12 +173,19 @@ test.describe("on a phone", () => {
   test("menu: links switch pages without a reload, and the menu closes", async ({ page }) => {
     await page.goto("/en");
     await page.evaluate(() => Object.assign(window, { sameDocument: true })); // lost on a full reload
-    await page.getByRole("button", { name: "Open menu" }).click();
-    const offers = page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Offers" });
+    const button = page.getByRole("button", { name: "Open menu" });
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    await button.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await button.click();
+    const offers = menu.getByRole("link", { name: "Offers" });
     await live(offers); // before that it is a plain link, and a tap reloads the page
     await offers.click();
     await expect(page).toHaveURL(/\/en\/shop\/offers$/);
-    await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
+    await expect(menu).toHaveCount(0);
     expect(await page.evaluate(() => (window as { sameDocument?: boolean }).sameDocument)).toBe(true);
   });
 });
