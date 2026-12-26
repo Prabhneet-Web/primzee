@@ -3,21 +3,30 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent } from "react";
+import {
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+  type MouseEvent,
+  type SyntheticEvent,
+} from "react";
 
 import type { Dictionary } from "@/app/[lang]/dictionaries";
-import type { Locale } from "@/lib/api";
+import type { Locale, Schemas } from "@/lib/api";
+import { irisOf } from "@/lib/eyes";
 import { money, t } from "@/lib/format";
 
 import { useCommerce } from "./commerce";
 import { Ink } from "./ink";
 import { Logo } from "./Logo";
 import { useShop } from "./providers";
-import { Rounds } from "./Rounds";
 import { ShowCurrent } from "./ShowCurrent";
 import { VIEWS } from "./shop/state";
 import { TryOnLink } from "./TryOn";
-import { Icon } from "./ui";
+import { Face, Icon } from "./ui";
 
 export type Family = { value: string; label: string; hex: string; image: string };
 
@@ -26,14 +35,14 @@ type Props = {
   d: Pick<Dictionary, "nav" | "common" | "footer" | "info">;
   strip: string[];
   categories: Shelf[]; // what the shop sells, first in every menu; empty while that's only Lenses
-  families: Family[]; // the colour families staff keep in Admin › Colours and options: phone menu tiles, search
+  families: Family[]; // the colour families staff keep in Admin › Colours and options: phone menu, search
   links: NavItem[]; // staff-edited, after the colours
   linksEnd: NavItem[]; // staff-edited, before Try on and the icons
   tryOn?: { sku: string; href: string }; // a bestseller shade: the try-on opens there, else its page with a preview
   whatsapp: string; // a chat with the store, the message ready ("" hides it)
 };
 type NavItem = { label: string; href: string };
-export type Shelf = NavItem & { image: string };
+export type Shelf = NavItem & { image: string; kind: Schemas["CategoryTree"]["product_kind"]; note?: string };
 
 const iris = (hex: string) => ({ "--c": hex }) as CSSProperties;
 
@@ -86,13 +95,28 @@ function LanguageLink(props: ComponentProps<"a"> & { lang: Locale }) {
   );
 }
 
+/** The picture beside a category in the phone menu, its middle on the middle of the opening: her eyes, or for Lenses one
+ *  iris (`eye`, a colour family's photo). It opens once it's here. */
+function Gaze({ shelf, eye }: { shelf: Shelf; eye?: string }) {
+  const props = {
+    sizes: "(min-width: 600px) 340px, 60vw",
+    onLoad: (e: SyntheticEvent<HTMLImageElement>) => (e.currentTarget.parentElement!.dataset.in = ""),
+  };
+  if (eye) {
+    const { x, y, r } = irisOf(eye);
+    const place = { "--w": 0.2 / r, "--x": x, "--y": y } as CSSProperties;
+    return <Image {...props} className="face" src={eye} alt="" width={640} height={640} style={place} />;
+  }
+  return shelf.image && <Face {...props} src={shelf.image} span={shelf.kind === "glasses" ? 0.28 : 0.36} />;
+}
+
 export function Header({ lang, d, strip, categories, families, links, linksEnd, tryOn, whatsapp }: Props) {
   const router = useRouter();
   const { wishCount } = useShop();
   const { bag, openBag, wallet } = useCommerce();
   const bagCount = bag?.item_count ?? 0;
   const credit = wallet && Number(wallet.balance) > 0 ? money(wallet.balance, lang) : ""; // signed in with credit
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<number | null>(null); // open: where its button stands, so the X lands right on it
   const [search, setSearch] = useState(false);
   const [bar, setBar] = useState({ hidden: false, scrolled: false });
   // With several categories they come first, and "All shades" goes: it's the same page as Lenses.
@@ -101,7 +125,7 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
   // Lenses · Glasses · Eyelashes · Try on · Bestsellers · Offers…; with only Lenses, Try on sits in the middle.
   const middle = categories.length || Math.floor(items.length / 2);
   const header = useRef<HTMLElement>(null);
-  const menuButton = useRef<HTMLButtonElement>(null);
+  const drawer = useRef<HTMLDialogElement>(null);
   const n = d.nav;
   const base = `/${lang}`;
   const other = lang === "en" ? "ar" : "en";
@@ -111,6 +135,9 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
   const notLenses = categories.length
     ? [...categories.slice(1).map((c) => c.href), ...VIEWS.map((v) => `${shop}/${v}`)]
     : [shop];
+  // The phone menu's first picture is a real iris, one of the shop's own shades; violet, the plum's neighbour, if it's there.
+  const eye = (families.find((f) => f.value === "violet" && f.image) ?? families.find((f) => f.image))?.image;
+  const allShades: Shelf = { label: n.allShades, href: shop, image: "", kind: "lenses" };
   const menuLink = (l: NavItem) => (
     <NavLink
       key={l.href}
@@ -122,34 +149,38 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
     </NavLink>
   );
 
-  // Following any header link (or opening the try-on) closes the menu and search.
-  // ponytail: browser back/forward with the mobile menu open leaves it open; listen to popstate if it matters.
+  // Following any header link (or opening the try-on) closes the search.
   // On bubble, not capture: React applies a capture-phase update before the link's own handler runs, so the menu
   // (and its links) were gone by then. Try on did a plain page load instead of opening, and every menu link reloaded.
   const closeOnLink = (e: MouseEvent) => {
     if (!(e.target as Element).closest("a[href],[data-vto-sku]")) return;
-    setMenu(false);
     setSearch(false);
   };
 
+  // The browser's own dialog, over everything: focus stays inside, Escape closes it, focus goes back to the button. The
+  // phone's Back closes it too: the page under it has changed.
   useEffect(() => {
-    document.body.classList.toggle("locked", menu);
+    const dialog = drawer.current;
+    if (menu === null || !dialog) return;
+    const close = () => dialog.close();
+    dialog.showModal();
+    addEventListener("popstate", close);
+    return () => {
+      removeEventListener("popstate", close);
+      close();
+    };
   }, [menu]);
 
   useEffect(() => {
+    if (!search) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (menu) {
-        setMenu(false);
-        menuButton.current?.focus();
-      } else if (search) {
-        setSearch(false);
-        header.current?.querySelector<HTMLElement>(".header__search")?.focus();
-      }
+      setSearch(false);
+      header.current?.querySelector<HTMLElement>(".header__search")?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [menu, search]);
+  }, [search]);
 
   // It leaves as you read down and is back at the first move up. It stays at the top of the page, while the menu or
   // search is open and while the keyboard is in it; always with reduced motion.
@@ -226,12 +257,15 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
         <div className="header__in">
           <div className="header__left">
             <button
-              ref={menuButton}
               type="button"
               className="iconbtn menu-btn"
               aria-label={n.openMenu}
-              aria-expanded={menu}
-              onClick={() => setMenu(true)}
+              aria-expanded={menu !== null}
+              onClick={(e) => {
+                e.currentTarget.focus(); // Safari gives a tapped button no focus, so the dialog couldn't give it back
+                setSearch(false);
+                setMenu(e.currentTarget.getBoundingClientRect().top);
+              }}
             >
               <Icon name="menu" size={22} />
             </button>
@@ -361,95 +395,110 @@ export function Header({ lang, d, strip, categories, families, links, linksEnd, 
           </div>
         </nav>
       )}
-      {menu && (
-        <div
-          className="mmenu"
-          data-lenis-prevent
-          role="dialog"
-          aria-modal="true"
-          aria-label={n.menu}
-          onClick={closeOnLink}
-        >
-          <div className="mmenu__top">
-            <Logo tone="black" />
-            <button
-              type="button"
-              className="iconbtn"
-              aria-label={n.closeMenu}
-              autoFocus
-              onClick={() => {
-                setMenu(false);
-                menuButton.current?.focus();
-              }}
-            >
-              <Icon name="close" size={22} />
-            </button>
-          </div>
-          {categories.length > 0 ? (
-            <Rounds categories={categories} label={n.byCategory} />
-          ) : (
-            <>
-              <p className="eyebrow mmenu__label">{n.byColour}</p>
-              <div className="mtiles">
+      <dialog
+        className="mmenu on-dark"
+        data-lenis-prevent=""
+        ref={drawer}
+        aria-label={n.menu}
+        onClose={() => setMenu(null)}
+        // On the way down, before the link's own click: the try-on opens over a closed menu, and keeps the focus.
+        // The menu's content stays until the dialog says it's closed. A click beside it (tablets) lands on the dialog.
+        onClickCapture={(e) =>
+          (e.target === drawer.current || (e.target as Element).closest("a[href]")) && drawer.current?.close()
+        }
+      >
+        {menu !== null && (
+          // The dialog's focus starts here, not on the X: Safari would draw its ring round it after a tap
+          <div className="mmenu__in" tabIndex={-1}>
+            <div className="mmenu__top" style={{ "--top": `${menu}px` } as CSSProperties}>
+              <button
+                type="button"
+                className="iconbtn"
+                aria-label={n.closeMenu}
+                onClick={() => drawer.current?.close()}
+              >
+                <Icon name="close" size={22} />
+              </button>
+              <Link className="mmenu__logo" href={base}>
+                <Logo bar />
+              </Link>
+              <LanguageLink className="mmenu__lang" lang={other} hrefLang={other} aria-label={n.languageLabel}>
+                {n.language}
+              </LanguageLink>
+            </div>
+            <nav className="gazes" aria-label={n.byCategory}>
+              {(categories.length ? categories : [allShades]).map((c, i) => (
+                <NavLink
+                  key={c.href}
+                  className="gaze"
+                  style={{ "--i": i } as CSSProperties}
+                  href={c.href}
+                  not={c.href === shop ? notLenses : undefined}
+                >
+                  <span className="gaze__pic">
+                    <span className="lids">
+                      <Gaze shelf={c} eye={c.kind === "lenses" ? eye : undefined} />
+                    </span>
+                  </span>
+                  <span className="gaze__name">{c.label}</span>
+                  {c.note && <span className="gaze__note">{c.note}</span>}
+                </NavLink>
+              ))}
+            </nav>
+            {!categories.length && (
+              <nav className="mtiles" aria-label={n.byColour}>
                 {families.map((f) => (
-                  <Link key={f.value} className="mtile" href={`${base}/shop/${f.value}`}>
-                    <span className="mtile__img" style={iris(f.hex)} aria-hidden="true">
-                      {f.image && <Image src={f.image} alt="" width={204} height={188} sizes="90px" />}
+                  <Link key={f.value} href={`${shop}/${f.value}`}>
+                    <span className="mtiles__pic" style={iris(f.hex)}>
+                      {f.image && <Image src={f.image} alt="" width={160} height={160} sizes="140px" />}
                     </span>
                     {f.label}
                   </Link>
                 ))}
-                <Link className="mtile mtile--all" href={`${base}/shop`}>
-                  {n.allShades} <Icon name="arrow" size={16} />
-                </Link>
-              </div>
-            </>
-          )}
-          <nav className="mmenu__links" aria-label={n.mobile}>
-            {own
-              .filter((l) => l.href !== `${base}/shop`)
-              .map((l) => (
-                <Link key={l.href} href={l.href}>
-                  {l.label}
-                </Link>
-              ))}
+              </nav>
+            )}
             {tryOn && (
-              <TryOnLink sku={tryOn.sku} href={tryOn.href} className="mmenu__try">
-                {n.tryOn}
+              <TryOnLink sku={tryOn.sku} href={tryOn.href} className="gaze gaze--try">
+                <span className="gaze__pic">
+                  <span className="lids" data-in="" />
+                </span>
+                <span className="gaze__name">{n.tryOn}</span>
+                <span className="gaze__note">{n.tryOnNote}</span>
               </TryOnLink>
             )}
-          </nav>
-          <div className="mmenu__quick">
-            <Link
-              href={credit ? `${base}/account?tab=wallet` : `${base}/account`}
-              aria-label={credit ? t(n.accountWallet, { amount: credit }) : undefined}
-            >
-              <Icon name="user" size={20} />
-              <span>
-                {n.account}
-                {credit && <small className="price">{credit}</small>}
-              </span>
-            </Link>
-            <Link href={`${base}/wishlist`} aria-label={t(n.wishlistCount, { n: wishCount })}>
-              <Icon name="heart" size={20} /> {n.wishlist}
-              {wishCount > 0 && <span className="count">{wishCount}</span>}
-            </Link>
-            <LanguageLink lang={other} hrefLang={other} aria-label={n.languageLabel}>
-              <Icon name="globe" size={20} /> {n.language}
-            </LanguageLink>
+            <nav className="mmenu__links" aria-label={n.mobile}>
+              {own.filter((l) => l.href !== shop).map(menuLink)}
+            </nav>
+            <div className="mmenu__links mmenu__you">
+              <Link
+                href={credit ? `${base}/account?tab=wallet` : `${base}/account`}
+                aria-label={credit ? t(n.accountWallet, { amount: credit }) : undefined}
+              >
+                <Icon name="user" size={20} />
+                <span>
+                  {n.account} {credit && <small className="price">{credit}</small>}
+                </span>
+              </Link>
+              <Link href={`${base}/wishlist`} aria-label={t(n.wishlistCount, { n: wishCount })}>
+                <Icon name="heart" size={20} />
+                <span>
+                  {n.wishlist} {wishCount > 0 && <small>{wishCount}</small>}
+                </span>
+              </Link>
+            </div>
+            <div className="mmenu__foot">
+              <Link href={`${base}/account?tab=orders`}>{n.orders}</Link>
+              <Link href={`${base}/track`}>{n.track}</Link>
+              <Link href={`${base}/help`}>{n.help}</Link>
+              {whatsapp && (
+                <a href={whatsapp} target="_blank" rel="noopener noreferrer">
+                  {d.info.whatsapp}
+                </a>
+              )}
+            </div>
           </div>
-          <div className="mmenu__foot">
-            <Link href={`${base}/account?tab=orders`}>{n.orders}</Link>
-            <Link href={`${base}/track`}>{n.track}</Link>
-            <Link href={`${base}/help`}>{n.help}</Link>
-            {whatsapp && (
-              <a href={whatsapp} target="_blank" rel="noopener noreferrer">
-                {d.info.whatsapp}
-              </a>
-            )}
-          </div>
-        </div>
-      )}
+        )}
+      </dialog>
     </>
   );
 }

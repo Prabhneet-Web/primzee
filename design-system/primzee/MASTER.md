@@ -152,7 +152,7 @@ One primary (`.btn`) per view; secondary actions use `.btn--ghost` or `.link`.
 
 ### Logo (owner, 2026-12-16)
 
-The designer's files, never retyped: **white on dark** (header, footer, intro, gift card, the app at night), **black on light** (phone menu, Admin sign-in, packing slips, the app by day). No tagline beside it: it keeps clear space the height of its letters on every side, so the tagline sits lower in the footer and the intro.
+The designer's files, never retyped: **white on dark** (header, phone menu, footer, intro, gift card, the app at night), **black on light** (Admin sign-in, packing slips, the app by day). No tagline beside it: it keeps clear space the height of its letters on every side, so the tagline sits lower in the footer and the intro.
 
 - Horizontal logo: 180px at its narrowest (200px from 1280px up). Below that the symbol stands alone, in its small-size drawing (phones under 375px, browser tabs, app icons: on `#0A0A0B`).
 - Stacked logo: the app's launch screen.
@@ -164,7 +164,8 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 - The current page is marked (`aria-current`).
 - With seven or more links (Glasses and Eyelashes on) the row tightens at 1320px and folds at 1240px, so it never touches the logo or the wallet balance.
 - The phone bar keeps menu, logo, Try on, search and bag.
-- The phone menu leads with colour photo tiles.
+- **The phone menu, "Eye level" (owner, 2026-12-26).** Black, carrying on from the header: the X stands exactly on the menu button, the language at the other end. One gaze a row: the category's name (Playfair) and count at the start, its picture an eye that opens from its inner corner to the edge of the screen (`--lid`), one after the other. Lenses shows one real iris (a colour family's photo, violet if there is one); the others show their category picture from Admin, placed by her eyes (`lib/eyes`), what she wears whole. Try on is the fourth eye, plum with a camera for its iris, and the only plum there. Below it everything is plain text in two columns. No grey boxes, no round portraits. From 600px it's a 420px panel over the dimmed page.
+- It's a native `<dialog>`: it traps the focus, lies over the cookie notice, and its backdrop is the only thing that also covers what iPhones (iOS 26) show above the page and under Safari's bar. Anything full-screen should be one.
 - Research behind it: every major coloured-lens shop leads with colour, and Baymard puts categories at the first level, not under "Shop". So there are no Daily/Monthly/Studio tabs; those are filters.
 
 **About (short and crisp, 2026-11-22; moving, owner 2026-12-25):** four blocks only. (1) Breadcrumb, then the title, a one-line intro and two buttons (Explore the collection, Try on) beside the photo (Admin image slot `media.aboutStory`, shown 4:3), which opens like an eye. (2) The catalogue in numbers, taken from the API, never typed; each digit rolls into place. (3) The philosophy, lighting up word by word as she reads, beside the three principles, whose icons draw themselves. (4) One plum band that stays while she scrolls: one real eye after another opens over the last, each in another colour family, then the quote and a single button. Everything follows the scroll, so nothing has to be waited for; without scroll timelines or with reduced motion it stands complete. Don't add blocks that repeat the home page or the footer.
