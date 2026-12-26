@@ -1489,7 +1489,7 @@ body.hdr-hidden .shopbar{top:0}
 .hero__dot::after{content:"";position:absolute;inset:1px;border:2px solid #fff;border-radius:inherit;scale:.9;opacity:0;transition:opacity .15s,scale .3s var(--ease-out)}
 .hero__dot[aria-pressed=true]::after{opacity:1;scale:1}
 .hero__dot:active i{scale:.9}
-.hero__pause{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line-2);border-radius:50%;color:var(--fg)}
+.hero__pause{grid-area:5/2;justify-self:end;align-self:center;margin-bottom:16px;display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line-2);border-radius:50%;color:var(--fg)}
 .hero__pause:active{background:var(--hover)}
 .hero__shelf{grid-area:6/1/7/-1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-top:1px solid var(--line)}
 .hero__shelf a{position:relative;display:flex;align-items:center;gap:16px;min-height:100px;padding:14px clamp(14px,2vw,28px);color:var(--fg);transition:background-color .2s}
@@ -1513,7 +1513,7 @@ body.hdr-hidden .shopbar{top:0}
 @media (prefers-reduced-motion:no-preference){.js:not(.intro-on) .hero__macro>img:first-child{animation:hero-open 1.05s both}}
 @keyframes hero-open{0%{clip-path:circle(calc(var(--r)*20%) at calc(var(--x)*100%) calc(var(--y)*100%));animation-timing-function:cubic-bezier(.2,.7,.2,1)}42%{clip-path:circle(calc(var(--r)*100%) at calc(var(--x)*100%) calc(var(--y)*100%));animation-timing-function:cubic-bezier(.65,0,.25,1)}100%{clip-path:circle(75% at calc(var(--x)*100%) calc(var(--y)*100%))}}
 
-@media (max-width:1100px){.hero__rail{grid-area:5/1/6/-1;padding-top:16px}}
+@media (max-width:1100px){.hero__rail{grid-area:5/1/6/-1;padding-top:16px}.hero__pause{margin-top:16px}}
 @media (max-width:943px){.hero__shelf .i-arrow{display:none}}
 @media (min-width:761px) and (max-width:943px){.hero__btns{flex-direction:column;align-items:flex-start}} /* clear of her face */
 /* A phone: the eye sits inside the sentence, everything on the first screen, the categories without the names the menu
@@ -1529,6 +1529,8 @@ body.hdr-hidden .shopbar{top:0}
   .hero__rail{grid-area:2/1;grid-template-columns:minmax(0,1fr) 44px;gap:8px 12px;padding:12px 0 0}
   :lang(ar) .hero__t{padding-top:0} /* its lines are taller */
   :lang(ar) .hero__rail{padding-top:4px}
+  .hero__pause{grid-area:2/1;align-self:start;margin:14px 0 0}
+  :lang(ar) .hero__pause{margin-top:10px}
   .hero__item{min-height:48px;gap:2px}
   .hero__item b{font-size:22px;overflow:hidden;text-overflow:ellipsis}
   :lang(ar) .hero__item b{padding-bottom:8px;margin-bottom:-8px} /* the dots and tails under the letters, uncut */
