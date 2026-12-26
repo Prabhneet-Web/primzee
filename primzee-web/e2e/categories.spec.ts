@@ -137,6 +137,10 @@ test("glasses: switched on it's everywhere, switched off nowhere; a bag explains
     await turnOf.hover();
     await expect(turnOf).toHaveAttribute("data-on", "true");
     await expect(hero.getByRole("link", { name: "Shop all glasses" })).toHaveAttribute("href", "/en/shop/glasses");
+    // The mouse only held it: it plays on once the mouse leaves.
+    await expect(hero).not.toHaveAttribute("data-playing");
+    await page.mouse.move(5, 5);
+    await expect(hero).toHaveAttribute("data-playing", "true");
     // Its own band too: the shapes, each a page of its own.
     const band = page.getByRole("region", { name: "Choose your shape" });
     await expect(band.getByRole("link", { name: "Round", exact: true })).toHaveAttribute(

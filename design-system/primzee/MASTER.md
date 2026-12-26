@@ -183,7 +183,7 @@ The designer's files, never retyped: **white on dark** (header, footer, intro, g
 - The large pictures are links too. Under 1200px a spread is stacked; between 1000px and 1199px the lash strip stands beside the eye, so both fit the screen with the ruler.
 
 **Home opening (owner, 2026-12-25, replaces "Three acts"):** one large eye. Each category that's on and is worn in a photo takes a turn, Lenses first, then Admin's order.
-- Lenses: the iris changes from shade to shade. Glasses and lashes: somebody wearing them. After one round, about 13 seconds, it rests on the first shade. There's a pause button, and any choice stops it.
+- Lenses: the iris changes from shade to shade. Glasses and lashes: somebody wearing them. It loops (owner, 2026-12-26: "Should loop and make it little faster"): about 9 seconds a round, each round with the next shades and products. There's a pause button, and any choice stops it; a mouse resting on a category only holds it.
 - Only the last word changes ("Your eyes, in any *shade / frame / curl.*"). The h1's text for screen readers names them all.
 - Name and price are one link to the product shown. Round dots choose the shade or product.
 - **Shop by category**, along the bottom: picture, name, count and lowest price. A mouse resting on one shows it above and a click goes there. On touch, the first tap shows it and the second goes there.

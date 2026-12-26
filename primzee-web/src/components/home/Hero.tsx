@@ -49,6 +49,7 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
   const moves = useRef<Animation[]>([]);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const resting = useRef(0);
+  const held = useRef(false); // it played until she touched something here, and goes on when she lets go
   const steps = turnOf(acts);
   const router = useRouter();
 
@@ -58,7 +59,10 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
   const show = async (i: number, worn = false) => {
     const turn = ++latest.current;
     const id = picOf(i, worn);
-    if (id === picOf(shown.current.i, shown.current.worn)) return true;
+    if (id === picOf(shown.current.i, shown.current.worn)) {
+      setPicked(i);
+      return true;
+    }
     flushSync(() => ask(id));
     const root = hero.current!;
     const pic = root.querySelector<HTMLImageElement>(`[data-pic="${id}"]`);
@@ -67,7 +71,10 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
       () => false,
     );
     if (turn !== latest.current) return;
-    if (!pic || !ready) return false;
+    if (!pic || !ready) {
+      setPics((all) => all.filter((p) => p !== id)); // the next turn or tap asks for it again
+      return false;
+    }
 
     moves.current.forEach((a) => a.finish());
     const from = shown.current;
@@ -119,8 +126,28 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
     if (to !== i || picked !== i) return pick(to);
   };
 
-  // Left alone it plays one turn, about 13 seconds, and rests on the first shade. The line over the category is the
-  // clock: it starts when the picture is on show, never before. It holds while she uses the opening or has scrolled on.
+  /** Under her finger or mouse nothing changes, also not to a picture that's still coming. */
+  const hold = () => {
+    held.current ||= playing;
+    latest.current++;
+    setPlaying(false);
+  };
+  const letGo = () => {
+    if (held.current) setPlaying(true);
+    held.current = false;
+  };
+  const press = {
+    onPointerDown: hold,
+    onPointerLeave: letGo, // a finger that scrolls the page or slides off; after a tap the click comes last
+    onClick: () => {
+      held.current = false;
+      setPlaying(false);
+    },
+  };
+
+  // Left alone it loops, about 9 seconds a round, from what's on show. The line over the category is the clock: it
+  // starts when the picture is on show, never before. It holds while she uses the opening (Play itself
+  // apart) or has scrolled on.
   const play = useRef(show);
   useEffect(() => {
     play.current = show;
@@ -132,18 +159,27 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
     let clock: Animation | undefined;
     const busy = () =>
       document.hidden ||
-      scrollY > 80 ||
-      root.matches(":has(:focus-visible)") ||
-      (matchMedia("(hover:hover)").matches && root.querySelector(":is(.hero__rail,.hero__btns,.hero__shelf):hover"));
+      root.querySelector(".hero__eye")!.getBoundingClientRect().bottom < 120 || // behind the header
+      document.querySelector("dialog[open]") || // the try-on needs all of the phone
+      root.matches(":has(:focus-visible:not(.hero__pause))") ||
+      (matchMedia("(hover:hover)").matches &&
+        root.querySelector(":is(.hero__item,.hero__sets,.hero__btns,.hero__shelf):hover"));
     void (async () => {
       // On a first visit the splash comes first.
       while (live && document.getElementById("intro")?.checkVisibility?.({ visibilityProperty: true })) await wait(60);
       if (!live) return;
-      for (const [k, step] of steps.entries()) {
-        await play.current(step.i, step.worn);
+      const { i, worn } = shown.current;
+      const at = steps.findIndex((s) => s.i === i && s.worn === worn);
+      for (let k = Math.max(0, at); live; k = (k + 1) % steps.length) {
+        const step = steps[k];
+        const next = steps[(k + 1) % steps.length];
+        const done = await play.current(step.i, step.worn);
         if (!live) return;
-        const next = steps[k + 1];
-        if (next) ask(picOf(next.i, next.worn));
+        ask(picOf(next.i, next.worn));
+        if (done === false) {
+          await wait(step.ms);
+          continue;
+        }
         clock?.cancel();
         clock = new Animation(
           new KeyframeEffect(
@@ -155,10 +191,7 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
         clock.play();
         await clock.finished.catch(() => {});
         while (live && busy()) await wait(400);
-        if (!live) return;
       }
-      await play.current(0);
-      if (live) setPlaying(false);
     })();
     return () => {
       live = false;
@@ -246,6 +279,20 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
         </div>
       </div>
       <div className="wrap hero__in">
+        {/* First: who has the page read out can stop it before the parts that change. */}
+        <button
+          type="button"
+          className="hero__pause"
+          aria-label={playing ? d.heroPause : d.heroPlay}
+          onClick={() => {
+            if (playing) latest.current++;
+            setPlaying(!playing);
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+            {playing ? <path d="M3 2h2.5v10H3zM8.5 2H11v10H8.5z" /> : <path d="M3.5 1.5v11l9-5.5z" />}
+          </svg>
+        </button>
         <h1 className="hero__t" id="hero-t">
           <span className="sr-only">{t(`${line}${rest}`, { word: words.format(acts.map((a) => a.word)) })}</span>
           <span aria-hidden="true">{line}</span>
@@ -282,7 +329,7 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
               </p>
             ))}
           </div>
-          <div className="hero__btns">
+          <div className="hero__btns" {...press}>
             <Link className="btn" href={act.shop.href}>
               <Labels all={acts.map((a) => a.shop.label)} on={it.act} arrow />
             </Link>
@@ -294,13 +341,13 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
           </div>
         </div>
         <div className="hero__rail">
-          <Link className="hero__item" href={it.href}>
+          <Link className="hero__item" href={it.href} {...press}>
             <b>{it.name}</b>
             <span>
               {it.price} <Icon name="arrow" size={16} />
             </span>
           </Link>
-          <div className="hero__sets">
+          <div className="hero__sets" {...press}>
             {acts.map((a, k) => (
               <div
                 key={a.slug}
@@ -326,20 +373,10 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
               </div>
             ))}
           </div>
-          <button
-            type="button"
-            className="hero__pause"
-            aria-label={playing ? d.heroPause : d.heroPlay}
-            onClick={() => setPlaying(!playing)}
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-              {playing ? <path d="M3 2h2.5v10H3zM8.5 2H11v10H8.5z" /> : <path d="M3.5 1.5v11l9-5.5z" />}
-            </svg>
-          </button>
         </div>
         {/* What the shop sells. A mouse resting on one shows it above and a click goes there; on a touch screen the first
             tap shows it and the next one goes. */}
-        <nav className="hero__shelf" aria-label={d.catEyebrow}>
+        <nav className="hero__shelf" aria-label={d.catEyebrow} onPointerLeave={letGo}>
           {acts.map((a, k) => (
             <Link
               key={a.slug}
@@ -351,7 +388,11 @@ export function Hero({ lang, d, acts }: { lang: Locale; d: Dictionary["home"]; a
                 if ((await pickAct(k)) === false) router.push(a.shop.href); // no picture to show: the tap still goes there
               }}
               onPointerEnter={(e) => {
-                if (e.pointerType === "mouse") resting.current = window.setTimeout(pickAct, 120, k);
+                if (e.pointerType !== "mouse") return;
+                resting.current = window.setTimeout(() => {
+                  hold();
+                  void pickAct(k);
+                }, 120);
               }}
               onPointerLeave={() => clearTimeout(resting.current)}
               onFocus={(e) => e.currentTarget.matches(":focus-visible") && pickAct(k)}
@@ -409,30 +450,36 @@ function Small({ look }: { look: Look }) {
 /** The small picture's own file, for the word: nothing more to load. */
 const thumb = (src: string) => getImageProps({ src, alt: "", width: 128, height: 128 }).props.src;
 
-/** The turn it plays by itself: two shades, somebody wearing the second (a lenses-only shop goes on to a third), then one
- *  of each other category. `part`: how much of its category's line each step fills. */
+/** The rounds it plays by itself, over and over: two shades, somebody wearing the second (a lenses-only shop goes on to a
+ *  third), then one of each other category. Each round goes on to the next ones, until all have been on show. `part`:
+ *  how much of its category's line each step fills. */
 function turnOf(acts: Act[]) {
-  let first = 0;
-  return acts.flatMap(({ looks }, act) => {
-    const i = first;
-    first += looks.length;
-    const plan = looks[0].eye
-      ? [
-          { i, worn: false, ms: 1300 },
-          { i: i + 1, worn: false, ms: 2500 },
-          { i: i + 1, worn: true, ms: 3300 },
-          ...(acts.length > 1 ? [] : [{ i: i + 2, worn: false, ms: 2500 }]),
-        ].filter((s) => looks[s.i - i]?.[s.worn ? "face" : "eye"])
-      : [{ i, worn: false, ms: 2600 }];
-    return plan.map((s, k) => ({ ...s, act, part: [k / plan.length, (k + 1) / plan.length] }));
-  });
+  const shades = acts.length > 1 ? 2 : 3;
+  return Array.from({ length: Math.max(...acts.map((a) => a.looks.length)) }, (_, round) => {
+    let first = 0;
+    return acts.flatMap(({ looks }, act) => {
+      const from = first;
+      first += looks.length;
+      const nth = (n: number) => from + (n % looks.length);
+      const n = round * shades;
+      const plan = looks[0].eye
+        ? [
+            { i: nth(n), worn: false, ms: 1500 },
+            { i: nth(n + 1), worn: false, ms: 1500 },
+            { i: nth(n + 1), worn: true, ms: 2300 },
+            ...(shades > 2 ? [{ i: nth(n + 2), worn: false, ms: 1500 }] : []),
+          ].filter((s) => looks[s.i - from][s.worn ? "face" : "eye"])
+        : [{ i: nth(round), worn: false, ms: 2000 }];
+      return plan.map((s, k) => ({ ...s, act, part: [k / plan.length, (k + 1) / plan.length] }));
+    });
+  }).flat();
 }
 
 const spot = ({ x, y }: { x: number; y: number }) => `${x * 100}% ${y * 100}%`;
 
 /** A new shade: from the pupil to the edge of the iris, then on through the word in reading direction, on one clock. */
 function bloom(pic: HTMLElement, ink: HTMLElement | null) {
-  const time = { duration: matchMedia("(max-width:760px)").matches ? 760 : 960 };
+  const time = { duration: matchMedia("(max-width:760px)").matches ? 640 : 800 };
   const { x, y, r } = Object.fromEntries(["x", "y", "r"].map((k) => [k, Number(pic.style.getPropertyValue(`--${k}`))]));
   const from = document.dir === "rtl" ? "100%" : "0%";
   const moves = [
@@ -471,7 +518,7 @@ function pullBack(macro: HTMLElement, pic: HTMLElement, eye: Place, face: Place)
   const dy = b.top + b.height * face.py! - y;
   // An iris is as wide as 0.19 of the way between the pupils.
   const zoom = (a.width * eye.r) / (b.width * face.r * 2 * 0.095);
-  const time = { duration: 1100, easing: OPEN };
+  const time = { duration: 900, easing: OPEN };
   return [
     pic.animate(
       [
@@ -514,6 +561,6 @@ function putOn(pic: HTMLElement, face: Place) {
       { ...oval(face.r * 3.2, face.r * 1.6), opacity: 1, offset: 0.24, easing: "cubic-bezier(.5,0,.2,1)" },
       { ...oval(1.5, 1.5), opacity: 1 },
     ],
-    { duration: 620 },
+    { duration: 520 },
   );
 }
