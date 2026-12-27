@@ -53,10 +53,10 @@ class AddressesController extends ListController {
       ('city', 'checkout.city'),
     ]) {
       if (form[name]!.text.trim().isEmpty) {
-        return showToast(t('checkout.required', {'field': t(label).toLowerCase()}));
+        return showToast(t('checkout.required', {'field': t(label).toLowerCase()}), error: true);
       }
     }
-    if (!validPhone(form['phone_number']!.text)) return showToast(t('checkout.invalidPhone'));
+    if (!validPhone(form['phone_number']!.text)) return showToast(t('checkout.invalidPhone'), error: true);
     final body = {
       for (final name in names) name: form[name]!.text.trim(),
       'phone_number': e164(form['phone_number']!.text),

@@ -128,7 +128,6 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
           if (m != 'cash_on_delivery' && onThisDevice('$m')) '$m', // paid now, in a way this phone can
       ];
       return PageScaffold(
-        eyebrow: t('gift.metaTitle'),
         title: t('gift.title'),
         intro: t('gift.lede'),
         bottom: BottomBar(
@@ -136,7 +135,7 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
             () => FilledButton.icon(
               onPressed: controller.busy.value || controller.amount.value == null ? null : controller.buy,
               icon: const Icon(AppIcons.lock, size: 18),
-              label: Text(caps(t('gift.pay', {'amount': money(controller.amount.value)}))),
+              label: Text(t('gift.pay', {'amount': money(controller.amount.value)})),
             ),
           ),
         ),
@@ -228,7 +227,7 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
                 ),
                 // How to pay: the methods switched on in Admin, less cash, as the website.
                 if (methods.length > 1) ...[
-                  Text(caps(t('checkout.payment')), style: context.text.labelMedium),
+                  Text(t('checkout.payment'), style: context.text.labelMedium),
                   for (final m in methods)
                     ChoiceTile(
                       selected: controller.method.value == m,
@@ -244,6 +243,7 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(
                     onPressed: () => Get.toNamed(AppRoutes.page, arguments: 'terms'),
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
                     child: Text(t('account.walletTerms')),
                   ),
                 ),
@@ -262,7 +262,6 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
 
   /// Signed out: the card, why to sign in, and the way to; checking a balance stays open to all.
   Widget _signIn(BuildContext context) => PageScaffold(
-    eyebrow: t('gift.metaTitle'),
     title: t('gift.title'),
     intro: t('gift.lede'),
     body: () => [
@@ -275,7 +274,7 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
         title: t('gift.signInTitle'),
         children: [
           Text(t('gift.signInText'), style: context.text.bodyMedium.copyWith(color: context.colors.textSecondary)),
-          FilledButton(onPressed: () => Get.toNamed(AppRoutes.signIn), child: Text(caps(t('account.signInTitle')))),
+          FilledButton(onPressed: () => Get.toNamed(AppRoutes.signIn), child: Text(t('account.signInTitle'))),
         ],
       ),
     ],
@@ -306,7 +305,6 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
                 child: Icon(failed ? AppIcons.x : AppIcons.clock, color: failed ? c.onCta : c.accent, size: 28),
               ),
       ),
-      eyebrow: t('gift.metaTitle'),
       title: failed ? t('gift.thanksFailedTitle') : t('gift.thanksTitle'),
       body: () => [
         if (!failed) ...[
@@ -354,11 +352,11 @@ class GiftCardsScreen extends GetView<GiftCardsController> {
         ),
         const SizedBox(height: 20),
         if (failed)
-          FilledButton(onPressed: () => controller.status.value = null, child: Text(caps(t('gift.tryAgain'))))
+          FilledButton(onPressed: () => controller.status.value = null, child: Text(t('gift.tryAgain')))
         else if (state != 'pending')
           OutlinedButton(
             onPressed: () => Get.offNamed(AppRoutes.boughtGiftCards),
-            child: Text(caps(t('app.giftCardsBought'))),
+            child: Text(t('app.giftCardsBought')),
           ),
       ],
     );

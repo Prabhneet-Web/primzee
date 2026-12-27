@@ -116,7 +116,7 @@ class PrescriptionSheet extends StatelessWidget {
             );
             if (chosen != null) picked[key] = chosen.toIso8601String().substring(0, 10);
           },
-          child: Text(picked[key] == null ? caps(empty) : filled(picked[key]!)),
+          child: Text(picked[key] == null ? empty : filled(picked[key]!)),
         );
     final now = DateTime.now();
     return Obx(
@@ -243,7 +243,7 @@ class PrescriptionSheet extends StatelessWidget {
                 : OutlinedButton.icon(
                     onPressed: controller.uploading.value ? null : controller.attach,
                     icon: const Icon(AppIcons.camera, size: 18),
-                    label: Text(controller.uploading.value ? t('account.rxFileBusy') : caps(t('account.rxFileChoose'))),
+                    label: Text(controller.uploading.value ? t('account.rxFileBusy') : t('account.rxFileChoose')),
                   ),
           ),
           Column(
@@ -269,7 +269,7 @@ class PrescriptionSheet extends StatelessWidget {
           Text(t('account.rxConsent'), style: muted),
           FilledButton(
             onPressed: controller.busy.value || controller.uploading.value ? null : controller.save,
-            child: Text(caps(t('account.rxSave'))),
+            child: Text(t('account.rxSave')),
           ),
         ],
       ),

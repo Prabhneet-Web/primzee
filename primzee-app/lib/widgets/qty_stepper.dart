@@ -5,7 +5,7 @@ import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_radius.dart';
 import 'package:primzee/utils/app_theme.dart';
 
-/// − n + in a frosted pill, for how many boxes, from 1 to [max]. The number is announced as it changes.
+/// − n + in a thin outline, for how many boxes, from 1 to [max]. The number is announced as it changes.
 class QtyStepper extends StatelessWidget {
   const QtyStepper({super.key, required this.value, required this.onChanged, this.max = 10});
 
@@ -15,8 +15,7 @@ class QtyStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: context.colors.hover,
-      border: Border.all(color: context.colors.line),
+      border: Border.all(color: context.colors.line2),
       borderRadius: BorderRadius.circular(AppRadius.pill),
     ),
     child: Row(

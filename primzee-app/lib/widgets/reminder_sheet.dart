@@ -31,7 +31,7 @@ class ReminderSheet extends StatelessWidget {
           help: t('account.reminderNameHelp'),
           child: TextField(controller: controller.label, decoration: InputDecoration()),
         ),
-        Text(caps(t('account.reminderInterval')), style: Theme.of(context).textTheme.labelMedium),
+        Text(t('account.reminderInterval'), style: Theme.of(context).textTheme.labelMedium),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -71,10 +71,7 @@ class ReminderSheet extends StatelessWidget {
           t(ConfigService.to.channels.isEmpty ? 'account.reminderNoteCalendar' : 'account.reminderNote'),
           style: Theme.of(context).textTheme.bodySmall,
         ),
-        FilledButton(
-          onPressed: controller.busy.value ? null : controller.save,
-          child: Text(caps(t('account.reminderSave'))),
-        ),
+        FilledButton(onPressed: controller.busy.value ? null : controller.save, child: Text(t('account.reminderSave'))),
       ],
     ),
   );

@@ -84,7 +84,7 @@ class ReturnSheet extends StatelessWidget {
                     ),
                   ),
               const SizedBox(height: 12),
-              Text(caps(t('order.returnReason')), style: context.text.labelMedium),
+              Text(t('order.returnReason'), style: context.text.labelMedium),
               const SizedBox(height: 8),
               for (final r in reasons)
                 Padding(
@@ -134,7 +134,7 @@ class ReturnSheet extends StatelessWidget {
                   title: Text(t(onlyLenses ? 'order.returnUnopened' : 'order.returnReady')),
                 ),
                 if (AuthService.to.signedIn) ...[
-                  Text(caps(t('order.refundTo')), style: context.text.labelMedium),
+                  Text(t('order.refundTo'), style: context.text.labelMedium),
                   const SizedBox(height: 8),
                   for (final (value, label) in [
                     // Paid in cash: "how I paid" means nothing, so it reads as a bank transfer (as the website).
@@ -187,7 +187,7 @@ class ReturnSheet extends StatelessWidget {
                 const SizedBox(height: 12),
                 FilledButton(
                   onPressed: controller.busy.value || !controller.unopened.value ? null : controller.sendReturn,
-                  child: Text(caps(t('order.returnSend'))),
+                  child: Text(t('order.returnSend')),
                 ),
               ],
             ],

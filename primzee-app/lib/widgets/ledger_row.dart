@@ -2,17 +2,25 @@ import 'package:flutter/material.dart';
 
 import 'package:primzee/utils/app_theme.dart';
 
-/// One line of a history (wallet activity, points): what happened and when on the left, the amount on the right,
-/// in green when it came in. A hairline above every line but the first.
+/// One line of a history (wallet activity, points): what happened and when on the left, the amount on the right, quiet
+/// when it went out. A hairline above every line but the first. A list of levels has no amount; the shopper's own is
+/// [chosen], in plum.
 class LedgerRow extends StatelessWidget {
-  const LedgerRow({super.key, required this.title, required this.subtitle, required this.amount, this.first = false});
+  const LedgerRow({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    this.amount = '',
+    this.first = false,
+    this.chosen = false,
+  });
 
   final String title, subtitle, amount;
-  final bool first;
+  final bool first, chosen;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors, inward = amount.startsWith('+');
+    final c = context.colors;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
@@ -26,15 +34,22 @@ class LedgerRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 2,
               children: [
-                Text(title, style: context.text.bodyLarge.copyWith(fontWeight: FontWeight.w600, height: 1.35)),
-                Text(subtitle, style: context.text.bodySmall.copyWith(color: c.muted)),
+                Text(
+                  title,
+                  style: context.text.bodyLarge.copyWith(
+                    color: chosen ? c.accent : null,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                  ),
+                ),
+                if (subtitle.isNotEmpty) Text(subtitle, style: context.text.bodySmall.copyWith(color: c.muted)),
               ],
             ),
           ),
           Text(
             amount,
-            style: context.text.titleSmall.copyWith(
-              color: inward ? c.success : c.text,
+            style: context.text.labelLarge.copyWith(
+              color: amount.contains('−') ? c.muted : c.text,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),

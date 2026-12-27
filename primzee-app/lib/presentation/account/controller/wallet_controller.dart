@@ -45,7 +45,7 @@ class WalletController extends ListController {
         ),
       );
     } catch (_) {
-      showToast(t('bag.failed'));
+      showToast(t('bag.failed'), error: true);
     }
   }
 
@@ -77,9 +77,9 @@ class WalletController extends ListController {
       final asked = await ApiService.to.post('/api/v1/store/me/wallet/pay-back', const {}) as Map;
       showToast(t('account.payBackAsked', {'amount': money(asked['amount'])}));
     } on ApiError catch (e) {
-      showToast(e.message.isEmpty ? t('bag.failed') : e.message);
+      showToast(e.message.isEmpty ? t('bag.failed') : e.message, error: true);
     } catch (_) {
-      showToast(t('bag.failed'));
+      showToast(t('bag.failed'), error: true);
     } finally {
       payingBack.value = false;
     }
@@ -103,7 +103,7 @@ class WalletController extends ListController {
     if (toppingUp.value || amount == null || amount <= 0) return;
     toppingUp.value = true;
     topUpError.value = '';
-    final back = '${PaymentScreen.site}/${WordsService.to.locale.value.languageCode}/account?tab=wallet';
+    final back = '${ApiService.site}/${WordsService.to.locale.value.languageCode}/account?tab=wallet';
     try {
       final session = await ApiService.to.post('/api/v1/store/me/wallet/top-ups', {
         'amount': '$amount',
@@ -120,7 +120,7 @@ class WalletController extends ListController {
       }
       await load();
       unawaited(Get.find<AccountController>().load()); // the Account tab shows the new balance
-      if (status['lot_status'] != 'active') return showToast(t('account.topUpFailed'));
+      if (status['lot_status'] != 'active') return showToast(t('account.topUpFailed'), error: true);
       // Landed: its moment, with what was added and the new balance, then back to the wallet or on to the shop.
       final SuccessArgs done = (
         eyebrow: t('account.wallet'),
@@ -149,7 +149,7 @@ class WalletController extends ListController {
   }
 
   Future<void> redeem() async {
-    if (code.text.trim().isEmpty) return showToast(t('account.walletCodeMissing'));
+    if (code.text.trim().isEmpty) return showToast(t('account.walletCodeMissing'), error: true);
     if (await act(
       () => ApiService.to.post('/api/v1/store/me/wallet/redeem', {'code': code.text.trim()}),
       done: t('account.walletCodeAdded'),

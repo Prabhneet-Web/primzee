@@ -6,7 +6,6 @@ import 'package:primzee/utils/sheet.dart';
 import 'package:primzee/widgets/labeled_field.dart';
 import 'package:primzee/presentation/account/controller/addresses_controller.dart';
 import 'package:primzee/services/words_service.dart';
-import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/form_sheet.dart';
 import 'package:primzee/utils/latin_digits.dart';
 
@@ -63,7 +62,7 @@ class AddressSheet extends StatelessWidget {
           ),
           FilledButton(
             onPressed: controller.busy.value ? null : controller.save,
-            child: Text(caps(t('account.saveAddress'))),
+            child: Text(t('account.saveAddress')),
           ),
         ],
       ),

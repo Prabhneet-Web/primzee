@@ -28,14 +28,14 @@ class LensPicker extends StatelessWidget {
   Widget build(BuildContext context) => Obx(() {
     if (!controller.offered) return const SizedBox.shrink();
     final c = context.colors, on = controller.lensOn.value, pack = controller.pack;
-    final muted = context.text.bodySmall.copyWith(color: c.muted);
-    Widget step(String title, List<Widget> body) => Padding(
-      padding: const EdgeInsets.only(top: 18),
+    final muted = context.text.bodyMedium.copyWith(color: c.muted, height: 1.5);
+    Widget step(String title, List<Widget> body, {double gap = 10}) => Padding(
+      padding: const EdgeInsets.only(top: 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
+        spacing: gap,
         children: [
-          Text(caps(title), style: context.text.labelMedium),
+          Text(title, style: context.text.labelMedium),
           ...body,
         ],
       ),
@@ -44,7 +44,13 @@ class LensPicker extends StatelessWidget {
     return OptionBlock(
       key: controller.lensKey,
       label: t('glasses.title'),
-      value: controller.lensPrice > 0 ? '+${money(controller.lensPrice)}' : null,
+      value: controller.lensPrice > 0
+          ? Text(
+              '+${money(controller.lensPrice)}',
+              textAlign: TextAlign.end,
+              style: context.text.labelLarge.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -52,11 +58,11 @@ class LensPicker extends StatelessWidget {
             segments: [
               ButtonSegment(
                 value: false,
-                label: FittedBox(fit: BoxFit.scaleDown, child: Text(caps(t('glasses.frameOnly')))),
+                label: FittedBox(fit: BoxFit.scaleDown, child: Text(t('glasses.frameOnly'))),
               ),
               ButtonSegment(
                 value: true,
-                label: FittedBox(fit: BoxFit.scaleDown, child: Text(caps(t('glasses.withRx')))),
+                label: FittedBox(fit: BoxFit.scaleDown, child: Text(t('glasses.withRx'))),
               ),
             ],
             selected: {on},
@@ -65,13 +71,21 @@ class LensPicker extends StatelessWidget {
           ),
           if (on) ...[
             step(t('glasses.useTitle'), [
-              for (final u in controller.lensOptions.value?['uses'] as List? ?? const [])
-                ChoiceTile(
-                  selected: controller.use.value == '$u',
-                  title: t('glasses.uses.$u'),
-                  subtitle: t('glasses.useHelp.$u'),
-                  onTap: () => controller.pickUse('$u'),
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final u in controller.lensOptions.value?['uses'] as List? ?? const [])
+                    ChoiceChip(
+                      selected: controller.use.value == '$u',
+                      backgroundColor: Colors.transparent,
+                      side: BorderSide(color: c.line), // drawn twice, as in ItemPicker
+                      label: Text(t('glasses.uses.$u')),
+                      onSelected: (_) => controller.pickUse('$u'),
+                    ),
+                ],
+              ),
+              Semantics(liveRegion: true, child: Text(t('glasses.useHelp.${controller.use.value}'), style: muted)),
             ]),
             step(t('glasses.rxTitle'), [
               if (!AuthService.to.signedIn) ...[
@@ -80,7 +94,7 @@ class LensPicker extends StatelessWidget {
                   alignment: AlignmentDirectional.centerStart,
                   child: OutlinedButton(
                     onPressed: () => Get.toNamed(AppRoutes.signIn),
-                    child: Text(caps(t('glasses.signInButton'))),
+                    child: Text(t('glasses.signInButton')),
                   ),
                 ),
               ] else ...[
@@ -98,6 +112,7 @@ class LensPicker extends StatelessWidget {
                           : '';
                       final problem = '${rx['glasses_problem'] ?? ''}', chosen = controller.lensRx.value == rx['id'];
                       return ChoiceTile(
+                        quiet: true,
                         selected: chosen,
                         title: '${rx['profile_name']}',
                         subtitle: [
@@ -111,26 +126,27 @@ class LensPicker extends StatelessWidget {
                 if (controller.rxProblem.isNotEmpty)
                   Semantics(
                     liveRegion: true,
-                    child: Text(controller.rxProblem, style: context.text.bodySmall.copyWith(color: c.error)),
+                    child: Text(controller.rxProblem, style: context.text.bodyMedium.copyWith(color: c.error)),
                   ),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: OutlinedButton(onPressed: controller.addPrescription, child: Text(caps(t('glasses.rxAdd')))),
+                  child: OutlinedButton(onPressed: controller.addPrescription, child: Text(t('glasses.rxAdd'))),
                 ),
               ],
             ]),
-            step(t('glasses.lensTitle'), [
+            step(t('glasses.lensTitle'), gap: 0, [
               for (final p in controller.packages)
                 ChoiceTile(
+                  quiet: true,
+                  tag: p['suggested'] == true ? t('glasses.suggested') : null,
                   selected: controller.packageId.value == p['id'],
                   title: '${p['package_name']} · \u2066${p['lens_index']}\u2069',
                   subtitle: [
-                    if (p['suggested'] == true) t('glasses.suggested'),
                     if ('${p['description'] ?? ''}'.isNotEmpty) '${p['description']}',
                     t('glasses.days', {'n': p['days_to_make']}),
                     if ((p['included'] as List? ?? const []).isNotEmpty)
                       t('glasses.included', {
-                        'list': [for (final e in p['included'] as List) '${(e as Map)['extra_name']}'].join(', '),
+                        'list': [for (final e in p['included'] as List) '${(e as Map)['extra_name']}'].join(comma),
                       }),
                     if ('${p['problem'] ?? ''}'.isNotEmpty) '${p['problem']}',
                   ].join('\n'),
@@ -139,10 +155,11 @@ class LensPicker extends StatelessWidget {
                 ),
             ]),
             if (pack != null && controller.extras.isNotEmpty)
-              step(t('glasses.extrasTitle'), [
+              step(t('glasses.extrasTitle'), gap: 0, [
                 if (tints) Text(t('glasses.oneTint'), style: muted),
                 for (final e in controller.extras)
                   ChoiceTile(
+                    quiet: true,
                     selected: controller.extraIds.contains(e['id']),
                     title: '${e['extra_name']}',
                     subtitle: '${e['description'] ?? ''}',

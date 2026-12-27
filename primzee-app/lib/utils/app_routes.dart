@@ -20,6 +20,7 @@ import 'package:primzee/presentation/account/screen/reminders_screen.dart';
 import 'package:primzee/presentation/account/controller/reorders_controller.dart';
 import 'package:primzee/presentation/account/screen/reorders_screen.dart';
 import 'package:primzee/presentation/account/controller/profile_controller.dart';
+import 'package:primzee/presentation/account/screen/privacy_screen.dart';
 import 'package:primzee/presentation/account/screen/profile_screen.dart';
 import 'package:primzee/presentation/account/controller/track_controller.dart';
 import 'package:primzee/presentation/account/screen/track_screen.dart';
@@ -29,6 +30,7 @@ import 'package:primzee/presentation/help/screen/help_screen.dart';
 import 'package:primzee/presentation/help/screen/info_page_screen.dart';
 import 'package:primzee/presentation/contact/controller/contact_controller.dart';
 import 'package:primzee/presentation/contact/screen/contact_screen.dart';
+import 'package:primzee/presentation/about/controller/about_controller.dart';
 import 'package:primzee/presentation/about/screen/about_screen.dart';
 import 'package:primzee/presentation/gift_cards/controller/gift_cards_controller.dart';
 import 'package:primzee/presentation/gift_cards/screen/gift_cards_screen.dart';
@@ -43,7 +45,6 @@ import 'package:primzee/presentation/main_navigation/binding/main_navigation_bin
 import 'package:primzee/presentation/main_navigation/screen/main_navigation_screen.dart';
 import 'package:primzee/presentation/order/controller/order_controller.dart';
 import 'package:primzee/presentation/order/screen/order_screen.dart';
-import 'package:primzee/presentation/payment/screen/payment_screen.dart';
 import 'package:primzee/presentation/success/screen/success_screen.dart';
 import 'package:primzee/presentation/product/controller/product_controller.dart';
 import 'package:primzee/presentation/product/screen/product_screen.dart';
@@ -55,6 +56,7 @@ import 'package:primzee/presentation/update/screen/update_screen.dart';
 import 'package:primzee/presentation/welcome/controller/welcome_controller.dart';
 import 'package:primzee/presentation/welcome/screen/welcome_screen.dart';
 import 'package:primzee/presentation/wishlist/screen/wishlist_screen.dart';
+import 'package:primzee/services/api_service.dart';
 
 /// What a product or shop page opens with. Each opening gets its own controller (`tag`), so a product opened from
 /// another product's "More shades" keeps both on the way back.
@@ -90,6 +92,7 @@ abstract final class AppRoutes {
   static const success = '/success';
   static const tryOn = '/try-on';
   static const page = '/page';
+  static const privacy = '/privacy';
 
   static var _opened = 0;
 
@@ -111,7 +114,7 @@ abstract final class AppRoutes {
   static void openLink(String link) {
     final uri = Uri.parse(link);
     // Another site (Instagram, a partner): the phone's browser, never inside the app as if it were ours.
-    if (uri.hasAuthority && uri.host.toLowerCase() != Uri.parse(PaymentScreen.site).host.toLowerCase()) {
+    if (uri.hasAuthority && uri.host.toLowerCase() != Uri.parse(ApiService.site).host.toLowerCase()) {
       unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
       return;
     }
@@ -212,8 +215,15 @@ abstract final class AppRoutes {
     GetPage(name: profile, page: () => const ProfileScreen(), binding: BindingsBuilder.put(ProfileController.new)),
     GetPage(name: track, page: () => const TrackScreen(), binding: BindingsBuilder.put(TrackController.new)),
     GetPage(name: help, page: () => const HelpScreen(), binding: BindingsBuilder.put(HelpController.new)),
-    GetPage(name: contact, page: () => const ContactScreen(), binding: BindingsBuilder.put(ContactController.new)),
-    GetPage(name: about, page: () => const AboutScreen()),
+    GetPage(
+      name: contact,
+      page: () => const ContactScreen(),
+      binding: BindingsBuilder(() {
+        Get.put(ContactController());
+        Get.put(HelpController()); // its quick answers
+      }),
+    ),
+    GetPage(name: about, page: () => const AboutScreen(), binding: BindingsBuilder.put(AboutController.new)),
     GetPage(
       name: giftCards,
       page: () => const GiftCardsScreen(),
@@ -228,6 +238,7 @@ abstract final class AppRoutes {
       }),
       fullscreenDialog: true,
     ),
+    GetPage(name: privacy, page: () => const PrivacyScreen(), binding: BindingsBuilder.put(ProfileController.new)),
     // Arguments: the page's slug.
     GetPage(
       name: page,

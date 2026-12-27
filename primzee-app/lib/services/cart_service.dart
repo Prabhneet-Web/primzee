@@ -14,6 +14,8 @@ import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/widgets/feedback.dart';
+import 'package:primzee/widgets/fly_to_bag.dart';
+import 'package:primzee/widgets/shade_circle.dart';
 
 /// The bag, kept by the API (a guest's by its token, a shopper's by their account; signing in merges them). Every
 /// change returns the whole priced bag, so the screen just shows what comes back.
@@ -27,6 +29,9 @@ class CartService extends GetxService {
   final failed = false.obs;
 
   int get count => cart.value?.itemCount ?? 0;
+
+  /// How often something has gone into the bag: the Bag tab's number pops each time.
+  final added = 0.obs;
 
   Future<CartService> init() async {
     // Names and prices in the shopper's language; signing in or out brings the account's bag.
@@ -42,14 +47,25 @@ class CartService extends GetxService {
       failed.value = !await _run(() => ApiService.to.get('/api/v1/store/cart'), quiet: true) && cart.value == null;
 
   /// Adds items (glasses with their `lenses`); false (with the API's reason shown) when it couldn't, e.g. the last
-  /// box just sold.
-  Future<bool> add(List<Map<String, Object>> items, {int? reorderDays, bool fromTryOn = false}) => _run(
-    () => ApiService.to.post('/api/v1/store/cart/items', {
-      'items': items,
-      'reorder_every_days': ?reorderDays,
-      'from_tryon': fromTryOn,
-    }),
-  );
+  /// box just sold. [fly]: what is seen going there first; the number changes as it lands.
+  Future<bool> add(
+    List<Map<String, Object>> items, {
+    int? reorderDays,
+    bool fromTryOn = false,
+    Future<void> Function()? fly,
+  }) async {
+    final done = await _run(() async {
+      final bag = await ApiService.to.post('/api/v1/store/cart/items', {
+        'items': items,
+        'reorder_every_days': ?reorderDays,
+        'from_tryon': fromTryOn,
+      });
+      await fly?.call();
+      return bag;
+    });
+    if (done) added.value++;
+    return done;
+  }
 
   /// The frame last tried on with a lens colour the shop doesn't sell on it: the product page says so once it is added.
   String? triedTint;
@@ -59,11 +75,13 @@ class CartService extends GetxService {
   /// opens. The list has no items, so the product's own page answers which.
   /// [fromTryOn]: the try-on's "Add to cart". A lens's power is then always theirs to choose, the page opens at the
   /// choice, and sold out says so here. [tinted]: with a lens colour the shop doesn't sell on this frame.
-  Future<void> addOne(Product p, String code, {bool fromTryOn = false, bool tinted = false}) async {
+  /// [from]: the card's button, which the product flies to the bag from. True once it is in the bag.
+  Future<bool> addOne(Product p, String code, {bool fromTryOn = false, bool tinted = false, BuildContext? from}) async {
     triedTint = tinted ? code : null;
-    void open() {
+    bool open() {
       if (fromTryOn) rootMessengerKey.currentState?.clearSnackBars(); // "One moment…" is over
       AppRoutes.openProduct(p.slug, shade: code, pickPower: fromTryOn);
+      return false;
     }
 
     if (fromTryOn && p.isLenses) return open();
@@ -79,27 +97,42 @@ class CartService extends GetxService {
       final version = detail?.variants.where((v) => v.code == code).firstOrNull;
       final skus = version?.skus ?? const <Sku>[];
       if (fromTryOn && skus.every((s) => s.available <= 0)) {
-        return showToast('${p.name} · ${t('pdp.outOfStock')}');
+        showToast('${p.name} · ${t('pdp.outOfStock')}', error: true);
+        return false;
       }
       final pick = p.isLenses ? skus.where((s) => s.power == '0').firstOrNull : (skus.length == 1 ? skus.first : null);
       if (pick == null || pick.available <= 0) return open();
-      if (!await add([
-        {'sku_code': pick.code, 'quantity': 1},
-      ], fromTryOn: fromTryOn)) {
-        return;
+      final circle = ShadeCircle(
+        version!.hex,
+        eye: p.isLenses ? p.photo('eye_closeup', code)?.url : null,
+        item: p.isLenses ? null : p.photo('packshot', code)?.url,
+        size: 40,
+      );
+      if (!await add(
+        [
+          {'sku_code': pick.code, 'quantity': 1},
+        ],
+        fromTryOn: fromTryOn,
+        fly: from == null ? null : () async => from.mounted ? await flyToBag(from, circle) : null,
+      )) {
+        return false;
       }
       showToast(
         p.isLenses
-            ? t('bag.addedPlano', {'name': p.name, 'shade': version!.name})
+            ? t('bag.addedPlano', {'name': p.name, 'shade': version.name})
             : t(tinted ? 'tryOn.addedNoTint' : 'bag.addedItem', {'name': p.name}),
-        actionLabel: t('bag.title'),
+        actionLabel: t('bag.view'),
         onAction: () {
           Get.until((route) => route.isFirst);
           MainNavigationController.to.tab.value = MainNavigationController.bag;
         },
       );
-    } catch (_) {
-      open(); // offline or gone: its page says why
+      return true;
+    } catch (e) {
+      // No answer: she stays in the list and can try again. Gone since, or from the try-on: its page says why.
+      if (fromTryOn || e is ApiError) return open();
+      showToast(t('bag.failed'), error: true);
+      return false;
     } finally {
       busy.value = true; // adding it has just ended that
       await slide;
@@ -139,10 +172,19 @@ class CartService extends GetxService {
     }
   }
 
-  /// Another power of the same shade, keeping the boxes.
-  Future<bool> replace(CartLine line, String sku) => _run(
-    () => ApiService.to.patch('/api/v1/store/cart/items/${line.key}', {'quantity': line.quantity, 'replace_with': sku}),
-  );
+  /// Another power of the same shade, or another shade in the same power, keeping the boxes.
+  Future<bool> replace(CartLine line, String sku) => _change(line, {'replace_with': sku});
+
+  /// Its reorder reminder every so many days, or none.
+  Future<bool> remind(CartLine line, int? days) => _change(line, {'reorder_every_days': days});
+
+  /// With the boxes the bag holds by then: a sheet opened from [line] may still have the number from before the last
+  /// taps on its stepper.
+  Future<bool> _change(CartLine line, Map<String, Object?> what) => _run(() async {
+    await settled();
+    final now = cart.value?.lines.where((l) => l.key == line.key).firstOrNull ?? line;
+    return ApiService.to.patch('/api/v1/store/cart/items/${line.key}', {'quantity': now.quantity, ...what});
+  });
 
   Future<bool> remove(CartLine line) async {
     wanted.remove(line.key); // taps on its stepper no longer matter
@@ -183,10 +225,10 @@ class CartService extends GetxService {
       if (data is Map && data.containsKey('lines')) cart.value = Cart.fromJson(Map<String, dynamic>.from(data));
       return true;
     } on ApiError catch (e) {
-      if (!quiet) showToast(e.message.isEmpty ? t('bag.failed') : e.message);
+      if (!quiet) showToast(e.message.isEmpty ? t('bag.failed') : e.message, error: true);
       return false;
     } catch (_) {
-      if (!quiet) showToast(t('bag.failed'));
+      if (!quiet) showToast(t('bag.failed'), error: true);
       return false;
     } finally {
       busy.value = false;

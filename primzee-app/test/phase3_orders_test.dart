@@ -186,7 +186,7 @@ void main() {
     await _tap(tester, find.descendant(of: find.byType(QtyStepper).at(1), matching: find.byIcon(AppIcons.plus)));
     expect(seen.where((r) => r.method == 'PATCH').map((r) => r.url.path), ['/api/v1/store/cart/items/FR-DOHA-52~1']);
 
-    await _tap(tester, find.byTooltip('Remove').at(1));
+    await _tap(tester, find.text('Remove').at(1));
     expect(seen.where((r) => r.method == 'DELETE').map((r) => r.url.path), ['/api/v1/store/cart/items/FR-DOHA-52~1']);
     // Undo puts the frame back with the same lenses, not as a bare frame.
     await tester.tap(find.text('Undo'));
@@ -245,7 +245,7 @@ void main() {
     expect(find.text('Our optician has a question'), findsOneWidget);
     expect(find.textContaining('Is the left CYL −0.75 or −0.25?'), findsOneWidget);
 
-    await _tap(tester, find.text('EDIT PRESCRIPTION'));
+    await _tap(tester, find.text('Edit prescription'));
     final form = Get.find<PrescriptionsController>(tag: 'order-PZ-9');
     expect(form.name.text, 'Mine');
     expect(form.consent.value, isTrue, reason: 'agreed before: kept');
@@ -266,7 +266,7 @@ void main() {
     await boot(tester, {...shop(), ...catalogue(), '/api/v1/store/orders/PZ-9': _order()});
     Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false, unpaid: false));
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('REQUEST A RETURN'));
+    await _tap(tester, find.text('Request a return'));
     expect(find.text('Return items'), findsOneWidget);
     expect(find.textContaining('can be returned only if they arrived damaged', skipOffstage: false), findsOneWidget);
     expect(find.text('I ordered the wrong power', skipOffstage: false), findsNothing, reason: 'no lenses here');

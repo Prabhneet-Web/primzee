@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 import 'package:primzee/presentation/gift_cards/controller/gift_cards_controller.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
-import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/utils/sheet.dart';
 import 'package:primzee/widgets/form_sheet.dart';
 import 'package:primzee/widgets/labeled_field.dart';
@@ -39,10 +38,7 @@ class GiftBalanceSheet extends StatelessWidget {
             decoration: const InputDecoration(hintText: 'PRZG-XXXX-XXXX-XXXX'),
           ),
         ),
-        FilledButton(
-          onPressed: controller.checking.value ? null : controller.check,
-          child: Text(caps(t('gift.check'))),
-        ),
+        FilledButton(onPressed: controller.checking.value ? null : controller.check, child: Text(t('gift.check'))),
         if (controller.balance.value.isNotEmpty)
           Semantics(
             liveRegion: true,

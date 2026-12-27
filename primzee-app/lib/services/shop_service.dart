@@ -28,6 +28,9 @@ class ShopService extends GetxService {
   final filters = <Filter>[].obs;
   final loading = true.obs;
 
+  /// The categories whose lists show their second photo (the shop's switch), for this visit.
+  final turned = <String>{}.obs;
+
   /// The cheapest and dearest price in the catalogue, rounded to 5, for the price filter.
   var priceMin = 0, priceMax = 0;
   final failed = false.obs;
@@ -97,8 +100,21 @@ class ShopService extends GetxService {
   }
 
   List<FilterOption> options(String code) => filters.where((f) => f.code == code).firstOrNull?.options ?? const [];
-  String? filterName(String code) => filters.where((f) => f.code == code).firstOrNull?.name;
   Product? bySlug(String slug) => products.where((p) => p.slug == slug).firstOrNull;
+
+  /// Somebody wearing one of [list], in its own order, a frame staff marked as for women before the others; with a
+  /// [code], one whose detail has that [value] (a round frame, a blue lens). The website's wornIn.
+  String? worn(Iterable<Product> list, [String? code, String? value]) {
+    final people = [
+      for (final p in list)
+        for (final v in p.variants)
+          if (code == null || (v.attr(code) ?? p.attr(code))?.value == value)
+            for (final m in p.media)
+              if (m.role == 'model' && (m.variantCode ?? v.code) == v.code)
+                (url: m.url, first: p.attr('frame_for')?.value == 'women'),
+    ];
+    return (people.where((m) => m.first).firstOrNull ?? people.firstOrNull)?.url;
+  }
 
   bool wished(String variantCode) => wish.contains(variantCode);
 
@@ -133,10 +149,10 @@ class ShopService extends GetxService {
 
   void toggleCompare(String slug) {
     if (compare.remove(slug)) return;
-    if (compare.length >= 2) return showToast(t('compare.limit'));
+    if (compare.length >= 2) return showToast(t('compare.limit'), error: true);
     // Two of a kind, as the website: lenses beside frames have nothing to line up.
     String kind(String s) => bySlug(s)?.kind ?? 'lenses';
-    if (compare.any((s) => kind(s) != kind(slug))) return showToast(t('compare.sameKind'));
+    if (compare.any((s) => kind(s) != kind(slug))) return showToast(t('compare.sameKind'), error: true);
     compare.add(slug);
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/app_colors.dart';
 import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_radius.dart';
 import 'package:primzee/utils/app_theme.dart';
@@ -35,7 +36,7 @@ class GiftCardPreview extends StatelessWidget {
             gradient: const RadialGradient(
               center: AlignmentDirectional.topEnd,
               radius: 1.3,
-              colors: [Color(0xFF8C4C7C), Color(0xFF5A2D4E), Color(0xFF2A1426)],
+              colors: AppColors.plumGlow,
               stops: [0, .46, 1],
             ),
             boxShadow: const [BoxShadow(color: Color(0x4D5A2D4E), blurRadius: 32, offset: Offset(0, 14))],
@@ -70,7 +71,7 @@ class GiftCardPreview extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: context.text.titleMedium.copyWith(
                       fontFamily: 'PlayfairDisplay',
-                      fontStyle: FontStyle.italic,
+                      fontStyle: context.italic,
                       fontWeight: FontWeight.w400,
                       color: soft,
                     ),
@@ -96,9 +97,9 @@ class GiftCardPreview extends StatelessWidget {
                               alignment: AlignmentDirectional.centerStart,
                               child: Text(
                                 money(amount),
-                                style: context.text.displayMedium.copyWith(
+                                style: context.text.displaySmall.copyWith(
                                   color: c.onBand,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                  fontFeatures: const [FontFeature.liningFigures(), FontFeature.tabularFigures()],
                                 ),
                               ),
                             ),

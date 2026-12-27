@@ -12,6 +12,7 @@ import 'package:primzee/widgets/load_failed.dart';
 import 'package:primzee/widgets/menu_panel.dart';
 import 'package:primzee/widgets/menu_row.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
+import 'package:primzee/widgets/skeleton_rows.dart';
 
 /// Help: the ways to reach PRIMZEE (WhatsApp, contact, track an order), then every help and legal page staff
 /// publish in Admin. Gift cards and About sit in Account, as the website's footer keeps them under PRIMZEE.
@@ -23,7 +24,6 @@ class HelpScreen extends GetView<HelpController> {
     final whatsapp = '${ConfigService.to.config['support_whatsapp'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
     return PageScaffold(
       title: t('nav.help'),
-      eyebrow: t('footer.help'),
       onRefresh: controller.load,
       body: () => [
         MenuPanel(
@@ -39,19 +39,29 @@ class HelpScreen extends GetView<HelpController> {
           ],
         ),
         const SizedBox(height: 24),
-        if (controller.failed.value)
+        if (controller.loading.value)
+          const SkeletonRows(thumb: false)
+        else if (controller.failed.value)
           LoadFailed(onRetry: controller.load)
         else
           // The pages staff publish, grouped as the website's footer groups them: help, then legal.
-          for (final (group, title) in [('help', t('info.quickAnswers')), ('legal', t('footer.legal'))])
-            if (controller.items.where((p) => p['footer_group'] == group).toList() case final pages
-                when pages.isNotEmpty) ...[
+          for (final (title, pages) in [
+            (t('info.quickAnswers'), controller.answers),
+            (
+              t('footer.legal'),
+              [
+                for (final page in controller.items)
+                  if (page['footer_group'] == 'legal') (AppIcons.sealCheck, page),
+              ],
+            ),
+          ])
+            if (pages.isNotEmpty) ...[
               MenuPanel(
                 title: title,
                 children: [
-                  for (final page in pages)
+                  for (final (icon, page) in pages)
                     MenuRow(
-                      icon: group == 'legal' ? AppIcons.sealCheck : AppIcons.info,
+                      icon: icon,
                       title: '${page['title']}',
                       onTap: () => Get.toNamed(AppRoutes.page, arguments: '${page['slug']}'),
                     ),
@@ -66,6 +76,11 @@ class HelpScreen extends GetView<HelpController> {
             textAlign: TextAlign.center,
             style: context.text.bodySmall.copyWith(color: context.colors.muted),
           ),
+        Text(
+          t('footer.medical'),
+          textAlign: TextAlign.center,
+          style: context.text.bodySmall.copyWith(color: context.colors.muted),
+        ),
       ],
     );
   }

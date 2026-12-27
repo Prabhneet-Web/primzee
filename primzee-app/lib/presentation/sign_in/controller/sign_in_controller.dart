@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
@@ -5,6 +6,7 @@ import 'package:primzee/services/api_error.dart';
 import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/phone.dart';
 
 /// A WhatsApp code to a mobile number. Signed out, it signs in (the guest bag carries over). Signed in (with Google
@@ -18,6 +20,13 @@ class SignInController extends GetxController {
   final busy = false.obs;
   final error = ''.obs;
 
+  /// A button pressed too early goes to the field it's missing, as the website.
+  final phoneFocus = FocusNode(), codeFocus = FocusNode();
+
+  /// The two links in "By continuing, you agree to…".
+  final terms = TapGestureRecognizer()..onTap = () => Get.toNamed(AppRoutes.page, arguments: 'terms');
+  final privacy = TapGestureRecognizer()..onTap = () => Get.toNamed(AppRoutes.page, arguments: 'privacy');
+
   bool get verifyOnly => AuthService.to.signedIn;
 
   /// Opened from checkout: the number is confirmed for this order (it may be someone else's), not the account's.
@@ -26,6 +35,7 @@ class SignInController extends GetxController {
   Future<void> send() async {
     if (!validPhone(phone.text)) {
       error.value = t('checkout.invalidPhone');
+      phoneFocus.requestFocus();
       return;
     }
     await _try(() async {
@@ -40,6 +50,7 @@ class SignInController extends GetxController {
   Future<void> verify() async {
     if (code.text.trim().length != 6) {
       error.value = t('account.code');
+      codeFocus.requestFocus();
       return;
     }
     await _try(() async {
@@ -77,6 +88,10 @@ class SignInController extends GetxController {
   void onClose() {
     phone.dispose();
     code.dispose();
+    phoneFocus.dispose();
+    codeFocus.dispose();
+    terms.dispose();
+    privacy.dispose();
     super.onClose();
   }
 }

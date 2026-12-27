@@ -18,6 +18,7 @@ const _frames = {
   'geometric': 'M6 2h8l4 6-4 6H6L2 8l4-6Z',
 };
 const _lashes = {
+  'natural': '345555543',
   'classic': '456777765',
   'wispy': '475859685',
   'cat_eye': '234567899',
@@ -46,10 +47,13 @@ const _curls = {
 
 /// A frame shape, lash style or curl as the website draws it, in thin lines of [color].
 class ShapePainter extends CustomPainter {
-  ShapePainter(this.of, this.code, this.color);
+  ShapePainter(this.of, this.code, this.color, {this.stroke = 1.3});
 
   final String of, code;
   final Color color;
+
+  /// How thick its line is, in the drawing's own units (it is 16 high).
+  final double stroke;
 
   /// The drawing's box (40 × 16, a curl 24 × 16), or null when there's no drawing for this choice.
   static Size? box(String of, String code) => switch (of) {
@@ -67,7 +71,7 @@ class ShapePainter extends CustomPainter {
     final pen = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3
+      ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     if (_curls[code] case final curl? when of == 'lash_curl') return canvas.drawPath(svgPath(curl), pen);

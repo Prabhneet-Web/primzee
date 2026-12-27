@@ -7,11 +7,12 @@ import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/account_page.dart';
+import 'package:primzee/widgets/card_actions.dart';
 import 'package:primzee/widgets/card_header.dart';
+import 'package:primzee/widgets/number_plate.dart';
 import 'package:primzee/widgets/section_card.dart';
-import 'package:primzee/widgets/summary_row.dart';
 
-/// Saved prescriptions as white cards: each eye's power and until when, whether our optician checked it and the paper
+/// Saved prescriptions, each on its card: each eye's power and until when, whether our optician checked it and the paper
 /// one is attached, with Edit and Remove.
 class PrescriptionsScreen extends GetView<PrescriptionsController> {
   const PrescriptionsScreen({super.key});
@@ -21,40 +22,29 @@ class PrescriptionsScreen extends GetView<PrescriptionsController> {
     String eye(Object? p) => p == null ? '—' : ('$p' == '0' || num.tryParse('$p') == 0 ? '0.00' : power('$p'));
     return AccountPage(
       title: t('account.prescriptions'),
-      eyebrow: t('account.eyebrow'),
       list: controller,
+      emptyIcon: AppIcons.eye,
       emptyTitle: t('account.rxEmpty'),
       emptyText: t('account.rxEmptyText'),
-      action: FilledButton(onPressed: controller.edit, child: Text(caps(t('account.rxAdd')))),
+      action: FilledButton(onPressed: controller.edit, child: Text(t('account.rxAdd'))),
+      intro: t('account.rxEmptyText'),
       row: (rx) => SectionCard(
+        endsInLink: true,
         children: [
           CardHeader(
-            icon: AppIcons.idCard,
-            title: '${rx['profile_name']}',
-            subtitle: rx['expires_on'] == null ? null : t('account.rxExpires', {'date': day('${rx['expires_on']}')}),
+            '${rx['profile_name']}',
+            tag: rx['verification_status'] == 'verified' ? t('account.rxChecked') : null,
           ),
-          Column(
-            children: [
-              SummaryRow(t('pdp.rightShort'), eye(rx['right_sphere'])),
-              SummaryRow(t('pdp.leftShort'), eye(rx['left_sphere'])),
-            ],
-          ),
-          // As the website's cards: checked by the optician, and whether the paper one is attached.
+          NumberPlate([(t('pdp.rightEye'), eye(rx['right_sphere'])), (t('pdp.leftEye'), eye(rx['left_sphere']))]),
           if ([
-                if (rx['verification_status'] == 'verified') t('account.rxChecked'),
                 if (rx['file_id'] != null) t('account.rxFileAttached'),
-              ].join(' · ')
-              case final more when more.isNotEmpty)
-            Text(more, style: context.text.bodySmall.copyWith(color: context.colors.muted)),
-          Wrap(
-            children: [
-              TextButton(onPressed: () => controller.edit(rx), child: Text(caps(t('account.rxEdit')))),
-              TextButton(
-                onPressed: () => controller.remove(rx),
-                style: TextButton.styleFrom(foregroundColor: context.colors.error),
-                child: Text(caps(t('account.removeAddress'))),
-              ),
-            ],
+                if (rx['expires_on'] != null) t('account.rxExpires', {'date': day('${rx['expires_on']}')}),
+              ]
+              case final notes when notes.isNotEmpty)
+            Text(notes.join('\n'), style: context.text.bodyMedium.copyWith(color: context.colors.muted, height: 1.7)),
+          CardActions(
+            [(t('account.rxEdit'), () => controller.edit(rx))],
+            last: (t('account.removeAddress'), () => controller.remove(rx)),
           ),
         ],
       ),

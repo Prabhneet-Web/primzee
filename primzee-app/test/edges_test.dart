@@ -65,7 +65,14 @@ void main() {
     };
   }
 
+  // Home stays on its loading picture without a product; its light would keep pumpAndSettle waiting.
+  void still(WidgetTester tester) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
+
   testWidgets('an empty catalogue: Home, Shop, Bag and Account open, saying so, never breaking', (tester) async {
+    still(tester);
     fakePlatform();
     await boot(tester, {
       ...shop(),
@@ -77,6 +84,7 @@ void main() {
   });
 
   testWidgets('a product whose shades were all switched off in Admin breaks nothing', (tester) async {
+    still(tester);
     fakePlatform();
     await boot(tester, {
       ...shop(),

@@ -11,6 +11,7 @@ import 'package:primzee/services/auth_service.dart';
 
 import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_routes.dart';
+import 'package:primzee/widgets/item_density.dart';
 import 'package:primzee/widgets/item_picker.dart';
 import 'package:primzee/widgets/power_picker.dart';
 import 'package:primzee/widgets/product_card.dart';
@@ -179,7 +180,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PowerPicker), findsOneWidget);
     expect(find.byType(ItemPicker), findsNothing);
-    expect(find.text('CHOOSE YOUR POWER'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Choose your power'), findsOneWidget);
   });
 
   testWidgets('a lash style is picked by curl and length; its lone pack is chosen for the shopper', (tester) async {
@@ -189,26 +190,30 @@ void main() {
     AppRoutes.openProduct('wispy-volume');
     await tester.pumpAndSettle();
     expect(find.byType(PowerPicker), findsNothing);
-    expect(find.textContaining('Density: Medium'), findsOneWidget);
+    // Its fullness is one of the facts, with its steps.
+    expect(find.textContaining('Medium'), findsOneWidget);
+    expect(find.byType(ItemDensity), findsOneWidget);
     // The only pack made: already chosen, no buttons for it ("5" isn't made at all).
     expect(find.textContaining('1 pair'), findsOneWidget);
     expect(_chip('5 pairs'), findsNothing);
-    expect(find.text('CHOOSE CURL'), findsOneWidget);
+    expect(find.text('Choose curl'), findsOneWidget);
     await _tap(tester, _chip('D'));
     // D comes in 12 mm only: 10 mm is struck through, not made with D.
     final ten = tester.widget<Text>(find.descendant(of: _chip('10 mm'), matching: find.text('10 mm')));
     expect(ten.style?.decoration, TextDecoration.lineThrough);
     await _tap(tester, _chip('C'));
-    expect(find.text('CHOOSE LENGTH'), findsOneWidget);
+    expect(find.text('Choose length'), findsOneWidget);
     await _tap(tester, _chip('12 mm'));
-    await tester.tap(find.text('ADD TO BAG'));
+    await tester.tap(find.text('Add to bag'));
     await tester.pumpAndSettle();
     expect(_added(seen)['items'], [
       {'sku_code': 'LS-C12', 'quantity': 1},
     ]);
   });
 
-  testWidgets('a choice no item has doesn\'t block buying; more than are left says how many are', (tester) async {
+  testWidgets('a choice no item has doesn\'t block buying; there are never more in the bag than are left', (
+    tester,
+  ) async {
     fakePlatform();
     await boot(tester, {
       ..._routes(),
@@ -228,13 +233,16 @@ void main() {
     });
     AppRoutes.openProduct('solo-lash');
     await tester.pumpAndSettle();
-    expect(find.text('CHOOSE BAND'), findsNothing);
-    expect(find.text('ADD TO BAG'), findsOneWidget);
+    expect(find.text('Choose band'), findsNothing);
+    expect(find.text('Add to bag'), findsOneWidget);
     final plus = find.descendant(of: find.byType(QtyStepper), matching: find.byIcon(AppIcons.plus));
     await _tap(tester, plus);
     await _tap(tester, plus);
-    expect(find.text('ONLY 2 LEFT'), findsOneWidget);
-    expect(find.text('OUT OF STOCK'), findsNothing);
+    // It stops at the two there are, and says so by the price.
+    expect(find.descendant(of: find.byType(QtyStepper), matching: find.text('2')), findsOneWidget);
+    expect(find.text('Only 2 left'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Add to bag'), findsOneWidget);
+    expect(find.text('Out of stock'), findsNothing);
   });
 
   testWidgets('a frame: sizes in order, and Find my size picks the nearest to the shopper\'s pair', (tester) async {
@@ -251,12 +259,12 @@ void main() {
     }, seen);
     AppRoutes.openProduct('diamond-silver-mist');
     await tester.pumpAndSettle();
-    expect(find.text('REORDER REMINDER', skipOffstage: false), findsOneWidget);
+    expect(find.text('Reorder reminder', skipOffstage: false), findsOneWidget);
     Get.back();
     await tester.pumpAndSettle();
     AppRoutes.openProduct('doha-round');
     await tester.pumpAndSettle();
-    expect(find.text('ROUND'), findsOneWidget); // the eyebrow: its highlights
+    expect(find.textContaining('Round'), findsWidgets); // over its name: its highlights
     expect(tester.getTopLeft(_chip('49-18-140')).dx < tester.getTopLeft(_chip('52-19-145')).dx, isTrue);
     await _tap(tester, find.text('Find my size'));
     final boxes = find.byType(TextField);
@@ -268,8 +276,8 @@ void main() {
     }
     expect(find.text('52-19-145 is the closest to your pair.'), findsOneWidget);
     // Frames can't be subscribed to (their category says so): no reminder offered.
-    expect(find.text('REORDER REMINDER', skipOffstage: false), findsNothing);
-    await tester.tap(find.text('ADD TO BAG'));
+    expect(find.text('Reorder reminder', skipOffstage: false), findsNothing);
+    await tester.tap(find.text('Add to bag'));
     await tester.pumpAndSettle();
     expect(_added(seen)['items'], [
       {'sku_code': 'DR-52', 'quantity': 1},
@@ -316,13 +324,13 @@ void main() {
     AppRoutes.openProduct('doha-round');
     await tester.pumpAndSettle();
     await _tap(tester, _chip('52-19-145'));
-    await _tap(tester, find.text('WITH MY PRESCRIPTION'));
-    expect(find.text('ADD YOUR PRESCRIPTION'), findsOneWidget); // the bar: what's left
+    await _tap(tester, find.text('With my prescription'));
+    expect(find.text('Add your prescription'), findsOneWidget); // the bar: what's left
     await _tap(tester, find.text('Mine'));
     await _tap(tester, find.textContaining('Clear'));
     await _tap(tester, find.text('Blue light'));
     expect(find.text('QAR\u00a0640'), findsOneWidget); // frame 390 + lenses 200 + blue light 50
-    await tester.tap(find.text('ADD TO BAG'));
+    await tester.tap(find.text('Add to bag'));
     await tester.pumpAndSettle();
     expect(_added(seen)['items'], [
       {
@@ -366,7 +374,7 @@ void main() {
     AppRoutes.openProduct('doha-round');
     await tester.pumpAndSettle();
     expect(find.text("We're not selling Glasses right now."), findsOneWidget);
-    expect(find.text('TRY AGAIN'), findsNothing);
+    expect(find.text('Try again'), findsNothing);
     await tester.drag(find.byType(ListView), const Offset(0, -800));
     await tester.pumpAndSettle();
     expect(find.byType(ProductCard), findsNWidgets(3)); // what else sells, instead

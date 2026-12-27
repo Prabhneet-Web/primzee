@@ -9,7 +9,7 @@ import { EmptyState, Icon, LoadFailed } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { client } from "@/lib/client";
-import { money, t } from "@/lib/format";
+import { money, signed, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 type Summary = components["schemas"]["Rewards"];
@@ -181,8 +181,7 @@ export function Rewards({ lang, d }: { lang: Locale; d: Strings }) {
                   </small>
                 </span>
                 <span className={`price${h.points < 0 ? " is-minus" : ""}`}>
-                  {h.points > 0 ? "+" : "−"}
-                  {n(Math.abs(h.points))}
+                  {signed(h.points > 0 ? "+" : "−", n(Math.abs(h.points)), lang)}
                 </span>
               </li>
             ))}

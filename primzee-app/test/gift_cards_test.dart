@@ -18,7 +18,7 @@ void main() {
     Get.toNamed(AppRoutes.giftCards);
     await tester.pumpAndSettle();
     expect(find.text('Sign in to buy a gift card'), findsOneWidget);
-    expect(find.textContaining('PAY QAR'), findsNothing);
+    expect(find.textContaining('Pay QAR'), findsNothing);
     expect(find.byType(TextField), findsNothing);
   });
 
@@ -63,7 +63,7 @@ void main() {
     expect(find.text('PRZG-AAAA-BBBB-CCCC'), findsOneWidget);
     expect(find.textContaining('QAR\u00a0150 left of QAR\u00a0200'), findsOneWidget);
     expect(find.text('PRZG-DDDD-EEEE-FFFF'), findsNothing, reason: 'used up: nothing left to pass on');
-    expect(find.text('USED UP'), findsOneWidget);
+    expect(find.text('Used up'), findsOneWidget);
     expect(find.textContaining('Emailed to noor@example.com'), findsOneWidget);
   });
 }

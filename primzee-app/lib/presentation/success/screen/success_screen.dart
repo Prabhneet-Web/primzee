@@ -3,7 +3,7 @@ import 'package:get/get.dart';
 
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/widgets/eyebrow.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/rich_words.dart';
 import 'package:primzee/widgets/section_card.dart';
@@ -51,11 +51,7 @@ class SuccessScreen extends StatelessWidget {
                         const SizedBox(height: 48),
                         const Center(child: SuccessMark()),
                         const SizedBox(height: 56),
-                        Text(
-                          caps(a.eyebrow),
-                          textAlign: TextAlign.center,
-                          style: context.text.labelMedium.copyWith(color: c.accent),
-                        ),
+                        Center(child: Eyebrow(a.eyebrow)),
                         const SizedBox(height: 10),
                         // Said once when it opens, so a screen reader hears the news first.
                         Semantics(
@@ -82,10 +78,10 @@ class SuccessScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const SizedBox(height: 32),
-                        FilledButton(onPressed: a.onPrimary, child: Text(caps(a.primary))),
+                        FilledButton(onPressed: a.onPrimary, child: Text(a.primary)),
                         if (a.secondary case final secondary?) ...[
                           const SizedBox(height: 8),
-                          TextButton(onPressed: a.onSecondary, child: Text(caps(secondary))),
+                          TextButton(onPressed: a.onSecondary, child: Text(secondary)),
                         ],
                       ],
                     ),

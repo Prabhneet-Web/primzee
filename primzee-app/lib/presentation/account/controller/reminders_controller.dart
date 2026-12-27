@@ -31,7 +31,7 @@ class RemindersController extends ListController {
   }
 
   Future<void> save() async {
-    if (label.text.trim().isEmpty) return showToast(t('account.reminderNameMissing'));
+    if (label.text.trim().isEmpty) return showToast(t('account.reminderNameMissing'), error: true);
     final done = await act(
       () => ApiService.to.post(path, {
         'reminder_label': label.text.trim(),

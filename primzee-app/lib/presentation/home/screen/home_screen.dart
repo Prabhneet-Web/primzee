@@ -5,13 +5,13 @@ import 'package:get/get.dart';
 import 'package:primzee/presentation/home/controller/home_controller.dart';
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/shop_service.dart';
-import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/scaling_utility.dart';
 
 import 'package:primzee/widgets/announcement_strip.dart';
 import 'package:primzee/widgets/home_hero.dart';
+import 'package:primzee/widgets/hero_waiting.dart';
+import 'package:primzee/widgets/home_foot.dart';
 import 'package:primzee/widgets/shade_ticker.dart';
 import 'package:primzee/widgets/colour_families.dart';
 import 'package:primzee/widgets/category_tiles.dart';
@@ -36,23 +36,24 @@ class HomeScreen extends GetView<HomeController> {
   @override
   Widget build(BuildContext context) {
     final shop = ShopService.to, c = context.colors;
+    controller.bar = MediaQuery.paddingOf(context).top + kToolbarHeight;
     // Read inside each Obx below, so staff reordering sections in Admin shows as soon as the app catches up.
     List<String> sections() => List<String>.from(
       ConfigService.to.config['home_sections'] as List? ??
-          const ['hero', 'ticker', 'families', 'bestsellers', 'tryon', 'offer', 'recent'],
+          const ['hero', 'bestsellers', 'tryon', 'families', 'spotlights', 'offer', 'recent'],
     );
     return Scaffold(
-      // With the hero first, the page starts under a see-through top bar that turns to frosted glass once scrolled.
+      // With the hero first the bar is as black as the hero; once the page is past it, frosted glass over the page.
       extendBodyBehindAppBar: true,
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(kToolbarHeight),
         child: Obx(() {
           // Every value read first: with another section first the hero test stopped early and the bar read none,
           // which GetX refuses (the bar broke for every shopper).
-          final solid = controller.solid.value, loaded = shop.products.isNotEmpty;
-          final over = sections().firstOrNull == 'hero' && !solid && loaded;
+          final solid = controller.solid.value, failed = shop.failed.value && shop.products.isEmpty;
+          final over = sections().firstOrNull == 'hero' && !solid && !failed;
           return AppBar(
-            backgroundColor: Colors.transparent,
+            backgroundColor: over ? c.band : Colors.transparent,
             flexibleSpace: over
                 ? null
                 : Glass(
@@ -61,7 +62,7 @@ class HomeScreen extends GetView<HomeController> {
                   ),
             foregroundColor: over ? c.onBand : c.text,
             shape: const Border(),
-            // Light icons on the hero's photo and at night; dark ones on the white page by day.
+            // Light icons on the hero's black and at night; dark ones on the white page by day.
             systemOverlayStyle: over || !c.isDay ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
             leading: const SearchButton(),
             title: Logo(onBand: over),
@@ -70,22 +71,22 @@ class HomeScreen extends GetView<HomeController> {
         }),
       ),
       body: Obx(() {
-        if (shop.products.isEmpty) {
-          return shop.failed.value
-              ? LoadFailed(onRetry: shop.load)
+        final order = sections(), heroFirst = order.firstOrNull == 'hero', ready = controller.ready.value;
+        final top = EdgeInsets.only(top: controller.bar);
+        if (shop.products.isEmpty || !ready) {
+          return shop.failed.value && shop.products.isEmpty
+              ? LoadFailed(onRetry: shop.load, alone: true)
+              : heroFirst
+              ? SingleChildScrollView(padding: top, child: const HeroWaiting())
               : ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpace.screen,
-                    MediaQuery.paddingOf(context).top + kToolbarHeight + AppSpace.lg,
-                    AppSpace.screen,
-                    AppSpace.screen,
-                  ),
-                  children: [GridSkeleton(label: t('shop.loading'))],
+                  padding:
+                      top + const EdgeInsets.fromLTRB(AppSpace.screen, AppSpace.lg, AppSpace.screen, AppSpace.screen),
+                  children: const [GridSkeleton()],
                 );
         }
-        final order = sections(), strip = controller.strip;
+        final strip = controller.strip.value;
         final built = {
-          'hero': () => const HomeHero(),
+          'hero': () => HomeHero(key: controller.hero),
           'ticker': () => ShadeTicker(
             shades: shadesOf(shop.lenses.toList()),
             more: [for (final c in shop.categories) ?controller.others[c.slug]?.lead],
@@ -98,25 +99,37 @@ class HomeScreen extends GetView<HomeController> {
           'offer': () => const WhyPrimzee(),
           'recent': () => const RecentlyViewed(),
         };
+        // Pulled down or past its end, the page goes on in the colour it starts or ends with.
+        Widget past(Widget child, {required bool above}) => Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              top: above ? -_past : null,
+              bottom: above ? null : -_past,
+              left: 0,
+              right: 0,
+              height: _past,
+              child: ColoredBox(color: c.band),
+            ),
+            child,
+          ],
+        );
+        final children = [if (strip.isNotEmpty) AnnouncementStrip(strip), for (final key in order) ?built[key]?.call()];
         return RefreshIndicator(
           onRefresh: controller.refresh,
+          edgeOffset: controller.bar,
           child: ListView(
             controller: controller.scroll,
-            padding: order.firstOrNull == 'hero'
-                ? EdgeInsets.zero
-                : EdgeInsets.only(top: MediaQuery.paddingOf(context).top + kToolbarHeight),
+            padding: top,
             children: [
-              // The announcement strip sits at the top, or just under the full-screen hero photo.
-              if (order.firstOrNull != 'hero' && strip.isNotEmpty) AnnouncementStrip(strip),
-              for (final (i, key) in order.indexed) ...[
-                ?built[key]?.call(),
-                if (i == 0 && key == 'hero' && strip.isNotEmpty) AnnouncementStrip(strip),
-              ],
-              SizedBox(height: AppSpace.xxl.h + MediaQuery.paddingOf(context).bottom),
+              for (final (i, child) in children.indexed) i == 0 && heroFirst ? past(child, above: true) : child,
+              past(const HomeFoot(), above: false),
             ],
           ),
         );
       }),
     );
   }
+
+  static const _past = 600.0;
 }

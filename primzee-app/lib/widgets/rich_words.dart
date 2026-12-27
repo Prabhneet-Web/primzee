@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:primzee/utils/app_theme.dart';
 
 /// Words with the shop's `<em>` and `<b>` marks, as the website shows headings like "Most-loved <em>shades</em>":
-/// the emphasis is Playfair italic in plum (pale plum on a dark band). Staff edit the words in Admin › Site text.
+/// the emphasis is Playfair italic in plum (pale plum on a dark band; upright in Arabic, which has no italics). Staff edit the words in Admin › Site text.
 class RichWords extends StatelessWidget {
   const RichWords(this.text, {super.key, this.style, this.textAlign, this.dark = false});
 
@@ -15,7 +15,7 @@ class RichWords extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final em = TextStyle(
-      fontStyle: FontStyle.italic,
+      fontStyle: context.italic,
       fontWeight: FontWeight.w400,
       color: dark ? context.colors.bandAccent : context.colors.accent,
     );

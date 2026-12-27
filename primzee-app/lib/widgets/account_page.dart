@@ -5,8 +5,9 @@ import 'package:primzee/widgets/bottom_bar.dart';
 import 'package:primzee/widgets/empty_state.dart';
 import 'package:primzee/widgets/load_failed.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
+import 'package:primzee/widgets/skeleton_rows.dart';
 
-/// An account page: the eyebrow and title, then its rows (or loading, a retry, or an empty state with a way on),
+/// An account page: its title, then its rows (or loading, a retry, or an empty state with a way on),
 /// and an optional button pinned at the bottom ("Add address").
 class AccountPage extends StatelessWidget {
   const AccountPage({
@@ -14,45 +15,46 @@ class AccountPage extends StatelessWidget {
     required this.title,
     required this.list,
     required this.row,
-    this.eyebrow,
     this.intro,
+    this.emptyIcon,
     this.emptyTitle = '',
     this.emptyText,
+    this.emptyAction,
     this.action,
-    this.header,
-    this.rows,
+    this.thumb = false,
   });
 
   final String title;
-  final String? eyebrow, intro, emptyText;
+
+  /// A line under the title once there are rows (an empty page says it itself).
+  final String? intro;
+  final String? emptyText;
   final String emptyTitle;
   final ListController list;
   final Widget Function(Map<String, dynamic> item) row;
 
-  /// All the rows together, when they share one card (a history); [row] then builds each.
-  final Widget Function(List<Widget> rows)? rows;
-  final Widget? action, header;
+  final IconData? emptyIcon;
+
+  /// The way on from an empty page without an [action] of its own.
+  final Widget? emptyAction;
+  final Widget? action;
+
+  /// The rows have a picture: so has what shows while they load.
+  final bool thumb;
 
   @override
   Widget build(BuildContext context) => PageScaffold(
     title: title,
-    eyebrow: eyebrow,
-    intro: intro,
+    note: () => list.items.isEmpty ? '' : intro ?? '',
     onRefresh: list.load,
     bottom: action == null ? null : BottomBar(child: action!),
     body: () => [
-      ?header,
       if (list.loading.value && list.items.isEmpty)
-        const Padding(
-          padding: EdgeInsets.all(40),
-          child: Center(child: CircularProgressIndicator(strokeWidth: 1.5)),
-        )
+        SkeletonRows(thumb: thumb)
       else if (list.failed.value)
         LoadFailed(onRetry: list.load)
       else if (list.items.isEmpty)
-        EmptyState(title: emptyTitle, text: emptyText)
-      else if (rows != null)
-        rows!([for (final item in list.items) row(item)])
+        EmptyState(icon: emptyIcon, title: emptyTitle, text: emptyText, action: emptyAction)
       else
         for (final item in list.items) row(item),
     ],

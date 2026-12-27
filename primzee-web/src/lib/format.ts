@@ -24,6 +24,11 @@ export function money(amount: string | number | null | undefined, lang: Locale):
   return moneyFormats[lang].format(value).replace(/\.00(?=\D*$)/, "");
 }
 
+/** "−QAR 20", "+1,250": what is taken off or put in. In Arabic the sign and its number are kept left to right, or the
+ * sign lands behind the number. */
+export const signed = (sign: "+" | "−", figure: string, lang: Locale) =>
+  lang === "ar" ? figure.replace(/[\p{Nd},.٬٫]*\p{Nd}/u, (n) => `\u2066${sign}${n}\u2069`) : sign + figure;
+
 /**
  * "-2" -> "−2.00", "0" -> "0.00", "1.5" -> "+1.50" (dioptres, as printed on lens boxes). Wrapped in a
  * left-to-right isolate so Arabic text doesn't reorder it into "2.00−" (works inside <option> too).

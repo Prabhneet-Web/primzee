@@ -9,4 +9,7 @@ class Media {
   final String url, role, alt;
   final bool darkEyes; // shot on dark brown eyes: the gallery says so
   final String? variantCode;
+
+  /// Somebody wearing it, not the product alone.
+  bool get worn => role == 'model' || role == 'eye_closeup';
 }

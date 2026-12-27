@@ -2,35 +2,30 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/utils/phone.dart';
-import 'package:primzee/presentation/account/controller/account_controller.dart';
 import 'package:primzee/presentation/account/controller/profile_controller.dart';
 import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/words_service.dart';
-import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/formatters.dart';
-import 'package:primzee/widgets/card_header.dart';
 import 'package:primzee/widgets/labeled_field.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/section_card.dart';
 
-/// Profile and preferences (name, email, language, offers), the mobile number and its check, and Privacy
-/// (download my data, delete my account, with a confirmation), each on its own card.
+/// Profile and preferences: her details (name, email, language, offers), then the mobile number and its check.
 class ProfileScreen extends GetView<ProfileController> {
   const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors, words = WordsService.to;
+    final words = WordsService.to;
     return PageScaffold(
       title: t('account.profile'),
-      eyebrow: t('account.eyebrow'),
       body: () {
         final me = AuthService.to.me.value ?? const {};
         final verified = me['phone_verified'] == true;
         return [
           SectionCard(
+            title: t('account.details'),
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,77 +86,26 @@ class ProfileScreen extends GetView<ProfileController> {
                 value: controller.whatsappOffers.value,
                 onChanged: (on) => controller.whatsappOffers.value = on,
               ),
-              FilledButton(
-                onPressed: controller.busy.value ? null : controller.save,
-                child: Text(caps(t('account.save'))),
-              ),
+              FilledButton(onPressed: controller.busy.value ? null : controller.save, child: Text(t('account.save'))),
             ],
           ),
           SectionCard(
             title: t('account.phone'),
             children: [
-              CardHeader(
-                icon: AppIcons.phone,
-                title: ltrNumber('${me['phone_number'] ?? '—'}'),
-                tag: verified ? t('account.phoneVerified') : null,
+              Text(
+                [ltrNumber('${me['phone_number'] ?? '—'}'), if (verified) t('account.phoneVerified')].join(' · '),
+                style: context.text.bodyLarge,
               ),
               if (!verified)
                 OutlinedButton(
                   onPressed: () => Get.toNamed(AppRoutes.signIn, arguments: '${me['phone_number'] ?? ''}'),
-                  child: Text(caps(t('account.verifyPhone'))),
+                  child: Text(t('account.verifyPhone')),
                 ),
               // ponytail: Connect Google / Apple arrives with their client IDs (owner item), as sign-in does.
-            ],
-          ),
-          SectionCard(
-            title: t('account.privacy'),
-            children: [
-              Text(t('account.privacyText'), style: context.text.bodyMedium.copyWith(color: c.textSecondary)),
-              OutlinedButton.icon(
-                onPressed: controller.busy.value ? null : controller.download,
-                icon: const Icon(AppIcons.arrowDownLeft, size: 18),
-                label: Text(caps(t('account.download'))),
-              ),
-              TextButton.icon(
-                onPressed: controller.busy.value
-                    ? null
-                    : () async {
-                        final sure = await Get.dialog<bool>(
-                          AlertDialog(
-                            content: Text([t('account.deleteConfirm'), ?_lost()].join('\n\n')),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Get.back(result: false),
-                                child: Text(caps(t('account.cancelEdit'))),
-                              ),
-                              TextButton(
-                                onPressed: () => Get.back(result: true),
-                                style: TextButton.styleFrom(foregroundColor: c.error),
-                                child: Text(caps(t('account.delete'))),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (sure == true) await controller.delete();
-                      },
-                style: TextButton.styleFrom(foregroundColor: c.error),
-                icon: const Icon(AppIcons.trash, size: 18),
-                label: Text(caps(t('account.delete'))),
-              ),
             ],
           ),
         ];
       },
     );
   }
-}
-
-/// Gift card and promo credit can't be paid back: the delete confirmation says how much goes with the account (as
-/// the website). Refunds and top-ups can, so the API refuses while any is left: nothing to say then.
-String? _lost() {
-  final w = Get.find<AccountController>().wallet.value;
-  num n(Object? v) => num.tryParse('${v ?? 0}') ?? 0;
-  final source = w?['by_source'] as Map? ?? const {};
-  final left = n(source['refund']) + n(source['top_up']) > 0 ? 0 : n(w?['balance']);
-  return left > 0 ? t('account.deleteWallet', {'amount': money(left)}) : null;
 }

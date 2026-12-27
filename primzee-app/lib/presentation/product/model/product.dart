@@ -85,6 +85,10 @@ class Product {
     );
   }
 
+  /// The photos on its page, as the website's ItemView: the product first, then the eye and the face wearing it.
+  List<Media> stagePhotos(String variantCode) =>
+      _ranked(photos(variantCode), (m) => const ['packshot', 'eye_closeup', 'model', 'gallery'].indexOf(m.role));
+
   /// Sorted by rank, keeping the order within a rank (a plain sort may not).
   static List<Media> _ranked(List<Media> list, int Function(Media) rank) {
     final sorted = list.indexed.toList()..sort((a, b) => (rank(a.$2) - rank(b.$2)) * 1000 + a.$1 - b.$1);

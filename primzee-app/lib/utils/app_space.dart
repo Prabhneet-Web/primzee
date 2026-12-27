@@ -7,5 +7,5 @@ abstract final class AppSpace {
   static const xxl = 24.0;
 
   /// Horizontal page gutter.
-  static const screen = 20.0;
+  static const screen = 16.0;
 }

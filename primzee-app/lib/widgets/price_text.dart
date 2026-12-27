@@ -6,11 +6,17 @@ import 'package:primzee/utils/formatters.dart';
 
 /// A price, or the was-price struck through beside the sale price. Figures keep one width so prices never jump.
 class PriceText extends StatelessWidget {
-  const PriceText(this.amount, {super.key, this.was, this.style});
+  const PriceText(this.amount, {super.key, this.was, this.style, this.wasSize, this.short = false});
 
   final String amount;
   final String? was;
   final TextStyle? style;
+
+  /// The was-price's own size; a little smaller than the price otherwise.
+  final double? wasSize;
+
+  /// The old price as a number alone: the new one beside it says the currency (cards).
+  final bool short;
 
   @override
   Widget build(BuildContext context) {
@@ -27,13 +33,13 @@ class PriceText extends StatelessWidget {
           ),
           const TextSpan(text: '  '),
           TextSpan(
-            text: money(was),
+            text: short ? RegExp(r'\d[\d.,]*\d').stringMatch(money(was)) : money(was),
             semanticsLabel: '${t('common.was')} ${money(was)}',
             style: TextStyle(
               color: c.muted,
               decoration: TextDecoration.lineThrough,
               fontWeight: FontWeight.w500,
-              fontSize: (base.fontSize ?? 14) * .9,
+              fontSize: wasSize ?? (base.fontSize ?? 14) * .9,
             ),
           ),
         ],

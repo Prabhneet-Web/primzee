@@ -6,9 +6,7 @@ import 'package:primzee/presentation/sign_in/controller/sign_in_controller.dart'
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
-import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/utils/phone.dart';
 import 'package:primzee/widgets/labeled_field.dart';
 import 'package:primzee/widgets/notice_box.dart';
@@ -24,8 +22,8 @@ class SignInScreen extends GetView<SignInController> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors, ways = ConfigService.to.config['sign_in'] as Map? ?? const {};
+    final link = TextStyle(color: c.text, decoration: TextDecoration.underline, decorationColor: c.muted);
     return PageScaffold(
-      eyebrow: t('account.eyebrow'),
       title: controller.verifyOnly ? t('account.verifyPhone') : t('account.title'),
       body: () => [
         SectionCard(
@@ -45,6 +43,7 @@ class SignInScreen extends GetView<SignInController> {
               help: controller.sent.value ? null : t('checkout.phoneHelp'),
               child: TextField(
                 controller: controller.phone,
+                focusNode: controller.phoneFocus,
                 enabled: !controller.sent.value,
                 keyboardType: TextInputType.phone,
                 inputFormatters: const [LatinDigits()],
@@ -52,7 +51,7 @@ class SignInScreen extends GetView<SignInController> {
                 autofillHints: const [AutofillHints.telephoneNumber],
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => controller.send(),
-                decoration: const InputDecoration(hintText: '+974 5555 1234'),
+                decoration: const InputDecoration(hintText: '+974 5555 1234', hintTextDirection: TextDirection.ltr),
               ),
             ),
             if (controller.sent.value) ...[
@@ -62,6 +61,7 @@ class SignInScreen extends GetView<SignInController> {
                 error: controller.error.value.isEmpty ? null : controller.error.value,
                 child: TextField(
                   controller: controller.code,
+                  focusNode: controller.codeFocus,
                   autofocus: true,
                   keyboardType: TextInputType.number,
                   autofillHints: const [AutofillHints.oneTimeCode],
@@ -83,40 +83,43 @@ class SignInScreen extends GetView<SignInController> {
               ),
             FilledButton(
               onPressed: controller.busy.value ? null : (controller.sent.value ? controller.verify : controller.send),
-              child: Text(caps(controller.sent.value ? t('account.verify') : t('account.sendCode'))),
+              child: Text(
+                controller.sent.value ? t('account.verify') : t('account.sendCode'),
+                textAlign: TextAlign.center,
+              ),
             ),
             if (controller.sent.value)
               Center(
                 child: TextButton(
                   onPressed: controller.busy.value ? null : () => controller.sent.value = false,
-                  child: Text(caps(t('account.resend'))),
+                  child: Text(t('account.resend')),
                 ),
+              ),
+            // What signing up agrees to, each linked, as the website (round 4).
+            if (!controller.verifyOnly)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    for (final part in t(
+                      'account.signInAgree',
+                    ).split(RegExp(r'(?=\{(?:terms|privacy)\})|(?<=\{(?:terms|privacy)\})')))
+                      switch (part) {
+                        '{terms}' => TextSpan(text: t('account.termsLink'), style: link, recognizer: controller.terms),
+                        '{privacy}' => TextSpan(
+                          text: t('account.privacyLink'),
+                          style: link,
+                          recognizer: controller.privacy,
+                        ),
+                        _ => TextSpan(text: part),
+                      },
+                  ],
+                ),
+                style: context.text.bodyMedium.copyWith(color: c.muted),
               ),
           ],
         ),
         // ponytail: Google and Apple buttons arrive with their client IDs (owner item); `ways` says which are on.
         if (!controller.verifyOnly && ways.isEmpty) const SizedBox.shrink(),
-        // What signing up agrees to, each linked, as the website (round 4).
-        if (!controller.verifyOnly)
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final part in t(
-                'account.signInAgree',
-              ).split(RegExp(r'(?=\{(?:terms|privacy)\})|(?<=\{(?:terms|privacy)\})')))
-                switch (part) {
-                  '{terms}' => TextButton(
-                    onPressed: () => Get.toNamed(AppRoutes.page, arguments: 'terms'),
-                    child: Text(t('account.termsLink')),
-                  ),
-                  '{privacy}' => TextButton(
-                    onPressed: () => Get.toNamed(AppRoutes.page, arguments: 'privacy'),
-                    child: Text(t('account.privacyLink')),
-                  ),
-                  _ => Text(part, style: context.text.bodySmall.copyWith(color: c.textSecondary)),
-                },
-            ],
-          ),
       ],
     );
   }

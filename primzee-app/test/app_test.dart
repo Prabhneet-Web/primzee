@@ -81,9 +81,9 @@ void main() {
     await tester.tapAt(tester.getTopLeft(card) + const Offset(40, 120));
     await tester.pumpAndSettle();
     expect(find.text('Choose your power'), findsWidgets);
-    expect(find.text('ADD TO BAG'), findsNothing);
+    expect(find.text('Add to bag'), findsNothing);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'CHOOSE YOUR POWER')); // scrolls to the picker
+    await tester.tap(find.widgetWithText(FilledButton, 'Choose your power')); // scrolls to the picker
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
@@ -95,11 +95,11 @@ void main() {
     await tester.tap(find.text('0.00 (no power)').last);
     await tester.pumpAndSettle();
     expect(find.text('In stock'), findsOneWidget);
-    expect(find.text('ADD TO BAG'), findsOneWidget);
+    expect(find.text('Add to bag'), findsOneWidget);
 
     // An impatient double tap: the second lands before the first answers, and must not add the boxes again.
-    await tester.tap(find.text('ADD TO BAG'));
-    await tester.tap(find.text('ADD TO BAG'), warnIfMissed: false);
+    await tester.tap(find.text('Add to bag'));
+    await tester.tap(find.text('Add to bag'), warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('Diamond Silver Mist in Silver Gray added to your bag'), findsOneWidget);
@@ -124,7 +124,7 @@ void main() {
     await boot(tester, {...shop(), ...catalogue()}, seen);
     Get.toNamed(AppRoutes.checkout);
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('PLACE ORDER'));
+    await tester.tap(find.textContaining('Place order'));
     await tester.pumpAndSettle();
     expect(find.text('Please fill in mobile number.'), findsOneWidget);
     // Further down the form: the terms must be accepted too.
@@ -174,7 +174,7 @@ void main() {
     await boot(tester, {...shop(), ...catalogue()});
     await tester.tap(find.text('Account'));
     await tester.pumpAndSettle();
-    expect(find.text('SIGN IN'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
     // Under "Why sign in": the row that tracks an order without an account.
     await tester.scrollUntilVisible(
       find.text('No account?'),
@@ -377,7 +377,7 @@ void main() {
     MainNavigationController.to.tab.value = MainNavigationController.tryOn;
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    final button = find.widgetWithText(FilledButton, 'OPEN THE CAMERA');
+    final button = find.widgetWithText(FilledButton, 'Open the camera');
     expect(button, findsOneWidget);
     final bar = tester.getRect(find.byType(AppTabBar));
     // The bar's glass starts 20 below its top (the raised Try on disc is above it).
@@ -389,7 +389,6 @@ void main() {
   // 2026-11-30 (owner's phone): Sort stopped short of the right edge (a flexible share left a gap after it).
   testWidgets('the shop toolbar: Sort sits at the right edge, in line with the content', (tester) async {
     fakePlatform();
-    // Wide, so Sort's natural width is less than a share of the row would be (the test font's letters are wide).
     tester.view.physicalSize = const Size(600 * 3, 900 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -397,8 +396,9 @@ void main() {
     MainNavigationController.to.tab.value = MainNavigationController.shop;
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    final sort = find.ancestor(of: find.text('Featured'), matching: find.byType(TextButton)).first;
-    expect(tester.getRect(sort).right, closeTo(600 - 20, 1)); // the page's 20 side margin
+    // Its icon's own edge, 14 inside its 48 for a finger.
+    final sort = find.descendant(of: find.byTooltip('Sort by: Featured'), matching: find.byType(Icon));
+    expect(tester.getRect(sort).right, closeTo(600 - 16, 4)); // the page's 16 side margin
   });
 
   // 2026-11-30: removing a bag line by mistake can be undone, the same boxes put back (app and website alike).
@@ -433,7 +433,7 @@ void main() {
     }, seen);
     MainNavigationController.to.tab.value = MainNavigationController.bag;
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Remove'));
+    await tester.tap(find.text('Remove'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Diamond Silver Mist removed from your bag.'), findsOneWidget);
@@ -499,7 +499,7 @@ void main() {
       Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-2', fresh: false, unpaid: false));
       await tester.pumpAndSettle();
       expect(find.text("The payment didn't go through. Your order wasn't charged."), findsOneWidget);
-      await tester.tap(find.text('TRY PAYING AGAIN'));
+      await tester.tap(find.text('Try paying again'));
       await tester.pumpAndSettle();
       expect(
         seen.where((r) => r.url.path.endsWith('/payments')),
@@ -567,7 +567,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 200));
     }
-    expect(find.text('PAY NOW'), findsOneWidget);
+    expect(find.text('Pay now'), findsOneWidget);
     Get.back();
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 200)); // the page slides away, its order let go
@@ -578,14 +578,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200)); // the page slides in (its spinner never settles)
     }
     expect(find.text('Waiting for payment confirmation…'), findsOneWidget);
-    expect(find.text('PAY NOW'), findsNothing, reason: 'not while the payment may still be landing');
+    expect(find.text('Pay now'), findsNothing, reason: 'not while the payment may still be landing');
     for (var i = 0; i < 21; i++) {
       await tester.pump(const Duration(seconds: 3)); // the page looks again every 3 seconds, for about a minute
     }
-    expect(find.text('PAY NOW'), findsOneWidget);
+    expect(find.text('Pay now'), findsOneWidget);
     expect(find.textContaining("We haven't received your payment yet"), findsOneWidget);
-    await tester.ensureVisible(find.text('PAY NOW'));
-    await tester.tap(find.text('PAY NOW'));
+    await tester.ensureVisible(find.text('Pay now'));
+    await tester.tap(find.text('Pay now'));
     await tester.pump(const Duration(milliseconds: 300));
     final asked = seen.lastWhere((r) => r.url.path == '/api/v1/store/orders/PZ-3/payments');
     expect(jsonDecode(asked.body), {'payment_method': 'card', 'return_url': 'http://localhost:3000/en/order/PZ-3'});

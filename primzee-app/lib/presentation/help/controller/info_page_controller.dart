@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 
+import 'package:primzee/presentation/help/controller/help_controller.dart';
 import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/words_service.dart';
 
@@ -10,6 +11,15 @@ class InfoPageController extends GetxController {
   final String slug;
   final page = Rxn<Map<String, dynamic>>();
   final failed = false.obs;
+
+  /// Known before the page is here when it was opened from the list of pages.
+  String get title =>
+      page.value?['title'] as String? ??
+      (Get.isRegistered<HelpController>()
+              ? Get.find<HelpController>().items.where((p) => p['slug'] == slug).firstOrNull
+              : null)?['title']
+          as String? ??
+      '';
 
   @override
   void onInit() {

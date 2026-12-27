@@ -7,51 +7,52 @@ import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/account_page.dart';
+import 'package:primzee/widgets/card_actions.dart';
 import 'package:primzee/widgets/card_header.dart';
-import 'package:primzee/widgets/notice_box.dart';
 import 'package:primzee/widgets/section_card.dart';
 
-/// Lens reminders as white cards: which lenses, how often, the next day; "I've changed them", pause and remove.
+/// Lens reminders, each on its card: which lenses, how often, the next day; "I've changed them", pause and remove.
 class RemindersScreen extends GetView<RemindersController> {
   const RemindersScreen({super.key});
 
   @override
   Widget build(BuildContext context) => AccountPage(
     title: t('account.reminders'),
-    eyebrow: t('account.eyebrow'),
     list: controller,
+    emptyIcon: AppIcons.bell,
     emptyTitle: t('account.reminderEmpty'),
     emptyText: t('account.reminderEmptyText'),
-    action: FilledButton(onPressed: controller.add, child: Text(caps(t('account.reminderAdd')))),
+    action: FilledButton(onPressed: controller.add, child: Text(t('account.reminderAdd'))),
+    intro: t('account.reminderEmptyText'),
     row: (r) {
       final days = (r['interval_days'] as num?)?.toInt() ?? 0, active = r['is_active'] == true;
       return SectionCard(
+        endsInLink: true,
         children: [
-          CardHeader(
-            icon: AppIcons.bell,
-            title: '${r['reminder_label']}',
-            subtitle: days == 1 ? t('account.reminderDaily') : t('account.reminderEvery', {'n': days}),
-            tag: active ? null : t('account.reminderPausedLabel'),
-            quiet: true,
-          ),
-          if (active)
-            NoticeBox(t('account.reminderNext', {'date': day('${r['next_due_on']}')}), icon: AppIcons.calendar),
-          Wrap(
+          CardHeader('${r['reminder_label']}', tag: active ? null : t('account.reminderPausedLabel')),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
             children: [
-              if (active) ...[
-                TextButton(onPressed: () => controller.replaced(r), child: Text(caps(t('account.reminderReplaced')))),
-                TextButton(onPressed: () => controller.calendar(r), child: Text(caps(t('account.reminderCalendar')))),
-              ],
-              TextButton(
-                onPressed: () => controller.toggle(r),
-                child: Text(caps(active ? t('account.reorderPause') : t('account.reorderResume'))),
-              ),
-              TextButton(
-                onPressed: () => controller.remove(r),
-                style: TextButton.styleFrom(foregroundColor: context.colors.error),
-                child: Text(caps(t('account.removeAddress'))),
+              if (active)
+                Text(
+                  t('account.reminderNext', {'date': dayAs('${r['next_due_on']}', 'EEE d MMMM')}),
+                  style: context.text.labelLarge,
+                ),
+              Text(
+                days == 1 ? t('account.reminderDaily') : t('account.reminderEvery', {'n': days}),
+                style: context.text.bodyMedium.copyWith(color: context.colors.muted),
               ),
             ],
+          ),
+          if (active)
+            OutlinedButton(onPressed: () => controller.replaced(r), child: Text(t('account.reminderReplaced'))),
+          CardActions(
+            [
+              if (active) (t('account.reminderCalendar'), () => controller.calendar(r)),
+              (active ? t('account.reorderPause') : t('account.reorderResume'), () => controller.toggle(r)),
+            ],
+            last: (t('account.removeAddress'), () => controller.remove(r)),
           ),
         ],
       );

@@ -59,7 +59,7 @@ void main() {
     await binding.takeScreenshot('05b-filters');
     Get.back();
     await wait(tester, 1);
-    await tester.tap(find.text('Featured').first);
+    await tester.tap(find.byTooltip(RegExp('^Sort by')).first);
     await wait(tester);
     await binding.takeScreenshot('05d-sort');
     Get.back();

@@ -4,26 +4,28 @@ import 'package:get/get.dart';
 import 'package:primzee/presentation/account/controller/account_controller.dart';
 import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
 import 'package:primzee/services/cart_service.dart';
+import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_theme.dart';
+import 'package:primzee/utils/delivery.dart';
 import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/utils/scaling_utility.dart';
+import 'package:primzee/widgets/assure_line.dart';
 import 'package:primzee/widgets/load_failed.dart';
 import 'package:primzee/widgets/bottom_bar.dart';
 import 'package:primzee/widgets/cart_line_tile.dart';
 import 'package:primzee/widgets/empty_state.dart';
 import 'package:primzee/widgets/free_delivery_bar.dart';
-import 'package:primzee/widgets/grid_skeleton.dart';
 import 'package:primzee/widgets/notice_box.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
-import 'package:primzee/widgets/rich_words.dart';
-import 'package:primzee/widgets/section_card.dart';
+import 'package:primzee/widgets/skeleton_rows.dart';
 import 'package:primzee/widgets/summary_row.dart';
 import 'package:primzee/widgets/logo.dart';
 
-/// The Bag tab: how many pieces, free delivery progress, each line on its own card, the summary, and Secure
-/// checkout pinned at the bottom.
+/// The Bag tab: how many pieces, its lines with a hairline between, the summary with free delivery's progress and what
+/// to expect, and Secure checkout pinned at the bottom.
 class BagScreen extends StatelessWidget {
   const BagScreen({super.key});
 
@@ -33,7 +35,7 @@ class BagScreen extends StatelessWidget {
     return PageScaffold(
       barTitle: const Logo(),
       title: t('bag.heading'),
-      note: () {
+      count: () {
         final n = service.cart.value?.itemCount ?? 0;
         return n == 0 ? '' : (n == 1 ? t('bag.piece') : t('bag.pieces', {'n': n}));
       },
@@ -58,8 +60,10 @@ class BagScreen extends StatelessWidget {
                       Text(t('bag.estimated'), style: context.text.bodySmall.copyWith(color: c.muted)),
                       Text(
                         money(cart.total),
-                        style: context.text.headlineMedium.copyWith(
-                          height: 1.15,
+                        style: context.text.titleLarge.copyWith(
+                          fontSize: 19.sp,
+                          fontWeight: FontWeight.w700,
+                          height: 1.25,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -69,7 +73,8 @@ class BagScreen extends StatelessWidget {
               ),
               Expanded(
                 child: FilledButton(
-                  onPressed: service.busy.value
+                  // Not with something sold out in it (its line says so): the order would only be refused at the end.
+                  onPressed: service.busy.value || cart.lines.any((l) => l.available == 0)
                       ? null
                       : () async {
                           await service.settled(); // a + tapped just before still reaches the bag first
@@ -82,7 +87,7 @@ class BagScreen extends StatelessWidget {
                       const Icon(AppIcons.lock, size: 16),
                       // Shrinks rather than cut with the biggest text.
                       Flexible(
-                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(caps(t('bag.checkout')))),
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(t('bag.checkout'))),
                       ),
                     ],
                   ),
@@ -95,61 +100,73 @@ class BagScreen extends StatelessWidget {
       body: () {
         final cart = service.cart.value;
         if (cart == null) {
-          return [
-            service.failed.value ? LoadFailed(onRetry: service.load) : GridSkeleton(label: t('shop.loading'), count: 2),
-          ];
+          return [service.failed.value ? LoadFailed(onRetry: service.load) : const SkeletonRows()];
         }
         if (cart.lines.isEmpty) {
           return [
             EmptyState(
-              title: plain(t('bag.empty')),
+              icon: AppIcons.handbag,
+              title: t('bag.empty'),
               text: t('bag.emptyText'),
               action: OutlinedButton(
                 onPressed: () => MainNavigationController.to.tab.value = MainNavigationController.shop,
-                child: Text(caps(t('bag.explore'))),
+                child: Text(t('bag.explore')),
               ),
             ),
           ];
         }
+        // As the website's: free delivery is earned by what the goods cost after the code (points don't lose it).
+        final free = cart.freeShippingFrom, paid = (num.tryParse(cart.subtotal) ?? 0) - cart.couponDiscount;
+        final delivery = deliveryLine(cart.json['shipping_options'] as List? ?? const [], free);
+        final payments = paymentList([
+          for (final m in cart.paymentMethods)
+            if (m != 'cash_on_delivery' || cart.codAvailable) m,
+        ]);
+        final offer = '${(ConfigService.to.config['home_offer'] as Map?)?['code'] ?? ''}';
         return [
-          if (cart.freeShippingFrom case final from?) ...[
-            // Earned by what the goods cost after the code, as checkout counts it (points don't lose it).
-            FreeDeliveryBar(subtotal: '${(num.tryParse(cart.subtotal) ?? 0) - cart.couponDiscount}', freeFrom: from),
-            const SizedBox(height: 18),
-          ],
-          Column(spacing: 12, children: [for (final line in cart.lines) CartLineTile(line, key: ValueKey(line.key))]),
-          const SizedBox(height: 24),
-          SectionCard(
-            title: t('bag.summary'),
-            children: [
-              Column(
-                children: [
-                  SummaryRow(t('bag.subtotal'), money(cart.subtotal)),
-                  if ((num.tryParse(cart.discount) ?? 0) > 0)
-                    SummaryRow(t('checkout.discount'), '−${money(cart.discount)}', accent: true),
-                  SummaryRow(t('checkout.shipping'), t('bag.deliveryAtCheckout')),
-                  const Divider(height: 24),
-                  SummaryRow(t('bag.estimated'), money(cart.total), total: true),
-                ],
-              ),
-              Text(t('bag.note'), style: context.text.bodySmall.copyWith(color: c.muted)),
-            ],
+          Divider(color: c.line2),
+          for (final line in cart.lines) CartLineTile(line, key: ValueKey(line.key)),
+          const SizedBox(height: 32),
+          Semantics(
+            header: true,
+            child: Text(t('bag.summary'), style: context.text.titleLarge.copyWith(fontSize: 20.sp)),
           ),
+          const SizedBox(height: 8),
+          if (free != null) FreeDeliveryBar(subtotal: '$paid', freeFrom: free),
+          SummaryRow(t('bag.subtotal'), money(cart.subtotal)),
+          if ((num.tryParse(cart.discount) ?? 0) > 0)
+            SummaryRow(cart.coupon ?? t('checkout.discount'), signed('−', money(cart.discount))),
+          SummaryRow(t('checkout.shipping'), t('bag.deliveryAtCheckout'), quiet: true),
+          Divider(height: 28, color: c.line2),
+          SummaryRow(t('bag.estimated'), money(cart.total), total: true),
+          const SizedBox(height: 20),
           // Signed in with credit: checkout uses the wallet by itself, so say so before they get there.
           if (Get.find<AccountController>().wallet.value case final w?
               when (num.tryParse('${w['balance']}') ?? 0) > 0 && w['enabled'] != false) ...[
-            const SizedBox(height: 16),
             NoticeBox(
               [
                 (num.tryParse('${w['balance']}') ?? 0) < (num.tryParse('${w['min_use']}') ?? 0)
                     ? t('bag.walletBelowMin', {'amount': money(w['balance']), 'least': money(w['min_use'])})
                     : t('bag.walletApplied', {'amount': money(w['balance'])}),
                 if ((num.tryParse('${w['expiring_amount']}') ?? 0) > 0 && w['expiring_on'] != null)
-                  t('bag.walletExpiring', {'amount': money(w['expiring_amount']), 'date': day('${w['expiring_on']}')}),
+                  '<b>${t('bag.walletExpiring', {'amount': money(w['expiring_amount']), 'date': day('${w['expiring_on']}')})}</b>',
               ].join(' '),
               icon: AppIcons.wallet,
             ),
+            const SizedBox(height: 20),
           ],
+          Column(
+            spacing: 12,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The bar above has said it, and counts what is left after a code.
+              if (delivery != null && free == null) AssureLine(AppIcons.truck, delivery),
+              if (payments.isNotEmpty) AssureLine(AppIcons.shieldCheck, t('pdp.secure', {'methods': payments})),
+              // No code used yet: the one that is running (Admin › Home).
+              if ((cart.coupon ?? '').isEmpty && offer.isNotEmpty)
+                Text(t('home.codeUse', {'code': offer}), style: context.text.bodyMedium.copyWith(color: c.muted)),
+            ],
+          ),
         ];
       },
     );

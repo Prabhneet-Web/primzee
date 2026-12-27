@@ -18,8 +18,27 @@ String money(Object? amount) {
   return WordsService.to.isArabic ? '$number\u00a0ر.\u2060ق.' : 'QAR\u00a0$number';
 }
 
+/// "−QAR 20", "+1,250": what is taken off or put in. In Arabic the sign and its number are kept left to right
+/// ("−20 ر.ق."), or the sign lands behind the number.
+String signed(String sign, String figure) => WordsService.to.isArabic
+    ? figure.replaceFirstMapped(RegExp(r'^[\d,.]+'), (m) => '\u2066$sign${m[0]}\u2069')
+    : '$sign$figure';
+
+/// What stands between the words of a list.
+String get comma => WordsService.to.isArabic ? '، ' : ', ';
+
 /// 1250 → "1,250": points and counts grouped as the website writes them, Latin digits in both languages.
 String count(Object? n) => '${n ?? 0}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+
+/// "1.50" → "1.5", "2.00" → "2": a percentage or a multiplier, without its empty decimals.
+String decimal(Object? n) => (num.tryParse('${n ?? 0}') ?? 0).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+
+/// What the welcome offer gives: "10% off", "QAR 20 off" or "Free delivery".
+String offerWords(Map offer) => switch (offer['promotion_type']) {
+  'free_shipping' => t('home.offerFreeDelivery'),
+  'percentage' => t('home.offerBig', {'value': '${decimal(offer['discount_value'])}%'}),
+  _ => t('home.offerBig', {'value': money(offer['discount_value'])}),
+};
 
 /// "-2" → "−2.00", "0" → "0.00", "1.5" → "+1.50" (dioptres, as printed on lens boxes). Kept left to right inside
 /// Arabic text, so it never reads "2.00−".
@@ -36,9 +55,6 @@ String power(String value) {
 /// "#839298" → a colour; grey when the catalogue has none.
 Color hexColor(String hex) => Color(int.tryParse('FF${hex.replaceFirst('#', '')}', radix: 16) ?? 0xFF888888);
 
-/// Words in capitals for labels and buttons, as the website sets them. Arabic has no capitals and stays as it is.
-String caps(String words) => WordsService.to.isArabic ? words : words.toUpperCase();
-
 /// "2026-11-29" → "29 Nov 2026" (English) or "29 نوفمبر 2026" (Arabic): day first, Latin digits, as the website.
 /// A time from the API ("2026-11-30T01:30:00+03:00") is shown on the phone's clock, as the browser does: Dart reads
 /// it as UTC, which would show 29 Nov for an order placed at 1:30 in the morning in Doha.
@@ -53,10 +69,15 @@ String itemLabel(Map line) =>
     itemText('${line['item_label'] ?? ''}', '${(line['attributes'] as Map?)?['lens_power'] ?? ''}');
 
 /// "10 mm, 12 mm", as the website's listOf: each value kept whole and in its order inside Arabic, a number and its
-/// unit on one line.
+/// unit on one line, "No-makeup" too.
 String listOf(Iterable<String> values) => values
-    .map((v) => '\u2068${v.replaceAllMapped(RegExp(r'(\d) '), (m) => '${m[1]}\u00a0')}\u2069')
-    .join(WordsService.to.isArabic ? '، ' : ', ');
+    .map(
+      (v) => '\u2068${v.replaceAllMapped(RegExp(r'(\d) '), (m) => '${m[1]}\u00a0').replaceAll('-', '-\u2060')}\u2069',
+    )
+    .join(comma);
+
+/// Its last two words stay on one line: no single word left alone under a text.
+String lastTwo(String text) => text.replaceFirst(RegExp(r' (?=\S+$)'), '\u00a0');
 
 /// A delivery day as the website labels it, by its date in Doha (UTC+3 all year): Today, Tomorrow, else "Sat 19 Dec".
 String deliveryDay(String iso) {
@@ -71,6 +92,9 @@ String deliveryDay(String iso) {
 
 /// "30 Nov 2026, 13:05": a step in an order's history, with its time (the website's medium date, short time).
 String when(String? iso) => _format(iso, 'd MMM y${WordsService.to.isArabic ? '،' : ','} HH:mm');
+
+/// A date in a pattern of its own, as the website writes some: "Tue 29 Dec" (EEE d MMM), "12 Jan" (d MMM).
+String dayAs(String? iso, String pattern) => _format(iso, pattern);
 
 String _format(String? iso, String pattern) {
   final date = DateTime.tryParse(iso ?? '')?.toLocal();
@@ -88,4 +112,4 @@ String plateText(Map? a) => [
     ('unit_number', 'checkout.unit'),
   ])
     if ('${a?[key] ?? ''}'.isNotEmpty) '${t(word)} ${a![key]}',
-].join(', ');
+].join(comma);

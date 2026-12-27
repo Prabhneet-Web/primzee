@@ -3,20 +3,19 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:primzee/presentation/account/controller/track_controller.dart';
+import 'package:primzee/services/auth_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
-import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/widgets/labeled_field.dart';
 import 'package:primzee/widgets/menu_row.dart';
-import 'package:primzee/widgets/notice_box.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
 import 'package:primzee/widgets/section_card.dart';
 import 'package:primzee/utils/latin_digits.dart';
 import 'package:primzee/utils/whatsapp.dart';
 
 /// Track your order without an account: the order number and the mobile number used, on one card, then where to
-/// find the number.
+/// find the number, signing in and asking us.
 class TrackScreen extends GetView<TrackController> {
   const TrackScreen({super.key});
 
@@ -48,14 +47,24 @@ class TrackScreen extends GetView<TrackController> {
               textDirection: TextDirection.ltr,
               autofillHints: const [AutofillHints.telephoneNumber],
               onSubmitted: (_) => controller.find(),
-              decoration: const InputDecoration(hintText: '+974 5555 1234'),
+              decoration: const InputDecoration(hintText: '+974 5555 1234', hintTextDirection: TextDirection.ltr),
             ),
           ),
-          FilledButton(onPressed: controller.busy.value ? null : controller.find, child: Text(caps(t('track.submit')))),
+          FilledButton(onPressed: controller.busy.value ? null : controller.find, child: Text(t('track.submit'))),
         ],
       ),
-      NoticeBox('${t('track.whereTitle')} ${t('track.whereText')}', icon: AppIcons.question),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
+      MenuRow(icon: AppIcons.info, title: t('track.whereTitle'), subtitle: t('track.whereText')),
+      const SizedBox(height: 10),
+      if (!AuthService.to.signedIn) ...[
+        MenuRow(
+          icon: AppIcons.user,
+          title: t('track.accountTitle'),
+          subtitle: t('track.accountText'),
+          onTap: () => Get.toNamed(AppRoutes.signIn),
+        ),
+        const SizedBox(height: 10),
+      ],
       MenuRow(
         icon: AppIcons.chat,
         title: t('track.helpTitle'),

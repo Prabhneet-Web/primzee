@@ -15,40 +15,39 @@ import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/events.dart' as events;
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/app_motion.dart';
+import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/utils/rhythm.dart';
+import 'package:primzee/widgets/feedback.dart';
+import 'package:primzee/widgets/rich_words.dart';
 
-/// A shop page, as the website's /shop/…: every shade (the Shop tab) or one facet: a colour family, a wear,
-/// "bestsellers" or "offers", and once the shop sells more than Lenses another category ("glasses") and a choice in
-/// its first filter row ("glasses/round"); a view looks through every category then ("bestsellers/glasses": one).
-/// Filters, search and sort reload the results as they change.
+/// A shop page, as the website's /shop/…: every shade (the Shop tab while only Lenses sell) or one facet: a colour
+/// family, a wear, another category ("glasses") and a choice in its first filter row ("glasses/round"), or a view,
+/// which looks through everything the shop sells: "bestsellers", "offers", "search" ("bestsellers/glasses": one
+/// category of it). Filters, search and sort reload the results as they change.
 class ShopController extends GetxController {
   ShopController([this.facet, this.inPower]);
 
   static const tabTag = 'tab';
-  static const views = ['bestsellers', 'offers'];
+  static const views = ['bestsellers', 'offers', 'search'];
 
   final String? facet;
 
   /// Opened for one power ("shades in stock in −3.00", from a sold-out power on a product page).
   final String? inPower;
 
-  final family = RxnString();
-  final wear = RxnString();
-  final effect = RxnString();
-  final power = RxnString();
-  final dark = false.obs;
+  /// What's chosen in each filter, by attribute code.
+  final picks = <String, String>{}.obs;
   final maxPrice = RxnInt();
   final query = ''.obs;
   final sort = 'featured'.obs;
 
   /// A category this page shows besides Lenses (or the one a view looks through, Lenses too); null: Lenses, or
-  /// everything in a view or a search once the shop sells several.
+  /// everything in a view once the shop sells several.
   final category = RxnString();
 
-  /// The choices in another category's filters, by attribute code (Lenses keep theirs above).
-  final picks = <String, String>{}.obs;
-
-  /// Another category's filters from Admin (its first row and the Filters sheet), and its price range.
-  final filters = <Filter>[].obs;
+  /// Another category's filters from Admin, and the page's price range. (Lenses: ShopService has theirs.)
+  final _filters = <Filter>[].obs;
   int priceMin = 0, priceMax = 0;
 
   /// The page asks for a category the shop doesn't sell now: its message from the API (switched off in Admin), or
@@ -56,21 +55,24 @@ class ShopController extends GetxController {
   final missing = RxnString();
 
   final results = <Product>[].obs;
-
-  /// With a colour family chosen, each card starts on a shade of it, as the website's: a collection on the Blue page
-  /// can have violet shades too, and showed its first one.
-  Map<String, String> get shades => {
-    if (family.value != null)
-      for (final p in results)
-        if (p.variants.where((v) => v.attr('color_family')?.value == family.value).firstOrNull case final v?)
-          p.slug: v.code,
-  };
   final count = 0.obs;
   final loading = true.obs;
   final failed = false.obs;
+
+  /// "Show more" is on its way.
+  final adding = false.obs;
   final banner = Rxn<ShopBanner>();
   final search = TextEditingController();
   int _asked = 0;
+  var _soon = false;
+
+  /// The page's own scroll. [folded]: the band has gone up out of sight, at [fold].
+  final page = ScrollController();
+  final folded = false.obs;
+  double fold = double.infinity;
+
+  /// She has seen the Shop tab: its gazes stay open.
+  bool looked = false;
 
   /// A lead choice from the address ("glasses/round"), applied once the category's filters arrive; it stays on
   /// Clear, as a colour family from the address does.
@@ -78,46 +80,84 @@ class ShopController extends GetxController {
   String? _filtersOf = '-'; // the shelf whose filters are in place
   Worker? _recheck;
 
-  /// "bestsellers" or "offers" when this page is one of the menu's views.
+  /// "bestsellers", "offers" or "search" when this page is one of the views.
   String? get view => views.contains(facet?.split('/').first) ? facet!.split('/').first : null;
+  bool get searching => view == 'search';
 
-  /// A search on a page that isn't a view: once the shop sells several, it looks through everything (the website's
-  /// search page) until a category is picked.
-  bool get searching => view == null && query.value.trim().isNotEmpty;
-
-  /// Where the results come from: this page's category, else Lenses; null (everything) for a view or a search once
-  /// the shop sells several.
-  String? get shelf => category.value ?? ((view != null || searching) && ShopService.to.several ? null : lenses);
+  /// Where the results come from: this page's category, else Lenses; null (everything) for a view once the shop sells
+  /// several.
+  String? get shelf => category.value ?? (view != null && ShopService.to.several ? null : lenses);
   static const lenses = ShopService.category;
+  static const _family = 'color_family', _wear = 'replacement_schedule';
   bool get isLenses => shelf == lenses;
 
-  /// The categories as pills, once there are several: a view or a search starts with "All" (null).
-  List<ShopCategory?> get pills {
+  /// The tabs of a view, once there are several categories: "All" (null) and each of them; of the offers, only those
+  /// that have one.
+  List<ShopCategory?> get tabs {
     final shop = ShopService.to;
-    if (!shop.several) return const [];
-    return [if (view != null || searching) null, ...shop.categories];
+    if (view == null || !shop.several) return const [];
+    final some = shop.categories.where(
+      (c) =>
+          view != 'offers' ||
+          c.slug == category.value ||
+          shop.products.any((p) => p.kind == c.kind && p.compareAtFrom != null),
+    );
+    return some.length > 1 ? [null, ...some] : const [];
   }
 
-  bool isPill(ShopCategory? c) =>
-      category.value == c?.slug || (c?.slug == lenses && category.value == null && shelf == lenses);
+  List<Filter> get filters => isLenses ? ShopService.to.filters : _filters;
 
-  /// The first filter row of another category (frame shape, lash style).
-  Filter? get lead => isLenses ? null : filters.where((f) => f.place == 'lead').firstOrNull;
+  /// The filter most shoppers use (colour family, frame shape, lash style): the band shows it as round pictures. Under
+  /// a view's categories there's no second row of pictures: it's in the Filters sheet there.
+  Filter? get lead {
+    if (view != null && ShopService.to.several) return null;
+    return filters.where((f) => f.place == 'lead').firstOrNull ??
+        (isLenses ? filters.where((f) => f.code == _family).firstOrNull : null);
+  }
 
-  /// How many of the sheet's filters are on, for "Filters (n)".
-  int get filtersOn => isLenses
-      ? [wear.value, effect.value, power.value, maxPrice.value].nonNulls.length + (dark.value ? 1 : 0)
-      : picks.keys.where((code) => code != lead?.code).length + (maxPrice.value == null ? 0 : 1);
+  /// The choice in [lead].
+  FilterOption? get look => lead?.options.where((o) => o.value == picks[lead!.code]).firstOrNull;
+
+  /// What's applied besides the band's pictures, each with what takes it off.
+  List<({String label, VoidCallback remove})> get applied => [
+    for (final f in filters)
+      if (f.code != lead?.code)
+        if (picks[f.code] case final value?) (label: f.labelOf(value), remove: () => picks.remove(f.code)),
+    if (maxPrice.value case final max?)
+      (label: t('shop.upTo', {'price': money(max)}), remove: () => maxPrice.value = null),
+  ];
+
+  /// With a colour family chosen, each card starts on a shade of it, as the website's: a collection on the Blue page
+  /// can have violet shades too, and showed its first one.
+  Map<String, String> get shades => {
+    if (picks.isNotEmpty)
+      for (final p in results)
+        if (p.variants.where((v) => v.attributes.every((a) => (picks[a.code] ?? a.value) == a.value)).firstOrNull
+            case final v?)
+          p.slug: v.code,
+  };
+
+  /// The switch's two words, for a list of one kind of product that somebody wears: a mix has no one word for its
+  /// second photos.
+  List<String> get faces =>
+      shelf == null || !results.any((p) => p.media.any((m) => m.role == 'model' || m.role == 'eye_closeup'))
+      ? const []
+      : isLenses
+      ? [t('shop.showFace'), t('shop.showEye')]
+      : [t('shop.showProduct'), t('shop.showOn')];
+  bool get turned => faces.isNotEmpty && ShopService.to.turned.contains(shelf);
+  void turn(bool on) => on ? ShopService.to.turned.add(shelf!) : ShopService.to.turned.remove(shelf);
 
   @override
   void onInit() {
     super.onInit();
     _open(facet?.split('/') ?? const []);
     if (view == 'bestsellers') sort.value = 'bestselling';
-    power.value = inPower;
-    everAll([family, wear, effect, power, dark, maxPrice, sort, category, picks], (_) => load());
+    if (inPower case final power?) picks['lens_power'] = power;
+    everAll([picks, maxPrice, sort, category], (_) => _reload());
     debounce(query, (_) => load(), time: const Duration(milliseconds: 400));
     ever(WordsService.to.locale, (_) => _refresh(names: true));
+    page.addListener(() => folded.value = page.offset >= fold);
     _refresh();
   }
 
@@ -138,20 +178,21 @@ class ShopController extends GetxController {
       return;
     }
     final known = shop.filters.isNotEmpty;
-    if (shop.options('replacement_schedule').any((o) => o.value == choice)) {
-      wear.value = choice;
-    } else if (shop.options('color_family').any((o) => o.value == choice)) {
-      family.value = choice;
+    if (shop.options(_wear).any((o) => o.value == choice)) {
+      picks[_wear] = choice;
+    } else if (shop.options(_family).any((o) => o.value == choice)) {
+      picks[_family] = choice;
     } else if (!known) {
-      family.value = choice; // before the lens filters arrive, as it always was; checked again once they do
+      picks[_family] = choice; // before the lens filters arrive, as it always was; checked again once they do
       _recheck = once(shop.filters, (_) {
-        if (family.value != choice || shop.options('color_family').any((o) => o.value == choice)) return;
-        family.value = null; // a category ("glasses") or nothing the shop sells
+        if (picks[_family] != choice || shop.options(_family).any((o) => o.value == choice)) return;
+        picks.remove(_family); // a category ("glasses") or nothing the shop sells
         _open(parts);
       });
     } else {
-      unawaited(_notSold(choice, then: ''));
+      return unawaited(_notSold(choice, then: ''));
     }
+    _fixed = picks.keys.firstOrNull;
   }
 
   /// Not a colour, wear or category the shop has now: switched off (the API says so, and the visit counts as
@@ -163,7 +204,7 @@ class ShopController extends GetxController {
       await CategoryFilters.fetch(slug);
       if (then == null) return;
       missing.value = null;
-      unawaited(ShopService.to.load()); // its name and pill
+      unawaited(ShopService.to.load()); // its name and tab
       _option = then.isEmpty ? null : then;
       if (slug == lenses && view == null) return unawaited(load());
       category.value = slug; // loads the results, and its filters with the choice
@@ -184,6 +225,7 @@ class ShopController extends GetxController {
   void onClose() {
     _recheck?.dispose();
     search.dispose();
+    page.dispose();
     super.onClose();
   }
 
@@ -196,11 +238,10 @@ class ShopController extends GetxController {
 
   /// This shelf's filters and price range: Lenses keep the shop's own; another category its Admin filters; a view
   /// over everything only the price, across every category.
-  Future<void> _filters() async {
+  Future<void> _loadFilters() async {
     final shop = ShopService.to, slug = shelf;
     _filtersOf = slug;
     if (slug == lenses) {
-      filters.clear();
       priceMin = shop.priceMin;
       priceMax = shop.priceMax;
       return;
@@ -222,7 +263,7 @@ class ShopController extends GetxController {
           unawaited(_notSold(option));
         }
       }
-      filters.value = own;
+      _filters.value = own;
     } on ApiError catch (e) {
       _filtersOf = '-'; // tried again on the next load
       if (slug != null && e.code == 'category_off') missing.value = e.message;
@@ -238,124 +279,143 @@ class ShopController extends GetxController {
     if (results.isEmpty && query.value.trim().isNotEmpty) events.count('search_empty');
   }
 
-  Future<void> load() async {
+  /// Several choices made at once (another category) ask once.
+  void _reload() {
+    if (_soon) return;
+    _soon = true;
+    scheduleMicrotask(() {
+      _soon = false;
+      load();
+    });
+  }
+
+  /// What the list, or the count on the Filters sheet, asks the shop for.
+  Map<String, String> asks(Map<String, String> picks, int? max) => {
+    'category': ?shelf,
+    if (query.value.trim().isNotEmpty) 'q': query.value.trim(),
+    if (max != null) 'price_max': '$max',
+    if (view == 'offers') 'on_sale': 'true',
+    for (final MapEntry(:key, :value) in picks.entries) 'attributes[$key]': value,
+  };
+
+  Future<void> load() => _load(1);
+
+  /// The last page that came, and how many products on them were left out for having no shade on sale.
+  int _part = 1, _hidden = 0;
+
+  /// The next page, under what's there.
+  Future<void> more() async {
+    if (adding.value || loading.value) return;
+    adding.value = true;
+    await _load(_part + 1);
+    adding.value = false;
+  }
+
+  Future<void> _load(int part) async {
     if (missing.value != null) return;
     final asked = ++_asked; // a newer search or filter wins over a slower older answer
-    if (shelf != _filtersOf) unawaited(_filters());
-    loading.value = true;
+    if (shelf != _filtersOf) unawaited(_loadFilters());
+    if (part == 1) loading.value = true;
     failed.value = false;
     try {
-      final lens = isLenses;
       final data = await ApiService.to.get(
         '/api/v1/store/products',
         query: {
-          'category': ?shelf,
+          ...asks(picks, maxPrice.value),
           'sort': sort.value,
-          'page_size': '48', // ponytail: one page until the catalogue passes 48, as the website
-          if (query.value.trim().isNotEmpty) 'q': query.value.trim(),
-          if (maxPrice.value != null) 'price_max': '${maxPrice.value}',
-          if (view == 'offers') 'on_sale': 'true',
-          if (lens && family.value != null) 'attributes[color_family]': family.value!,
-          if (lens && wear.value != null) 'attributes[replacement_schedule]': wear.value!,
-          if (lens && effect.value != null) 'attributes[effect_intensity]': effect.value!,
-          if (lens && dark.value) 'attributes[suits_dark_eyes]': 'true',
-          if (lens && power.value != null) 'attributes[lens_power]': power.value!,
-          if (!lens)
-            for (final MapEntry(:key, :value) in picks.entries) 'attributes[$key]': value,
+          'page_size': '$shopPage',
+          if (part > 1) 'page': '$part',
         },
       );
       if (asked != _asked) return;
       final rows = (data as Map)['results'] as List;
-      results.value = [for (final p in rows) ?Product.sellable(p as Map<String, dynamic>)];
-      // Less any left out for having no shade on sale, so "N styles" matches what shows.
-      count.value = ((data['count'] as num?)?.toInt() ?? rows.length) - (rows.length - results.length);
+      final found = [for (final p in rows) ?Product.sellable(p as Map<String, dynamic>)];
+      _part = part;
+      _hidden = (part == 1 ? 0 : _hidden) + rows.length - found.length;
+      // Less those, so "N styles" matches what shows.
+      count.value = ((data['count'] as num?)?.toInt() ?? rows.length) - _hidden;
+      results.value = part == 1 ? found : [...results, ...found];
+      // From halfway down, a new list is read from its start: the toolbar stays where it is, its first products
+      // under it.
+      if (part == 1 && page.hasClients && page.offset > fold) page.jumpTo(fold);
     } catch (_) {
-      if (asked == _asked) failed.value = true;
+      if (asked != _asked) return;
+      // What's already on her screen stays; Show more is there to try again.
+      part == 1 ? failed.value = true : showToast(plain(t('error.title')), error: true);
     }
     if (asked == _asked) loading.value = false;
   }
 
-  /// Another category (a pill): sort carries over, and a search in a view or a search page; filters don't, as the
-  /// website's links.
+  /// Another category (a tab): sort carries over, and a view's search; filters don't, as the website's links.
   void pickCategory(String? slug) {
-    _resetFilters();
-    if (view == null && !searching) {
-      search.clear();
-      query.value = '';
-    }
-    _fixed = null;
-    // Lenses outside a view or a search is the page's own shelf (null); inside one, a pick like any other.
-    category.value = slug == lenses && view == null && !searching ? null : slug;
-  }
-
-  void _resetFilters() {
     picks.clear();
-    family.value = null;
-    wear.value = null;
-    effect.value = null;
-    power.value = null;
-    dark.value = false;
     maxPrice.value = null;
+    _fixed = null;
+    // Lenses outside a view is the page's own shelf (null); inside one, a pick like any other.
+    category.value = slug == lenses && view == null ? null : slug;
   }
 
-  /// A choice in another category's filters, or none (tapping the chosen one again clears it).
-  void pick(String code, String? value) =>
-      value == null || picks[code] == value ? picks.remove(code) : picks[code] = value;
+  /// A choice in the band's pictures, or none.
+  void pickLook(String? value) => value == null ? picks.remove(lead!.code) : picks[lead!.code] = value;
 
-  /// Every filter, search and sort back to how the page opened.
+  /// The Filters sheet's choices, all at once.
+  void apply(Map<String, String> chosen, int? max) {
+    picks.assignAll(chosen);
+    maxPrice.value = max;
+  }
+
+  /// Every filter back to how the page opened.
   void clear() {
-    search.clear();
-    query.value = '';
-    effect.value = null;
-    power.value = null;
-    dark.value = false;
-    maxPrice.value = null;
     picks.removeWhere((code, _) => code != _fixed);
-    if (facet == null || view != null) {
-      family.value = null;
-      wear.value = null;
-    }
-    sort.value = view == 'bestsellers' ? 'bestselling' : 'featured';
+    maxPrice.value = null;
   }
 
-  /// The choice in another category's first row, for the title and words.
-  FilterOption? get _picked => lead?.options.where((o) => o.value == picks[lead!.code]).firstOrNull;
+  /// The top of the page, where the pictures are.
+  void toTop() {
+    if (!page.hasClients) return;
+    final time = AppMotion.of(page.position.context.storageContext);
+    time == Duration.zero ? page.jumpTo(0) : page.animateTo(0, duration: time, curve: AppMotion.open);
+  }
+
+  /// Somebody wearing what the page shows, for its band: the choice in the pictures, the category as Admin has it, or
+  /// the first of a view's own list.
+  ({String url, String kind})? get worn {
+    final shop = ShopService.to, own = shop.categoryOf(shelf ?? '');
+    if (missing.value != null || searching) return null;
+    if (look case final look?) return wornIn(look);
+    final url = view != null && (category.value == null || own == null)
+        // Among its first ones, as the website: who she sees is who the list starts with.
+        ? shop.worn(shop.products.where((p) => view == 'bestsellers' || p.compareAtFrom != null).take(8))
+        : own?.image;
+    return url == null || url.isEmpty ? null : (url: url, kind: own?.kind ?? 'lenses');
+  }
+
+  /// The one for a choice in the pictures; its own picture where nobody wears it yet.
+  ({String url, String kind})? wornIn(FilterOption look) {
+    final shop = ShopService.to, kind = shop.categoryOf(shelf ?? '')?.kind ?? 'lenses';
+    final url = shop.worn(shop.products.where((p) => p.kind == kind), lead!.code, look.value) ?? look.image;
+    return url.isEmpty ? null : (url: url, kind: kind);
+  }
 
   /// The page's heading, as the website's shelfTitle: the view, the category (and its first-row choice), else the
   /// colour family or the wear; the Lenses category's name once there are several.
   String get title {
     final shop = ShopService.to;
-    String? label(String code, String? value) => shop.options(code).where((o) => o.value == value).firstOrNull?.label;
+    String? label(String code) => shop.options(code).where((o) => o.value == picks[code]).firstOrNull?.label;
     if (missing.value case final message?) return t(message.isEmpty ? 'notFound.eyebrow' : 'notSold.eyebrow');
-    if (view == 'offers') return t('shop.offersTitle');
-    if (view == 'bestsellers') return t('shop.bestTitle');
+    if (view case final view?) {
+      return t(switch (view) {
+        'offers' => 'shop.offersTitle',
+        'bestsellers' => 'shop.bestTitle',
+        _ => 'shop.searchTitle',
+      });
+    }
     final own = shop.categoryOf(shelf ?? '');
     if (!isLenses && own != null) {
-      final option = _picked;
-      return option == null ? own.name : t('shop.categoryOption', {'category': own.name, 'option': option.label});
+      return look == null ? own.name : t('shop.categoryOption', {'category': own.name, 'option': look!.label});
     }
-    if (searching && shelf == null) return t('shop.searchTitle');
-    final familyName = label('color_family', family.value);
-    if (familyName != null) return t('shop.familyShades', {'family': familyName});
-    final wearName = label('replacement_schedule', wear.value);
-    if (wearName != null) return t('shop.wearColours', {'wear': wearName});
+    if (label(_family) case final family?) return t('shop.familyShades', {'family': family});
+    if (label(_wear) case final wear?) return t('shop.wearColours', {'wear': wear});
     return shop.several && own != null ? own.name : t('shop.allShades');
-  }
-
-  /// The words under the heading: the view's, else the description staff wrote for the choice (colour, wear, frame
-  /// shape) or, once there are several, the category.
-  String get lede {
-    final shop = ShopService.to, any = !isLenses;
-    if (missing.value != null) return '';
-    if (view == 'offers') return t(any ? 'shop.offersLedeAny' : 'shop.offersLede');
-    if (view == 'bestsellers') return t(any ? 'shop.bestLedeAny' : 'shop.bestLede');
-    String? about(String code, String? value) =>
-        shop.options(code).where((o) => o.value == value).firstOrNull?.description;
-    final own = shop.categoryOf(shelf ?? '')?.description;
-    if (any) return _picked?.description ?? own ?? '';
-    return about('color_family', family.value) ??
-        about('replacement_schedule', wear.value) ??
-        (shop.several ? own : null) ??
-        '';
   }
 }

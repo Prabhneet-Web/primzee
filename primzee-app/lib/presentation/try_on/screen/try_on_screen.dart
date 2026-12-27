@@ -4,7 +4,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:primzee/presentation/try_on/controller/try_on_controller.dart';
 import 'package:primzee/services/words_service.dart';
-import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
@@ -59,7 +58,7 @@ class TryOnScreen extends GetView<TryOnController> {
                               foregroundColor: c.onBand,
                               side: BorderSide(color: c.bandLine),
                             ),
-                            child: Text(caps(t('error.retry'))),
+                            child: Text(t('error.retry')),
                           ),
                         ],
                       ),

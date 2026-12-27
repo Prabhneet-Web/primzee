@@ -55,7 +55,7 @@ void main() {
     expect(find.text('QAR 15'), findsOneWidget, reason: 'delivery without the fee');
     expect(find.text('Cash on delivery fee'), findsOneWidget);
     expect(find.text('QAR 10'), findsOneWidget);
-    expect(find.text('Arrives by 9 Dec 2026'), findsOneWidget);
+    expect(find.text('Arrives by Wed 9 Dec'), findsOneWidget);
   });
 
   testWidgets('R3-PM-11: an approved return shows the day its boxes are collected', (tester) async {
@@ -67,7 +67,7 @@ void main() {
     });
     Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false, unpaid: false));
     await tester.pumpAndSettle();
-    expect(find.text("We'll collect your return on 10 Dec 2026."), findsOneWidget);
+    expect(find.text("We'll collect your return on Thu 10 Dec."), findsOneWidget);
     expect(find.textContaining('Arrives by'), findsNothing, reason: 'delivered: no promise left to keep');
   });
 
@@ -85,7 +85,7 @@ void main() {
     });
     Get.toNamed(AppRoutes.order, arguments: (number: 'PZ-9', fresh: false, unpaid: false));
     await tester.pumpAndSettle();
-    expect(find.text('PAY ON DELIVERY INSTEAD'), findsOneWidget);
+    expect(find.text('Pay on delivery instead'), findsOneWidget);
   });
 
   testWidgets('R3-PM-19: a banner can link to any page the app has, as the website reads it', (tester) async {
@@ -137,13 +137,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Add money'), findsOneWidget);
     expect(find.text('QAR\u00a0200'), findsOneWidget);
-    expect(find.text('ADD QAR\u00a0100 BY CARD'), findsOneWidget, reason: 'the first amount is chosen');
+    expect(find.text('Add QAR\u00a0100 by card'), findsOneWidget, reason: 'the first amount is chosen');
     // Mid-screen, clear of the top bar that floats over the page.
     scrollToMiddle(tester.element(find.text('QAR\u00a0500')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('QAR\u00a0500'));
     await tester.pump();
-    expect(find.text('ADD QAR\u00a0500 BY CARD'), findsOneWidget);
+    expect(find.text('Add QAR\u00a0500 by card'), findsOneWidget);
 
     Get.back();
     await tester.pumpAndSettle();
@@ -172,7 +172,7 @@ void main() {
     expect(find.bySemanticsLabel('Payment successful'), findsOneWidget);
     expect(find.text('QAR 200 is ready to spend at checkout.'), findsOneWidget);
     expect(find.text('New balance'), findsOneWidget);
-    await tester.tap(find.text('BACK TO WALLET'));
+    await tester.tap(find.text('Back to wallet'));
     expect(backed, isTrue);
   });
 

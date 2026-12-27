@@ -68,6 +68,8 @@ keyPassword=…
 ## 6 · Before each release (Claude)
 
 - [ ] `make check` is green (format, analyze, tests).
+- [ ] Every photo's WebP sizes are ready on the live website (`/_next/image`, quality 65). The app asks for WebP; the
+  website's own pages use AVIF, so the first shopper would otherwise wait for each one to be made.
 - [ ] Run on a real iPhone and a real Android phone against the staging API:
   - [ ] Try-on: the camera opens, and "Add to cart" lands on a lens's power picker, and puts a frame in one size in the bag.
   - [ ] A card order through the gateway page.

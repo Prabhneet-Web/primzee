@@ -12,7 +12,7 @@ import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { client, messageOf } from "@/lib/client";
-import { money, t } from "@/lib/format";
+import { money, signed, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 type Summary = components["schemas"]["Wallet"];
@@ -274,8 +274,7 @@ export function Wallet({ lang, d }: { lang: Locale; d: Strings }) {
                   </small>
                 </span>
                 <span className={`price${Number(r.amount) < 0 ? " is-minus" : ""}`}>
-                  {Number(r.amount) > 0 ? "+" : "−"}
-                  {money(Math.abs(Number(r.amount)), lang)}
+                  {signed(Number(r.amount) > 0 ? "+" : "−", money(Math.abs(Number(r.amount)), lang), lang)}
                 </span>
               </li>
             ))}

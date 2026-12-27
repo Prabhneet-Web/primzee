@@ -60,9 +60,9 @@ class ContactController extends GetxController {
       Get.back();
     } on ApiError catch (e) {
       errors.assignAll(e.fields);
-      if (e.fields.isEmpty) showToast(e.message.isEmpty ? t('bag.failed') : e.message);
+      if (e.fields.isEmpty) showToast(e.message.isEmpty ? t('bag.failed') : e.message, error: true);
     } catch (_) {
-      showToast(t('bag.failed'));
+      showToast(t('bag.failed'), error: true);
     } finally {
       busy.value = false;
     }

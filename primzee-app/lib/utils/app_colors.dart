@@ -30,8 +30,11 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Glass panels inside a page (cards, rows, fields, chips): the glow behind shows through.
   Color get surface => isDay ? const Color(0x0B0E0E0F) : const Color(0x0FFFFFFF); // the website's #F4F3F3 / 6%
 
+  /// What is typed in or chosen from (fields, choices, chips): white by day, as on the website; glass at night.
+  Color get field => isDay ? background : surface;
+
   /// Floating glass (bars, sheets, buttons on photos): words stay readable on any photo.
-  Color get glass => isDay ? const Color(0xD9FFFFFF) : const Color(0xB80B0B0C); // 85% white / 72% black
+  Color get glass => isDay ? const Color(0xD9FFFFFF) : const Color(0xD60B0B0C); // 85% white / 84% black
   Color get glassEdge => isDay ? const Color(0x1A0E0E0F) : const Color(0x24FFFFFF); // 10% / 14%
 
   Color get text => isDay ? const Color(0xFF0E0E0F) : const Color(0xFFFFFFFF);
@@ -41,8 +44,20 @@ class AppColors extends ThemeExtension<AppColors> {
   Color get line2 => isDay ? const Color(0x330E0E0F) : const Color(0x38FFFFFF); // 20% / 22%, control borders
   Color get hover => isDay ? const Color(0x0F0E0E0F) : const Color(0x14FFFFFF); // 6% / 8%, pressed states
 
+  /// The light plate a frame or a lash strip stands on (PlatePhoto), from its middle out: the website's by day, dimmed at
+  /// night so it doesn't glare.
+  List<Color> get plate => isDay
+      ? const [Color(0xFFFFFFFF), Color(0xFFF4F2F4), Color(0xFFEEEBEF)]
+      : const [Color(0xFFE6E1E5), Color(0xFFDAD4D9), Color(0xFFCCC5CB)];
+
+  /// The pale plum a large frame lies on in Home (Spread): the website's by day, dimmed at night.
+  Color get spread => isDay ? const Color(0xFFEDE3EA) : const Color(0xFFDDD3DA);
+
   /// The brand plum, for fills: the Try on disc, the order and gift card marks.
   Color get plum => const Color(0xFF5A2D4E);
+
+  /// Plum glowing from a corner: the Try on disc, the Club card, the gift card.
+  static const plumGlow = [Color(0xFF8C4C7C), Color(0xFF5A2D4E), Color(0xFF2A1426)];
 
   /// Eyebrows, the italic words in headings, icons in rows, focus rings: the website's deep plum on white (9:1),
   /// its pale plum on the night.

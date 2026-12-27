@@ -2,18 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/presentation/account/controller/reorders_controller.dart';
+import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/account_page.dart';
-import 'package:primzee/widgets/card_header.dart';
+import 'package:primzee/widgets/card_actions.dart';
 import 'package:primzee/widgets/labeled_field.dart';
-import 'package:primzee/widgets/notice_box.dart';
 import 'package:primzee/widgets/section_card.dart';
+import 'package:primzee/widgets/state_line.dart';
 
-/// Subscribe & reorder plans as white cards: the boxes, how often, the next reminder; Reorder now, change, pause
+/// Subscribe & reorder plans, each on its card: the boxes, how often, the next reminder; Reorder now, change, pause
 /// or stop.
 class ReordersScreen extends GetView<ReordersController> {
   const ReordersScreen({super.key});
@@ -25,54 +26,69 @@ class ReordersScreen extends GetView<ReordersController> {
     ];
     return AccountPage(
       title: t('account.reorders'),
-      eyebrow: t('account.eyebrow'),
       list: controller,
       intro: t('account.reorderNote'),
+      emptyIcon: AppIcons.repeat,
       emptyTitle: t('account.reorderEmpty'),
       emptyText: t(ConfigService.to.channels.isEmpty ? 'account.reorderEmptyPlain' : 'account.reorderEmptyText'),
+      emptyAction: FilledButton(
+        onPressed: () => MainNavigationController.to.open(MainNavigationController.shop),
+        child: Text(t('bag.explore')),
+      ),
       row: (plan) {
-        final status = '${plan['plan_status']}', days = (plan['interval_days'] as num?)?.toInt();
+        final paused = plan['plan_status'] == 'paused', days = (plan['interval_days'] as num?)?.toInt();
         final items = plan['items'] as List? ?? const [];
         return SectionCard(
+          endsInLink: true,
           children: [
-            CardHeader(
-              icon: AppIcons.repeat,
-              title: items.isEmpty ? t('account.reorders') : '${items.first['product_name']}',
-              subtitle: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                StateLine(
+                  paused
+                      ? t('account.reorderPaused')
+                      : t('account.reorderNext', {'date': dayAs('${plan['next_due_on']}', 'd MMMM')}),
+                  color: paused ? context.colors.muted : context.colors.accent,
+                ),
                 for (final i in items)
-                  '${i['quantity']} × ${i['variant_name']} · ${'${i['lens_power']}' == '0' ? t('bag.noPower') : power('${i['lens_power']}')}',
-              ].join('\n'),
-              tag: status == 'paused' ? t('account.reorderPaused') : null,
-              quiet: true,
+                  Text(
+                    '${i['product_name']} · ${i['variant_name']} · ${itemText('${i['item_label'] ?? ''}', '${i['lens_power'] ?? ''}')}'
+                    '${(i['quantity'] as num? ?? 1) > 1 ? '\u00a0×\u00a0${i['quantity']}' : ''}',
+                    style: context.text.titleLarge.copyWith(height: 1.3),
+                  ),
+              ],
             ),
-            if (status != 'paused')
-              NoticeBox(t('account.reorderNext', {'date': day('${plan['next_due_on']}')}), icon: AppIcons.calendar),
             LabeledField(
               label: t('bag.reorderLabel'),
               child: DropdownButtonFormField<int>(
+                isExpanded: true,
                 initialValue: intervals.contains(days) ? days : null,
                 icon: const Icon(AppIcons.caretDown, size: 18),
                 decoration: const InputDecoration(),
                 items: [
-                  for (final n in intervals) DropdownMenuItem(value: n, child: Text(t('bag.reorderEvery', {'n': n}))),
+                  for (final n in intervals)
+                    DropdownMenuItem(
+                      value: n,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(t('bag.reorderEvery', {'n': n})),
+                      ),
+                    ),
                 ],
                 onChanged: (n) => n == null ? null : controller.every(plan, n),
               ),
             ),
-            FilledButton(onPressed: () => controller.refill(plan), child: Text(caps(t('account.reorderNow')))),
-            Wrap(
-              alignment: WrapAlignment.center,
-              children: [
-                TextButton(
-                  onPressed: () => controller.status(plan, status == 'paused' ? 'active' : 'paused'),
-                  child: Text(caps(status == 'paused' ? t('account.reorderResume') : t('account.reorderPause'))),
-                ),
-                TextButton(
-                  onPressed: () => controller.status(plan, 'cancelled'),
-                  style: TextButton.styleFrom(foregroundColor: context.colors.error),
-                  child: Text(caps(t('account.reorderStop'))),
+            FilledButton(onPressed: () => controller.refill(plan), child: Text(t('account.reorderNow'))),
+            CardActions(
+              [
+                (
+                  paused ? t('account.reorderResume') : t('account.reorderPause'),
+                  () => controller.status(plan, paused ? 'active' : 'paused'),
                 ),
               ],
+              last: (t('account.reorderStop'), () => controller.status(plan, 'cancelled')),
             ),
           ],
         );

@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart' show Bidi;
 
 import 'package:primzee/presentation/product/controller/product_controller.dart';
+import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
+import 'package:primzee/widgets/dashed_pill.dart';
 import 'package:primzee/widgets/item_find_size.dart';
-import 'package:primzee/widgets/option_block.dart';
+import 'package:primzee/widgets/shape_icon.dart';
 
-/// What an item differs by, one block each (a frame's size; a lash's curl, length and pack), as the website's
-/// ItemView: a lone option is already chosen; one sold out or not made with the other choices is struck through.
-/// Then how many are left of the chosen item.
+/// What she picks an item by, one row each (a frame's size; a lash's curl, length and pack): the label at the start, the
+/// options beside it, what the chosen one means below. One sold out, or not made with the other choices, is struck
+/// through with a dashed edge; it can still be chosen, and then the button says so.
 class ItemPicker extends StatelessWidget {
   const ItemPicker({super.key, required this.controller});
 
@@ -17,67 +20,78 @@ class ItemPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Obx(() {
     controller.picks.length; // rebuilt on every choice
-    final c = context.colors, axes = controller.axes;
+    final c = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final axis in axes)
-          Builder(
-            builder: (context) {
-              final value = controller.picked(axis);
-              final option = axis.options.where((o) => o.value == value).firstOrNull;
-              return OptionBlock(
-                label: axis.name,
-                value: option == null
-                    ? null
-                    : '\u2068${option.label}\u2069${option.hint.isEmpty ? '' : ' · ${option.hint}'}',
-                child: axis.options.length < 2
-                    ? null
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 6,
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final o in axis.options)
-                                Builder(
-                                  builder: (context) {
-                                    final sold = controller.soldNote(axis, o.value);
-                                    return Semantics(
-                                      label: sold == null ? null : '${o.label} · $sold',
-                                      child: ChoiceChip(
-                                        label: Text(
-                                          o.label,
-                                          textDirection: TextDirection.ltr,
-                                          style: sold == null
-                                              ? null
-                                              : TextStyle(color: c.muted, decoration: TextDecoration.lineThrough),
-                                        ),
-                                        selected: o.value == value,
-                                        onSelected: (_) => controller.choose(axis, o.value),
-                                      ),
-                                    );
-                                  },
-                                ),
-                            ],
-                          ),
-                          if (axis.code == 'size')
-                            ItemFindSize(controller: controller, onFound: (sku) => controller.choose(axis, sku)),
-                        ],
-                      ),
-              );
-            },
+        for (final axis in controller.axes.where((a) => a.options.length > 1))
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 16,
+                  runSpacing: 8,
+                  children: [
+                    Text(axis.name, style: context.text.labelMedium),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [for (final o in axis.options) _chip(context, axis, o.value, o.label)],
+                    ),
+                  ],
+                ),
+                if (axis.options.where((o) => o.value == controller.picked(axis)).firstOrNull?.hint case final hint?
+                    when hint.isNotEmpty)
+                  Text(hint, style: context.text.bodyMedium.copyWith(color: c.muted, height: 1.5)),
+                if (axis.code == 'size')
+                  ItemFindSize(controller: controller, onFound: (sku) => controller.choose(axis, sku)),
+              ],
+            ),
           ),
-        Semantics(
-          liveRegion: true,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(controller.itemNote, style: context.text.bodySmall.copyWith(color: c.muted)),
-          ),
-        ),
       ],
     );
   });
+
+  Widget _chip(BuildContext context, ItemAxis axis, String value, String label) {
+    final c = context.colors, sold = controller.soldNote(axis, value), chosen = value == controller.picked(axis);
+    final ink = chosen ? c.onCta : (sold == null ? c.textSecondary : c.muted);
+    return Semantics(
+      label: sold == null ? null : '$label · $sold',
+      child: ChoiceChip(
+        label: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 32),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 8,
+            children: [
+              if (ShapeIcon.has(axis.code, value)) ShapeIcon(axis.code, value, height: 14, color: ink),
+              Flexible(
+                child: Text(
+                  label,
+                  // "10 mm" and "5 أزواج": each in its own direction.
+                  textDirection: Bidi.startsWithRtl(label) ? TextDirection.rtl : TextDirection.ltr,
+                  style: TextStyle(
+                    color: ink,
+                    decoration: sold == null ? null : TextDecoration.lineThrough,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        backgroundColor: Colors.transparent,
+        shape: sold == null ? null : const DashedPill(),
+        side: BorderSide(color: c.line), // a chip draws its edge twice: together they are line2
+        selected: chosen,
+        onSelected: (_) => controller.choose(axis, value),
+      ),
+    );
+  }
 }
