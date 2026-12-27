@@ -8,7 +8,6 @@ import 'package:primzee/services/api_service.dart';
 import 'package:primzee/services/order_tokens.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/load_failed.dart';
 
 /// The payment partner's secure page (card, Apple Pay, Google Pay) inside the app. When it sends the shopper back to
@@ -27,13 +26,10 @@ class PaymentScreen extends StatelessWidget {
   final RxBool failed;
   final String url;
 
-  /// The website's address, per build: `--dart-define=SITE_URL=https://primzee.com`.
-  static const site = String.fromEnvironment('SITE_URL', defaultValue: 'http://localhost:3000');
-
   /// Starts the payment and shows the page; returns null once the shopper is back (paid, failed or closed). When the
   /// page can't open (the gateway down, no signal), the reason ("" if none came) for the order page's "Pay now".
   static Future<String?> pay(String number, String method) async {
-    final back = '$site/${WordsService.to.locale.value.languageCode}/order/$number';
+    final back = '${ApiService.site}/${WordsService.to.locale.value.languageCode}/order/$number';
     try {
       final session = await ApiService.to.post(
         '/api/v1/store/orders/$number/payments',
@@ -103,7 +99,7 @@ class PaymentScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: Text(caps(t('checkout.secure')), style: context.text.labelMedium),
+        title: Text(t('checkout.secure'), style: context.text.labelMedium),
         actions: [IconButton(onPressed: Get.back, icon: const Icon(AppIcons.x), tooltip: t('common.close'))],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(2),
@@ -113,6 +109,7 @@ class PaymentScreen extends StatelessWidget {
       body: Obx(
         () => failed.value
             ? LoadFailed(
+                alone: true,
                 onRetry: () {
                   failed.value = false;
                   loading.value = true;

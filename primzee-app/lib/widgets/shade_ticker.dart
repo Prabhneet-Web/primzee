@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:primzee/presentation/shop/model/filter.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/scaling_utility.dart';
 import 'package:primzee/utils/shades.dart';
 import 'package:primzee/widgets/iris_dot.dart';
 import 'package:primzee/widgets/option_pic.dart';
@@ -37,7 +36,7 @@ class ShadeTicker extends StatelessWidget {
           height: 58,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: scale.getPadding(horizontal: AppSpace.screen),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
             itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(width: 28),
             itemBuilder: (context, i) => Row(
@@ -47,7 +46,7 @@ class ShadeTicker extends StatelessWidget {
                 Text(
                   items[i].$1,
                   style: context.text.headlineSmall.copyWith(
-                    fontStyle: FontStyle.italic,
+                    fontStyle: context.italic,
                     fontWeight: FontWeight.w400,
                     fontSize: 16,
                     color: context.colors.textSecondary,

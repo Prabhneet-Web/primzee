@@ -67,8 +67,8 @@ void main() {
     AppRoutes.openProduct('doha-round');
     await tester.pumpAndSettle();
     expect(find.text("We couldn't find that product. It may no longer be available."), findsOneWidget);
-    expect(find.text('TRY AGAIN'), findsNothing);
-    await tester.tap(find.text('EXPLORE THE COLLECTION'));
+    expect(find.text('Try again'), findsNothing);
+    await tester.tap(find.text('Explore the collection'));
     await tester.pumpAndSettle();
     expect(Get.currentRoute, AppRoutes.shop);
   });

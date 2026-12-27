@@ -8,7 +8,7 @@ import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_radius.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/widgets/eye_open.dart';
 import 'package:primzee/widgets/net_image.dart';
 import 'package:primzee/widgets/logo.dart';
 
@@ -20,7 +20,7 @@ class WelcomeScreen extends GetView<WelcomeController> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors, still = MediaQuery.disableAnimationsOf(context);
-    final arabic = WordsService.to.isArabic, slides = controller.slides;
+    final slides = controller.slides;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -55,7 +55,7 @@ class WelcomeScreen extends GetView<WelcomeController> {
                             TextButton(
                               onPressed: controller.done,
                               style: TextButton.styleFrom(foregroundColor: c.onBand, minimumSize: const Size(64, 48)),
-                              child: Text(caps(t('app.welcome.skip'))),
+                              child: Text(t('app.welcome.skip')),
                             ),
                         ],
                       ),
@@ -95,10 +95,7 @@ class WelcomeScreen extends GetView<WelcomeController> {
                                 minimumSize: const Size(132, 54),
                                 padding: const EdgeInsets.symmetric(horizontal: 26),
                               ),
-                              child: Text(
-                                caps(t(controller.last ? 'app.welcome.start' : 'app.welcome.next')),
-                                style: TextStyle(letterSpacing: arabic ? 0 : 1.6),
-                              ),
+                              child: Text(t(controller.last ? 'app.welcome.start' : 'app.welcome.next')),
                             ),
                           ],
                         ),
@@ -120,7 +117,10 @@ class WelcomeScreen extends GetView<WelcomeController> {
       fit: StackFit.expand,
       children: [
         // The headline says what the picture is for; the picture itself only decorates.
-        NetImage(slide.phoneImage, alignment: const Alignment(0, -.3)),
+        EyeOpen(
+          time: const Duration(milliseconds: 600),
+          child: NetImage(slide.phoneImage, alignment: const Alignment(0, -.3)),
+        ),
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(

@@ -15,6 +15,8 @@ class MenuRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.danger = false,
+    this.grouped = false,
+    this.opens = true,
   });
 
   final IconData icon;
@@ -24,56 +26,71 @@ class MenuRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool danger;
 
+  /// In a [MenuGroup]: the group is the box, the icon has no circle and the row is a little lower.
+  final bool grouped;
+
+  /// A tap opens a page; false: it does something (Sign out), without the arrow.
+  final bool opens;
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors, tone = danger ? c.error : c.accent;
-    return Material(
-      color: c.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: c.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Row(
-              spacing: 14,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: c.hover, shape: BoxShape.circle),
-                  child: Icon(icon, size: 20, color: tone),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 2,
-                    children: [
-                      Text(
-                        title,
-                        style: context.text.bodyLarge.copyWith(
-                          color: danger ? c.error : c.text,
-                          fontWeight: FontWeight.w600,
-                          height: 1.35,
-                        ),
+    final mark = Icon(icon, size: 20, color: tone);
+    final row = InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: grouped ? 56 : 64),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            spacing: 14,
+            children: [
+              grouped
+                  ? mark
+                  : Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: c.hover, shape: BoxShape.circle),
+                      child: mark,
+                    ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      title,
+                      style: context.text.bodyLarge.copyWith(
+                        color: danger ? c.error : c.text,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
                       ),
-                      if (subtitle != null && subtitle!.isNotEmpty)
-                        Text(subtitle!, style: context.text.bodySmall.copyWith(color: c.muted, height: 1.5)),
-                    ],
-                  ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty)
+                      Text(subtitle!, style: context.text.bodySmall.copyWith(color: c.muted, height: 1.5)),
+                  ],
                 ),
-                ?trailing,
-                if (onTap != null && !danger) Icon(AppIcons.arrowForward, size: 18, color: c.muted),
-              ],
-            ),
+              ),
+              ?trailing,
+              if (onTap != null && opens && !danger)
+                grouped
+                    ? Icon(AppIcons.chevron, size: 16, color: c.muted)
+                    : Icon(AppIcons.arrowForward, size: 18, color: c.muted),
+            ],
           ),
         ),
       ),
     );
+    return grouped
+        ? row
+        : Material(
+            color: c.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              side: BorderSide(color: c.line),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: row,
+          );
   }
 }

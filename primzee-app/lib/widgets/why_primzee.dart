@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:primzee/services/config_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_icons.dart';
-import 'package:primzee/utils/app_radius.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
+import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/offer_card.dart';
 import 'package:primzee/widgets/section_head.dart';
 
-/// The offer band: the welcome offer staff chose in Admin (when there is one), then why PRIMZEE on a soft panel.
+/// The offer band: the welcome offer staff chose in Admin (when there is one), then why PRIMZEE, a plain list.
 class WhyPrimzee extends StatelessWidget {
   const WhyPrimzee({super.key});
 
@@ -20,41 +20,37 @@ class WhyPrimzee extends StatelessWidget {
       padding: sectionPadding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpace.md,
+        spacing: AppSpace.xxl,
         children: [
           if (offer != null) OfferCard(offer),
-          Container(
-            padding: const EdgeInsets.all(26),
-            decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(AppRadius.xl)),
-            child: Column(
+          for (final (title, text, icon) in [
+            (t('home.care1'), t('home.care1Text'), AppIcons.check),
+            (t('home.care2'), t('home.care2Text'), AppIcons.truck),
+            (t('home.care3'), t('home.care3Text'), AppIcons.chat),
+          ])
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 26,
+              spacing: AppSpace.lg,
               children: [
-                for (final (title, text, icon) in [
-                  (t('home.care1'), t('home.care1Text'), AppIcons.check),
-                  (t('home.care2'), t('home.care2Text'), AppIcons.truck),
-                  (t('home.care3'), t('home.care3Text'), AppIcons.chat),
-                ])
-                  Row(
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(icon, size: 24, color: c.accent),
+                ),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 16,
+                    spacing: AppSpace.xs,
                     children: [
-                      Icon(icon, size: 24, color: c.accent),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 6,
-                          children: [
-                            Text(title, style: context.text.headlineSmall.copyWith(fontSize: 19)),
-                            Text(text, style: context.text.bodyMedium.copyWith(color: c.textSecondary, height: 1.55)),
-                          ],
-                        ),
+                      Text(title, style: context.text.headlineSmall.copyWith(fontSize: 20)),
+                      Text(
+                        lastTwo(text),
+                        style: context.text.bodyMedium.copyWith(fontSize: 15, color: c.textSecondary),
                       ),
                     ],
                   ),
+                ),
               ],
             ),
-          ),
         ],
       ),
     );

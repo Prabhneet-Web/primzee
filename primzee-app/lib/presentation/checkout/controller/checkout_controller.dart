@@ -16,7 +16,10 @@ import 'package:primzee/services/cart_service.dart';
 import 'package:primzee/services/events.dart';
 import 'package:primzee/services/order_tokens.dart';
 import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/app_motion.dart';
 import 'package:primzee/utils/app_routes.dart';
+import 'package:primzee/utils/formatters.dart' show money;
+import 'package:primzee/utils/latin_digits.dart';
 import 'package:primzee/utils/phone.dart';
 
 /// Checkout: contact, a Qatar address (or a pickup point), delivery with its day and time, payment, codes, wallet
@@ -85,6 +88,21 @@ class CheckoutController extends GetxController {
   String _attempt = '';
   int _quotes = 0; // only the newest quote's answer is shown
 
+  /// Less from the wallet than it could pay, once she types how much; null: all it can. [walletProblem]: what is typed
+  /// can't be read or isn't there, so it isn't used, and the order waits.
+  final walletAsked = Rxn<num>();
+  final walletProblem = ''.obs;
+  final walletInput = TextEditingController();
+  Timer? _typing;
+
+  /// Where on the page each part that can have a problem is, so the first one can be brought into view.
+  final places = <String, BuildContext>{};
+  static const _pageOrder = [
+    'phone_number', 'email', 'delivery_slot_id', 'recipient_name', 'pickup_point_id', 'recipient_phone', //
+    'zone_number', 'street_number', 'building_number', 'unit_number', 'city', 'address_line', //
+    'use_wallet', 'terms', 'power',
+  ];
+
   final couponInput = TextEditingController();
   final giftInput = TextEditingController();
   final couponError = ''.obs;
@@ -120,6 +138,9 @@ class CheckoutController extends GetxController {
   /// one they can pick another.
   final addresses = <Map<String, dynamic>>[].obs;
 
+  /// The one that filled the form; null while it holds what she typed.
+  final saved = Rxn<Map<String, dynamic>>();
+
   Future<void> _loadAddresses() async {
     try {
       final rows = await ApiService.to.get('/api/v1/store/me/addresses');
@@ -136,6 +157,7 @@ class CheckoutController extends GetxController {
   }
 
   void useAddress(Map<String, dynamic> address) {
+    saved.value = address;
     for (final name in [
       'recipient_name',
       'city',
@@ -173,7 +195,8 @@ class CheckoutController extends GetxController {
   @override
   void onClose() {
     _draft = AuthService.to.signedIn || _placed ? const {} : {for (final e in fields.entries) e.key: e.value.text};
-    for (final field in [...fields.values, couponInput, giftInput]) {
+    _typing?.cancel();
+    for (final field in [...fields.values, couponInput, giftInput, walletInput]) {
       field.dispose();
     }
     super.onClose();
@@ -263,12 +286,48 @@ class CheckoutController extends GetxController {
   bool get walletBelowMin =>
       (num.tryParse('${q?.wallet?['balance']}') ?? 0) < (num.tryParse('${q?.wallet?['min_use']}') ?? 0);
 
-  /// Wallet credit pays first, by itself: all of it, or up to what needs no WhatsApp code.
-  String get walletToUse {
+  /// The most the wallet can pay: all of it, or up to what needs no WhatsApp code.
+  num get _walletMost {
     final w = q?.wallet;
     final balance = num.tryParse('${w?['balance']}') ?? 0, cap = num.tryParse('${w?['step_up_amount']}') ?? 0;
-    if (!useWallet.value || balance <= 0 || walletBelowMin) return '0';
-    return '${cap > 0 ? min(balance, cap) : balance}';
+    return cap > 0 ? min(balance, cap) : balance;
+  }
+
+  /// Wallet credit pays first, by itself: the most it can, or what she asked for.
+  String get walletToUse {
+    if (!useWallet.value || _walletMost <= 0 || walletBelowMin) return '0';
+    return '${min(walletAsked.value ?? _walletMost, _walletMost)}';
+  }
+
+  /// The wallet on or off: on, it pays all it can again.
+  void switchWallet(bool on) {
+    _typing?.cancel();
+    walletAsked.value = null;
+    walletProblem.value = '';
+    errors.remove('use_wallet');
+    showWalletAmount();
+    useWallet.value = on;
+  }
+
+  /// Its field starts with the amount being used.
+  void showWalletAmount() {
+    if (walletAsked.value == null && walletProblem.value.isEmpty) {
+      walletInput.text = _walletMost.toString().replaceFirst(RegExp(r'\.0$'), '');
+    }
+  }
+
+  /// Another amount, as it is typed: a moment after the last digit the totals follow.
+  void askWallet(String typed) {
+    _typing?.cancel();
+    final amount = LatinDigits.amount(typed);
+    if (amount == null || amount > _walletMost) {
+      walletProblem.value = t('checkout.walletRange', {'amount': money(_walletMost)});
+      return;
+    }
+    walletProblem.value = '';
+    errors.remove('use_wallet');
+    walletAsked.value = amount;
+    _typing = Timer(const Duration(milliseconds: 500), requote);
   }
 
   Future<void> requote() async {
@@ -332,6 +391,13 @@ class CheckoutController extends GetxController {
     problem == null ? errors.remove(name) : errors[name] = problem;
   }
 
+  /// The first problem on the page, brought into view (Place order is always under the thumb, so it may be far above).
+  void _showProblem() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final at = places[_pageOrder.firstWhereOrNull((name) => errors.containsKey(name) && places.containsKey(name))];
+    if (at == null || !at.mounted) return;
+    Scrollable.ensureVisible(at, alignment: .2, duration: AppMotion.of(at), curve: AppMotion.open);
+  });
+
   Future<void> place() async {
     final found = <String, String>{
       for (final name in ['phone_number', 'recipient_name', 'city', 'email']) name: ?check(name),
@@ -340,11 +406,18 @@ class CheckoutController extends GetxController {
         'delivery_slot_id': t('checkout.chooseWindow'),
       if (!terms.value) 'terms': t('checkout.accept'),
       if (powered && !powersConfirmed.value) 'power': t('checkout.confirmPower'),
+      if (walletProblem.isNotEmpty) 'use_wallet': walletProblem.value,
     };
     errors.assignAll(found);
     if (found.isNotEmpty) {
       summary.value = t('checkout.fixFields');
+      _showProblem();
       return;
+    }
+    // Another wallet amount typed just now: the button's total follows it first.
+    if (_typing?.isActive ?? false) {
+      _typing!.cancel();
+      return requote();
     }
     // The number confirmed by WhatsApp first (a guest's code signs them in with it). Then back to the page with fresh
     // totals, not straight on: signing in can bring the account's own bag into this one, so the shopper sees what
@@ -386,11 +459,12 @@ class CheckoutController extends GetxController {
       final paid = cod || order['payment_status'] == 'paid';
       final problem = paid ? null : await PaymentScreen.pay(number, payment.value);
       Get.offNamed(AppRoutes.order, arguments: (number: number, fresh: true, unpaid: problem != null));
-      if (problem != null) showToast(problem.isEmpty ? t('bag.failed') : problem);
+      if (problem != null) showToast(problem.isEmpty ? t('bag.failed') : problem, error: true);
     } on ApiError catch (e) {
       _attempt = '';
       errors.assignAll(e.fields);
       summary.value = e.message.isEmpty ? t('bag.failed') : e.message;
+      _showProblem();
       // Sold out, a cut-off passed, the total changed: the page shows what's true now.
       unawaited(requote());
       unawaited(CartService.to.load());
@@ -435,6 +509,11 @@ class CheckoutController extends GetxController {
     await requote();
   }
 
+  void removeGift() {
+    giftInput.clear();
+    giftCode.value = '';
+  }
+
   var _redeeming = false; // a double tap would send the card twice and say it was used up
 
   /// Signed in: the gift card goes into the wallet and is used at once. A guest's code pays this order.
@@ -450,8 +529,9 @@ class CheckoutController extends GetxController {
     try {
       await ApiService.to.post('/api/v1/store/me/wallet/redeem', {'code': code});
       giftInput.clear();
-      useWallet.value = true;
+      switchWallet(true);
       await requote();
+      showWalletAmount(); // with the card's money in it
     } on ApiError catch (e) {
       giftError.value = e.message.isEmpty ? t('bag.failed') : e.message;
     } catch (_) {

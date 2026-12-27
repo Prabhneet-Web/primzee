@@ -116,7 +116,7 @@ class TryOnController extends GetxController {
         final code = '${m['sku']}', lens = m['lens'];
         final product = ShopService.to.products.where((p) => p.variants.any((v) => v.code == code)).firstOrNull;
         if (Get.currentRoute == AppRoutes.tryOn) Get.back(); // not closed meanwhile (its X, the phone's Back)
-        if (product == null) return showToast(t('tryOn.unavailable'));
+        if (product == null) return showToast(t('tryOn.unavailable'), error: true);
         // The try-on shows optical frames with tinted lenses too; the shop sells them as they come.
         final tinted = lens != null && lens != 'clear' && product.attr('glasses_type')?.value == 'optical';
         CartService.to.addOne(product, code, fromTryOn: true, tinted: tinted);

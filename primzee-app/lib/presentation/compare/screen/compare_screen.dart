@@ -5,16 +5,17 @@ import 'package:primzee/presentation/compare/controller/compare_controller.dart'
 import 'package:primzee/presentation/product/model/product.dart';
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
+import 'package:primzee/utils/app_radius.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
 import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/widgets/card_photo.dart';
 import 'package:primzee/widgets/empty_state.dart';
+import 'package:primzee/widgets/grid_skeleton.dart';
 import 'package:primzee/widgets/lens_art.dart';
 import 'package:primzee/widgets/load_failed.dart';
-import 'package:primzee/widgets/net_image.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
-import 'package:primzee/widgets/rich_words.dart';
 
 /// Two styles side by side, with a way to each: for lenses their family, shades, wear, effect, power range and
 /// character; for frames and lashes every detail either has, then what each comes in (the website's compare page).
@@ -30,21 +31,17 @@ class CompareScreen extends GetView<CompareController> {
       intro: t('compare.lede'),
       body: () {
         if (controller.loading.value) {
-          return [
-            const Padding(
-              padding: EdgeInsets.all(40),
-              child: Center(child: CircularProgressIndicator(strokeWidth: 1.5)),
-            ),
-          ];
+          return const [GridSkeleton(count: 2)];
         }
         if (controller.failed.value) return [LoadFailed(onRetry: controller.load)];
         final products = controller.products, kind = products.firstOrNull?.kind;
         if (products.length < 2 || products[1].kind != kind) {
           return [
             EmptyState(
-              title: plain(t('compare.emptyTitle')),
+              eyebrow: t('compare.emptyEyebrow'),
+              title: t('compare.emptyTitle'),
               text: t('compare.emptyText'),
-              action: OutlinedButton(onPressed: Get.back, child: Text(caps(t('compare.browse')))),
+              action: OutlinedButton(onPressed: Get.back, child: Text(t('compare.browse'))),
             ),
           ];
         }
@@ -58,7 +55,7 @@ class CompareScreen extends GetView<CompareController> {
         final rows = <(String, String Function(Product))>[
           if (kind == 'lenses') ...[
             (t('compare.family'), (p) => p.variants.firstOrNull?.attr('color_family')?.label ?? ''),
-            (t('compare.shades'), (p) => p.variants.map((v) => v.name).join(', ')),
+            (t('compare.shades'), (p) => p.variants.map((v) => v.name).join(comma)),
             (t('compare.wear'), (p) => p.attr('replacement_schedule')?.label ?? ''),
             (t('compare.effect'), (p) => p.attr('effect_intensity')?.label ?? ''),
             (t('compare.powers'), range),
@@ -94,7 +91,7 @@ class CompareScreen extends GetView<CompareController> {
         ];
         Widget pair(Widget Function(Product) cell) => Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpace.lg,
+          spacing: AppSpace.md,
           children: [for (final p in products) Expanded(child: cell(p))],
         );
         return [
@@ -103,17 +100,24 @@ class CompareScreen extends GetView<CompareController> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpace.xs,
               children: [
-                if (kind != 'lenses' && p.variants.isNotEmpty && p.photos(p.variants.first.code).isNotEmpty)
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: NetImage(p.photos(p.variants.first.code).first.url, label: p.name),
+                // The thing itself; a lens on a face.
+                Semantics(
+                  image: true,
+                  label: p.name,
+                  child: ClipRRect(
+                    borderRadius: AppRadius.leaf,
+                    child: AspectRatio(
+                      aspectRatio: 1.25,
+                      child: switch (p.cardPhotos(p.variants.first.code).firstOrNull) {
+                        final photo? => CardPhoto(photo, kind: p.kind, line: .4, ratio: 1.25),
+                        null => LensArt(p.variants.first.hex, label: p.name),
+                      },
                     ),
-                  )
-                else
-                  LensArt(p.variants.firstOrNull?.hex ?? '', label: p.name),
-                Text(caps(p.brand), style: context.text.labelSmall.copyWith(color: c.accent)),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xs),
+                if (products.first.brand != products.last.brand)
+                  Text(p.brand, style: context.text.bodySmall.copyWith(fontWeight: FontWeight.w600)),
                 Text(p.name, style: context.text.headlineSmall),
                 Text(money(p.priceFrom), style: context.text.titleSmall),
               ],
@@ -121,9 +125,12 @@ class CompareScreen extends GetView<CompareController> {
           ),
           for (final (label, value) in rows) ...[
             Divider(height: AppSpace.xxl, color: c.line),
-            Text(caps(label), style: context.text.labelMedium.copyWith(color: c.muted)),
-            const SizedBox(height: AppSpace.sm),
-            pair((p) => Text(value(p), style: context.text.bodyMedium)),
+            Text(
+              label,
+              style: context.text.bodyMedium.copyWith(color: c.muted, fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 2), // a value belongs to the label over it
+            pair((p) => Text(value(p), style: context.text.bodyLarge.copyWith(height: 1.4))),
           ],
           Divider(height: AppSpace.xxl, color: c.line),
           pair(
@@ -133,12 +140,10 @@ class CompareScreen extends GetView<CompareController> {
               children: [
                 FilledButton(
                   onPressed: () => AppRoutes.openProduct(p.slug),
-                  child: Text(caps(t(kind == 'lenses' ? 'compare.choose' : 'compare.chooseAny'))),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: AppSpace.md)),
+                  child: Text(t(kind == 'lenses' ? 'compare.choose' : 'compare.chooseAny')),
                 ),
-                TextButton(
-                  onPressed: () => ShopService.to.toggleCompare(p.slug),
-                  child: Text(caps(t('compare.remove'))),
-                ),
+                TextButton(onPressed: () => ShopService.to.toggleCompare(p.slug), child: Text(t('compare.remove'))),
               ],
             ),
           ),

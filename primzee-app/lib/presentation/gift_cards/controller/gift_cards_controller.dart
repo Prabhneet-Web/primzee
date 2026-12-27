@@ -89,7 +89,7 @@ class GiftCardsController extends GetxController {
     });
     if (errors.isNotEmpty) return _showFirstProblem();
     busy.value = true;
-    final back = '${PaymentScreen.site}/${WordsService.to.locale.value.languageCode}/gift-cards/thanks';
+    final back = '${ApiService.site}/${WordsService.to.locale.value.languageCode}/gift-cards/thanks';
     try {
       final purchase = await ApiService.to.post('/api/v1/store/gift-cards', {
         'amount': amount.value,

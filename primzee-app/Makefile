@@ -14,10 +14,13 @@ MAC_HOST ?= $(shell scutil --get LocalHostName).local
 run-phone:
 	flutter run --dart-define=API_URL=http://$(MAC_HOST):8000 --dart-define=SITE_URL=http://$(MAC_HOST):3000 --dart-define=VTO_URL=http://$(MAC_HOST):5180
 
-# The shop's words (EN/AR) from primzee-web: one wording for the website and the app.
+# The shop's words (EN/AR) from primzee-web: one wording for the website and the app. With them, where the eyes, frames
+# and lenses are in each catalogue photo.
 words:
 	cp ../primzee-web/src/app/\[lang\]/dictionaries/en.json assets/words/en.json
 	cp ../primzee-web/src/app/\[lang\]/dictionaries/ar.json assets/words/ar.json
+	cp ../primzee-web/src/lib/eyes.json assets/words/eyes.json
+	cp ../primzee-web/src/components/pdp/measured.json assets/words/measured.json
 
 check:
 	dart format --set-exit-if-changed lib test

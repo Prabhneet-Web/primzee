@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
 
-/// The website's announcement strip on Home: the words of the "Announcement strip" banners staff place in Admin ›
-/// Banners (one or two), on a thin plum band.
+/// The website's announcement strip, at the top of Home: the first "Announcement strip" line staff wrote in Admin ›
+/// Banners, on a thin plum band.
 class AnnouncementStrip extends StatelessWidget {
-  const AnnouncementStrip(this.lines, {super.key});
+  const AnnouncementStrip(this.line, {super.key});
 
-  final List<String> lines;
+  final String line;
 
   @override
   Widget build(BuildContext context) {
@@ -16,13 +16,14 @@ class AnnouncementStrip extends StatelessWidget {
     return Semantics(
       container: true,
       child: Container(
-        width: double.infinity,
+        constraints: const BoxConstraints(minHeight: 28),
         color: c.plum,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen, vertical: 10),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen, vertical: 4),
         child: Text(
-          lines.join('  ·  '),
+          line,
           textAlign: TextAlign.center,
-          style: context.text.labelMedium.copyWith(color: c.onBand),
+          style: context.text.bodySmall.copyWith(color: c.onBand, fontWeight: FontWeight.w500, height: 1.4),
         ),
       ),
     );

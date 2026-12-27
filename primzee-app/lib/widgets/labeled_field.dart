@@ -38,7 +38,7 @@ class LabeledField extends StatelessWidget {
         if (label.isNotEmpty)
           ExcludeSemantics(
             child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 2, bottom: 8),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Text.rich(
                 TextSpan(
                   text: label,
@@ -79,7 +79,7 @@ class LabeledField extends StatelessWidget {
         ),
         if (problem)
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 2, top: 7),
+            padding: const EdgeInsets.only(top: 7),
             child: Semantics(
               liveRegion: true,
               child: Row(
@@ -102,7 +102,7 @@ class LabeledField extends StatelessWidget {
           )
         else if (help != null && help!.isNotEmpty)
           Padding(
-            padding: const EdgeInsetsDirectional.only(start: 2, top: 7),
+            padding: const EdgeInsets.only(top: 7),
             child: Text(help!, style: context.text.bodySmall.copyWith(color: c.muted)),
           ),
       ],

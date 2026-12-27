@@ -12,12 +12,14 @@ import 'package:primzee/services/cart_service.dart';
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
-import 'package:primzee/widgets/band_tabs.dart';
+import 'package:primzee/widgets/ink_tabs.dart';
 import 'package:primzee/widgets/bestsellers.dart';
 import 'package:primzee/widgets/feedback.dart';
+import 'package:primzee/widgets/home_hero.dart';
 import 'package:primzee/widgets/lens_art.dart';
 import 'package:primzee/widgets/looks_row.dart';
 import 'package:primzee/widgets/net_image.dart';
+import 'package:primzee/widgets/placed_photo.dart';
 import 'package:primzee/widgets/product_card.dart';
 import 'package:primzee/widgets/rich_words.dart';
 
@@ -227,12 +229,11 @@ void main() {
     MainNavigationController.to.tab.value = MainNavigationController.shop;
     await tester.pumpAndSettle();
     expect(find.text('Glasses'), findsNothing);
-    expect(find.byType(LooksRow), findsNothing);
-    expect(find.widgetWithText(ChoiceChip, 'Gray'), findsOneWidget);
+    expect(find.descendant(of: find.byType(LooksRow), matching: find.text('Gray')), findsOneWidget);
     MainNavigationController.to.tab.value = MainNavigationController.tryOn;
     await tester.pumpAndSettle();
     expect(find.text(plain(t('home.tryTitle')), findRichText: true), findsOneWidget);
-    expect(find.byType(BandTabs), findsNothing);
+    expect(find.byType(InkTabs), findsNothing);
   });
 
   testWidgets('Try on tab, several: words for everything, one category at a time, a frame by its own photo', (
@@ -254,11 +255,12 @@ void main() {
     final photos = find.byWidgetPredicate((w) => w is NetImage && w.url.endsWith('-pack.jpg'));
     expect(photos, findsNothing);
 
-    await tester.tap(find.descendant(of: find.byType(BandTabs), matching: find.text('Glasses')));
+    await tester.tap(find.descendant(of: find.byType(InkTabs), matching: find.text('Glasses')));
     await tester.pumpAndSettle();
     expect(find.byType(LensArt), findsNothing);
     expect(find.text('Doha Round'), findsOneWidget);
-    expect(photos, findsNWidgets(3)); // the chosen frame large, and both to pick from
+    expect(photos, findsNWidgets(2)); // both to pick from
+    expect(find.byType(PlacedPhoto), findsOneWidget); // and large: somebody wearing the chosen one
     await tester.tap(find.bySemanticsLabel('Luna Cat'));
     await tester.pumpAndSettle();
     expect(find.text('Luna Cat'), findsOneWidget);
@@ -270,9 +272,9 @@ void main() {
     final seen = await start(tester, routes());
     AppRoutes.openShop('glasses');
     await tester.pumpAndSettle();
-    final pill = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Glasses'));
-    expect(pill.selected, isTrue);
-    expect(find.widgetWithText(ChoiceChip, 'Coloured Lenses'), findsOneWidget);
+    final tabs = tester.widget<InkTabs>(find.byType(InkTabs).first);
+    expect(tabs.names, ['Coloured Lenses', 'Glasses', 'Bestsellers', 'Offers']);
+    expect(tabs.selected, 1);
     expect(find.text('Gray'), findsNothing); // Lenses' families stay on Lenses
 
     await tester.tap(find.descendant(of: find.byType(LooksRow), matching: find.text('Round')));
@@ -281,11 +283,25 @@ void main() {
     expect(asked['category'], 'glasses');
     expect(asked['attributes[frame_shape]'], 'round');
 
-    await tester.tap(find.text('Filters'));
+    await tester.tap(find.byTooltip('Filters'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ChoiceChip, 'Full rim'), findsOneWidget);
-    expect(find.text('More filters'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Full rim'));
+    await tester.tap(find.text('More filters'));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(ChoiceChip, 'Acetate'), findsOneWidget);
+    // Tried first: the list changes, once, on Show results.
+    Iterable<Map<String, String>> lists() => seen
+        .where((r) => r.url.path == '/api/v1/store/products' && r.url.queryParameters['page_size'] != '1')
+        .map((r) => r.url.queryParameters);
+    expect(lists().last, isNot(contains('attributes[rim_type]')));
+    await tester.tap(find.textContaining('Show results'));
+    await tester.pumpAndSettle();
+    expect(lists().last, containsPair('attributes[rim_type]', 'full'));
+    expect(lists().last, containsPair('attributes[frame_shape]', 'round'));
+    // It's said over the list, with what takes it off.
+    await tester.tap(find.text('Full rim'));
+    await tester.pumpAndSettle();
+    expect(lists().last, isNot(contains('attributes[rim_type]')));
   });
 
   testWidgets('An address with a lead choice opens it picked; a switched-off category says so', (tester) async {
@@ -351,10 +367,13 @@ void main() {
     final photo = tester.widget<NetImage>(find.descendant(of: card, matching: find.byType(NetImage)).first);
     expect(photo.url, 'https://cdn.test/doha-round-pack.jpg');
     expect(photo.fit, BoxFit.contain);
-    expect(find.descendant(of: card, matching: find.text('ROUND · FULL RIM')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('Round · Full rim')), findsOneWidget);
   });
 
   testWidgets('Quick add: a lens adds power 0, one frame size adds it, two sizes open the product', (tester) async {
+    tester.view.physicalSize = const Size(402 * 3, 874 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     final seen = await start(tester, routes());
     AppRoutes.openShop('bestsellers');
     await tester.pumpAndSettle();
@@ -364,9 +383,12 @@ void main() {
     ];
 
     Future<void> add(String name) async {
-      await tester.ensureVisible(find.byTooltip(name));
+      // In the middle: the toolbar stays over the top of the list.
+      await Scrollable.ensureVisible(tester.element(find.byTooltip(name)), alignment: .5);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(name));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 6)); // the note over the foot of the list goes
       await tester.pumpAndSettle();
     }
 
@@ -433,7 +455,7 @@ void main() {
     Iterable<http.Request> added() => seen.where((r) => r.url.path == '/api/v1/store/cart/items');
     AppRoutes.openProduct('doha-round', shade: 'doha-round-1');
     await tester.pumpAndSettle();
-    final button = tester.getCenter(find.text('ADD TO BAG'));
+    final button = tester.getCenter(find.text('Add to bag'));
 
     // On the try-on still, and at both ends of its slide.
     for (final (n, gap) in [200, 400, 640].indexed) {
@@ -488,23 +510,22 @@ void main() {
 
     await tester.ensureVisible(find.byType(Bestsellers));
     await tester.pumpAndSettle();
-    final tabs = find.descendant(of: find.byType(Bestsellers), matching: find.byType(ChoiceChip));
-    expect(
-      [for (final c in tester.widgetList<ChoiceChip>(tabs)) (c.label as Text).data],
-      ['All', 'Coloured Lenses', 'Glasses'],
-    );
+    final tabs = find.descendant(of: find.byType(Bestsellers), matching: find.byType(InkTabs));
+    expect(tester.widget<InkTabs>(tabs).names, ['All', 'Coloured Lenses', 'Glasses']);
     await tester.tap(find.descendant(of: tabs, matching: find.text('Glasses')));
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byType(Bestsellers), matching: find.text('Silver Mist')), findsNothing);
     expect(find.descendant(of: find.byType(Bestsellers), matching: find.text('Doha Round')), findsOneWidget);
   });
 
-  testWidgets('Hero: one act per category, Lenses first', (tester) async {
-    await start(tester, routes(home: ['hero']));
-    expect(find.text('Coloured Lenses'), findsOneWidget);
-    await tester.tap(find.text('Glasses'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('frame', findRichText: true), findsWidgets);
-    expect(find.text('Glasses staff describe.'), findsOneWidget);
+  // What it shows once there are photos: test/home_look_test.dart.
+  testWidgets('Hero: with nobody photographed yet, the headline names every kind of thing sold', (tester) async {
+    final bare = routes(home: ['hero']);
+    for (final p in (bare['/api/v1/store/products']! as Map)['results'] as List<Map<String, Object?>>) {
+      p['media'] = <Object>[];
+    }
+    await start(tester, bare);
+    final headline = find.textContaining('shade or frame', findRichText: true);
+    expect(find.descendant(of: find.byType(HomeHero), matching: headline), findsOneWidget);
   });
 }

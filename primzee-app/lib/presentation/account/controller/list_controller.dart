@@ -45,10 +45,10 @@ abstract class ListController extends GetxController {
       await load();
       return true;
     } on ApiError catch (e) {
-      showToast(e.fields.values.firstOrNull ?? (e.message.isEmpty ? t('bag.failed') : e.message));
+      showToast(e.fields.values.firstOrNull ?? (e.message.isEmpty ? t('bag.failed') : e.message), error: true);
       return false;
     } catch (_) {
-      showToast(t('bag.failed'));
+      showToast(t('bag.failed'), error: true);
       return false;
     } finally {
       busy.value = false;

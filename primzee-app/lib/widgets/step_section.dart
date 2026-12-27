@@ -46,7 +46,7 @@ class StepSection extends StatelessWidget {
                   header: true,
                   child: Text(
                     title,
-                    style: context.text.titleLarge.copyWith(fontSize: 17.sp, height: 1.2, letterSpacing: -.2),
+                    style: context.text.titleLarge.copyWith(fontSize: 20.sp, height: 1.2, letterSpacing: -.2),
                   ),
                 ),
               ),

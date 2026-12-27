@@ -46,9 +46,17 @@ class MainNavigationScreen extends GetView<MainNavigationController> {
               (t('nav.account'), AppIcons.user, AppIcons.userFill),
             ],
             selected: controller.tab.value,
-            onSelect: (i) => controller.tab.value = i,
+            onSelect: (i) {
+              // Shop tapped again: back to its top.
+              if (i == MainNavigationController.shop && i == controller.tab.value) {
+                Get.find<ShopController>(tag: ShopController.tabTag).toTop();
+              }
+              controller.tab.value = i;
+            },
             featured: MainNavigationController.tryOn,
             badges: {MainNavigationController.bag: CartService.to.count},
+            badgeKey: controller.bagTab,
+            added: CartService.to.added.value,
           ),
         ],
       ),

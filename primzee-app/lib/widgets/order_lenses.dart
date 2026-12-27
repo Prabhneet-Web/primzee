@@ -4,7 +4,6 @@ import 'package:primzee/presentation/order/controller/order_controller.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_radius.dart';
 import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/notice_box.dart';
 
 /// The prescription lenses in an order's glasses, as the website's GlassesLine (OrderView.tsx): the package, its
@@ -46,7 +45,7 @@ class OrderLenses extends StatelessWidget {
           ),
           OutlinedButton(
             onPressed: controller.busy.value ? null : () => controller.fixPrescription(lenses),
-            child: Text(caps(t('account.rxEdit'))),
+            child: Text(t('account.rxEdit')),
           ),
         ],
       ],

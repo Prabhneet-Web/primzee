@@ -235,14 +235,14 @@ void main() {
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(find.text('Colour that looks like you'), findsOneWidget);
     expect(find.bySemanticsLabel('1 of 3'), findsOneWidget);
-    await tester.tap(find.text('NEXT'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(find.text('Try a shade on'), findsOneWidget);
-    await tester.tap(find.text('NEXT'));
+    await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(find.text('Pay on delivery'), findsOneWidget);
-    expect(find.text('SKIP'), findsNothing, reason: 'Start shopping says the same on the last slide');
-    await tester.tap(find.text('START SHOPPING'));
+    expect(find.text('Skip'), findsNothing, reason: 'Start shopping says the same on the last slide');
+    await tester.tap(find.text('Start shopping'));
     await tester.pumpAndSettle();
     expect(find.byType(MainNavigationScreen), findsOneWidget);
     expect(GetStorage().read<bool>('welcomed'), isTrue);
@@ -269,7 +269,7 @@ void main() {
       ],
     });
     expect(find.text('One'), findsOneWidget);
-    await tester.tap(find.text('SKIP'));
+    await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
     expect(find.byType(WelcomeScreen), findsNothing);
     expect(find.byType(MainNavigationScreen), findsOneWidget);

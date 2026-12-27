@@ -1,7 +1,10 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/presentation/product/model/item_detail_value.dart';
+import 'package:primzee/presentation/product/model/media.dart';
 import 'package:primzee/presentation/product/model/product.dart';
 import 'package:primzee/presentation/product/model/sku.dart';
 import 'package:primzee/presentation/product/model/variant.dart';
@@ -15,7 +18,11 @@ import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/latin_digits.dart';
+import 'package:primzee/utils/photo_points.dart';
 import 'package:primzee/widgets/feedback.dart';
+import 'package:primzee/widgets/net_image.dart';
+import 'package:primzee/widgets/power_ruler_controller.dart';
+import 'package:primzee/widgets/product_stage.dart';
 
 /// One thing an item is picked by (a frame's size, a lash's curl…) and its options, as the website's Axis.
 typedef ItemAxis = ({String code, String name, List<({String value, String label, String hint})> options});
@@ -40,6 +47,10 @@ class ProductController extends GetxController {
   final bool pickPower;
 
   final product = Rxn<Product>();
+
+  /// The page's own answer is here, with its items. Until then the shop's list has given its photos, name, price and
+  /// shades, so the page opens at once.
+  final detailed = false.obs;
   final failed = false.obs;
 
   /// Not sold any more (unknown, unpublished, switched off, or no shade on sale): Try again can't help.
@@ -49,8 +60,14 @@ class ProductController extends GetxController {
   final offMessage = ''.obs;
   final selected = 0.obs;
 
+  /// The shade before this one: its photo gives way to the new one's.
+  String? before;
+
   /// The photo or drawing on show; null: the on-eye photo when the shade has one (lenses are judged on the eye).
   final view = RxnString();
+
+  /// Two shades on one eye: the other one; null when it's off (see [other]).
+  final versus = RxnInt();
   final eachEye = false.obs;
   final right = ''.obs;
   final left = ''.obs;
@@ -68,6 +85,10 @@ class ProductController extends GetxController {
   /// The prescription lenses of a frame, for "Add your prescription".
   final lensKey = GlobalKey();
 
+  /// The left eye's power, when each eye has its own, and what the product measures.
+  final leftKey = GlobalKey(), measuresKey = GlobalKey();
+  final rightRuler = PowerRulerController(), leftRuler = PowerRulerController();
+
   /// The item photo on show (not lenses).
   final shot = 0.obs;
 
@@ -77,14 +98,20 @@ class ProductController extends GetxController {
   /// The photo gallery, swiped between views.
   final pages = PageController();
 
-  /// The page's scroll; past the photo the see-through top bar turns white.
+  /// The page's scroll; past the photo the see-through top bar turns to glass.
   final scroll = ScrollController();
   final solid = false.obs;
+
+  /// The measurements have come into view: their lines draw themselves, once.
+  final drawn = false.obs;
+
+  /// Just added: a tick on the button for a moment.
+  final added = false.obs;
 
   @override
   void onInit() {
     super.onInit();
-    scroll.addListener(() => solid.value = scroll.offset > 260);
+    scroll.addListener(_scrolled);
     count('product_view', slug);
     _workers.addAll([
       ever(WordsService.to.locale, (_) => load()),
@@ -92,7 +119,18 @@ class ProductController extends GetxController {
       ever(AuthService.to.me, (_) => _signedIn()),
       everAll([use, lensRx], (_) => _loadLenses()),
     ]);
+    if (ShopService.to.bySlug(slug) case final known?) {
+      selected.value = known.indexOfShade(firstShade);
+      product.value = known;
+    }
     load();
+  }
+
+  void _scrolled() {
+    solid.value = scroll.offset > ProductStage.heightOf(Get.size) - 100;
+    if (measuresKey.currentContext?.findRenderObject() case final RenderBox box when !drawn.value && box.attached) {
+      drawn.value = box.localToGlobal(Offset.zero).dy < Get.height * .72;
+    }
   }
 
   final _workers = <Worker>[];
@@ -118,18 +156,21 @@ class ProductController extends GetxController {
       ]);
       final p = Product.sellable(detail as Map<String, dynamic>);
       if (p == null) {
+        product.value = null;
         gone.value = failed.value = true;
         return;
       }
-      final fresh = product.value == null;
-      if (fresh) selected.value = p.indexOfShade(firstShade);
+      final fresh = !detailed.value;
+      if (fresh) selected.value = p.indexOfShade(product.value == null ? firstShade : variant.code);
       product.value = p;
+      detailed.value = true;
       if (pickPower) WidgetsBinding.instance.addPostFrameCallback((_) => toChoice());
       reviews.value = results(said);
       questions.value = results(asked);
       if (AuthService.to.signedIn && saved.isEmpty) await _loadSaved();
       if (fresh || lensOptions.value != null) await _loadLenses(); // its words in the new language too
     } catch (e) {
+      if (!detailed.value) product.value = null; // what the shop's list knows isn't enough to buy it
       failed.value = product.value == null;
       gone.value = e is ApiError && e.status == 404;
       // Someone looked for what the shop has switched off: Admin › Categories shows the demand (once a page).
@@ -170,14 +211,63 @@ class ProductController extends GetxController {
 
   String get shown => views.contains(view.value) ? view.value! : views.first;
 
+  /// Chooses a shade; her powers stay chosen where that shade has them.
   void pickShade(int i) {
+    if (i == selected.value) return;
+    String kept(String power) => product.value!.variants[i].skus.any((s) => s.power == power) ? power : '';
+    if (other != null) versus.value = selected.value; // comparing: with the one she had
+    before = variant.code;
     selected.value = i;
-    right.value = '';
-    left.value = '';
+    right.value = kept(right.value);
+    left.value = kept(left.value);
     rx.value = null;
     picks.clear(); // another frame colour has its own sizes
     shot.value = 0;
-    if (!isLenses && pages.hasClients) pages.jumpToPage(0);
+    // The same picture of the new shade (the first one where it has none); another frame starts from its product.
+    final at = isLenses ? views.indexOf(shown) : 0;
+    if (pages.hasClients && pages.page?.round() != at) pages.jumpToPage(at);
+  }
+
+  /// A shade's own eye. A photo they all share tells none apart.
+  String? ownEye(String code) =>
+      product.value!.media.where((m) => m.role == 'eye_closeup' && m.variantCode == code).firstOrNull?.url;
+
+  /// The other shades on the same eye: their photos lie on each other exactly, so never a mirrored one.
+  List<int> get twins {
+    final mine = ownEye(variant.code), all = product.value!.variants;
+    if (mine == null) return const [];
+    return [
+      for (final (i, v) in all.indexed)
+        if (i != selected.value)
+          if (ownEye(v.code) case final eye? when PhotoPoints.irisOf(eye).flip == PhotoPoints.irisOf(mine).flip) i,
+    ];
+  }
+
+  /// The shade beside hers on the same eye, while she compares two.
+  int? get other {
+    final asked = versus.value, all = twins;
+    return asked == null || all.isEmpty ? null : (all.contains(asked) ? asked : all.first);
+  }
+
+  /// A swipe to another picture ends the comparing.
+  void turnTo(int page) {
+    if (page != 0) versus.value = null;
+    view.value = views[page];
+  }
+
+  final _ahead = <String>{};
+
+  /// Fetches the other shades' photos in one [role], once each.
+  void fetchAhead(BuildContext context, String role, double width) {
+    for (final m in product.value?.media ?? const <Media>[]) {
+      if (m.role == role && m.variantCode != null && _ahead.add(m.url)) NetImage.ahead(context, m.url, width);
+    }
+  }
+
+  void compareTwo() {
+    versus.value = other == null ? twins.firstOrNull : null;
+    view.value = views.first;
+    if (pages.hasClients) pages.jumpToPage(0);
   }
 
   /// Fills the power picker from a saved prescription, as the website: an eye left blank there stays to be chosen,
@@ -187,7 +277,7 @@ class ProductController extends GetxController {
         ? ''
         : variant.skus.where((s) => num.tryParse(s.power) == num.tryParse('$sphere')).firstOrNull?.power;
     final r = valueOf(p['right_sphere']), l = valueOf(p['left_sphere']);
-    if (r == null || l == null) return showToast(t('pdp.rxUnavailable', {'name': '${p['profile_name']}'}));
+    if (r == null || l == null) return showToast(t('pdp.rxUnavailable', {'name': '${p['profile_name']}'}), error: true);
     rx.value = p['id'] as int?;
     eachEye.value = r != l;
     right.value = r;
@@ -208,7 +298,20 @@ class ProductController extends GetxController {
       ? [skuFor(right.value), skuFor(left.value)]
       : [skuFor(right.value)];
 
-  bool get ready => chosen.every((s) => s != null && s.available >= qty.value);
+  bool get ready => detailed.value && chosen.every((s) => (s?.available ?? 0) > 0);
+
+  /// No more than there are, ten at most: of two boxes for two eyes, the scarcer power decides.
+  int get most => [
+    10,
+    for (final s in chosen)
+      if (s != null && s.available > 0) s.available,
+  ].reduce(min);
+
+  int get boxes => min(qty.value, most);
+
+  /// Sold out, with nothing else to choose.
+  bool get soldOut =>
+      detailed.value && !isLenses && axes.every((a) => a.options.length < 2) && (item?.available ?? 0) <= 0;
 
   /// The item whose price shows: the chosen box, or the chosen item even while its lenses are still to choose.
   Sku? get priced => isLenses ? chosen.first : item;
@@ -265,6 +368,9 @@ class ProductController extends GetxController {
     return all.any((a) => picked(a) == null) ? null : variant.skus.where((s) => _fits(s, all)).firstOrNull;
   }
 
+  /// Whose size is drawn: the chosen one's, else the first's.
+  Sku? get sized => item ?? variant.skus.firstOrNull;
+
   /// Keeps the other choices while that item exists; otherwise the newest choice wins.
   void choose(ItemAxis axis, String value) {
     final all = axes;
@@ -280,9 +386,8 @@ class ProductController extends GetxController {
     return made.isEmpty ? t('pdp.notMade') : t('pdp.outOfStock');
   }
 
-  /// "Only 2 left", "In stock", "Out of stock" for the chosen item; nothing until it is chosen.
-  String get itemNote {
-    final sku = item;
+  /// "Only 2 left", "In stock", "Out of stock"; nothing until something is chosen.
+  static String stockOf(Sku? sku) {
     if (sku == null) return '';
     if (sku.available <= 0) return t('pdp.outOfStock');
     return sku.available <= 3 ? t('pdp.onlyLeftItem', {'n': sku.available}) : t('pdp.inStock');
@@ -310,16 +415,33 @@ class ProductController extends GetxController {
   String get chooseLabel {
     if (isLenses) return t('pdp.choosePower');
     if (asked case final name?) return t('pdp.chooseOption', {'name': name});
-    final left = item?.available ?? 0;
-    if (left <= 0) return t('pdp.outOfStock');
-    return lensMissing.isNotEmpty ? lensMissing : t('pdp.onlyLeftItem', {'n': left}); // fewer left than asked for
+    return (item?.available ?? 0) <= 0 ? t('pdp.outOfStock') : lensMissing;
   }
 
-  /// Scrolls to what's left to choose: the power or the item's choices, else the frame's lenses.
+  /// Scrolls to what's left to choose: the eye without a power (its ruler gives a nudge, so she sees it slides), or an
+  /// item's choices, else the frame's lenses.
   void toChoice() {
-    final lensesLeft = !isLenses && missing == null && lensMissing.isNotEmpty;
-    final target = (lensesLeft ? lensKey : powerKey).currentContext;
-    if (target != null) Scrollable.ensureVisible(target, alignment: .2, duration: const Duration(milliseconds: 300));
+    final done = eachEye.value && (skuFor(right.value)?.available ?? 0) > 0;
+    final lensesLeft = !isLenses && missing == null && lensMissing.isNotEmpty && (item?.available ?? 0) > 0;
+    final target = lensesLeft
+        ? lensKey
+        : isLenses && done
+        ? leftKey
+        : powerKey;
+    show(target);
+    if (isLenses) (done ? leftRuler : rightRuler).nudge();
+  }
+
+  /// Scrolls the page to one of its parts.
+  void show(GlobalKey part, [double at = .3]) {
+    final target = part.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      alignment: at,
+      duration: MediaQuery.disableAnimationsOf(target) ? Duration.zero : const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+    );
   }
 
   // ---- A frame's prescription lenses (web Lenses.tsx): off (frame only) until the shopper asks for them.
@@ -418,15 +540,7 @@ class ProductController extends GetxController {
     if (added != null) lensRx.value = added['id'] as int?;
   }
 
-  num get total => unit * qty.value * chosen.length;
-
-  /// "Only 2 left in this power", "In stock", "Out of stock"; nothing until a power is chosen.
-  String stockNote(String power) {
-    final sku = skuFor(power);
-    if (sku == null) return '';
-    if (sku.available <= 0) return t('pdp.outOfStock');
-    return sku.available <= 3 ? t('pdp.onlyLeft', {'n': sku.available}) : t('pdp.inStock');
-  }
+  num get total => unit * boxes * chosen.length;
 
   /// More of the same category, as the website: a lens in this colour family, a frame of this shape, a lash in this
   /// style first. ponytail: same kind stands for same category while each category has its own kind.
@@ -458,10 +572,11 @@ class ProductController extends GetxController {
           }
         : null;
     final lines = [
-      for (final s in chosen.nonNulls) {'sku_code': s.code, 'quantity': qty.value, 'lenses': ?lenses},
+      for (final s in chosen.nonNulls) {'sku_code': s.code, 'quantity': boxes, 'lenses': ?lenses},
     ];
     final fromTryOn = pickPower && variant.code == firstShade; // the shade the try-on sent them with
     if (!await CartService.to.add(lines, reorderDays: reorder.value, fromTryOn: fromTryOn)) return;
+    added.value = true;
     showToast(
       isLenses
           ? t('bag.added', {'name': product.value!.name, 'shade': variant.name})
@@ -471,7 +586,7 @@ class ProductController extends GetxController {
                   : 'bag.addedItem',
               {'name': product.value!.name},
             ),
-      actionLabel: t('bag.title'),
+      actionLabel: t('bag.view'),
       onAction: () {
         Get.until((route) => route.isFirst);
         MainNavigationController.to.tab.value = MainNavigationController.bag;
@@ -512,6 +627,8 @@ class ProductController extends GetxController {
     question.dispose();
     pages.dispose();
     scroll.dispose();
+    rightRuler.dispose();
+    leftRuler.dispose();
     super.onClose();
   }
 }

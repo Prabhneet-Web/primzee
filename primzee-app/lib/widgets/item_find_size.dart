@@ -24,12 +24,22 @@ class ItemFindSize extends StatelessWidget {
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
-        title: Text(t('pdp.findSize'), style: context.text.titleSmall.copyWith(decoration: TextDecoration.underline)),
+        title: Text(
+          t('pdp.findSize'),
+          style: context.text.labelMedium.copyWith(
+            color: c.textSecondary,
+            decoration: TextDecoration.underline,
+            decorationColor: c.muted,
+          ),
+        ),
         tilePadding: EdgeInsets.zero,
+        minTileHeight: 44,
+        shape: const Border(),
+        collapsedShape: const Border(),
         childrenPadding: const EdgeInsets.only(bottom: 8),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(t('pdp.findSizeHelp'), style: context.text.bodySmall.copyWith(color: c.muted)),
+          Text(t('pdp.findSizeHelp'), style: context.text.bodyMedium.copyWith(color: c.muted)),
           const SizedBox(height: 12),
           Directionality(
             textDirection: TextDirection.ltr,
@@ -61,7 +71,7 @@ class ItemFindSize extends StatelessWidget {
               padding: const EdgeInsets.only(top: 10),
               child: Text(
                 found == null ? '' : t('pdp.findSizeFound', {'size': found.label}),
-                style: context.text.bodySmall.copyWith(color: c.textSecondary),
+                style: context.text.bodyMedium.copyWith(color: c.textSecondary),
               ),
             ),
           ),

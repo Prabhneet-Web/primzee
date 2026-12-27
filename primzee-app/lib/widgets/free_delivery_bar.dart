@@ -12,29 +12,26 @@ class FreeDeliveryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final have = num.tryParse(subtotal) ?? 0, need = num.tryParse(freeFrom) ?? 0;
+    final have = num.tryParse(subtotal) ?? 0, need = num.tryParse(freeFrom) ?? 0, c = context.colors;
     if (need <= 0) return const SizedBox.shrink();
-    final done = have >= need;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           liveRegion: true,
           child: Text(
-            done ? t('bag.freeNow') : t('bag.freeFrom', {'amount': money(need - have)}),
-            style: context.text.bodyMedium.copyWith(color: done ? context.colors.success : context.colors.text),
+            have >= need ? t('bag.freeNow') : t('bag.freeFrom', {'amount': money(need - have)}),
+            style: context.text.bodyMedium.copyWith(color: c.muted),
           ),
         ),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(2),
-          child: LinearProgressIndicator(
-            value: (have / need).clamp(0, 1).toDouble(),
-            minHeight: 3,
-            backgroundColor: context.colors.line,
-            color: done ? context.colors.success : context.colors.accent,
-          ),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(
+          value: (have / need).clamp(0, 1).toDouble(),
+          minHeight: 3,
+          backgroundColor: c.line2,
+          color: c.accent,
         ),
+        const SizedBox(height: 14),
       ],
     );
   }

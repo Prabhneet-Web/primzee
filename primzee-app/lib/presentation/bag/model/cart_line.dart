@@ -17,6 +17,7 @@ class CartLine {
       shade = '${j['variant_name'] ?? ''}',
       hex = '${j['color_hex'] ?? ''}',
       power = '${(j['attributes'] as Map?)?['lens_power'] ?? ''}',
+      pack = '${(j['attributes'] as Map?)?['pack_quantity'] ?? ''}',
       label = '${j['item_label'] ?? ''}',
       kind = '${j['product_kind'] ?? 'lenses'}',
       canReorder = j['can_reorder'] != false,
@@ -30,6 +31,9 @@ class CartLine {
 
   /// A lens's power ("0": none); '' for anything that isn't a lens.
   final String power;
+
+  /// How many lenses are in its box; '' for anything else.
+  final String pack;
 
   /// The item in short ("52-18-145", "C · 12 mm"); itemText in formatters.dart words it.
   final String label;
@@ -45,4 +49,8 @@ class CartLine {
   final String? compareAt;
   final int quantity, available;
   final int? reorderDays;
+
+  /// What it costs before a code, as the website: with one, [total] is less, and the lines wouldn't add up to the
+  /// Subtotal under them (the code has its own row).
+  num get price => (num.tryParse(unitPrice) ?? 0) * quantity;
 }

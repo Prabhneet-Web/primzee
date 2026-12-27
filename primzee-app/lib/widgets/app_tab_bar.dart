@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:primzee/utils/app_colors.dart';
 import 'package:primzee/utils/app_theme.dart';
+import 'package:primzee/widgets/counted_icon.dart';
 import 'package:primzee/widgets/glass.dart';
 
 /// The bottom tabs on frosted glass: thin icons with their names, the chosen one filled and white. Try on, PRIMZEE's
@@ -15,6 +17,8 @@ class AppTabBar extends StatelessWidget {
     required this.onSelect,
     required this.featured,
     this.badges = const {},
+    this.badgeKey,
+    this.added = 0,
   });
 
   /// Each tab's name, icon and chosen icon.
@@ -28,13 +32,19 @@ class AppTabBar extends StatelessWidget {
   /// A number on a tab (the bag's boxes), by index.
   final Map<int, int> badges;
 
+  /// Finds the tab with the number, for what flies to it.
+  final Key? badgeKey;
+
+  /// How often something was put in the bag: each time its icon gives a little and the number pops, as the website's.
+  final int added;
+
   /// How far the Try on disc rises above the bar.
   static const _rise = 20.0, _bar = 62.0, _disc = 54.0;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final label = context.text.labelSmall.copyWith(fontSize: 11, letterSpacing: 0, fontWeight: FontWeight.w600);
+    final label = context.text.labelSmall.copyWith(fontWeight: FontWeight.w600);
     Widget tab(int i, String name, IconData icon, IconData chosen) {
       final on = i == selected, raised = i == featured;
       return Expanded(
@@ -64,7 +74,7 @@ class AppTabBar extends StatelessWidget {
                             gradient: const RadialGradient(
                               center: Alignment(-.3, -.45),
                               radius: 1.1,
-                              colors: [Color(0xFF8C4C7C), Color(0xFF5A2D4E), Color(0xFF2A1426)],
+                              colors: AppColors.plumGlow,
                             ),
                             boxShadow: [
                               BoxShadow(
@@ -80,7 +90,7 @@ class AppTabBar extends StatelessWidget {
                           bottom: 8,
                           left: 2,
                           right: 2,
-                          child: _fit(Text(name, style: label.copyWith(color: c.text))),
+                          child: _fit(Text(name, style: label.copyWith(color: on ? c.text : c.muted))),
                         ),
                       ],
                     )
@@ -88,10 +98,11 @@ class AppTabBar extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       spacing: 4,
                       children: [
-                        Badge(
-                          isLabelVisible: (badges[i] ?? 0) > 0,
-                          label: Text('${badges[i]}'),
-                          child: Icon(on ? chosen : icon, size: 24, color: on ? c.text : c.muted),
+                        CountedIcon(
+                          key: badges.containsKey(i) ? badgeKey : null,
+                          icon: Icon(on ? chosen : icon, size: 24, color: on ? c.text : c.muted),
+                          count: badges[i] ?? 0,
+                          added: badges.containsKey(i) ? added : 0,
                         ),
                         _fit(Text(name, style: label.copyWith(color: on ? c.text : c.muted))),
                       ],
@@ -109,6 +120,8 @@ class AppTabBar extends StatelessWidget {
           top: _rise,
           child: Glass(
             shape: Border(top: BorderSide(color: c.glassEdge)),
+            // By day nearly solid: over a dark band (the hero) it went grey.
+            tint: c.isDay ? c.background.withValues(alpha: .95) : null,
             child: const SizedBox.expand(),
           ),
         ),

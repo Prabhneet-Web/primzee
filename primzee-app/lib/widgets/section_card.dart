@@ -8,11 +8,29 @@ import 'package:primzee/widgets/eyebrow.dart';
 /// The website's panel: a soft grey card with round corners and no border, its title in plain sans (not the display
 /// serif), then its fields and rows. White fields sit on it.
 class SectionCard extends StatelessWidget {
-  const SectionCard({super.key, required this.children, this.title, this.eyebrow, this.spacing = 14});
+  const SectionCard({
+    super.key,
+    required this.children,
+    this.title,
+    this.eyebrow,
+    this.spacing = 14,
+    this.lead,
+    this.action,
+    this.endsInLink = false,
+  });
 
   final List<Widget> children;
   final String? title, eyebrow;
   final double spacing;
+
+  /// Over the title: the news ("Arrives by Tue 29 Dec").
+  final Widget? lead;
+
+  /// At the title's end: a quiet link ("Download statement").
+  final Widget? action;
+
+  /// Its last row is a link, with room of its own around the word: less under it, so the card ends as evenly as it starts.
+  final bool endsInLink;
 
   @override
   Widget build(BuildContext context) {
@@ -29,24 +47,38 @@ class SectionCard extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: EdgeInsets.fromLTRB(20, action == null ? 20 : 8, 20, endsInLink ? 8 : 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: spacing,
             children: [
+              ?lead,
               if (eyebrow != null || title != null)
                 Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 6,
                   children: [
                     if (eyebrow != null) Eyebrow(eyebrow!),
                     if (title != null)
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          title!,
-                          style: context.text.titleLarge.copyWith(fontSize: 19.sp, height: 1.25, letterSpacing: -.2),
-                        ),
+                      // The link goes under the title where they don't fit side by side (large text).
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              title!,
+                              style: context.text.titleLarge.copyWith(
+                                fontSize: 19.sp,
+                                height: 1.25,
+                                letterSpacing: -.2,
+                              ),
+                            ),
+                          ),
+                          ?action,
+                        ],
                       ),
                   ],
                 ),

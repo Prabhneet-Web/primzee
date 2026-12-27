@@ -4,12 +4,10 @@ import 'package:get/get.dart';
 import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
-import 'package:primzee/utils/formatters.dart';
 import 'package:primzee/widgets/compare_tray.dart';
 import 'package:primzee/widgets/empty_state.dart';
 import 'package:primzee/widgets/product_grid.dart';
 import 'package:primzee/widgets/page_scaffold.dart';
-import 'package:primzee/widgets/rich_words.dart';
 
 /// The shades and styles saved with the heart, each card on its saved colour. Kept on the phone, as the website keeps
 /// them.
@@ -31,9 +29,8 @@ class WishlistScreen extends StatelessWidget {
     final shop = ShopService.to;
     const shades = saved;
     return PageScaffold(
-      eyebrow: t('wishlist.eyebrow'),
       title: t('wishlist.title'),
-      note: () {
+      count: () {
         final n = shades().length;
         return n == 0 ? '' : plural('common.styles', n);
       },
@@ -43,14 +40,15 @@ class WishlistScreen extends StatelessWidget {
         if (products.isEmpty) {
           return [
             EmptyState(
-              title: plain(t('wishlist.emptyTitle')),
+              eyebrow: t('wishlist.emptyEyebrow'),
+              title: t('wishlist.emptyTitle'),
               text: t('wishlist.emptyText'),
               action: OutlinedButton(
                 onPressed: () {
                   Get.back();
                   MainNavigationController.to.tab.value = MainNavigationController.shop;
                 },
-                child: Text(caps(t('wishlist.explore'))),
+                child: Text(t('wishlist.explore')),
               ),
             ),
           ];

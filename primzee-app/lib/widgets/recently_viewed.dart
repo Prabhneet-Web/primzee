@@ -4,7 +4,8 @@ import 'package:get/get.dart';
 import 'package:primzee/services/shop_service.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_space.dart';
-import 'package:primzee/utils/scaling_utility.dart';
+import 'package:primzee/widgets/edge_fade.dart';
+import 'package:primzee/widgets/eyebrow.dart';
 import 'package:primzee/widgets/link_button.dart';
 import 'package:primzee/widgets/product_card.dart';
 import 'package:primzee/widgets/section_head.dart';
@@ -25,27 +26,39 @@ class RecentlyViewed extends StatelessWidget {
       ];
       if (products.isEmpty) return const SizedBox.shrink();
       return Padding(
-        padding: sectionPadding.copyWith(start: 0, end: 0),
+        padding: sectionPadding.copyWith(left: 0, right: 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: AppSpace.xxl,
           children: [
             Padding(
-              padding: scale.getPadding(horizontal: AppSpace.screen),
-              child: SectionHead(
-                eyebrow: t('recent.eyebrow'),
-                title: t('recent.title'),
-                action: LinkButton(t('recent.clear'), onPressed: shop.recent.clear),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
+              child: Row(
+                spacing: AppSpace.md,
+                children: [
+                  Expanded(child: Eyebrow(t('recent.eyebrow'))),
+                  LinkButton(t('recent.clear'), arrow: false, onPressed: shop.recent.clear),
+                ],
               ),
             ),
-            SizedBox(
-              height: 280 + MediaQuery.textScalerOf(context).scale(120), // 400 at normal text; grows with it
-              child: ListView.separated(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpace.screen, 0, AppSpace.screen, AppSpace.xl),
+              child: SectionHead(title: t('recent.title')),
+            ),
+            // As high as its highest card, whatever is on them; a handful, so all are built. More to the side: it fades
+            // out there.
+            EdgeFade(
+              start: AppSpace.screen,
+              end: AppSpace.screen,
+              child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: scale.getPadding(horizontal: AppSpace.screen),
-                itemCount: products.length,
-                separatorBuilder: (_, _) => const SizedBox(width: AppSpace.md),
-                itemBuilder: (_, i) => SizedBox(width: 172, child: ProductCard(products[i], mirror: i.isOdd)),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: AppSpace.md,
+                    children: [for (final p in products) SizedBox(width: 172, child: ProductCard(p))],
+                  ),
+                ),
               ),
             ),
           ],

@@ -15,6 +15,7 @@ import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_routes.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
+import 'package:primzee/utils/photo_points.dart';
 import 'package:primzee/utils/scaling_utility.dart';
 import 'package:primzee/widgets/feedback.dart';
 import 'package:primzee/widgets/startup_error.dart';
@@ -66,6 +67,7 @@ Future<void> start({ApiService? api}) async {
   await GetStorage.init();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   Get.put(ScalingUtility(), permanent: true);
+  await PhotoPoints.load();
   await Get.putAsync(() => (api ?? ApiService()).init(), permanent: true);
   await Get.putAsync(() => WordsService().init(), permanent: true);
   // Before the first screen: an out-of-date build opens on the Update screen.

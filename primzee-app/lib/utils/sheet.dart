@@ -27,7 +27,13 @@ Future<T?> openSheet<T>(Widget child) => Get.bottomSheet<T>(
             ),
           ),
         ),
-        Flexible(child: child),
+        // Never up under the phone's clock (its handle and a little of the page stay in view): a long one scrolls.
+        Flexible(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: Get.height - Get.mediaQuery.padding.top - 52),
+            child: child,
+          ),
+        ),
       ],
     ),
   ),

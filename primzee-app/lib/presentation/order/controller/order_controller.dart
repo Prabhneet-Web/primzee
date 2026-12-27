@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
+import 'package:primzee/presentation/account/controller/account_controller.dart';
 import 'package:primzee/presentation/account/controller/prescriptions_controller.dart';
 import 'package:primzee/presentation/checkout/controller/checkout_controller.dart';
 import 'package:primzee/presentation/main_navigation/controller/main_navigation_controller.dart';
@@ -99,7 +100,7 @@ class OrderController extends GetxController {
   /// the order ran out of time; the page then shows it as it is.
   Future<void> payNow() async {
     await _act(() async {
-      final back = '${PaymentScreen.site}/${WordsService.to.locale.value.languageCode}/order/$number';
+      final back = '${ApiService.site}/${WordsService.to.locale.value.languageCode}/order/$number';
       final session = await ApiService.to.post('/api/v1/store/orders/$number/payments', {
         'payment_method': '${order.value?['payment_method'] ?? 'card'}',
         'return_url': back,
@@ -130,7 +131,7 @@ class OrderController extends GetxController {
     final code = order.value?['coupon_code'];
     if (code is String && code.isNotEmpty) {
       final problem = await CartService.to.applyCoupon(code); // the order's code goes back on, or we say why not
-      if (problem.isNotEmpty) showToast(problem);
+      if (problem.isNotEmpty) showToast(problem, error: true);
     }
     if (CartService.to.cart.value?.lines.isNotEmpty ?? false) {
       CheckoutController.refill(order.value ?? const {});
@@ -183,6 +184,7 @@ class OrderController extends GetxController {
     order.value = Map<String, dynamic>.from(
       await ApiService.to.post('/api/v1/store/orders/$number/cancel', {'reason': '', 'refund_to': to}, _token) as Map,
     );
+    unawaited(Get.find<AccountController>().load()); // the Account tab: its order on the way, a refund to the wallet
     showToast(t('order.cancelled'));
   });
 
@@ -199,8 +201,8 @@ class OrderController extends GetxController {
       for (final e in returning.entries)
         if (e.value > 0) {'sku_code': e.key, 'quantity': e.value},
     ];
-    if (items.isEmpty) return showToast(t('order.returnNone'));
-    if (reason.value == null) return showToast(t('order.returnChoose'));
+    if (items.isEmpty) return showToast(t('order.returnNone'), error: true);
+    if (reason.value == null) return showToast(t('order.returnChoose'), error: true);
     await _act(() async {
       final sent = await ApiService.to.post('/api/v1/store/orders/$number/returns', {
         'items': items,
@@ -218,7 +220,7 @@ class OrderController extends GetxController {
   }
 
   Future<void> sendReview(String sku) async {
-    if (rating.value == 0) return showToast(t('order.reviewRatingMissing'));
+    if (rating.value == 0) return showToast(t('order.reviewRatingMissing'), error: true);
     await _act(() async {
       await ApiService.to.post('/api/v1/store/orders/$number/reviews', {
         'sku_code': sku,
@@ -265,9 +267,9 @@ class OrderController extends GetxController {
     try {
       await call();
     } on ApiError catch (e) {
-      showToast(e.fields.values.firstOrNull ?? (e.message.isEmpty ? t('bag.failed') : e.message));
+      showToast(e.fields.values.firstOrNull ?? (e.message.isEmpty ? t('bag.failed') : e.message), error: true);
     } catch (_) {
-      showToast(t('bag.failed'));
+      showToast(t('bag.failed'), error: true);
     } finally {
       busy.value = false;
     }

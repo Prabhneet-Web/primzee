@@ -9,7 +9,6 @@ import 'package:primzee/presentation/order/controller/order_controller.dart';
 import 'package:primzee/services/words_service.dart';
 import 'package:primzee/utils/app_space.dart';
 import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/formatters.dart';
 
 /// "Review {name}": one to five stars, an optional title and words. Staff approve reviews before they show.
 class ReviewSheet extends StatelessWidget {
@@ -34,7 +33,7 @@ class ReviewSheet extends StatelessWidget {
         children: [
           Text(t('order.reviewOf', {'name': name}), style: context.text.headlineMedium),
           const SizedBox(height: 12),
-          Text(caps(t('order.reviewRating')), style: context.text.labelMedium),
+          Text(t('order.reviewRating'), style: context.text.labelMedium),
           Row(
             children: [
               for (var n = 1; n <= 5; n++)
@@ -62,7 +61,7 @@ class ReviewSheet extends StatelessWidget {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: controller.busy.value ? null : () => controller.sendReview(sku),
-            child: Text(caps(t('order.reviewSend'))),
+            child: Text(t('order.reviewSend')),
           ),
         ],
       ),

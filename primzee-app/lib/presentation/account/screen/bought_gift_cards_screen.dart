@@ -20,14 +20,11 @@ class BoughtGiftCardsScreen extends GetView<BoughtGiftCardsController> {
   @override
   Widget build(BuildContext context) => AccountPage(
     title: t('app.giftCardsBought'),
-    eyebrow: t('account.eyebrow'),
     list: controller,
+    emptyIcon: AppIcons.gift,
     emptyTitle: t('account.giftCardsEmpty'),
     emptyText: t('account.giftCardsEmptyText'),
-    action: FilledButton(
-      onPressed: () => Get.toNamed(AppRoutes.giftCards),
-      child: Text(caps(t('account.giftCardsBuy'))),
-    ),
+    action: FilledButton(onPressed: () => Get.toNamed(AppRoutes.giftCards), child: Text(t('account.giftCardsBuy'))),
     row: (card) {
       final active = card['state'] == 'active', email = '${card['recipient_email'] ?? ''}';
       final notes = [
@@ -43,18 +40,16 @@ class BoughtGiftCardsScreen extends GetView<BoughtGiftCardsController> {
       return SectionCard(
         children: [
           CardHeader(
-            icon: AppIcons.gift,
-            title: money(card['initial_amount']),
-            subtitle:
-                '${t('account.giftCardFor', {'name': '${card['recipient_name']}'})} · ${day('${card['created_at']}')}',
+            // The name on its own: a Latin one would pull the date's day to its side in Arabic.
+            '${t('account.giftCardFor', {'name': '\u2068${card['recipient_name']}\u2069'})} · ${day('${card['created_at']}')}',
             tag: switch (card['state']) {
               'used_up' => t('account.giftCardUsedUp'),
               'expired' => t('account.giftCardExpired'),
               'void' => t('account.giftCardVoid'),
               _ => null,
             },
-            quiet: true,
           ),
+          Text(money(card['initial_amount']), style: context.text.displayMedium),
           if (notes.isNotEmpty)
             Text(notes.join(' · '), style: context.text.bodySmall.copyWith(color: context.colors.muted)),
           if (active)

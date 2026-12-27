@@ -87,6 +87,15 @@ void main() {
     Get.reset();
   });
 
+  test('taken off or put in: the sign stands before its number in both languages', () {
+    final words = Get.put(WordsService());
+    expect(signed('−', money('20.000')), '−QAR\u00a020');
+    words.locale.value = const Locale('ar');
+    expect(signed('−', money('1250.500')), '\u2066−1,250.50\u2069\u00a0ر.\u2060ق.');
+    expect(signed('+', count(1250)), '\u2066+1,250\u2069');
+    Get.reset();
+  });
+
   test('dates: an API time is shown on the phone\'s own clock, as the browser shows it', () async {
     await initializeDateFormatting();
     Get.put(WordsService());

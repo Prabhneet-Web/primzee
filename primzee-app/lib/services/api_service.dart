@@ -20,6 +20,10 @@ class ApiService extends GetxService {
   /// Set per build: `--dart-define=API_URL=https://api.primzee.com`. The default is the API on this Mac.
   static const base = String.fromEnvironment('API_URL', defaultValue: 'http://localhost:8000');
 
+  /// The website's address, per build: `--dart-define=SITE_URL=https://primzee.com`. Payments come back to it, shared
+  /// links open it, and it makes the pictures small (NetImage).
+  static const site = String.fromEnvironment('SITE_URL', defaultValue: 'http://localhost:3000');
+
   final http.Client _client;
   final _box = GetStorage();
   String _clientName = 'primzee-app';

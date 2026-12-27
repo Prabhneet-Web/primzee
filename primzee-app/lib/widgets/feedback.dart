@@ -1,61 +1,75 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'package:primzee/services/words_service.dart';
-import 'package:primzee/utils/app_theme.dart';
-import 'package:primzee/utils/formatters.dart';
+import 'package:primzee/widgets/confirm_dialog.dart';
+import 'package:primzee/widgets/toast.dart';
 
 /// Root messenger, handed to GetMaterialApp so toasts work from services and controllers.
 final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 bool get _screenReader => WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
 
-void showToast(String message, {String? actionLabel, VoidCallback? onAction, bool persist = false}) {
+/// A tick shows that something worked, so an [error] has none. [persist]: it stays until the next one, while she waits.
+void showToast(
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+  bool persist = false,
+  bool error = false,
+}) {
   _overSheet?.remove();
   _overSheet = null;
+  final tick = !error && !persist;
+  // As the website: as long as it takes to read, and a button has to be reached.
+  final time = Duration(milliseconds: actionLabel == null ? max(2800, 70 * message.length) : 5000);
   // A form sheet covers the bottom of the page, where the toast sits: "Name the lenses…" went unseen behind the
   // reminder form. Over a sheet it drops in from the top instead, above it. Drawn here rather than as GetX's own
   // snackbar: while one of those shows, Get.back() closes it instead of the sheet, so a form saved within the four
   // seconds stayed open.
-  if (Get.isBottomSheetOpen ?? false) return _showOverSheet(message);
+  if (Get.isBottomSheetOpen ?? false) return _showOverSheet(Toast(message, tick: tick), time);
+  var used = false; // while it slides away its button can still be hit: once is what she asked for
   rootMessengerKey.currentState
     ?..clearSnackBars() // one still waiting its turn too: only the newest matters
     ..showSnackBar(
       SnackBar(
-        content: Text(message),
-        // Flutter keeps one with a button for good otherwise. With a screen reader it stays: finding the button takes time.
+        padding: EdgeInsets.zero,
+        clipBehavior: Clip.none, // its shadow
+        content: Toast(
+          message,
+          tick: tick,
+          waiting: persist,
+          actionLabel: actionLabel,
+          onAction: () {
+            if (used) return;
+            used = true;
+            rootMessengerKey.currentState?.hideCurrentSnackBar();
+            onAction?.call();
+          },
+        ),
+        // With a screen reader one with a button stays: finding the button takes time.
         persist: persist || (actionLabel != null && _screenReader),
-        duration: Duration(seconds: actionLabel == null ? 4 : 5), // as the website: a button has to be reached
-        action: actionLabel == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction ?? () {}),
+        duration: time,
       ),
     );
 }
 
-/// Asks before something that can't be undone, as the website's confirm(): Close keeps it, the red button goes ahead.
-Future<bool> confirm(String question, String yes) async =>
-    await Get.dialog<bool>(
-      AlertDialog(
-        title: Text(question),
-        actions: [
-          TextButton(onPressed: () => Get.back(result: false), child: Text(caps(t('common.close')))),
-          TextButton(
-            onPressed: () => Get.back(result: true),
-            style: TextButton.styleFrom(foregroundColor: Get.context!.colors.error),
-            child: Text(caps(yes)),
-          ),
-        ],
-      ),
-    ) ==
-    true;
+/// Asks before something final; null when she keeps things as they are.
+Future<T?> ask<T>(String question, {required List<(String, T)> choices, String? keep, String note = ''}) =>
+    Get.dialog<T>(ConfirmDialog(question: question, choices: choices, keep: keep ?? t('common.close'), note: note));
+
+/// The same with one answer, as the website's confirm(): the red button goes ahead.
+Future<bool> confirm(String question, String yes, {String? keep}) async =>
+    await ask(question, choices: [(yes, true)], keep: keep) ?? false;
 
 OverlayEntry? _overSheet;
 
-void _showOverSheet(String message) {
+void _showOverSheet(Widget toast, Duration time) {
   final overlay = Get.key.currentState?.overlay;
   if (overlay == null) return;
-  final style = Theme.of(overlay.context).snackBarTheme;
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (context) => Positioned(
@@ -70,24 +84,13 @@ void _showOverSheet(String message) {
           opacity: t,
           child: Transform.translate(offset: Offset(0, (1 - t) * -16), child: child),
         ),
-        child: Semantics(
-          liveRegion: true,
-          child: Material(
-            color: style.backgroundColor,
-            shape: style.shape,
-            elevation: 6,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Text(message, style: style.contentTextStyle),
-            ),
-          ),
-        ),
+        child: Semantics(liveRegion: true, child: toast),
       ),
     ),
   );
   overlay.insert(entry);
   _overSheet = entry;
-  Timer(const Duration(seconds: 4), () {
+  Timer(time, () {
     if (_overSheet != entry) return; // already replaced by a newer message
     entry.remove();
     _overSheet = null;

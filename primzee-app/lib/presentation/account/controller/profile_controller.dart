@@ -69,9 +69,9 @@ class ProfileController extends GetxController {
     try {
       await call();
     } on ApiError catch (e) {
-      showToast(e.fields.values.firstOrNull ?? (e.message.isEmpty ? t('bag.failed') : e.message));
+      showToast(e.fields.values.firstOrNull ?? (e.message.isEmpty ? t('bag.failed') : e.message), error: true);
     } catch (_) {
-      showToast(t('bag.failed'));
+      showToast(t('bag.failed'), error: true);
     } finally {
       busy.value = false;
     }

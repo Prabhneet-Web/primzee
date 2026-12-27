@@ -11,8 +11,8 @@ class MainNavigationController extends GetxController {
 
   final tab = home.obs;
 
-  /// The Shop tab's search box: the search button on Home opens Shop with it focused.
-  final searchFocus = FocusNode();
+  /// Where the Bag tab is on the screen: what is added from a card flies there.
+  final bagTab = GlobalKey();
 
   @override
   void onInit() {
@@ -22,15 +22,10 @@ class MainNavigationController extends GetxController {
     ever(tab, (_) => rootMessengerKey.currentState?.hideCurrentSnackBar());
   }
 
-  void openSearch() {
+  /// A tab, from a page over it.
+  void open(int which) {
     Get.until((route) => route.isFirst);
-    tab.value = shop;
-    WidgetsBinding.instance.addPostFrameCallback((_) => searchFocus.requestFocus());
-  }
-
-  @override
-  void onClose() {
-    searchFocus.dispose();
-    super.onClose();
+    rootMessengerKey.currentState?.hideCurrentSnackBar(); // it may be the open tab already
+    tab.value = which;
   }
 }
