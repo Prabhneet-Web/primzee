@@ -14,7 +14,7 @@ import { EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { cartToken, client, draft, hasSession, messageOf, referral, type ApiError, type Me } from "@/lib/client";
-import { itemLabel, latinDigits, money, onThisDevice, t } from "@/lib/format";
+import { itemLabel, latinDigits, money, onThisDevice, signed, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 type Strings = Pick<Dictionary, "checkout" | "bag" | "account" | "common" | "info" | "error">;
@@ -500,13 +500,15 @@ export function Checkout({
       {Number(quote.discount) - Number(quote.points_discount) > 0 && (
         <div className="sumrow">
           <span>{c.discount}</span>
-          <span className="price">−{money(Number(quote.discount) - Number(quote.points_discount), lang)}</span>
+          <span className="price">
+            {signed("−", money(Number(quote.discount) - Number(quote.points_discount), lang), lang)}
+          </span>
         </div>
       )}
       {Number(quote.points_discount) > 0 && (
         <div className="sumrow">
           <span>{t(c.pointsRow, { n: quote.points_used.toLocaleString(lang) })}</span>
-          <span className="price">−{money(quote.points_discount, lang)}</span>
+          <span className="price">{signed("−", money(quote.points_discount, lang), lang)}</span>
         </div>
       )}
       <div className="sumrow">
@@ -526,13 +528,13 @@ export function Checkout({
       {Number(quote.gift_card_amount) > 0 && (
         <div className="sumrow">
           <span>{t(c.giftCardEnding, { last: quote.gift_card_code.slice(-4) })}</span>
-          <span className="price">−{money(quote.gift_card_amount, lang)}</span>
+          <span className="price">{signed("−", money(quote.gift_card_amount, lang), lang)}</span>
         </div>
       )}
       {Number(quote.wallet_amount) > 0 && (
         <div className="sumrow">
           <span>{c.walletRow}</span>
-          <span className="price">−{money(quote.wallet_amount, lang)}</span>
+          <span className="price">{signed("−", money(quote.wallet_amount, lang), lang)}</span>
         </div>
       )}
       {stored > 0 && (

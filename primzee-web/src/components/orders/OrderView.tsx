@@ -16,7 +16,7 @@ import { Crumbs, EmptyState, Icon, LoadFailed, Rich } from "@/components/ui";
 import type { Locale } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { client, draft, messageOf, referral, type ApiError, type Order } from "@/lib/client";
-import { itemLabel, money, t } from "@/lib/format";
+import { itemLabel, money, signed, t } from "@/lib/format";
 import { Skeleton } from "@/components/Skeleton";
 
 type LensesInput = components["schemas"]["LensesInputRequest"];
@@ -480,13 +480,15 @@ export function OrderView({
           {Number(order.discount) - Number(order.points_discount) > 0 && (
             <div className="sumrow">
               <span>{d.checkout.discount}</span>
-              <span className="price">−{money(Number(order.discount) - Number(order.points_discount), lang)}</span>
+              <span className="price">
+                {signed("−", money(Number(order.discount) - Number(order.points_discount), lang), lang)}
+              </span>
             </div>
           )}
           {Number(order.points_discount) > 0 && (
             <div className="sumrow">
               <span>{t(d.checkout.pointsRow, { n: order.points_redeemed.toLocaleString(lang) })}</span>
-              <span className="price">−{money(order.points_discount, lang)}</span>
+              <span className="price">{signed("−", money(order.points_discount, lang), lang)}</span>
             </div>
           )}
           <div className="sumrow">

@@ -7,7 +7,7 @@ import type { Dictionary } from "@/app/[lang]/dictionaries";
 import type { Locale } from "@/lib/api";
 import { cartToken } from "@/lib/client";
 import { deliveryLine, paymentList } from "@/lib/delivery";
-import { money, t } from "@/lib/format";
+import { money, signed, t } from "@/lib/format";
 
 import { LineItem, ToCheckout, useCommerce, WalletNote } from "./commerce";
 import { EmptyState, Icon, LoadFailed, Rich } from "./ui";
@@ -99,7 +99,7 @@ export function BagView({
             {Number(bag.discount) > 0 && (
               <div className="sumrow">
                 <span>{bag.coupon_code}</span>
-                <span className="price">−{money(bag.discount, lang)}</span>
+                <span className="price">{signed("−", money(bag.discount, lang), lang)}</span>
               </div>
             )}
             <div className="sumrow">
